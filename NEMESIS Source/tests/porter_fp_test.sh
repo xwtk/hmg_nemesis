@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 U=${UNIVERSAL:-$HOME/universal}
-PK=${1:-$ROOT/packages/enhanced.projection/files/porter}
+PK=${1:-$ROOT/packages/enhanced.projection/native/porter} # the smali source; files/porter ships its fp pack
 [ -d "$U/tgt" ] || { echo "SKIP: no corpus at $U (set UNIVERSAL)"; exit 0; }
 [ -d "$PK/ref" ] || { echo "no smali pack at $PK" >&2; exit 1; }
 bash "$ROOT/tools/build_porter.sh" > /dev/null 2>&1

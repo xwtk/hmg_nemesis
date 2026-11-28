@@ -11,8 +11,15 @@ for _a in HKMC_DiPO Iap2ServerApp Bluetooth PhoneProjection HKMC_GPM HKMC_Navi_E
     ./bin/livepatch dexsig /system/app/$_a.odex >/dev/null 2>&1 || { echo "$_a.odex missing or not an odex"; exit 1; }
 done
 for _l in core:CarPlayCore audio:CarPlayAudio utils:CarPlayUtils recv:autoreceiver_infobank; do
-    ./bin/livepatch check /system/lib/lib${_l#*:}.so ${_l%%:*} >/dev/null 2>&1
+    _why=$(./bin/livepatch check /system/lib/lib${_l#*:}.so ${_l%%:*} 2>&1)
     _rc=$?
-    [ "$_rc" -eq 0 ] || [ "$_rc" -eq 10 ] || { echo "lib${_l#*:}.so does not match the ${_l%%:*} pattern ($_rc)"; exit 1; }
+    [ "$_rc" -eq 0 ] || [ "$_rc" -eq 10 ] && continue
+    # the installer shows one line, so the checker's last line (the reason) goes on it
+    _last=
+    while read -r _x; do [ -n "$_x" ] && _last=$_x; done <<EOF
+$_why
+EOF
+    echo "lib${_l#*:}.so does not match the ${_l%%:*} pattern ($_rc)${_last:+: $_last}"
+    exit 1
 done
 exit 0
