@@ -3,14 +3,12 @@ version=1.2
 id=wireless.projection
 name=Enable Wireless Features
 type=application
-package-version=2.0.0
+package-version=2.0.1
 short-desc="Enables built-in WiFi and OEM wireless Android Auto."
 os=any
 models=any
 depends=usb-handler@>=1.17,!wireless.carplay.aa
 preinstall=scripts/pre.sh
-postinstall=scripts/post.sh
-preuninstall=scripts/preun.sh
 
 [app.0]
 kind=sh
@@ -50,6 +48,15 @@ source=files/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml
 [file.6]
 target=/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml
 source=files/permissions/com.hkmc.software.connectivity.carplay_wireless.xml
+
+; WifiService starts the projection AP at boot only with wifi.module (#122)
+[file.7]
+target=/system/etc/permissions/com.hkmc.software.wifi.module.xml
+source=files/permissions/com.hkmc.software.wifi.module.xml
+
+[file.8]
+target=/system/etc/permissions/com.hkmc.software.wifihotspot.xml
+source=files/permissions/com.hkmc.software.wifihotspot.xml
 
 [prop.1]
 key=persist.ium.support
