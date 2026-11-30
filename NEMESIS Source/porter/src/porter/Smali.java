@@ -22,6 +22,39 @@ final class Smali {
     static final Pattern NAME = Pattern.compile("([A-Za-z0-9_$\\-<>]+)(.*)");
     static final Pattern NAME0 = Pattern.compile("[A-Za-z0-9_$\\-<>]+");
 
+    /**
+     * baksmali's note after a numeric constant ("const v0, 0x3f2b851f    # 0.67f"). It comes from DecimalFormat,
+     * where Dalvik and a PC's JVM differ, so the unit's text has notes a pack made on a PC does not (or the other
+     * way round). Packs keep hashes of whichever text they were made from, so canon leaves notes as they are;
+     * the port and RefCheck compare again without them when a body only matches that way.
+     */
+    static final Pattern CONST_NOTE = Pattern.compile("^(\\s*const[^\"]*?)\\s+# [^\"]*$");
+
+    static boolean isNote(String l) {
+        return l.indexOf("# ") > 0 && Py.strip(l).startsWith("const") && CONST_NOTE.matcher(l).matches();
+    }
+
+    static boolean hasNotes(List<String> lines) {
+        for (String l : lines)
+            if (isNote(l))
+                return true;
+        return false;
+    }
+
+    /** lines without constants' notes (the same list when there are none) */
+    static List<String> noNotes(List<String> lines) {
+        if (!hasNotes(lines))
+            return lines;
+        List<String> out = new ArrayList<String>(lines.size());
+        for (String l : lines)
+            out.add(isNote(l) ? CONST_NOTE.matcher(l).replaceAll("$1") : l);
+        return out;
+    }
+
+    static String noNotes(String text) {
+        return Py.join("\n", noNotes(java.util.Arrays.asList(text.split("\n", -1))));
+    }
+
     static List<String> canon(List<String> lines) {
         List<String> out = new ArrayList<String>();
         for (String l : lines) {

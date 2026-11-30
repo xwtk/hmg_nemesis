@@ -423,7 +423,19 @@ final class Fp {
 
     /** the target fingerprinted only where RefCheck compares members; every class keeps its .super */
     static Map<String, Smali.Cls> checkTree(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> T, Map<String, String> cls) {
+        return checkTree(FA, d, T, cls, null);
+    }
+
+    /** as above, also keeping the classes the overrides used (r) reference */
+    static Map<String, Smali.Cls> checkTree(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> T, Map<String, String> cls,
+            Port.Result r) {
         Set<String> need = new HashSet<String>();
+        TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
+        RefCheck.overrideRefs(FA, r, ovMems, ovClasses);
+        for (String x : ovClasses)
+            need.add(Names.get(cls, x));
+        for (String x : ovMems)
+            need.add(Names.get(cls, x.substring(0, x.indexOf('\0'))));
         for (String x : d.refD)
             need.add(Names.get(cls, x));
         for (String x : d.refM) {
@@ -543,9 +555,16 @@ final class Fp {
                         continue;
                     }
                     List<String> tref = names.segTo(tname, tc.segs.get(i).lines, true);
+                    // a body that matches only without constants' notes (Smali.CONST_NOTE) is stock too
+                    if (!st.mod.shape.equals(shapeHash(tref)) && st.mod.shape.equals(shapeHash(Smali.noNotes(tref))))
+                        tref = Smali.noNotes(tref);
                     if (!st.mod.shape.equals(shapeHash(tref))) {
                         String hh = Port.bodyHash(tref);
                         String ov = overrides.get(hh);
+                        if (ov == null && Smali.hasNotes(tref)) { // an override named on a PC, or reported by the unit
+                            hh = Port.bodyHash(Smali.noNotes(tref));
+                            ov = overrides.get(hh);
+                        }
                         if (ov == null) {
                             r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0),
                                     cname + "->" + k + ": target body differs from stock (no override " + hh + ".smali)");
@@ -557,11 +576,18 @@ final class Fp {
                                 m.add(l);
                         tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
                         r.inc("overridden");
+                        r.overridden.put(cname + "\0" + k, ov);
                         continue;
                     }
                     List<String> m;
                     try {
-                        m = apply(st.mod, tref);
+                        try {
+                            m = apply(st.mod, tref);
+                        } catch (Merge.Conflict e) {
+                            if (!Smali.hasNotes(tref))
+                                throw e;
+                            m = apply(st.mod, Smali.noNotes(tref));
+                        }
                     } catch (Merge.Conflict e) {
                         r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0), cname + "->" + k + ": " + e.getMessage());
                         continue;
@@ -609,31 +635,72 @@ final class Fp {
     }
 
     /** RefCheck.check with the patch's names from the delta; FT is the target fingerprinted (checkTree) */
-    static List<String> refCheck(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> FT, Names names) {
-        names.asup = Port.supers(FA);
-        names.tsup = Port.supers(FT);
-        TreeSet<String> classes = new TreeSet<String>(d.refD), mems = new TreeSet<String>();
+    static List<String> refCheck(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> T, Map<String, String> cls,
+            Names names) {
+        return refCheck(FA, d, T, cls, names, null, Collections.<String>emptySet());
+    }
+
+    /**
+     * As RefCheck.check(.., r, accepted): the delta's references, less those only an overridden method's own
+     * lines make (the pack keeps one list for the app, so they are found again in the delta's lines), and
+     * the overrides' references, for existence.
+     */
+    static List<String> refCheck(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> T, Map<String, String> cls,
+            Names names, Port.Result r, Set<String> accepted) {
+        Map<String, Smali.Cls> FT = checkTree(FA, d, T, cls, r);
+        Set<String> dropM = new HashSet<String>(), dropD = new HashSet<String>();
+        if (r != null && !r.overridden.isEmpty()) {
+            Set<String> keepM = new HashSet<String>(), keepD = new HashSet<String>(), ovM = new HashSet<String>(),
+                    ovD = new HashSet<String>();
+            for (DCls dc : d.classes) {
+                if (dc.text != null) {
+                    lineRefs(FA, dc.text, keepM, keepD);
+                    continue;
+                }
+                for (Step st : dc.steps) {
+                    boolean ov = st.kind.equals("M") && r.overridden.containsKey(dc.name + "\0" + st.key);
+                    List<String> ls = new ArrayList<String>();
+                    if (st.kind.equals("M"))
+                        for (List<String> x : st.mod.repl)
+                            ls.addAll(x);
+                    else
+                        ls.addAll(st.lines);
+                    lineRefs(FA, ls, ov ? ovM : keepM, ov ? ovD : keepD);
+                }
+            }
+            for (String x : ovM)
+                if (!keepM.contains(x))
+                    dropM.add(x);
+            for (String x : ovD)
+                if (!keepD.contains(x))
+                    dropD.add(x);
+        }
+        TreeSet<String> classes = new TreeSet<String>(), mems = new TreeSet<String>();
+        for (String x : d.refD)
+            if (!dropD.contains(x))
+                classes.add(x);
         for (String x : d.refM) {
+            if (dropM.contains(x))
+                continue;
             int sp = x.indexOf(' ');
             String key = x.substring(sp + 1), dc = Learn.decl(FA, x.substring(0, sp), key);
             if (dc != null)
                 mems.add(dc + "\0" + key);
         }
-        List<String> bad = new ArrayList<String>();
-        for (String c : classes)
-            if (!FT.containsKey(Names.get(names.cls, c)))
-                bad.add("class " + c + " missing");
-        for (String ck : mems) {
-            String c = ck.substring(0, ck.indexOf('\0')), k = ck.substring(ck.indexOf('\0') + 1);
-            Smali.Cls tc = FT.get(Names.get(names.cls, c));
-            List<String> mine = names.segTo(c, FA.get(c).members().get(k), false);
-            String tk = mine.get(0).startsWith(".method") ? Smali.msig(mine.get(0)) : Smali.fsig(mine.get(0));
-            Map<String, List<String>> tsegs = tc != null ? tc.members() : Collections.<String, List<String>>emptyMap();
-            if (!tsegs.containsKey(tk))
-                bad.add(c + "->" + k + " missing");
-            else if (!Smali.shapeAll(Smali.canon(mine)).equals(Smali.shapeAll(Smali.canon(tsegs.get(tk)))))
-                bad.add(c + "->" + k + " differs");
+        TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
+        RefCheck.overrideRefs(FA, r, ovMems, ovClasses);
+        return RefCheck.verify(FA, FT, T, true, names, classes, mems, ovClasses, ovMems, accepted);
+    }
+
+    /** the delta's R/D entries ("class key", "class") a set of patch lines makes */
+    private static void lineRefs(Map<String, Smali.Cls> FA, List<String> lines, Set<String> m, Set<String> dd) {
+        for (String l : lines) {
+            Matcher x = Names.MREF.matcher(l);
+            while (x.find())
+                m.add(x.group(1) + " " + x.group(2) + x.group(3));
+            for (String c : Learn.descs(l))
+                if (FA.containsKey(c))
+                    dd.add(c);
         }
-        return bad;
     }
 }

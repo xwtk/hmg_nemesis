@@ -1,0 +1,140 @@
+package porter;
+
+import java.util.*;
+
+/**
+ * RefCheck for builds the pack's reference was not made on: overridden methods' references, the overrides'
+ * own references, accepted <hash>.ref, and baksmali's float notes. Exits 1 on a failure.
+ *   tests/porter_unit_test.sh
+ */
+public class RefCheckTest {
+    static int fails;
+
+    static void check(String what, boolean ok, Object detail) {
+        System.out.println((ok ? "ok   " : "FAIL ") + what + (ok ? "" : ": " + detail));
+        if (!ok)
+            fails++;
+    }
+
+    static String cls(String body) {
+        return ".class public Lx/Foo;\n.super Ljava/lang/Object;\n.source \"Foo.java\"\n\n" + body;
+    }
+
+    static String method(String sig, String... body) {
+        StringBuilder b = new StringBuilder(".method public " + sig + "\n    .locals 2\n");
+        for (String l : body)
+            b.append("    ").append(l).append('\n');
+        return b.append(".end method\n\n").toString();
+    }
+
+    // stock: a() does nothing; h() is the helper the patch calls; g() is another member
+    static final String H_STOCK = method("h()V", "const/4 v0, 0x1", "return-void");
+    static final String H_TARGET = method("h()V", "const/4 v0, 0x1", "const/4 v1, 0x2", "return-void"); // differs
+    static final String G = method("g()V", "return-void");
+    static final String A_STOCK = method("a()V", "return-void");
+    static final String A_PATCHED = method("a()V", "invoke-virtual {p0}, Lx/Foo;->h()V", "return-void");
+    static final String A_TARGET = method("a()V", "const/4 v0, 0x0", "return-void"); // needs an override
+
+    static Map<String, Smali.Cls> tree(String text) {
+        Map<String, String> t = new HashMap<String, String>();
+        t.put("x/Foo.smali", text);
+        return Smali.fromTexts(t);
+    }
+
+    static Names names() {
+        return new Names(new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>());
+    }
+
+    static List<String> member(Map<String, Smali.Cls> t, String key) {
+        return t.get("Lx/Foo;").members().get(key);
+    }
+
+    public static void main(String[] a) {
+        Map<String, Smali.Cls> A = tree(cls(A_STOCK + H_STOCK + G));
+        Map<String, Smali.Cls> P = tree(cls(A_PATCHED + H_STOCK + G));
+
+        // ---- stock-shaped target: nothing to say ----
+        {
+            Map<String, Smali.Cls> T = tree(cls(A_STOCK + H_STOCK + G));
+            Port.Result r = Port.port(A, P, T, new HashMap<String, String>(), names());
+            List<String> bad = RefCheck.check(A, P, tree(cls(A_STOCK + H_STOCK + G)), names(), r, new HashSet<String>());
+            check("stock target: no conflicts, no refs", r.conflicts.isEmpty() && bad.isEmpty(), r.conflicts + " " + bad);
+        }
+
+        // ---- target where h() differs: the patch's reference to it fails, unless accepted ----
+        {
+            String tgt = cls(A_STOCK + H_TARGET + G);
+            Port.Result r = Port.port(A, P, tree(tgt), new HashMap<String, String>(), names());
+            List<String> bad = RefCheck.check(A, P, tree(tgt), names(), r, new HashSet<String>());
+            String h = RefCheck.refHash(member(tree(tgt), "h()V"));
+            check("h() differs, named with its hash", bad.size() == 1 && bad.get(0).equals("Lx/Foo;->h()V differs (accept " + h + ".ref)"), bad);
+            Set<String> acc = new HashSet<String>(Collections.singletonList(h));
+            check("an accepted <hash>.ref clears it", RefCheck.check(A, P, tree(tgt), names(), r, acc).isEmpty(), "");
+            Set<String> other = new HashSet<String>(Collections.singletonList("0123456789abcdef"));
+            check("another hash doesn't", RefCheck.check(A, P, tree(tgt), names(), r, other).size() == 1, "");
+        }
+
+        // ---- target where a() differs: an override replaces it; its own lines' references are not checked ----
+        {
+            String tgt = cls(A_TARGET + H_TARGET + G);
+            String hash = Port.bodyHash(member(tree(tgt), "a()V"));
+            Port.Result r0 = Port.port(A, P, tree(tgt), new HashMap<String, String>(), names());
+            check("a() without an override is a conflict", r0.conflicts.size() == 1 && r0.conflicts.get(0).contains(hash + ".smali"), r0.conflicts);
+
+            Map<String, String> ov = new HashMap<String, String>();
+            ov.put(hash, ".method public a()V\n    .locals 2\n    invoke-virtual {p0}, Lx/Foo;->g()V\n    return-void\n.end method\n");
+            Port.Result r = Port.port(A, P, tree(tgt), ov, names());
+            List<String> bad = RefCheck.check(A, P, tree(tgt), names(), r, new HashSet<String>());
+            check("with the override: no conflict", r.conflicts.isEmpty() && r.n("overridden") == 1, r.conflicts);
+            check("the patch's h() call in a() is not checked", bad.isEmpty(), bad);
+            check("the port recorded the override", r.overridden.containsKey("Lx/Foo;\0a()V"), r.overridden.keySet());
+
+            Map<String, String> ov2 = new HashMap<String, String>();
+            ov2.put(hash, ".method public a()V\n    .locals 2\n    invoke-virtual {p0}, Lx/Foo;->zz()V\n    return-void\n.end method\n");
+            // zz() is not in the reference, so there is nothing to map it from: not a reference RefCheck knows
+            Port.Result r2 = Port.port(A, P, tree(tgt), ov2, names());
+            check("an override's unknown name is left to the unit", RefCheck.check(A, P, tree(tgt), names(), r2, new HashSet<String>()).isEmpty(), "");
+
+            String tgtNoG = cls(A_TARGET + H_TARGET);
+            Port.Result r3 = Port.port(A, P, tree(tgtNoG), ov, names());
+            List<String> bad3 = RefCheck.check(A, P, tree(tgtNoG), names(), r3, new HashSet<String>());
+            check("an override's reference missing in the target fails",
+                    bad3.size() == 1 && bad3.get(0).equals("Lx/Foo;->g()V missing (an override references it)"), bad3);
+        }
+
+        // ---- constants' notes (the unit's baksmali writes them, a PC's may not) ----
+        {
+            List<String> unit = Arrays.asList("    const v0, 0x3f2b851f    # 0.67f", "    const-string v1, \"a # b\"");
+            List<String> pc = Arrays.asList("    const v0, 0x3f2b851f", "    const-string v1, \"a # b\"");
+            check("noNotes drops a constant's note", Smali.noNotes(unit).equals(pc), Smali.noNotes(unit));
+            check("noNotes keeps a const-string with # in it", Smali.noNotes(pc).equals(pc), Smali.noNotes(pc));
+            check("refHash the same with and without notes", RefCheck.refHash(unit).equals(RefCheck.refHash(pc)), "");
+
+            String fStock = method("a()V", "const v0, 0x3f2b851f", "return-void");
+            String fUnit = method("a()V", "const v0, 0x3f2b851f    # 0.67f", "return-void");
+            String fPatched = method("a()V", "const v0, 0x3f2b851f", "invoke-virtual {p0}, Lx/Foo;->h()V", "return-void");
+            Map<String, Smali.Cls> A2 = tree(cls(fStock + H_STOCK + G)), P2 = tree(cls(fPatched + H_STOCK + G));
+            String tgt = cls(fUnit + method("h()V", "const v0, 0x3f2b851f    # 0.67f", "return-void") + G);
+            Map<String, Smali.Cls> A3 = tree(cls(fStock + method("h()V", "const v0, 0x3f2b851f", "return-void") + G));
+            Map<String, Smali.Cls> P3 = tree(cls(fPatched + method("h()V", "const v0, 0x3f2b851f", "return-void") + G));
+            Port.Result r = Port.port(A3, P3, tree(tgt), new HashMap<String, String>(), names());
+            check("a body that differs only by notes merges", r.conflicts.isEmpty() && r.n("merged") == 1, r.conflicts);
+            List<String> bad = RefCheck.check(A3, P3, tree(tgt), names(), r, new HashSet<String>());
+            check("a referenced member that differs only by notes is the same", bad.isEmpty(), bad);
+
+            // a target that needs an override and has notes: the override is named without them
+            String tgt2 = cls(method("a()V", "const v0, 0x3f2b851f    # 0.67f", "const/4 v1, 0x0", "return-void") + H_STOCK + G);
+            List<String> ta = member(tree(tgt2), "a()V");
+            String free = Port.bodyHash(Smali.noNotes(ta));
+            Port.Result r0 = Port.port(A2, P2, tree(tgt2), new HashMap<String, String>(), names());
+            check("no override: the note-free hash is named", r0.conflicts.size() == 1 && r0.conflicts.get(0).contains(free + ".smali"), r0.conflicts);
+            Map<String, String> ov = new HashMap<String, String>();
+            ov.put(free, ".method public a()V\n    .locals 2\n    return-void\n.end method\n");
+            Port.Result r1 = Port.port(A2, P2, tree(tgt2), ov, names());
+            check("an override named without notes is found", r1.conflicts.isEmpty() && r1.n("overridden") == 1, r1.conflicts);
+        }
+
+        System.out.println(fails == 0 ? "RefCheckTest: all passed" : "RefCheckTest: " + fails + " failed");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+}

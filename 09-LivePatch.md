@@ -152,6 +152,7 @@ A dex patch is ported onto the app as it is on that unit, so one package can wor
   ref/<app>.res            resource ids of that stock apk, one "type/name 0x7f..." per line
   patched/<app>/...smali   only the classes the patch changes or adds
   overrides/<app>/*.smali  per-method bodies for builds the automatic match cannot handle
+  overrides/<app>/*.ref    1.17.3: referenced members checked by hand on such builds
 ```
 
 The pack is built on a computer with `porter pack`. Porter is the same dex engine NEMESIS runs on the unit, and its source is in `NEMESIS Source/porter/`. It needs a JDK, `d8`, and the Debian `smali`, `baksmali`, `antlr3` and `stringtemplate` jars in `/usr/share/java` (set `JAVA_LIBS` to use another folder). Build it once from `NEMESIS Source/`, then run it through `tools/porter.sh`:
@@ -193,6 +194,24 @@ tools/porter.sh convert <smali pack dir> <out pack dir> <app>...
 A package that carries a fingerprint pack must declare `version=1.3`. NEMESIS older than 1.3 refuses the package rather than failing during the port, and `make_nemesis_package.py` will not build it with a lower version. Both kinds of pack can be used on the same unit, and a package may mix them, one kind per app.
 
 The edited methods are still shipped as smali, so anything the patch itself adds or changes can be read from the pack. A method only gets the edit when its body in that build has the same shape as stock, which is the same rule smali packs use. Other bodies need an override, as before.
+
+#### Builds the pack was not made on (1.17.3)
+
+A pack is written against one build. On another build, the port can stop for two reasons, and the report names what to add to `overrides/<app>/` for each:
+
+| Report line | Meaning | What to add |
+|-------------|---------|-------------|
+| `<method>: target body differs from stock (no override <hash>.smali)` | The method the patch edits has another body on this build. | `<hash>.smali`: the whole method as the patch should leave it on this build, written in the pack's names. |
+| `<member> differs (accept <hash>.ref)` | A member the patch's own lines reference has another body on this build. It may still mean the same, or it may be a different member under the same name. | Check by hand that it means the same (compare what it calls and reads with the pack's). If it does, add an empty `<hash>.ref`; a line saying which member it is helps the next reader. If it doesn't, the build needs an override of the method that references it. |
+| `<member> missing (an override references it)` | An override refers to a member this build does not have. | Fix the override. |
+
+From 1.17.3:
+
+- A method that is overridden is no longer checked against the references of the patch's own lines for it, since those lines are not used. The override's references are checked instead, for existence only: it was written for that build.
+- A `<hash>.ref` accepts that one member on builds where its body hashes to `<hash>`, and nowhere else. The hash is of the member's shape without constants' notes, so a `.ref` made from a PC's report also works on the unit.
+- Constants' notes no longer make a body or a reference differ. The unit's baksmali writes a note after some numeric constants (`const v0, 0x3f2b851f    # 0.67f`) where a PC's may not, because the two use different number formatting. A body that only matches without those notes is treated as matching, and an override is found by either hash. Packs keep the hashes they were built with, so nothing has to be rebuilt.
+
+A package that relies on `.ref` files needs NEMESIS 1.17.3 (`depends=usb-handler@>=1.17.3`); older NEMESIS ignores them and stops at the same report line.
 
 ### 3.6 Example
 

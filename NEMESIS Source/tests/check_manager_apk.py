@@ -52,8 +52,8 @@ def main() -> None:
     )
     if "(type 0x10)0x1e" not in dump:
         fail("Manager versionCode is not 30:\n" + dump[:800])
-    if 'versionName(0x0101021c)="1.17.2"' not in dump and '="1.17.2"' not in dump:
-        fail("Manager versionName is not 1.17.2:\n" + dump[:800])
+    if 'versionName(0x0101021c)="1.17.3"' not in dump and '="1.17.3"' not in dump:
+        fail("Manager versionName is not 1.17.3:\n" + dump[:800])
     if "SetupReceiver" not in dump or "mobis.intent.action.SHORTCUT_SETUP" not in dump:
         fail("AndroidManifest missing SETUP shortcut receiver")
     if "mobis.intent.action.SHORTCUT_MODE" not in dump:
