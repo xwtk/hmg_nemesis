@@ -24,9 +24,33 @@ final class RefCheck {
                 continue;
             }
             Map<String, List<String>> am = ac.members();
-            for (Map.Entry<String, List<String>> m : e.getValue().members().entrySet())
-                if (!am.containsKey(m.getKey()) || !Smali.canon(am.get(m.getKey())).equals(Smali.canon(m.getValue())))
+            for (Map.Entry<String, List<String>> m : e.getValue().members().entrySet()) {
+                List<String> stock = am.get(m.getKey());
+                if (stock == null)
                     out.addAll(m.getValue());
+                else if (!Smali.canon(stock).equals(Smali.canon(m.getValue())))
+                    out.addAll(changed(stock, m.getValue()));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The lines of an edited member that stock does not have (by shape, counted). A line stock already has
+     * makes the same reference on the target, whose body the port requires to match stock or an override,
+     * so only what the patch wrote needs the target's members to match (#115: DiPO cW() on CEEV.SGP).
+     */
+    static List<String> changed(List<String> stock, List<String> patched) {
+        Map<String, Integer> left = new java.util.HashMap<String, Integer>();
+        for (String l : Smali.shapeAll(Smali.canon(stock)))
+            left.put(l, left.containsKey(l) ? left.get(l) + 1 : 1);
+        List<String> out = new ArrayList<String>();
+        for (String l : Smali.canon(patched)) {
+            Integer n = left.get(Smali.shape(l));
+            if (n != null && n > 0)
+                left.put(Smali.shape(l), n - 1);
+            else
+                out.add(l);
         }
         return out;
     }

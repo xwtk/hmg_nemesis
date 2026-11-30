@@ -9,7 +9,8 @@ while IFS= read -r line || [ -n "$line" ]; do
     m=${line%$CR}
     case "$kind:$m" in
         featurexml:\#*) ;;
-        featurexml:*androidauto_wireless.xml|featurexml:*carplay_wireless.xml)
+        # wifihotspot too: DN822 (Elantra) 260507 drops it, and its WifiService then never starts the projection AP
+        featurexml:*androidauto_wireless.xml|featurexml:*carplay_wireless.xml|featurexml:*wifihotspot.xml)
             line="#$line"; n=$((n + 1)) ;;
         wpa:p2p_disabled=0) seen=1 ;;
         wpa:p2p_disabled=*) line="p2p_disabled=0"; seen=1; n=$((n + 1)) ;;

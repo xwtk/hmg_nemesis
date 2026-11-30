@@ -1,0 +1,81 @@
+#!/system/bin/sh
+# Wireless CarPlay and Android Auto through the hotspot. Some builds' stock firewall (init service
+# iptrules) takes their ports only on the wired link: Ioniq 6 USA, Elantra N 260903 (#126). NEM_WPP,
+# first in INPUT, accepts them on wlan0 from the hotspot's own addresses; checked every 10 s, because
+# the stock firewall and Wi-Fi restarts take it out again. On cars that never blocked them it changes nothing.
+#   fw.sh        keep (the service)
+#   fw.sh down   take everything out (preuninstall)
+#   fw.sh once   one check, then exit
+C=NEM_WPP
+TCP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000 40515"
+UDP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000"
+ALL6="5000:5001 5020 5353 6000:6003 6011 6020 6030 6031 7000"
+# rules each chain should hold (replies, one per port each way, and ICMPv6); up() keeps what iptables took
+N4=1
+N6=2
+for _p in $TCP4 $UDP4; do N4=$((N4 + 2)); done
+for _p in $ALL6 $ALL6; do N6=$((N6 + 2)); done
+nl='
+'
+ipt() { if [ "$1" = 6 ]; then shift; ip6tables "$@"; else shift; iptables "$@"; fi; }
+say() { print -r -- "$(date '+%m-%d %H:%M:%S') $*"; }
+
+down() { # v
+    ipt $1 -S $C >/dev/null 2>&1 || return 0
+    for _ in 1 2 3 4 5 6 7 8; do ipt $1 -D INPUT -j $C 2>/dev/null || break; done
+    ipt $1 -F $C
+    ipt $1 -X $C
+}
+
+up() { # v: fill the chain, then jump to it first; N<v> = the rules iptables took
+    local v=$1 net=192.168.0.0/24 n=0 pr p ports
+    [ $v = 6 ] && net=fe80::/10
+    ipt $v -N $C 2>/dev/null
+    ipt $v -F $C
+    # replies to the car's own connections: the iPhone's RST from 60542 to an ephemeral port, dropped,
+    # stalls CarPlay 20-40 s (#129); the stock firewall has the same rule on the wired link
+    ipt $v -A $C -i wlan0 -s $net -m state --state ESTABLISHED,RELATED -j ACCEPT && n=$((n + 1))
+    for pr in tcp udp; do
+        ports=$ALL6
+        [ $v = 4 ] && { ports=$UDP4; [ $pr = tcp ] && ports=$TCP4; }
+        for p in $ports; do
+            # either way: the phone's end of a session can be the listening one
+            ipt $v -A $C -i wlan0 -s $net -p $pr --dport $p -j ACCEPT && n=$((n + 1))
+            ipt $v -A $C -i wlan0 -s $net -p $pr --sport $p -j ACCEPT && n=$((n + 1))
+        done
+    done
+    [ $v = 6 ] && ipt 6 -A $C -i wlan0 -s $net -p icmpv6 -j ACCEPT && n=$((n + 1))
+    ipt $v -I INPUT 1 -j $C
+    eval N$v=$n
+}
+
+ok() { # v: our jump is INPUT's first rule and the chain holds every rule
+    local out l first= have=0 n o=$IFS
+    eval n=\$N$1
+    out=$(ipt $1 -S INPUT 2>/dev/null) || return 1
+    IFS=$nl
+    for l in $out; do case $l in "-A "*) first=$l; break ;; esac; done
+    out=$(ipt $1 -S $C 2>/dev/null) || { IFS=$o; return 1; }
+    for l in $out; do case $l in "-A "*) have=$((have + 1)) ;; esac; done
+    IFS=$o
+    [ "$first" = "-A INPUT -j $C" ] && [ $have -gt 0 ] && [ $have = $n ]
+}
+
+keep() {
+    local v
+    case $(getprop init.svc.iptrules) in running|restarting) return ;; esac # the stock firewall is loading
+    for v in 4 6; do
+        ipt $v -S INPUT >/dev/null 2>&1 || continue # no IPv6 firewall on this unit
+        ok $v && continue
+        down $v
+        up $v
+        eval say "IPv$v: \$N$v hotspot rules in"
+    done
+}
+
+if [ "$1" = down ]; then down 4; down 6; exit 0; fi
+if [ "$1" = once ]; then keep; exit 0; fi
+while :; do
+    keep
+    sleep 10
+done

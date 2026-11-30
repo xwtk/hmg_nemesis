@@ -3,12 +3,21 @@ version=1.2
 id=wireless.projection
 name=Enable Wireless Features
 type=application
-package-version=2.0.1
+package-version=2.0.3
 short-desc="Enables built-in WiFi and OEM wireless Android Auto."
 os=any
 models=any
 depends=usb-handler@>=1.17,!wireless.carplay.aa
 preinstall=scripts/pre.sh
+preuninstall=scripts/preun.sh
+
+; opens the CarPlay and Android Auto ports on the hotspot where the stock firewall doesn't (#126)
+[service.0]
+name=fw
+kind=sh
+path=svc/fw.sh
+uid=root
+mode=restart
 
 [app.0]
 kind=sh

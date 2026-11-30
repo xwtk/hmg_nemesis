@@ -1,0 +1,9 @@
+drawable/ic_launcher 0x7f020000
+layout/activity_main 0x7f030000
+string/app_name 0x7f040000
+string/hello_world 0x7f040001
+string/menu_settings 0x7f040002
+style/AppBaseTheme 0x7f050000
+style/AppTheme 0x7f050001
+menu/activity_main 0x7f060000
+id/menu_settings 0x7f070000
