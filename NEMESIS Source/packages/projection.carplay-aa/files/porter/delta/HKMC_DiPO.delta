@@ -1,0 +1,1372 @@
+N Lcom/daudio/app/dipo/e/b$Rejoin; com/daudio/app/dipo/e/b$Rejoin.smali 138
+.class Lcom/daudio/app/dipo/e/b$Rejoin;
+.super Ljava/lang/Object;
+
+.implements Ljava/lang/Runnable;
+
+# An iPhone that stays associated to the AP can get the Wi-Fi info and never open
+# AirPlay (47 of 97 logged starts); rejoining the AP is what makes it connect.
+# Apps have no capabilities to deauthenticate one station, so cycle the AP once.
+
+.field final gen:I
+
+.field cfg:Landroid/net/wifi/WifiConfiguration;
+
+.method constructor <init>(I)V
+    .registers 2
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput p1, p0, Lcom/daudio/app/dipo/e/b$Rejoin;->gen:I
+
+    return-void
+.end method
+
+.method static post(I)V
+    .registers 5
+
+    new-instance v0, Lcom/daudio/app/dipo/e/b$Rejoin;
+
+    invoke-direct {v0, p0}, Lcom/daudio/app/dipo/e/b$Rejoin;-><init>(I)V
+
+    const-wide/16 v1, 0x1f40
+
+    invoke-direct {v0, v1, v2}, Lcom/daudio/app/dipo/e/b$Rejoin;->later(J)V
+
+    return-void
+.end method
+
+.method private later(J)V
+    .registers 6
+
+    new-instance v0, Landroid/os/Handler;
+
+    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    invoke-virtual {v0, p0, p1, p2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+    return-void
+.end method
+
+.method public run()V
+    .registers 7
+
+    :try_start
+    invoke-static {}, Lcom/daudio/app/dipo/service/DipoService;->bC()Lcom/daudio/app/dipo/service/DipoService;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_ret
+
+    const-string v1, "wifi"
+
+    invoke-virtual {v0, v1}, Landroid/content/ContextWrapper;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Landroid/net/wifi/WifiManager;
+
+    iget-object v2, p0, Lcom/daudio/app/dipo/e/b$Rejoin;->cfg:Landroid/net/wifi/WifiConfiguration;
+
+    if-eqz v2, :cond_first
+
+    const/4 v3, 0x1
+
+    invoke-virtual {v1, v2, v3}, Landroid/net/wifi/WifiManager;->setWifiApEnabledForConnectivity(Landroid/net/wifi/WifiConfiguration;Z)Z
+
+    return-void
+
+    :cond_first
+    invoke-static {v0}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_ret
+
+    iget v3, v2, Lcom/daudio/app/dipo/e/b;->nemGen:I
+
+    iget v4, p0, Lcom/daudio/app/dipo/e/b$Rejoin;->gen:I
+
+    if-ne v3, v4, :cond_ret
+
+    iget-boolean v3, v2, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+
+    if-eqz v3, :cond_ret
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->fB()Z
+
+    move-result v3
+
+    if-nez v3, :cond_ret
+
+    invoke-virtual {v1}, Landroid/net/wifi/WifiManager;->isWifiApEnabled()Z
+
+    move-result v3
+
+    if-eqz v3, :cond_ret
+
+    invoke-virtual {v1}, Landroid/net/wifi/WifiManager;->getWifiApConfiguration()Landroid/net/wifi/WifiConfiguration;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_ret
+
+    iput-object v2, p0, Lcom/daudio/app/dipo/e/b$Rejoin;->cfg:Landroid/net/wifi/WifiConfiguration;
+
+    const-string v3, "CarPlay_"
+
+    const-string v4, "no AirPlay 8 s after the Wi-Fi info: restarting the AP so the iPhone rejoins"
+
+    invoke-static {v3, v4}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    const/4 v3, 0x0
+
+    invoke-virtual {v1, v2, v3}, Landroid/net/wifi/WifiManager;->setWifiApEnabledForConnectivity(Landroid/net/wifi/WifiConfiguration;Z)Z
+
+    const-wide/16 v3, 0x7d0
+
+    invoke-direct {p0, v3, v4}, Lcom/daudio/app/dipo/e/b$Rejoin;->later(J)V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :cond_ret
+
+    :cond_ret
+    return-void
+.end method
+
+N Lcom/daudio/app/dipo/e/b$Wd; com/daudio/app/dipo/e/b$Wd.smali 76
+.class Lcom/daudio/app/dipo/e/b$Wd;
+.super Ljava/lang/Object;
+
+.implements Ljava/lang/Runnable;
+
+.field final gen:I
+
+.method constructor <init>(I)V
+    .registers 2
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput p1, p0, Lcom/daudio/app/dipo/e/b$Wd;->gen:I
+
+    return-void
+.end method
+
+.method static post(I)V
+    .registers 7
+
+    new-instance v0, Landroid/os/Handler;
+
+    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    new-instance v1, Lcom/daudio/app/dipo/e/b$Wd;
+
+    invoke-direct {v1, p0}, Lcom/daudio/app/dipo/e/b$Wd;-><init>(I)V
+
+    const-wide/32 v2, 0x9c40
+
+    invoke-virtual {v0, v1, v2, v3}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+    return-void
+.end method
+
+.method public run()V
+    .registers 5
+
+    invoke-static {}, Lcom/daudio/app/dipo/service/DipoService;->bC()Lcom/daudio/app/dipo/service/DipoService;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_ret
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_ret
+
+    iget v2, v1, Lcom/daudio/app/dipo/e/b;->nemGen:I
+
+    iget v3, p0, Lcom/daudio/app/dipo/e/b$Wd;->gen:I
+
+    if-ne v2, v3, :cond_ret
+
+    iget-boolean v2, v1, Lcom/daudio/app/dipo/e/b;->nemSess:Z
+
+    if-nez v2, :cond_ret
+
+    new-instance v2, Landroid/content/Intent;
+
+    const-string v3, "com.nemesis.carplay.IDLE"
+
+    invoke-direct {v2, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, v2}, Landroid/content/ContextWrapper;->sendBroadcast(Landroid/content/Intent;)V
+
+    :cond_ret
+    return-void
+.end method
+
+C Lcom/daudio/app/dipo/e/b;
+K B()V
+M 5a3aa4b3581562ff 0 1
+H 17 17 15 19 048b124a685724ed 2
+const/4 v0, 0x0
+iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemStopped:Z
+K b(Ljava/lang/Object;)V
+M a68293e05e99b7de 0 1
+H 74 78 72 80 a4a5ab14336a8ca2 0
+A nemDisconnect()V 52
+.method public final nemDisconnect()V
+    .registers 3
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->LOG_TAG:Ljava/lang/String;
+
+    const-string v1, "nemDisconnect()"
+
+    invoke-static {v0, v1}, Lcom/daudio/app/dipo/a/a;->i(Ljava/lang/String;Ljava/lang/String;)V
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemSess:Z
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->ah:Lcom/daudio/app/dipo/e/u;
+
+    if-eqz v0, :nem_nu
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/u;->sessEnd()V
+
+    :nem_nu
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->al:Lcom/daudio/app/dipo/telechips/CarPlayService;
+
+    if-eqz v0, :cond_f
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/b;->C()V
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemStopped:Z
+
+    :cond_f
+    :try_start_ct
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->at:Lcom/daudio/app/dipo/service/DipoService;
+
+    if-eqz v0, :cond_ct
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->ct()V
+
+    :cond_ct
+    :try_end_ct
+    .catch Ljava/lang/Throwable; {:try_start_ct .. :try_end_ct} :catch_ct
+
+    return-void
+
+    :catch_ct
+    move-exception v0
+
+    return-void
+.end method
+A nemIdle()V 18
+.method public final nemIdle()V
+    .registers 3
+
+    iget-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemSess:Z
+
+    if-nez v0, :cond_ret
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->LOG_TAG:Ljava/lang/String;
+
+    const-string v1, "nemIdle(): no CarPlay session, ending DiPO and keeping Bluetooth"
+
+    invoke-static {v0, v1}, Lcom/daudio/app/dipo/a/a;->i(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/b;->nemDisconnect()V
+
+    :cond_ret
+    return-void
+.end method
+A nemEnsure()V 12
+.method public final nemEnsure()V
+    .registers 2
+
+    iget-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemStopped:Z
+
+    if-eqz v0, :cond_9
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/b;->B()V
+
+    :cond_9
+    return-void
+.end method
+A nemKey()V 12
+.method public final nemKey()V
+    .registers 2
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->al:Lcom/daudio/app/dipo/telechips/CarPlayService;
+
+    if-eqz v0, :nem_nokey
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/telechips/CarPlayService;->forceKeyFrame()Lcom/daudio/app/dipo/telechips/CarPlayReturn;
+
+    :nem_nokey
+    return-void
+.end method
+A nemAa()Z 18
+.method public final nemAa()Z
+    .registers 2
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->at:Lcom/daudio/app/dipo/service/DipoService;
+
+    if-eqz v0, :cond_no
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->fB()Z
+
+    move-result v0
+
+    return v0
+
+    :cond_no
+    const/4 v0, 0x0
+
+    return v0
+.end method
+A nemGo()V 18
+.method public final nemGo()V
+    .registers 2
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->ah:Lcom/daudio/app/dipo/e/u;
+
+    if-eqz v0, :cond_nu
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/u;->sessOn()V
+
+    :cond_nu
+    invoke-static {}, Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach;->post()V
+
+    return-void
+.end method
+A nemSessOn()V 21
+.method public final nemSessOn()V
+    .registers 2
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemSess:Z
+
+    # USB CarPlay while Android Auto is up: keep waiting for Yes/No
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/b;->nemAa()Z
+
+    move-result v0
+
+    if-nez v0, :cond_keep
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+
+    :cond_keep
+    return-void
+.end method
+A nemWatch()V 23
+.method public final nemWatch()V
+    .registers 3
+
+    iget v0, p0, Lcom/daudio/app/dipo/e/b;->nemGen:I
+
+    add-int/lit8 v0, v0, 0x1
+
+    iput v0, p0, Lcom/daudio/app/dipo/e/b;->nemGen:I
+
+    const/4 v1, 0x0
+
+    iput-boolean v1, p0, Lcom/daudio/app/dipo/e/b;->nemSess:Z
+
+    const/4 v1, 0x1
+
+    iput-boolean v1, p0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/e/b$Wd;->post(I)V
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/e/b$Rejoin;->post(I)V
+
+    return-void
+.end method
+A nemAddrIfNone(Ljava/lang/String;)V 15
+.method public final declared-synchronized nemAddrIfNone(Ljava/lang/String;)V
+    .registers 4
+    iget-object v0, p0, Lcom/daudio/app/dipo/e/b;->aw:Ljava/lang/String;
+    if-nez v0, :epp_have
+    if-eqz p1, :epp_have
+    invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
+    move-result v0
+    if-nez v0, :epp_have
+    iput-object p1, p0, Lcom/daudio/app/dipo/e/b;->aw:Ljava/lang/String;
+    const-string v0, "DipoService"
+    const-string v1, "dipoActivated before the phone's address: the iAP2 device's (EPP)"
+    invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :epp_have
+    return-void
+.end method
+F nemStopped:Z 1
+.field private volatile nemStopped:Z
+F nemSess:Z 1
+.field volatile nemSess:Z
+F nemGen:I 1
+.field volatile nemGen:I
+F nemWait:Z 1
+.field public volatile nemWait:Z
+F wlcpClient:Z 1
+.field public wlcpClient:Z
+E
+C Lcom/daudio/app/dipo/e/e;
+K handleMessage(Landroid/os/Message;)V
+M 3e297a02a4d1da1a 0 1
+H 204 210 202 212 2cde99c06e532ad6 0
+E
+C Lcom/daudio/app/dipo/e/g;
+K connected(ILjava/lang/String;)V
+M 295de29efbe02efd 0 3
+H 12 13 10 15 cdf838a6034e71f9 15
+const/4 v2, 0x5
+if-eq p1, v1, :np_cond_16
+if-ne p1, v2, :np_cond_99
+:np_cond_16
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+iget-object v0, v0, Lcom/daudio/app/dipo/e/a;->Q:Lcom/daudio/app/dipo/e/b;
+if-ne p1, v2, :np_cond_20
+const/4 v1, 0x1
+iput-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+goto :np_goto_24
+:np_cond_20
+const/4 v1, 0x0
+iput-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+const/4 v1, 0x1
+:np_goto_24
+H 40 40 38 42 59293d8d4210edd0 42
+const/4 v2, 0x5
+if-ne p1, v2, :cond_nem_wired
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+iget-object v0, v0, Lcom/daudio/app/dipo/e/a;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemEnsure()V
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemWatch()V
+invoke-static {v0}, Lcom/daudio/app/dipo/e/b;->c(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/telechips/CarPlayService;
+move-result-object v0
+if-eqz v0, :np_cond_95
+invoke-virtual {v0, p2}, Lcom/daudio/app/dipo/telechips/CarPlayService;->connectCarPlay(Ljava/lang/String;)Lcom/daudio/app/dipo/telechips/CarPlayReturn;
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+iget-object v0, v0, Lcom/daudio/app/dipo/e/a;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-static {v0}, Lcom/daudio/app/dipo/e/b;->a(Lcom/daudio/app/dipo/e/b;)Ljava/lang/String;
+move-result-object v0
+new-instance v1, Ljava/lang/StringBuilder;
+invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+const-string v2, "wireless connectCarPlay "
+invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+move-result-object v1
+invoke-virtual {v1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+move-result-object v1
+invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+move-result-object v1
+invoke-static {v0, v1}, Lcom/daudio/app/dipo/a/a;->i(Ljava/lang/String;Ljava/lang/String;)V
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+const/4 v1, 0x1
+const/4 v2, 0x5
+goto 40
+:cond_nem_wired
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+iget-object v0, v0, Lcom/daudio/app/dipo/e/a;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemAa()Z
+move-result v1
+if-nez v1, 40
+const/4 v1, 0x0
+iput-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+goto 40
+:np_cond_95
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+const/4 v1, 0x1
+const/4 v2, 0x5
+:np_cond_99
+H 55 56 53 57 8e903dca2f40b480 1
+goto/16 9
+K disconnected(I)V
+M 4a5a9850615d1f3c 0 1
+H 12 12 10 14 5a95f269b0057b47 4
+iget-object v0, p0, Lcom/daudio/app/dipo/e/g;->mM:Lcom/daudio/app/dipo/e/a;
+iget-object v0, v0, Lcom/daudio/app/dipo/e/a;->Q:Lcom/daudio/app/dipo/e/b;
+const/4 v1, 0x0
+iput-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+E
+C Lcom/daudio/app/dipo/e/h;
+K onServiceConnected(Landroid/content/ComponentName;Landroid/os/IBinder;)V
+M da26aa5e9d1ee124 0 1
+H 66 87 64 89 cdf9f80cd02eac06 0
+E
+C Lcom/daudio/app/dipo/e/m;
+K onNotifyDecodeFailure(Lcom/daudio/app/dipo/telechips/CarPlayScreenError;)V
+M 7b0e4c3bf4761c5c 0 1
+H 26 26 24 28 999e2bfba83b9f18 5
+sget-object v0, Lcom/daudio/app/dipo/telechips/CarPlayScreenError;->UNKNOWN:Lcom/daudio/app/dipo/telechips/CarPlayScreenError;
+if-eq p1, v0, :nem_nokey
+iget-object v0, p0, Lcom/daudio/app/dipo/e/m;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemKey()V
+:nem_nokey
+K onSessionFailed()V
+M 508bb984f29c0702 0 1
+H 1 1 0 3 c41cbb96895775d8 6
+iget-object v0, p0, Lcom/daudio/app/dipo/e/m;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-static {v0}, Lcom/daudio/app/dipo/e/b;->m(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/e/u;
+move-result-object v0
+if-eqz v0, :nem_nu
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/u;->sessEnd()V
+:nem_nu
+K onSessionFinalized(Lcom/daudio/app/dipo/telechips/CarPlayTransportType;)V
+M f5852189c7c96302 0 1
+H 63 64 61 66 750c56996b7888d2 1
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/u;->sessEnd()V
+K onSessionStarted(Lcom/daudio/app/dipo/telechips/CarPlayTransportType;)V
+M 0c1bdc6246f70d73 0 1
+H 26 26 24 28 242a1a1144a671fa 13
+iget-object v1, p0, Lcom/daudio/app/dipo/e/m;->Q:Lcom/daudio/app/dipo/e/b;
+invoke-static {v1}, Lcom/daudio/app/dipo/e/b;->m(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/e/u;
+move-result-object v0
+if-eqz v0, :nem_nu
+invoke-virtual {v1}, Lcom/daudio/app/dipo/e/b;->nemAa()Z
+move-result v2
+if-nez v2, :nem_hold
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/u;->sessOn()V
+goto :nem_nu
+:nem_hold
+const/4 v2, 0x1
+iput-boolean v2, v1, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+:nem_nu
+E
+C Lcom/daudio/app/dipo/e/u;
+A sessOn()V 9
+.method public final sessOn()V
+    .registers 2
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/u;->mSess:Z
+
+    return-void
+.end method
+A sessEnd()V 15
+.method public final sessEnd()V
+    .registers 2
+
+    monitor-enter p0
+
+    const/4 v0, 0x0
+
+    iput-boolean v0, p0, Lcom/daudio/app/dipo/e/u;->mSess:Z
+
+    monitor-exit p0
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/e/u;->disconnected()V
+
+    return-void
+.end method
+F mSess:Z 1
+.field private mSess:Z
+E
+C Lcom/daudio/app/dipo/service/DipoService;
+A panelOff()Z 59
+.method private static panelOff()Z
+    .registers 5
+
+    const/4 v0, 0x0
+
+    :try_start
+    const/4 v1, 0x1
+
+    new-array v2, v1, [I
+
+    const v3, 0x16e370
+
+    aput v3, v2, v0
+
+    new-instance v3, Ljava/util/ArrayList;
+
+    invoke-direct {v3}, Ljava/util/ArrayList;-><init>()V
+
+    invoke-static {v2, v3}, Landroid/util/EventLog;->readEvents([ILjava/util/Collection;)V
+
+    invoke-virtual {v3}, Ljava/util/ArrayList;->size()I
+
+    move-result v2
+
+    if-eqz v2, :cond_on
+
+    sub-int/2addr v2, v1
+
+    invoke-virtual {v3, v2}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Landroid/util/EventLog$Event;
+
+    invoke-virtual {v2}, Landroid/util/EventLog$Event;->getData()Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, [Ljava/lang/Object;
+
+    aget-object v2, v2, v0
+
+    check-cast v2, Ljava/lang/Integer;
+
+    invoke-virtual {v2}, Ljava/lang/Integer;->intValue()I
+
+    move-result v2
+
+    and-int/2addr v2, v1
+
+    if-nez v2, :cond_on
+
+    return v1
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :cond_on
+
+    :cond_on
+    return v0
+.end method
+K dV()Z
+M f306e2aa77bb1669 0 1
+H 9 10 7 12 27f13eb9ca8dfd3f 2
+invoke-static {}, Lcom/daudio/app/dipo/service/DipoService;->panelOff()Z
+move-result v0
+K k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+M d6a2b9b832513b86 0 1
+H 0 1 0 3 311d7b1b628e683c 1
+.method public static synthetic k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+A attachBaseContext(Landroid/content/Context;)V 31
+.method protected attachBaseContext(Landroid/content/Context;)V
+    .registers 4
+
+    # EPP: NemDisc takes CarPlay disconnect/idle/go from the other apps. Registered here, not in onCreate,
+    # so onCreate stays stock; broadcasts reach it on the main thread only after onCreate has run.
+    invoke-super {p0, p1}, Lcom/hkmc/app/HKMCService;->attachBaseContext(Landroid/content/Context;)V
+
+    new-instance v0, Landroid/content/IntentFilter;
+
+    invoke-direct {v0}, Landroid/content/IntentFilter;-><init>()V
+
+    const-string v1, "com.daudio.app.dipo.DISCONNECT_CARPLAY"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+
+    const-string v1, "com.nemesis.carplay.IDLE"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+
+    const-string v1, "com.nemesis.carplay.GO"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+
+    new-instance v1, Lcom/daudio/app/dipo/service/NemDisc;
+
+    invoke-direct {v1, p0}, Lcom/daudio/app/dipo/service/NemDisc;-><init>(Lcom/daudio/app/dipo/service/DipoService;)V
+
+    invoke-virtual {p0, v1, v0}, Landroid/content/ContextWrapper;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
+
+    return-void
+.end method
+A sendBroadcast(Landroid/content/Intent;)V 85
+.method public sendBroadcast(Landroid/content/Intent;)V
+    .registers 5
+
+    # EPP: dipoActivated (W) sends "com.daudio.app.dipo.start" and nothing else does. It gains "wired" and
+    # "name", and a bridged wireless session, whose player has no BT address, gets its phone's address
+    # instead of "" (same conditions as W's). W itself stays stock.
+    if-eqz p1, :cond_send
+
+    const-string v0, "com.daudio.app.dipo.start"
+
+    invoke-virtual {p1}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_send
+
+    const/4 v1, 0x0
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+
+    if-eqz v0, :cond_wired
+
+    iget-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+
+    :cond_wired
+    xor-int/lit8 v2, v1, 0x1
+
+    const-string v0, "wired"
+
+    invoke-virtual {p1, v0, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
+
+    const-string v0, "name"
+
+    iget-object v2, p0, Lcom/daudio/app/dipo/service/DipoService;->mDeviceName:Ljava/lang/String;
+
+    invoke-virtual {p1, v0, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+
+    if-eqz v1, :cond_send
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->K()Ljava/lang/String;
+
+    move-result-object v0
+
+    if-nez v0, :cond_send
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->gi:Lcom/daudio/app/dipo/f/c;
+
+    if-eqz v0, :cond_addr
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/f/c;->bb()Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_addr
+
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_send
+
+    :cond_addr
+    invoke-direct {p0}, Lcom/daudio/app/dipo/service/DipoService;->fN()Landroid/phoneprojection/PPManager;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_send
+
+    invoke-direct {p0}, Lcom/daudio/app/dipo/service/DipoService;->nemAddr()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Landroid/phoneprojection/PPManager;->setCPConnectedBTAddress(Ljava/lang/String;)V
+
+    :cond_send
+    invoke-super {p0, p1}, Lcom/hkmc/app/HKMCService;->sendBroadcast(Landroid/content/Intent;)V
+
+    return-void
+.end method
+A startActivity(Landroid/content/Intent;)V 61
+.method public startActivity(Landroid/content/Intent;)V
+    .registers 4
+
+    # EPP: a PhoneProjection question (e.g. "Disconnect AA and connect CarPlay?") is on top: starting
+    # DipoActivity over it pauses it, and the popup treats that as "No" before the user can answer.
+    # Every DipoActivity start goes through here, so onPlayStartCommand (a) stays stock.
+    if-eqz p1, :cond_go
+
+    invoke-virtual {p1}, Landroid/content/Intent;->getComponent()Landroid/content/ComponentName;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_go
+
+    invoke-virtual {v0}, Landroid/content/ComponentName;->getClassName()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-class v1, Lcom/daudio/app/dipo/ui/DipoActivity;
+
+    invoke-virtual {v1}, Ljava/lang/Class;->getName()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_go
+
+    invoke-virtual {p0}, Landroid/content/ContextWrapper;->getApplicationContext()Landroid/content/Context;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/i/e;->x(Landroid/content/Context;)Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_go
+
+    const-string v1, "WirelessAlertDialogActivity"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_go
+
+    sget-object v0, Lcom/daudio/app/dipo/service/DipoService;->LOG_TAG:Ljava/lang/String;
+
+    const-string v1, "startActivity() PhoneProjection popup is open: CarPlay stays behind it"
+
+    invoke-static {v0, v1}, Lcom/daudio/app/dipo/a/a;->i(Ljava/lang/String;Ljava/lang/String;)V
+
+    return-void
+
+    :cond_go
+    invoke-super {p0, p1}, Lcom/hkmc/app/HKMCService;->startActivity(Landroid/content/Intent;)V
+
+    return-void
+.end method
+A nemAddr()Ljava/lang/String; 35
+.method private nemAddr()Ljava/lang/String;
+    .registers 3
+
+    const/4 v1, 0x0
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+
+    if-eqz v0, :cond_19
+
+    iget-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+
+    if-eqz v1, :cond_19
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->in:Lcom/daudio/app/dipo/i/e;
+
+    if-eqz v0, :cond_19
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/i/e;->im()Ljava/lang/String;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_19
+
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+
+    move-result v1
+
+    if-nez v1, :cond_1b
+
+    :cond_19
+    const-string v0, ""
+
+    :cond_1b
+    return-object v0
+.end method
+A nemWlcpShow()V 18
+.method private nemWlcpShow()V
+    .registers 3
+
+    const/4 v0, 0x0
+
+    iget-object v1, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+
+    if-eqz v1, :cond_c
+
+    iget-boolean v0, v1, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+
+    if-eqz v0, :cond_c
+
+    invoke-virtual {p0}, Lcom/daudio/app/dipo/service/DipoService;->bK()V
+
+    :cond_c
+    return-void
+.end method
+K I(Z)V
+M 9078122ec9588f0e 1 4
+H 12 12 10 14 f89499b2007c6973 8
+const/4 v3, 0x0
+const/4 v1, 0x0
+iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+if-eqz v0, :np_cond_23
+iget-boolean v1, v0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+if-eqz v1, :np_cond_23
+const/4 v3, 0x1
+:np_cond_23
+H 19 20 17 22 62972c8ba67b4e45 0
+H 22 22 20 24 8b4cf1de81030fd2 2
+if-nez v3, :np_cond_39
+const/16 v0, 0xf
+H 23 23 21 25 4df5c58c43e404ad 1
+:np_cond_39
+A nemWlcpAddr()Ljava/lang/String; 9
+.method public nemWlcpAddr()Ljava/lang/String;
+    .registers 2
+
+    invoke-direct {p0}, Lcom/daudio/app/dipo/service/DipoService;->nemAddr()Ljava/lang/String;
+
+    move-result-object v0
+
+    return-object v0
+.end method
+K setDisplay(Landroid/view/SurfaceHolder;)V
+M 7aa83776eb989956 0 1
+H 17 17 15 19 1e14a6649ed8fb4f 1
+invoke-direct {p0}, Lcom/daudio/app/dipo/service/DipoService;->nemWlcpShow()V
+A nemEnsureAddr()V 12
+.method public nemEnsureAddr()V
+    .registers 3
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/DipoService;->fH:Lcom/daudio/app/dipo/e/b;
+    if-eqz v0, :epp_done
+    iget-object v1, p0, Lcom/daudio/app/dipo/service/DipoService;->in:Lcom/daudio/app/dipo/i/e;
+    if-eqz v1, :epp_done
+    invoke-virtual {v1}, Lcom/daudio/app/dipo/i/e;->im()Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/e/b;->nemAddrIfNone(Ljava/lang/String;)V
+    :epp_done
+    return-void
+.end method
+E
+N Lcom/daudio/app/dipo/service/NemDisc; com/daudio/app/dipo/service/NemDisc.smali 66
+.class final Lcom/daudio/app/dipo/service/NemDisc;
+.super Landroid/content/BroadcastReceiver;
+
+.field private final svc:Lcom/daudio/app/dipo/service/DipoService;
+
+.method constructor <init>(Lcom/daudio/app/dipo/service/DipoService;)V
+    .registers 2
+
+    invoke-direct {p0}, Landroid/content/BroadcastReceiver;-><init>()V
+
+    iput-object p1, p0, Lcom/daudio/app/dipo/service/NemDisc;->svc:Lcom/daudio/app/dipo/service/DipoService;
+
+    return-void
+.end method
+
+.method public onReceive(Landroid/content/Context;Landroid/content/Intent;)V
+    .registers 6
+
+    iget-object v0, p0, Lcom/daudio/app/dipo/service/NemDisc;->svc:Lcom/daudio/app/dipo/service/DipoService;
+
+    invoke-static {v0}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_a
+
+    const-string v1, "com.nemesis.carplay.IDLE"
+
+    invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_go
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemIdle()V
+
+    return-void
+
+    :cond_go
+    const-string v1, "com.nemesis.carplay.GO"
+
+    invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_disc
+
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemGo()V
+
+    return-void
+
+    :cond_disc
+    invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->nemDisconnect()V
+
+    :cond_a
+    return-void
+.end method
+
+C Lcom/daudio/app/dipo/service/a;
+K handleMessage(Landroid/os/Message;)V
+M dfeaf997f89d7625 0 1
+H 267 267 265 269 3c73f703c561badc 1
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->nemEnsureAddr()V
+E
+C Lcom/daudio/app/dipo/service/q;
+K a(ILjava/lang/String;)V
+M 4b960806d3b447cc 0 3
+H 228 228 226 230 b9e9ec58177e7a43 11
+const/4 v1, 0x0
+const/16 v0, 0x5
+if-ne p1, v0, :np_cond_1d1
+iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/service/DipoService;->I(Z)V
+iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+const/4 v1, 0x1
+invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/service/DipoService;->W(I)V
+const/4 v1, 0x0
+const/16 v0, 0x5
+:np_cond_1d1
+H 261 261 259 263 6f3a85457e2b72c9 6
+const/16 v1, 0x5
+if-ne p1, v1, :np_cond_21b
+iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+const/4 v1, 0x4
+invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/service/DipoService;->af(I)V
+:np_cond_21b
+H 283 284 281 286 ef4477f4ea592189 1
+goto/16 227
+K a(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+M da1bc5a1af3e83a0 0 2
+H 47 47 45 49 f23fc0d0c6269912 14
+if-nez v1, :np_cond_62
+iget-object v1, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-virtual {v1}, Lcom/daudio/app/dipo/service/DipoService;->nemWlcpAddr()Ljava/lang/String;
+move-result-object v1
+if-eqz v1, :np_cond_5f
+invoke-virtual {v1}, Ljava/lang/String;->length()I
+move-result v2
+if-nez v2, :np_cond_62
+:np_cond_5f
+const/4 v2, 0x0
+move-object v1, p1
+goto :np_goto_67
+:np_cond_62
+const/4 v2, 0x0
+H 49 49 47 51 6d4bd0df4eb636ad 1
+:np_goto_67
+K aG()V
+M b99a3ddc9d8be8e3 0 3
+H 5 5 3 7 591967b32e2c9301 13
+iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->fM()Lcom/daudio/app/dipo/service/i;
+move-result-object v1
+if-eqz v1, :nem_rg
+invoke-virtual {v1}, Lcom/daudio/app/dipo/service/i;->getTurnByTurn()I
+move-result v1
+const/4 v2, 0x1
+if-ne v1, v2, :nem_rg
+invoke-static {v0}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+move-result-object v0
+if-eqz v0, :nem_rg
+invoke-virtual {v0}, Lcom/daudio/app/dipo/e/b;->M()V
+:nem_rg
+H 90 96 88 98 c2316594aa52ee7b 0
+H 166 172 164 173 6645c41b13366e7b 0
+K onSessionStarted(Lcom/daudio/app/dipo/telechips/CarPlayTransportType;)V
+M 32df3d863b619da7 0 2
+H 7 7 5 9 6e6b7010c3bf4d4d 13
+iget-object v2, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-static {v2}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+move-result-object v2
+if-eqz v2, :do_att
+invoke-virtual {v2}, Lcom/daudio/app/dipo/e/b;->nemAa()Z
+move-result v3
+if-nez v3, :skip_att
+:do_att
+invoke-static {}, Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach;->post()V
+:skip_att
+if-eqz v2, :cond_nem
+invoke-virtual {v2}, Lcom/daudio/app/dipo/e/b;->nemSessOn()V
+:cond_nem
+H 58 58 56 60 336825c8e3588a4f 5
+sget-object v2, Lcom/daudio/app/dipo/telechips/CarPlayTransportType;->Wireless:Lcom/daudio/app/dipo/telechips/CarPlayTransportType;
+if-ne p1, v2, :cond_nemwired
+iget-object v2, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-virtual {v2, v0}, Lcom/daudio/app/dipo/service/DipoService;->Z(I)V
+:cond_nemwired
+E
+N Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach; com/daudio/app/dipo/ui/DipoActivity$NemAttach.smali 43
+.class public Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach;
+.super Ljava/lang/Object;
+
+.implements Ljava/lang/Runnable;
+
+.method constructor <init>()V
+    .registers 1
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+.method public static post()V
+    .registers 5
+
+    new-instance v0, Landroid/os/Handler;
+
+    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    new-instance v1, Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach;
+
+    invoke-direct {v1}, Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach;-><init>()V
+
+    const-wide/16 v2, 0x5dc
+
+    invoke-virtual {v0, v1, v2, v3}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+    return-void
+.end method
+
+.method public run()V
+    .registers 1
+
+    invoke-static {}, Lcom/daudio/app/dipo/ui/DipoActivity;->nemAttach()V
+
+    return-void
+.end method
+
+C Lcom/daudio/app/dipo/ui/DipoActivity;
+K setDisplay(Landroid/view/SurfaceHolder;)V
+M da51157d644dcfd3 0 1
+H 2 2 0 4 53e55347847f9f8e 1
+sput-object p0, Lcom/daudio/app/dipo/ui/DipoActivity;->nemAct:Lcom/daudio/app/dipo/ui/DipoActivity;
+K onDestroy()V
+M 0a84f71286309d74 0 1
+H 6 6 4 8 ce0dfce63060a47a 1
+sput-object v2, Lcom/daudio/app/dipo/ui/DipoActivity;->nemAct:Lcom/daudio/app/dipo/ui/DipoActivity;
+K onResume()V
+M a242adefb60cf70f 0 1
+H 21 21 19 23 949ac703b216c100 14
+invoke-static {}, Lcom/daudio/app/dipo/service/DipoService;->bC()Lcom/daudio/app/dipo/service/DipoService;
+move-result-object v0
+invoke-static {v0}, Lcom/daudio/app/dipo/service/DipoService;->k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+move-result-object v0
+if-eqz v0, :cond_nem_show
+iget-boolean v0, v0, Lcom/daudio/app/dipo/e/b;->nemWait:Z
+if-eqz v0, :cond_nem_show
+iget-object v0, p0, Lcom/daudio/app/dipo/ui/DipoActivity;->LOG_TAG:Ljava/lang/String;
+const-string v1, "no CarPlay session yet: not showing an empty screen"
+invoke-static {v0, v1}, Lcom/daudio/app/dipo/a/a;->i(Ljava/lang/String;Ljava/lang/String;)V
+invoke-super {p0}, Landroid/app/Activity;->onResume()V
+invoke-virtual {p0}, Landroid/app/Activity;->finish()V
+return-void
+:cond_nem_show
+A nemAttach()V 12
+.method static nemAttach()V
+    .registers 2
+
+    sget-object v0, Lcom/daudio/app/dipo/ui/DipoActivity;->nemAct:Lcom/daudio/app/dipo/ui/DipoActivity;
+
+    if-eqz v0, :cond_ret
+
+    invoke-direct {v0}, Lcom/daudio/app/dipo/ui/DipoActivity;->gA()V
+
+    :cond_ret
+    return-void
+.end method
+F nemAct:Lcom/daudio/app/dipo/ui/DipoActivity; 1
+.field static nemAct:Lcom/daudio/app/dipo/ui/DipoActivity;
+E
+C Lcom/daudio/app/dipo/ui/b;
+K handleMessage(Landroid/os/Message;)V
+M 17ef08ca725e26f4 4 3
+H 100 101 98 103 325fdfa6bdf4548d 1
+if-ne v0, v1, :cond_nw
+H 111 111 109 113 3a8b6cc29e79b1de 21
+invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+move-result-wide v0
+iget-wide v2, p0, Lcom/daudio/app/dipo/ui/b;->nrqT:J
+const-wide/16 v4, 0x0
+cmp-long v6, v2, v4
+if-nez v6, :np_cond_d6
+iput-wide v0, p0, Lcom/daudio/app/dipo/ui/b;->nrqT:J
+move-wide v2, v0
+:np_cond_d6
+sub-long/2addr v0, v2
+const-wide/16 v4, 0x3a98
+cmp-long v6, v0, v4
+if-gtz v6, :np_cond_ec
+invoke-static {}, Lcom/daudio/app/dipo/service/DipoService;->bC()Lcom/daudio/app/dipo/service/DipoService;
+move-result-object v0
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->o()V
+const/4 v0, 0x7
+const-wide/16 v4, 0x3e8
+invoke-virtual {p0, v0, v4, v5}, Landroid/os/Handler;->sendEmptyMessageDelayed(IJ)Z
+goto/16 9
+:np_cond_ec
+H 114 114 112 116 ea3fa815c3a25892 20
+:cond_nw
+if-nez v0, 8
+invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+move-result-wide v0
+iget-wide v2, p0, Lcom/daudio/app/dipo/ui/b;->nrqT:J
+const-wide/16 v4, 0x0
+cmp-long v6, v2, v4
+if-nez v6, :cond_nw2
+iput-wide v0, p0, Lcom/daudio/app/dipo/ui/b;->nrqT:J
+move-wide v2, v0
+:cond_nw2
+sub-long/2addr v0, v2
+const-wide/16 v4, 0x3a98
+cmp-long v6, v0, v4
+if-gtz v6, 8
+const/4 v0, 0x7
+const-wide/16 v4, 0x3e8
+invoke-virtual {p0, v0, v4, v5}, Landroid/os/Handler;->sendEmptyMessageDelayed(IJ)Z
+goto/16 9
+nop
+F nrqT:J 1
+.field private nrqT:J
+E
+D Lcom/daudio/app/dipo/a/a;
+D Lcom/daudio/app/dipo/e/a;
+D Lcom/daudio/app/dipo/e/b;
+D Lcom/daudio/app/dipo/e/g;
+D Lcom/daudio/app/dipo/e/m;
+D Lcom/daudio/app/dipo/e/u;
+D Lcom/daudio/app/dipo/f/c;
+D Lcom/daudio/app/dipo/i/e;
+D Lcom/daudio/app/dipo/service/DipoService;
+D Lcom/daudio/app/dipo/service/i;
+D Lcom/daudio/app/dipo/service/q;
+D Lcom/daudio/app/dipo/telechips/CarPlayReturn;
+D Lcom/daudio/app/dipo/telechips/CarPlayScreenError;
+D Lcom/daudio/app/dipo/telechips/CarPlayService;
+D Lcom/daudio/app/dipo/telechips/CarPlayTransportType;
+D Lcom/daudio/app/dipo/ui/DipoActivity;
+D Lcom/daudio/app/dipo/ui/b;
+R Landroid/app/Activity; finish()V
+R Landroid/app/Activity; onResume()V
+R Landroid/content/BroadcastReceiver; <init>()V
+R Landroid/content/ComponentName; getClassName()Ljava/lang/String;
+R Landroid/content/ContextWrapper; getApplicationContext()Landroid/content/Context;
+R Landroid/content/ContextWrapper; getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+R Landroid/content/ContextWrapper; registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
+R Landroid/content/ContextWrapper; sendBroadcast(Landroid/content/Intent;)V
+R Landroid/content/Intent; <init>(Ljava/lang/String;)V
+R Landroid/content/Intent; getAction()Ljava/lang/String;
+R Landroid/content/Intent; getComponent()Landroid/content/ComponentName;
+R Landroid/content/Intent; putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+R Landroid/content/Intent; putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
+R Landroid/content/IntentFilter; <init>()V
+R Landroid/content/IntentFilter; addAction(Ljava/lang/String;)V
+R Landroid/net/wifi/WifiManager; getWifiApConfiguration()Landroid/net/wifi/WifiConfiguration;
+R Landroid/net/wifi/WifiManager; isWifiApEnabled()Z
+R Landroid/net/wifi/WifiManager; setWifiApEnabledForConnectivity(Landroid/net/wifi/WifiConfiguration;Z)Z
+R Landroid/os/Handler; <init>(Landroid/os/Looper;)V
+R Landroid/os/Handler; postDelayed(Ljava/lang/Runnable;J)Z
+R Landroid/os/Handler; sendEmptyMessageDelayed(IJ)Z
+R Landroid/os/Looper; getMainLooper()Landroid/os/Looper;
+R Landroid/os/SystemClock; uptimeMillis()J
+R Landroid/phoneprojection/PPManager; setCPConnectedBTAddress(Ljava/lang/String;)V
+R Landroid/util/EventLog$Event; getData()Ljava/lang/Object;
+R Landroid/util/EventLog; readEvents([ILjava/util/Collection;)V
+R Landroid/util/Log; i(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; w(Ljava/lang/String;Ljava/lang/String;)I
+R Lcom/daudio/app/dipo/a/a; i(Ljava/lang/String;Ljava/lang/String;)V
+R Lcom/daudio/app/dipo/e/a; Q:Lcom/daudio/app/dipo/e/b;
+R Lcom/daudio/app/dipo/e/b$Rejoin; <init>(I)V
+R Lcom/daudio/app/dipo/e/b$Rejoin; cfg:Landroid/net/wifi/WifiConfiguration;
+R Lcom/daudio/app/dipo/e/b$Rejoin; gen:I
+R Lcom/daudio/app/dipo/e/b$Rejoin; later(J)V
+R Lcom/daudio/app/dipo/e/b$Rejoin; post(I)V
+R Lcom/daudio/app/dipo/e/b$Wd; <init>(I)V
+R Lcom/daudio/app/dipo/e/b$Wd; gen:I
+R Lcom/daudio/app/dipo/e/b$Wd; post(I)V
+R Lcom/daudio/app/dipo/e/b; B()V
+R Lcom/daudio/app/dipo/e/b; C()V
+R Lcom/daudio/app/dipo/e/b; K()Ljava/lang/String;
+R Lcom/daudio/app/dipo/e/b; LOG_TAG:Ljava/lang/String;
+R Lcom/daudio/app/dipo/e/b; M()V
+R Lcom/daudio/app/dipo/e/b; a(Lcom/daudio/app/dipo/e/b;)Ljava/lang/String;
+R Lcom/daudio/app/dipo/e/b; ah:Lcom/daudio/app/dipo/e/u;
+R Lcom/daudio/app/dipo/e/b; al:Lcom/daudio/app/dipo/telechips/CarPlayService;
+R Lcom/daudio/app/dipo/e/b; at:Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/e/b; aw:Ljava/lang/String;
+R Lcom/daudio/app/dipo/e/b; c(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/telechips/CarPlayService;
+R Lcom/daudio/app/dipo/e/b; m(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/e/u;
+R Lcom/daudio/app/dipo/e/b; nemAa()Z
+R Lcom/daudio/app/dipo/e/b; nemAddrIfNone(Ljava/lang/String;)V
+R Lcom/daudio/app/dipo/e/b; nemDisconnect()V
+R Lcom/daudio/app/dipo/e/b; nemEnsure()V
+R Lcom/daudio/app/dipo/e/b; nemGen:I
+R Lcom/daudio/app/dipo/e/b; nemGo()V
+R Lcom/daudio/app/dipo/e/b; nemIdle()V
+R Lcom/daudio/app/dipo/e/b; nemKey()V
+R Lcom/daudio/app/dipo/e/b; nemSess:Z
+R Lcom/daudio/app/dipo/e/b; nemSessOn()V
+R Lcom/daudio/app/dipo/e/b; nemStopped:Z
+R Lcom/daudio/app/dipo/e/b; nemWait:Z
+R Lcom/daudio/app/dipo/e/b; nemWatch()V
+R Lcom/daudio/app/dipo/e/b; wlcpClient:Z
+R Lcom/daudio/app/dipo/e/g; mM:Lcom/daudio/app/dipo/e/a;
+R Lcom/daudio/app/dipo/e/m; Q:Lcom/daudio/app/dipo/e/b;
+R Lcom/daudio/app/dipo/e/u; disconnected()V
+R Lcom/daudio/app/dipo/e/u; mSess:Z
+R Lcom/daudio/app/dipo/e/u; sessEnd()V
+R Lcom/daudio/app/dipo/e/u; sessOn()V
+R Lcom/daudio/app/dipo/f/c; bb()Ljava/lang/String;
+R Lcom/daudio/app/dipo/i/e; im()Ljava/lang/String;
+R Lcom/daudio/app/dipo/i/e; x(Landroid/content/Context;)Ljava/lang/String;
+R Lcom/daudio/app/dipo/service/DipoService; I(Z)V
+R Lcom/daudio/app/dipo/service/DipoService; LOG_TAG:Ljava/lang/String;
+R Lcom/daudio/app/dipo/service/DipoService; W(I)V
+R Lcom/daudio/app/dipo/service/DipoService; Z(I)V
+R Lcom/daudio/app/dipo/service/DipoService; af(I)V
+R Lcom/daudio/app/dipo/service/DipoService; bC()Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/service/DipoService; bK()V
+R Lcom/daudio/app/dipo/service/DipoService; ct()V
+R Lcom/daudio/app/dipo/service/DipoService; fB()Z
+R Lcom/daudio/app/dipo/service/DipoService; fH:Lcom/daudio/app/dipo/e/b;
+R Lcom/daudio/app/dipo/service/DipoService; fM()Lcom/daudio/app/dipo/service/i;
+R Lcom/daudio/app/dipo/service/DipoService; fN()Landroid/phoneprojection/PPManager;
+R Lcom/daudio/app/dipo/service/DipoService; gi:Lcom/daudio/app/dipo/f/c;
+R Lcom/daudio/app/dipo/service/DipoService; in:Lcom/daudio/app/dipo/i/e;
+R Lcom/daudio/app/dipo/service/DipoService; k(Lcom/daudio/app/dipo/service/DipoService;)Lcom/daudio/app/dipo/e/b;
+R Lcom/daudio/app/dipo/service/DipoService; mDeviceName:Ljava/lang/String;
+R Lcom/daudio/app/dipo/service/DipoService; nemAddr()Ljava/lang/String;
+R Lcom/daudio/app/dipo/service/DipoService; nemEnsureAddr()V
+R Lcom/daudio/app/dipo/service/DipoService; nemWlcpAddr()Ljava/lang/String;
+R Lcom/daudio/app/dipo/service/DipoService; nemWlcpShow()V
+R Lcom/daudio/app/dipo/service/DipoService; o()V
+R Lcom/daudio/app/dipo/service/DipoService; panelOff()Z
+R Lcom/daudio/app/dipo/service/NemDisc; <init>(Lcom/daudio/app/dipo/service/DipoService;)V
+R Lcom/daudio/app/dipo/service/NemDisc; svc:Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/service/i; getTurnByTurn()I
+R Lcom/daudio/app/dipo/service/q; R:Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/telechips/CarPlayScreenError; UNKNOWN:Lcom/daudio/app/dipo/telechips/CarPlayScreenError;
+R Lcom/daudio/app/dipo/telechips/CarPlayService; connectCarPlay(Ljava/lang/String;)Lcom/daudio/app/dipo/telechips/CarPlayReturn;
+R Lcom/daudio/app/dipo/telechips/CarPlayService; forceKeyFrame()Lcom/daudio/app/dipo/telechips/CarPlayReturn;
+R Lcom/daudio/app/dipo/telechips/CarPlayTransportType; Wireless:Lcom/daudio/app/dipo/telechips/CarPlayTransportType;
+R Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach; <init>()V
+R Lcom/daudio/app/dipo/ui/DipoActivity$NemAttach; post()V
+R Lcom/daudio/app/dipo/ui/DipoActivity; LOG_TAG:Ljava/lang/String;
+R Lcom/daudio/app/dipo/ui/DipoActivity; gA()V
+R Lcom/daudio/app/dipo/ui/DipoActivity; nemAct:Lcom/daudio/app/dipo/ui/DipoActivity;
+R Lcom/daudio/app/dipo/ui/DipoActivity; nemAttach()V
+R Lcom/daudio/app/dipo/ui/b; nrqT:J
+R Lcom/hkmc/app/HKMCService; attachBaseContext(Landroid/content/Context;)V
+R Lcom/hkmc/app/HKMCService; sendBroadcast(Landroid/content/Intent;)V
+R Lcom/hkmc/app/HKMCService; startActivity(Landroid/content/Intent;)V
+R Ljava/lang/Class; getName()Ljava/lang/String;
+R Ljava/lang/Integer; intValue()I
+R Ljava/lang/Object; <init>()V
+R Ljava/lang/String; contains(Ljava/lang/CharSequence;)Z
+R Ljava/lang/String; equals(Ljava/lang/Object;)Z
+R Ljava/lang/String; isEmpty()Z
+R Ljava/lang/String; length()I
+R Ljava/lang/StringBuilder; <init>()V
+R Ljava/lang/StringBuilder; append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+R Ljava/lang/StringBuilder; toString()Ljava/lang/String;
+R Ljava/util/ArrayList; <init>()V
+R Ljava/util/ArrayList; get(I)Ljava/lang/Object;
+R Ljava/util/ArrayList; size()I

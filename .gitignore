@@ -44,6 +44,8 @@ NEMESIS Source/packages/enhanced.projection/files/dex/
 # EPP's patch is published as its delta (our edits, applied to the unit's own apps), with overrides,
 # resource maps and the fingerprint pack (names and body hashes, no code); the full smali pack stays out.
 NEMESIS Source/packages/enhanced.projection/native/porter/
+NEMESIS Source/packages/projection.*/native/porter/
+NEMESIS Source/packages/projection.carplay-aa/files/lib*.so
 NEMESIS Source/tests/door_volume.sh
 NEMESIS Source/tests/emu_nemesis_flow.*
 NEMESIS Source/tests/emu_coexist/

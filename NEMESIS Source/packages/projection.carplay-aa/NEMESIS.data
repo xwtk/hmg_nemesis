@@ -1,0 +1,97 @@
+[nemesis]
+version=1.3
+id=projection.carplay-aa
+name=Wireless CarPlay and Improved Android Auto
+type=application
+package-version=1.0.0
+short-desc="Wireless CarPlay and a steadier Android Auto."
+detailed-desc="Wireless CarPlay and Improved Android Auto:
+- Wireless CarPlay
+- Android Auto and CarPlay sessions that recover from drops and freezes
+Turn-by-turn on the cluster and HUD is its own package (projection.turn-by-turn)."
+changelog="From Enhanced Phone Projection 3.1.2, with two crash fixes."
+os=any
+models=any
+; enhanced.projection 3.x patches the same methods; a later enhanced.projection depends on this one instead
+depends=usb-handler@>=1.17.2,wireless.projection@>=2.0.2,!wireless.carplay.aa,!enhanced.projection@<=3.99
+preinstall=scripts/pre.sh
+
+; Enhanced Phone Projection 3.1.2 without its turn-by-turn edits (projection.turn-by-turn), plus:
+; - DiPO: dipoActivated no longer crashes when wireless CarPlay starts before the phone's Bluetooth address is
+;   known: service/a.handleMessage gives the player the iAP2 device's address first (nemEnsureAddr,
+;   e/b.nemAddrIfNone). Contributed on feature/epp-ewf.
+; - Iap2: onSendConnected logs and skips a listener that throws a RuntimeException instead of ending the
+;   iAP2 server. Contributed on feature/epp-ewf.
+; - overrides and .ref files for CEEV CAN 250818 (feature/epp-ewf); the .ref files need NEMESIS 1.17.3.
+; Native sources: enhanced.projection/native (converter.c, livepatch/).
+[app.0]
+kind=sh
+path=bin/status.sh
+uid=root
+
+[patch.1]
+target=/system/app/HKMC_DiPO.odex
+engine=dex
+app=HKMC_DiPO
+pack=files/porter
+stop=com.daudio.app.dipo
+
+[patch.2]
+target=/system/app/Iap2ServerApp.odex
+engine=dex
+app=Iap2ServerApp
+pack=files/porter
+stop=com.tcc.iap2server
+
+[patch.3]
+target=/system/app/Bluetooth.odex
+engine=dex
+app=Bluetooth
+pack=files/porter
+stop=com.android.bluetooth
+
+[patch.4]
+target=/system/app/PhoneProjection.odex
+engine=dex
+app=PhoneProjection
+pack=files/porter
+stop=com.daudio.app.phoneprojection
+
+[patch.5]
+target=/system/app/HKMC_GPM.odex
+engine=dex
+app=HKMC_GPM
+pack=files/porter
+
+[patch.6]
+target=/system/lib/libCarPlayCore.so
+engine=exec
+tool=bin/lp-lib
+args=core
+stop=com.daudio.app.dipo
+
+[patch.7]
+target=/system/lib/libCarPlayAudio.so
+engine=exec
+tool=bin/lp-lib
+args=audio
+stop=com.daudio.app.dipo
+
+[patch.8]
+target=/system/lib/libCarPlayUtils.so
+engine=exec
+tool=bin/lp-lib
+args=utils
+stop=com.daudio.app.dipo
+
+[file.1]
+target=/system/lib/libCarPlayConverter.so
+source=files/libCarPlayConverter.so
+
+[prop.1]
+key=persist.sys.iap2.wifi
+value=t
+
+[prop.2]
+key=persist.sys.iap2.btconnection
+value=t

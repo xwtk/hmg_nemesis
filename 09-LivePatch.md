@@ -2,7 +2,7 @@
 
 LivePatch is how the NEMESIS Debugging Execution Interface changes files and properties that ship with the head unit. Nothing under `/system` is rewritten. The patched copy lives on `/data` and is mounted over the stock file. Uninstalling a package unmounts it, and the stock file is in view again.
 
-LivePatch is part of NEMESIS 1.17 and later. The packages `adb.tcp`, `wireless.projection`, `voicehandler.vr-gates`, `carplay.session` and `enhanced.projection` use it.
+LivePatch is part of NEMESIS 1.17 and later. The packages `adb.tcp`, `wireless.projection`, `voicehandler.vr-gates`, `carplay.session`, `enhanced.projection`, `projection.carplay-aa`, `projection.turn-by-turn` and `projection.wifi-recovery` use it.
 
 ---
 

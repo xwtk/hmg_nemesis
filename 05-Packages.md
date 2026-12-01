@@ -190,6 +190,14 @@ Worked examples in the source tree: `examples/package-hello/`, `examples/package
 
 Packages that change files or properties already on the head unit (`adb.tcp`, `wireless.projection`, `voicehandler.vr-gates`, `carplay.session`, `enhanced.projection`) do it with LivePatch: `[patch.N]`, `[file.N]` and `[prop.N]` sections in `NEMESIS.data`. `/system` is not written, and no hook backs up or restores live files. See [09 - LivePatch](09-LivePatch.md). Their 1.x releases edited `/system` in place and kept a copy in `/data/nemesis/backup/<id>/`. The 2.x `preinstall` refuses to install while that backup exists, so uninstall the 1.x copy first. `carplay.session` is built for firmware 260507. `projection.tbt` is deprecated and removed; `enhanced.projection` covers it.
 
+`enhanced.projection` 3.x is being split into packages that stack:
+
+- `projection.carplay-aa` (Wireless CarPlay and Improved Android Auto) is the base.
+- `projection.turn-by-turn` (Turn-by-Turn Navigation Projection) needs the base.
+- `projection.wifi-recovery` (Phone Projection after Wi-Fi Use) needs only the base.
+
+Each one ports on the output of the one below it. None of them installs next to `enhanced.projection` 3.x, so uninstall that first.
+
 ### 5.2 Zip
 
 ```bash

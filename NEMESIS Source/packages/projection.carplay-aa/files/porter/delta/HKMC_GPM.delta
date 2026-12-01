@@ -1,0 +1,18 @@
+C Lcom/google/android/projection/sink/e/a;
+K m(Lcom/google/android/projection/sink/e/a;)V
+M 0c62cac2358a03fd 0 1
+H 6 6 4 8 acd7a133e91dc0fe 8
+iget-object v0, p0, Lcom/google/android/projection/sink/e/a;->mService:Lcom/google/android/projection/service/GalReceiverService;
+invoke-virtual {v0}, Lcom/google/android/projection/service/GalReceiverService;->isGpmBtConnected()Z
+move-result v0
+if-nez v0, :cond_done
+const/4 v0, 0x1
+const/4 v1, 0x0
+invoke-direct {p0, v0, v1}, Lcom/google/android/projection/sink/e/a;->a(ZI)V
+:cond_done
+E
+D Lcom/google/android/projection/service/GalReceiverService;
+D Lcom/google/android/projection/sink/e/a;
+R Lcom/google/android/projection/service/GalReceiverService; isGpmBtConnected()Z
+R Lcom/google/android/projection/sink/e/a; a(ZI)V
+R Lcom/google/android/projection/sink/e/a; mService:Lcom/google/android/projection/service/GalReceiverService;

@@ -1,0 +1,295 @@
+C Lcom/tcc/iap2server/Iap2Service$1;
+K onReceive(Landroid/content/Context;Landroid/content/Intent;)V
+M 487d8cee4cbc0126 0 3
+H 136 136 134 138 c015dd65dccc7a6d 15
+const-string v3, "comp"
+const/4 v4, -0x1
+invoke-virtual {p2, v3, v4}, Landroid/content/Intent;->getIntExtra(Ljava/lang/String;I)I
+move-result v3
+if-lez v3, :np_cond_127
+const-string v4, "serial"
+invoke-virtual {p2, v4}, Landroid/content/Intent;->getStringExtra(Ljava/lang/String;)Ljava/lang/String;
+move-result-object v4
+iget-object v5, p0, Lcom/tcc/iap2server/Iap2Service$1;->this$0:Lcom/tcc/iap2server/Iap2Service;
+if-eqz v4, :np_cond_122
+invoke-static {v5, v4}, Lcom/tcc/iap2server/Iap2Service;->access$500(Lcom/tcc/iap2server/Iap2Service;Ljava/lang/String;)V
+:np_cond_122
+invoke-static {v5, v3}, Lcom/tcc/iap2server/Iap2Service;->access$600(Lcom/tcc/iap2server/Iap2Service;I)V
+goto/16 38
+:np_cond_127
+H 145 146 143 148 2cd2b870f21d3625 1
+if-eqz v3, :np_cond_162
+H 171 171 169 172 cc8f090b988cff11 21
+:np_cond_162
+invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+move-result-object v3
+const-string v4, "android.bluetooth.device.action.ACL_DISCONNECTED"
+invoke-virtual {v3, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+move-result v4
+if-eqz v4, :np_cond_186
+const-string v4, "android.bluetooth.device.extra.DEVICE"
+invoke-virtual {p2, v4}, Landroid/content/Intent;->getParcelableExtra(Ljava/lang/String;)Landroid/os/Parcelable;
+move-result-object v0
+if-eqz v0, :np_cond_186
+check-cast v0, Landroid/bluetooth/BluetoothDevice;
+invoke-virtual {v0}, Landroid/bluetooth/BluetoothDevice;->getVendor()I
+move-result v1
+const/16 v2, 0x4c
+if-ne v1, v2, :np_cond_186
+iget-object v1, p0, Lcom/tcc/iap2server/Iap2Service$1;->this$0:Lcom/tcc/iap2server/Iap2Service;
+const/4 v2, 0x3
+invoke-static {v1, v2}, Lcom/tcc/iap2server/Iap2Service;->access$700(Lcom/tcc/iap2server/Iap2Service;I)V
+:np_cond_186
+return-void
+E
+C Lcom/tcc/iap2server/Iap2Service;
+K OnSendWifiInformation()V
+M 2a287f12c90a642a 0 6
+H 36 36 34 38 21a39a2339288947 24
+if-eqz v1, :np_cond_47
+invoke-virtual {v1}, Ljava/lang/String;->length()I
+move-result v2
+if-nez v2, :np_cond_58
+:np_cond_47
+iget-object v1, v10, Landroid/net/wifi/WifiConfiguration;->SSID:Ljava/lang/String;
+invoke-static {v1}, Lcom/tcc/iap2server/Iap2Service;->stripWifiSsid(Ljava/lang/String;)Ljava/lang/String;
+move-result-object v1
+if-eqz v1, :np_cond_8b
+invoke-virtual {v1}, Ljava/lang/String;->length()I
+move-result v2
+if-eqz v2, :np_cond_8b
+iget-object v3, v10, Landroid/net/wifi/WifiConfiguration;->preSharedKey:Ljava/lang/String;
+goto :np_goto_5a
+:np_cond_58
+iget-object v3, v10, Landroid/net/wifi/WifiConfiguration;->ConnectivityPSK:Ljava/lang/String;
+:np_goto_5a
+const/4 v2, 0x0
+const/4 v4, 0x0
+if-eqz v3, :np_cond_62
+invoke-virtual {v3}, Ljava/lang/String;->length()I
+move-result v4
+:np_cond_62
+if-eqz v4, :np_cond_65
+H 37 38 35 40 1b5ba1f251b5fd10 1
+:np_cond_65
+H 39 41 37 43 f57f1734f05ad620 12
+const/4 v6, 0x0
+const-string v8, "OnSendWifiInformation send "
+new-instance v9, Ljava/lang/StringBuilder;
+invoke-direct {v9}, Ljava/lang/StringBuilder;-><init>()V
+invoke-virtual {v9, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+move-result-object v9
+invoke-virtual {v9, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+move-result-object v9
+invoke-virtual {v9}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+move-result-object v8
+const-string v9, "Iap2Service"
+invoke-static {v9, v8}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+H 50 50 48 52 4193257fc49051f9 5
+:np_cond_8b
+const-string v0, "Iap2Service"
+const-string v1, "OnSendWifiInformation ConnectivitySSID empty"
+invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+goto 45
+H 74 75 72 77 41b17198299fe7b5 1
+goto/16 33
+H 80 84 78 86 ebc428b1ea8709a1 1
+goto/16 33
+A stripWifiSsid(Ljava/lang/String;)Ljava/lang/String; 42
+.method private static stripWifiSsid(Ljava/lang/String;)Ljava/lang/String;
+    .registers 4
+
+    if-eqz p0, :cond_21
+
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+
+    move-result v0
+
+    const/4 v1, 0x2
+
+    if-lt v0, v1, :cond_21
+
+    const/4 v1, 0x0
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->charAt(I)C
+
+    move-result v1
+
+    const/16 v2, 0x22
+
+    if-ne v1, v2, :cond_21
+
+    add-int/lit8 v1, v0, -0x1
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->charAt(I)C
+
+    move-result v1
+
+    if-ne v1, v2, :cond_21
+
+    const/4 v1, 0x1
+
+    add-int/lit8 v0, v0, -0x1
+
+    invoke-virtual {p0, v1, v0}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+
+    move-result-object p0
+
+    :cond_21
+    return-object p0
+.end method
+K updateWirelessCarplayStatus(Ljava/lang/Object;)V
+M 8d4ec9088277eecc 8 2
+H 1 1 0 3 7abf976d99eff019 7
+const/4 v2, 0x0
+const/4 v3, 0x0
+const/4 v4, 0x0
+const/4 v5, 0x0
+const/4 v6, 0x0
+const/4 v7, 0x0
+const/4 v8, 0x0
+H 5 5 3 7 8bb5d1050f25e97a 51
+invoke-virtual {v0}, Lcom/tcc/iap2/Iap2NotiMsg;->getItemGroup()Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
+move-result-object v1
+if-eqz v1, :np_cond_56
+invoke-virtual {v1}, Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;->getItemCnt()I
+move-result v2
+:np_goto_1b
+if-ge v3, v2, :np_cond_56
+invoke-virtual {v1, v3}, Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;->getObjItem(I)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem;
+move-result-object v4
+if-eqz v4, :np_cond_53
+invoke-virtual {v4}, Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem;->getItemId()I
+move-result v5
+if-nez v5, :np_cond_53
+invoke-virtual {v4}, Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem;->getItemIntArray()[I
+move-result-object v6
+if-eqz v6, :np_cond_56
+array-length v5, v6
+if-lez v5, :np_cond_56
+const/4 v5, 0x0
+aget v5, v6, v5
+const/4 v7, 0x1
+if-ne v5, v7, :cond_unavail
+const-string v4, "Iap2Service"
+const-string v8, "DeviceWirelessCarPlayStatus available, send Wi-Fi"
+invoke-static {v4, v8}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+:np_try_start_3f
+const/4 v5, 0x0
+const/16 v7, 0xc
+const/4 v4, 0x0
+const/4 v3, 0x0
+invoke-static {v5, v7, v4, v3}, Landroid/os/Message;->obtain(Landroid/os/Handler;III)Landroid/os/Message;
+move-result-object v8
+sget-object v4, Lcom/tcc/iap2server/Iap2Service;->mMsgQueue:Ljava/util/concurrent/BlockingQueue;
+invoke-interface {v4, v8}, Ljava/util/concurrent/BlockingQueue;->put(Ljava/lang/Object;)V
+:np_try_end_4d
+.catch Ljava/lang/InterruptedException; {:np_try_start_3f .. :np_try_end_4d} :np_catch_4e
+return-void
+:np_catch_4e
+move-exception v8
+invoke-virtual {v8}, Ljava/lang/InterruptedException;->printStackTrace()V
+return-void
+:np_cond_53
+add-int/lit8 v3, v3, 0x1
+goto :np_goto_1b
+:cond_unavail
+const-string v4, "Iap2Service"
+const-string v8, "DeviceWirelessCarPlayStatus unavailable, CarPlay idle"
+invoke-static {v4, v8}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+const-string v8, "com.nemesis.carplay.IDLE"
+invoke-static {v8}, Lcom/tcc/iap2server/Iap2Service;->nemCpStatus(Ljava/lang/String;)V
+:np_cond_56
+A nemCpStatus(Ljava/lang/String;)V 25
+.method private static nemCpStatus(Ljava/lang/String;)V
+    .registers 4
+
+    sget v0, Lcom/tcc/iap2server/Iap2Service;->mComponent:I
+
+    const/4 v1, 0x5
+
+    if-ne v0, v1, :cond_ret
+
+    sget-object v0, Lcom/tcc/iap2server/Iap2Service;->mContext:Landroid/content/Context;
+
+    if-eqz v0, :cond_ret
+
+    :try_start
+    new-instance v1, Landroid/content/Intent;
+
+    invoke-direct {v1, p0}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, v1}, Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;)V
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :cond_ret
+
+    :cond_ret
+    return-void
+.end method
+K onCreate()V
+M 34be12457be3bdaa 0 1
+H 101 101 99 103 9ff15693dfff55ef 2
+const-string v3, "android.bluetooth.device.action.ACL_DISCONNECTED"
+invoke-virtual {v1, v3}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+K onSendConnected(ILcom/tcc/iap2/IIap2Listener;Ljava/lang/String;)V
+M 2fa08c4bea876d0c 0 2
+H 31 31 29 33 c24484332b307286 1
+.catch Ljava/lang/RuntimeException; {27 .. 29} :epp_catch_rt1
+H 38 38 36 39 75f2387c84c71981 6
+:epp_catch_rt1
+move-exception v1
+const-string v2, "Iap2Service"
+const-string v3, "onSendConnected: the listener threw (EPP)"
+invoke-static {v2, v3, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+goto 32
+K onSendConnected(ILjava/lang/String;)V
+M 031c834f70b648c6 0 2
+H 94 94 92 96 e9276750153503d5 1
+.catch Ljava/lang/RuntimeException; {90 .. 92} :epp_catch_rt
+H 109 109 107 110 9ad7a5b3ae5d7f2b 6
+:epp_catch_rt
+move-exception v1
+const-string v4, "Iap2Service"
+const-string v6, "onSendConnected: a listener threw, going on with the next (EPP)"
+invoke-static {v4, v6, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+goto 63
+E
+D Lcom/tcc/iap2server/Iap2Service$1;
+D Lcom/tcc/iap2server/Iap2Service;
+R Landroid/bluetooth/BluetoothDevice; getVendor()I
+R Landroid/content/Context; sendBroadcast(Landroid/content/Intent;)V
+R Landroid/content/Intent; <init>(Ljava/lang/String;)V
+R Landroid/content/Intent; getAction()Ljava/lang/String;
+R Landroid/content/Intent; getIntExtra(Ljava/lang/String;I)I
+R Landroid/content/Intent; getParcelableExtra(Ljava/lang/String;)Landroid/os/Parcelable;
+R Landroid/content/Intent; getStringExtra(Ljava/lang/String;)Ljava/lang/String;
+R Landroid/content/IntentFilter; addAction(Ljava/lang/String;)V
+R Landroid/net/wifi/WifiConfiguration; SSID:Ljava/lang/String;
+R Landroid/net/wifi/WifiConfiguration; preSharedKey:Ljava/lang/String;
+R Landroid/os/Message; obtain(Landroid/os/Handler;III)Landroid/os/Message;
+R Landroid/util/Log; e(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; i(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; getItemCnt()I
+R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; getObjItem(I)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem;
+R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem; getItemId()I
+R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem; getItemIntArray()[I
+R Lcom/tcc/iap2/Iap2NotiMsg; getItemGroup()Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
+R Lcom/tcc/iap2server/Iap2Service$1; this$0:Lcom/tcc/iap2server/Iap2Service;
+R Lcom/tcc/iap2server/Iap2Service; access$500(Lcom/tcc/iap2server/Iap2Service;Ljava/lang/String;)V
+R Lcom/tcc/iap2server/Iap2Service; access$600(Lcom/tcc/iap2server/Iap2Service;I)V
+R Lcom/tcc/iap2server/Iap2Service; access$700(Lcom/tcc/iap2server/Iap2Service;I)V
+R Lcom/tcc/iap2server/Iap2Service; mComponent:I
+R Lcom/tcc/iap2server/Iap2Service; mContext:Landroid/content/Context;
+R Lcom/tcc/iap2server/Iap2Service; mMsgQueue:Ljava/util/concurrent/BlockingQueue;
+R Lcom/tcc/iap2server/Iap2Service; nemCpStatus(Ljava/lang/String;)V
+R Lcom/tcc/iap2server/Iap2Service; stripWifiSsid(Ljava/lang/String;)Ljava/lang/String;
+R Ljava/lang/InterruptedException; printStackTrace()V
+R Ljava/lang/String; charAt(I)C
+R Ljava/lang/String; equals(Ljava/lang/Object;)Z
+R Ljava/lang/String; length()I
+R Ljava/lang/String; substring(II)Ljava/lang/String;
+R Ljava/lang/StringBuilder; <init>()V
+R Ljava/lang/StringBuilder; append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+R Ljava/lang/StringBuilder; toString()Ljava/lang/String;
+R Ljava/util/concurrent/BlockingQueue; put(Ljava/lang/Object;)V
