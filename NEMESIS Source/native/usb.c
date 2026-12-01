@@ -44,6 +44,8 @@ int cmd_remount(int argc, char **argv) {
     /* A writer that asks for it gets the real directories under LivePatch's read-only farms. Any `ro`
      * puts them back (nothing to do when none stepped aside), so a plain `ro` can't leave them down. */
     if (rw && bypass) lp_step_aside("nemesis remount rw --bypass-livepatch");
+    /* A pre-1.2 package's hook (pkg.c run_hook_script) gets the real dirs too, and its hook end rebuilds the farms. */
+    else if (rw && getenv("NEMESIS_LEGACY_HOOK")) lp_step_aside("a pre-1.2 package hook");
     if (!rw) lp_step_back("nemesis remount ro");
     if (remount_system(rw) != 0) {
         fprintf(stderr, "remount /system %s failed\n", rw ? "rw" : "ro");
@@ -97,8 +99,10 @@ int cmd_root(int argc, char **argv) {
     }
     if (uid == 0 && have_c && cmd[0]) {
         int rw = 1;
-        if (looks_like_sys_remount(cmd, &rw))
+        if (looks_like_sys_remount(cmd, &rw)) {
+            if (rw && getenv("NEMESIS_LEGACY_HOOK")) lp_step_aside("a pre-1.2 package hook");
             return remount_system(rw) == 0 ? 0 : 1;
+        }
     }
     setgid(gid);
     setuid(uid);

@@ -618,16 +618,32 @@ static int stop_pkg_services(const char *id) {
     return 0;
 }
 
+/* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
+ * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
+ * (NEMESIS_LEGACY_HOOK, usb.c), and they are rebuilt from the real dirs once the hook is done. */
+static int run_hook_script(const ini_file *ini, const char *script, const char *root, const char *key) {
+    const char *v = ini_get(ini, "nemesis", "version");
+    int legacy = ver_cmp(v && *v ? v : "1.0", "1.2") < 0, rc;
+    if (legacy) setenv("NEMESIS_LEGACY_HOOK", "1", 1);
+    lp_hook_watch(key, 0);
+    rc = run_script(script, root, "root");
+    if (!legacy) {
+        lp_hook_watch(key, 1);
+        return rc;
+    }
+    unsetenv("NEMESIS_LEGACY_HOOK");
+    /* Writing /system is what such a hook is for, and a rebuilt farm looks changed: nothing to report. */
+    lp_hook_watch(key, 2);
+    if (lp_aside_active()) lp_step_back("a pre-1.2 package hook");
+    return rc;
+}
+
 static int run_named_hook(const ini_file *ini, const char *root, const char *key) {
     char script[MAX_PATH];
     const char *rel = ini_get(ini, "nemesis", key);
     if (!hook_path(script, sizeof(script), root, rel)) return 0;
-    int rc;
     log_msg("hook %s -> %s", key, script);
-    lp_hook_watch(key, 0);
-    rc = run_script(script, root, "root");
-    lp_hook_watch(key, 1);
-    return rc;
+    return run_hook_script(ini, script, root, key);
 }
 
 /* force: carry on when preuninstall or pm uninstall fails. Without it the
@@ -683,9 +699,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
         if (hook_path(script, sizeof(script), root, rel) && is_file(script)) {
             snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, id);
             copy_file(script, tmpun, 0755);
-            lp_hook_watch("postuninstall", 0);
-            run_script(tmpun, root, "root");
-            lp_hook_watch("postuninstall", 1);
+            run_hook_script(&ini, tmpun, root, "postuninstall");
             unlink(tmpun);
         }
         ini_free(&ini);
@@ -1036,6 +1050,8 @@ static void print_meta(const pkg_meta *m) {
     printf("short-desc=%s\n", esc);
     meta_escape_field(m->detailed_desc, esc, sizeof(esc));
     printf("detailed-desc=%s\n", esc);
+    meta_escape_field(m->changelog, esc, sizeof(esc));
+    printf("changelog=%s\n", esc);
     printf("depends=%s\nos=%s\nmodels=%s\n", m->depends, m->os, m->models);
 }
 

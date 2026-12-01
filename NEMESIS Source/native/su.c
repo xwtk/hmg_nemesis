@@ -252,6 +252,8 @@ static void serve_client(int fd) {
         return;
     }
     log_msg("su uid=%d op=%s", (int)uid, argv[0]);
+    /* main() forwards here when it cannot mount; this mark stops a capless daemon from looping. */
+    setenv("NEMESIS_VIA_DAEMON", "1", 1);
     if ((flags & 1u) && want_interactive((int)argc, argv))
         run_interactive(fd, (int)argc, argv);
     else

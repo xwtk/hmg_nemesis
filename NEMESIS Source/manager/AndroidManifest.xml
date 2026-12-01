@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.nemesis.manager"
-    android:versionCode="30"
-    android:versionName="1.17.2">
+    android:versionCode="31"
+    android:versionName="1.17.3">
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -64,6 +64,17 @@
         <activity
             android:name=".AdbActivity"
             android:theme="@style/Hkmc" />
+        <activity
+            android:name=".LauncherItemsActivity"
+            android:theme="@style/Hkmc" />
+        <!-- Opened by the launcher stubs (Stubs.java): the Manager, or a package's launch entry. -->
+        <activity
+            android:name=".TileActivity"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
         <service
             android:name=".UpdateService"
             android:exported="false" />

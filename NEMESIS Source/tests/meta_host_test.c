@@ -152,6 +152,12 @@ static void test_meta(void) {
     snprintf(text, sizeof(text), "[nemesis]\nid=x\nshort-desc=\"%s\\\"\"\n", longs);
     CHECK(parse(text, &ini, &m, err, sizeof(err)) != 0 && strstr(err, "short-desc"), "65 chars rejected");
     ini_free(&ini);
+    snprintf(text, sizeof(text), "[nemesis]\nid=x\nchangelog=\"%s\"\n", longs);
+    CHECK(parse(text, &ini, &m, err, sizeof(err)) == 0 && !strcmp(m.changelog, longs), "changelog 64 chars ok: %s", err);
+    ini_free(&ini);
+    snprintf(text, sizeof(text), "[nemesis]\nid=x\nchangelog=\"%s\\\"\"\n", longs);
+    CHECK(parse(text, &ini, &m, err, sizeof(err)) != 0 && strstr(err, "changelog"), "changelog 65 chars rejected");
+    ini_free(&ini);
     {
         char utf[200] = "";
         for (i = 0; i < 64; i++) strcat(utf, "\xc3\xa9");

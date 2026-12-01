@@ -21,7 +21,13 @@ keystore:
 		-storepass $(PASS) -keypass $(PASS) \
 		-dname 'CN=NEMESIS,O=NEMESIS,C=US'
 
-res.apk: AndroidManifest.xml $(shell find res -type f)
+# Show in launcher: the stub template and its signing key (see ../stubs/market/build.sh).
+STUB := res/raw/stub_apk
+$(STUB): $(shell find ../stubs/market -type f)
+	mkdir -p res/raw
+	bash ../stubs/market/build.sh res/raw
+
+res.apk: AndroidManifest.xml $(STUB) $(shell find res -type f)
 	mkdir -p gen
 	$(AAPT) package -f -M AndroidManifest.xml -S res -I $(ANDROID_JAR) \
 		-F res.apk -J gen --custom-package com.nemesis.manager

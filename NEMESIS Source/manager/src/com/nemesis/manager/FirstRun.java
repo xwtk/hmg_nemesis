@@ -1,0 +1,92 @@
+package com.nemesis.manager;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+
+/** The one-time questions (block OTA, disable SELinux, show in launcher): asked one after another, each until
+ *  it is answered once, here or in Settings. Every answer ends on the same note that Settings
+ *  can change it, then the next question follows. */
+final class FirstRun {
+    static final String EXTRA = "first_run";
+    private static final String PREFS = "flags";
+    private static final String PREFIX = "choice_";
+    /** 1.17.2 and older asked about OTA once per version and kept that here. */
+    private static final String OLD_OTA_ASKED = "ota_asked_version";
+
+    /** key, DialogActivity mode, in the order they are asked. */
+    private static final String[][] ASKS = {
+            {"ota", "confirm_ota_block"},
+            {"selinux", "confirm_selinux_off"},
+            {"launcher", "confirm_launcher"},
+    };
+
+    private static volatile boolean busy;
+
+    private FirstRun() {
+    }
+
+    static boolean answered(Context c, String key) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if ("ota".equals(key) && p.getString(OLD_OTA_ASKED, "").length() > 0) return true;
+        return p.getString(PREFIX + key, "").length() > 0;
+    }
+
+    /** "yes" or "no"; a choice made in Settings counts too. */
+    static void answer(Context c, String key, String choice) {
+        if (key == null) return;
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREFIX + key, choice).commit();
+    }
+
+    /** Whether the question still makes sense on this unit; one that is already done is answered "yes". */
+    private static boolean applies(Context c, String key) {
+        if ("ota".equals(key)) {
+            if (!"on".equals(Cli.run("ota-block", "status").trim())) return true;
+        } else if ("selinux".equals(key)) {
+            // Settings shows the toggle only on a unit that boots enforcing.
+            if (!"enforcing".equals(Cli.run("selinux", "cmdline").trim())) return false;
+            if (!"off".equals(Cli.run("selinux", "status").trim())) return true;
+        } else if ("launcher".equals(key)) {
+            // Settings shows the option only on a unit with the stock launcher and no real market app.
+            if (!Stubs.supported(c)) return false;
+            if (!Stubs.on(c)) return true;
+        } else {
+            return false;
+        }
+        answer(c, key, "yes");
+        return false;
+    }
+
+    /** Shows the first open question, if any. Safe to call from any thread, and more than once. */
+    static void next(final Context c) {
+        final Context app = c.getApplicationContext();
+        if (busy) return;
+        busy = true;
+        new Thread(new Runnable() {
+            public void run() {
+                String[] ask = null;
+                try {
+                    for (int i = 0; i < ASKS.length && ask == null; i++)
+                        if (!answered(app, ASKS[i][0]) && applies(app, ASKS[i][0])) ask = ASKS[i];
+                } finally {
+                    busy = false;
+                }
+                if (ask == null) return;
+                final String[] a = ask;
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    public void run() {
+                        // Our popup covering the Manager is not Setup: keep MainActivity's refront off it.
+                        ButtonOpen.cancel();
+                        Intent i = new Intent(app, DialogActivity.class);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        i.putExtra("nemesis_mode", a[1]);
+                        i.putExtra(EXTRA, a[0]);
+                        app.startActivity(i);
+                    }
+                });
+            }
+        }).start();
+    }
+}

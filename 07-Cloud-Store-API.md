@@ -116,13 +116,14 @@ The `id` is URL-encoded.
 }
 ```
 
-The server also sends the fields below, which the web page shows under Details. Manager reads only `descriptor`, `detailed-desc` and `size` from them. It uses `size` as the download total when the server sends no Content-Length.
+The server also sends the fields below, which the web page shows under Details. Manager reads only `descriptor`, `detailed-desc`, `changelog` and `size` from them. It uses `size` as the download total when the server sends no Content-Length.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | Display title |
 | `short-desc` | string | One line, at most 64 characters |
 | `detailed-desc` | string | Longer text, may be empty |
+| `changelog` | string | What this version changed, at most 64 characters, may be empty |
 | `type` | string | `tool`, `app`, and so on, copied from the package |
 | `published` | string | `YYYY-MM-DD HH:MM:SS`, UTC |
 | `size` | number | Zip size in bytes |

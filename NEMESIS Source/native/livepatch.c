@@ -1015,6 +1015,8 @@ static int line_in(const char *buf, const char *line) {
 
 static int aside_has(const char *dir) { return aside_load() && line_in(aside_buf, dir); }
 
+int lp_aside_active(void) { return is_file(LP_ASIDE); }
+
 /* Takes every farm down and lists its dir in LP_ASIDE; a second call adds to the list. */
 void lp_step_aside(const char *why) {
     static lp_row rows[LP_MAX];
@@ -2175,6 +2177,10 @@ void lp_hook_watch(const char *hook, int after) {
     static int hn;
     static lp_row rows[LP_MAX];
     int i, n;
+    if (after == 2) { /* discard the snapshot */
+        hn = 0;
+        return;
+    }
     if (!after) {
         n = lp_load(rows, LP_MAX);
         for (hn = 0; hn < n; hn++) {

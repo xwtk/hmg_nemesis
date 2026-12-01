@@ -50,10 +50,10 @@ def main() -> None:
         text=True,
         errors="replace",
     )
-    if "(type 0x10)0x1e" not in dump:
-        fail("Manager versionCode is not 30:\n" + dump[:800])
-    if 'versionName(0x0101021c)="1.17.2"' not in dump and '="1.17.2"' not in dump:
-        fail("Manager versionName is not 1.17.2:\n" + dump[:800])
+    if "(type 0x10)0x1f" not in dump:
+        fail("Manager versionCode is not 31:\n" + dump[:800])
+    if 'versionName(0x0101021c)="1.17.3"' not in dump and '="1.17.3"' not in dump:
+        fail("Manager versionName is not 1.17.3:\n" + dump[:800])
     if "SetupReceiver" not in dump or "mobis.intent.action.SHORTCUT_SETUP" not in dump:
         fail("AndroidManifest missing SETUP shortcut receiver")
     if "mobis.intent.action.SHORTCUT_MODE" not in dump:
@@ -155,7 +155,7 @@ def main() -> None:
         fail("popup card is full height")
     if "@drawable/co_bg\"" in dlg:
         fail("popup card uses the full-screen background bitmap")
-    print("OK: Manager APK DEX 035, all Java classes present, no Application, versionCode 30")
+    print("OK: Manager APK DEX 035, all Java classes present, no Application, versionCode 31")
 
 
 if __name__ == "__main__":

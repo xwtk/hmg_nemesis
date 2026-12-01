@@ -1,5 +1,38 @@
 #include "nemesis.h"
 
+#include <sys/prctl.h>
+
+#ifndef CAP_SYS_ADMIN
+#define CAP_SYS_ADMIN 21
+#endif
+#define SU_FWD_MAX 33 /* argv[0] and the daemon's 32 arguments */
+
+/* adbd drops every capability but setuid/setgid from its children's bounding set, so a setuid root
+ * started from `adb shell` cannot mount: no reboot shim, no LivePatch views, no remount. The root
+ * daemon was started by init and keeps them, so such a command runs there. Its cwd is not ours, so
+ * a relative path to an existing file is passed as an absolute one. */
+static int via_daemon(int argc, char **argv) {
+    static char abs_buf[SU_FWD_MAX][MAX_PATH];
+    char *fwd[SU_FWD_MAX + 1];
+    struct stat st;
+    int i, k = 0;
+    if (argc > SU_FWD_MAX) argc = SU_FWD_MAX;
+    for (i = 0; i < argc; i++) {
+        fwd[i] = argv[i];
+        if (i < 2 || argv[i][0] == '/' || argv[i][0] == '-' || stat(argv[i], &st) != 0 || !S_ISREG(st.st_mode))
+            continue;
+        if (realpath(argv[i], abs_buf[k])) fwd[i] = abs_buf[k++];
+    }
+    fwd[argc] = NULL;
+    return su_client_main(argc, fwd);
+}
+
+static int lacks_mount_cap(const char *op) {
+    if (getenv("NEMESIS_VIA_DAEMON")) return 0;
+    if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler")) return 0;
+    return prctl(PR_CAPBSET_READ, CAP_SYS_ADMIN, 0, 0, 0) == 0;
+}
+
 static void usage(void) {
     fprintf(stderr,
             "nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n"
@@ -53,6 +86,11 @@ int main(int argc, char **argv) {
             return 1;
         }
         return su_client_main(argc, argv);
+    }
+    if (lacks_mount_cap(op)) {
+        if (su_ping_tries(3) == 0) return via_daemon(argc, argv);
+        fprintf(stderr, "nemesis: this shell cannot mount and the root daemon is not running; "
+                        "mounts will fail (run it from the Manager or reboot)\n");
     }
     if (become_root() != 0) return 1;
     ensure_dirs();

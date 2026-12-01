@@ -36,6 +36,7 @@ Same `id` already installed → **update** (Yes/No in Manager when Android is up
 | `package-version` | recommended | The package's own version. Dotted numbers only; anything else is refused. Used for updates and for `depends`. |
 | `short-desc` | recommended | One line for lists. Over 64 characters is refused. |
 | `detailed-desc` | no | Text for the details screen. Over 256 characters is refused. |
+| `changelog` | no | One line on what this version changed, shown as "What's new" under the update in Package Manager and on the details screens. Over 64 characters is refused. Older NEMESIS ignores it, so it needs no `version` bump. |
 | `depends` | no | Comma list of `id` or `id@spec`, and `!id` or `!id@spec` for packages this one cannot live with. See below. |
 | `os` | no | Comma list of OS version globs, or `any`. Missing means `any`. Over 1024 characters is refused. |
 | `models` | no | Comma list of model globs, or `any`. Missing means `any`. Over 1024 characters is refused. |

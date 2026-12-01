@@ -256,6 +256,12 @@ int meta_parse(const ini_file *ini, pkg_meta *m, char *err, size_t ecap) {
         return -1;
     }
     if (set_field(m->detailed_desc, sizeof(m->detailed_desc), v, "detailed-desc", err, ecap)) return -1;
+    v = ini_get(ini, "nemesis", "changelog");
+    if (v && utf8_chars(v) > META_SHORT_MAX) {
+        snprintf(err, ecap, "changelog is over %d characters", META_SHORT_MAX);
+        return -1;
+    }
+    if (set_field(m->changelog, sizeof(m->changelog), v, "changelog", err, ecap)) return -1;
     v = ini_get(ini, "nemesis", "depends");
     if (set_field(m->depends, sizeof(m->depends), v, "depends", err, ecap)) return -1;
     if (depends_ok(m->depends, m->id, err, ecap)) return -1;

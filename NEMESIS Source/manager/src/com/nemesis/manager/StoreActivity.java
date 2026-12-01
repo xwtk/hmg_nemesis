@@ -262,6 +262,7 @@ public class StoreActivity extends Activity {
         e.compat = StoreList.compatOf(m.get("compat"));
         e.legacy = StoreList.isLegacy(m.get("version"));
         e.detailedDesc = PackageActivity.unescape(or(m.get("detailed-desc"), ""));
+        e.changelog = PackageActivity.unescape(or(m.get("changelog"), ""));
         e.depends = or(m.get("depends"), "");
         e.reasons = StoreList.reasons(r.out);
         // A single-package stick has no list to name it: the zip does.
@@ -287,6 +288,7 @@ public class StoreActivity extends Activity {
         e.legacy = StoreList.isLegacy(d.optString("descriptor", ""));
         String more = d.optString("detailed-desc", "");
         if (more.length() > 0) e.detailedDesc = more;
+        e.changelog = d.optString("changelog", "");
         e.depends = d.optString("depends", "");
         if (e.name.length() == 0) e.name = d.optString("name", e.id);
         String verdict = Cli.run("compat-check", d.optString("os", "any"), d.optString("models", "any"), e.depends);
@@ -330,11 +332,28 @@ public class StoreActivity extends Activity {
         i.putExtra("store_name", e.name);
         i.putExtra("store_short", e.shortDesc);
         i.putExtra("store_published", e.published);
+        i.putExtra("store_changelog", e.changelog);
         if (usbTab) {
             i.putExtra("store_root", usbRoot);
             i.putExtra("store_path", e.path);
         }
         startActivity(i);
+    }
+
+    /** The details page for a resolved row, from outside the Store: a stick row has its zip set. */
+    static Intent detailIntent(Context c, StoreList.Entry e) {
+        Intent i = new Intent(c, StoreDetailActivity.class);
+        i.putExtra("store_id", e.id);
+        i.putExtra("store_name", e.name);
+        i.putExtra("store_short", e.shortDesc);
+        i.putExtra("store_published", e.published);
+        i.putExtra("store_changelog", e.changelog);
+        String tail = "/" + e.path;
+        if (e.localZip.length() > tail.length() && e.localZip.endsWith(tail)) {
+            i.putExtra("store_root", e.localZip.substring(0, e.localZip.length() - tail.length()));
+            i.putExtra("store_path", e.path);
+        }
+        return i;
     }
 
     private final class RowAdapter extends BaseAdapter {

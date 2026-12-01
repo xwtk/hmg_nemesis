@@ -95,6 +95,8 @@ public class PackageManagerActivity extends Activity {
                     Intent i = new Intent(PackageManagerActivity.this, PackageActivity.class);
                     i.putExtra("nemesis_id", r.id);
                     startActivity(i);
+                } else if (r.kind == UPDATE) {
+                    startActivity(StoreActivity.detailIntent(PackageManagerActivity.this, r.entry));
                 }
             }
         });
@@ -206,7 +208,7 @@ public class PackageManagerActivity extends Activity {
             r.entry = e;
             r.id = e.id;
             r.title = e.name;
-            r.summary = e.installed + " > " + e.version;
+            r.summary = e.installed + " > " + e.version + (e.changelog.length() > 0 ? "\n" + e.changelog : "");
             r.icon = e.favicon.length() > 0 ? e.favicon : Icons.forId(e.id);
             ups.add(r);
         }

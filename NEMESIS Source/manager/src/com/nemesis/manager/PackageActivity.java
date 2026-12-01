@@ -99,12 +99,14 @@ public class PackageActivity extends Activity {
         locked = "1".equals(m.get("locked"));
         String ver = or(m.get("installed-version"), or(m.get("package-version"), ""));
         String desc = unescape(or(m.get("detailed-desc"), or(m.get("short-desc"), "")));
+        String log = unescape(or(m.get("changelog"), ""));
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         if (t != null) t.setText(name);
         TextView body = (TextView) findViewById(R.id.log_text);
         if (body != null) {
             body.setText(getString(R.string.package_id).replace("%s", id)
                     + (ver.length() > 0 ? "\n" + getString(R.string.version_line).replace("%s", ver) : "")
+                    + (log.length() > 0 ? "\n" + getString(R.string.changelog_line).replace("%s", log) : "")
                     + (desc.length() > 0 ? "\n\n" + desc : ""));
         }
     }

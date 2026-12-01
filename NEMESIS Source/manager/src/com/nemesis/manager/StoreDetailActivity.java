@@ -48,6 +48,8 @@ public class StoreDetailActivity extends Activity {
         e.name = i.getStringExtra("store_name");
         e.shortDesc = i.getStringExtra("store_short");
         e.published = i.getStringExtra("store_published");
+        String cl = i.getStringExtra("store_changelog");
+        e.changelog = cl == null ? "" : cl;
         e.path = path;
         return e;
     }
@@ -95,6 +97,7 @@ public class StoreDetailActivity extends Activity {
             sb.append('\n').append(getString(R.string.published_on)
                     .replace("%s", e.published.substring(0, Math.min(10, e.published.length()))));
         }
+        if (e.changelog.length() > 0) sb.append('\n').append(getString(R.string.changelog_line).replace("%s", e.changelog));
         String desc = e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
         if (desc.length() > 0) sb.append("\n\n").append(desc);
         if (loading) sb.append("\n\n").append(getString(R.string.loading_details));

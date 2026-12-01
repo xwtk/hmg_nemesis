@@ -126,7 +126,7 @@ def validate(meta_path: Path) -> list[str]:
     pv = get("package-version")
     if pv and not VER_RE.match(pv):
         errors.append(f"package-version must be dotted numbers: {pv}")
-    for key, limit in (("short-desc", SHORT_MAX), ("detailed-desc", DETAIL_MAX)):
+    for key, limit in (("short-desc", SHORT_MAX), ("changelog", SHORT_MAX), ("detailed-desc", DETAIL_MAX)):
         val = get(key)
         if val is not None and len(val) > limit:
             errors.append(f"{key} is {len(val)} characters (max {limit})")

@@ -26,6 +26,8 @@ public class DialogActivity extends Activity {
     private boolean usb;
     private boolean progressing;
     private boolean confirm;
+    /** Set while this popup is one of FirstRun's questions, or the note that ends it. */
+    private String firstKey;
     /** Longest status line that fits on one line of the 640dp/26sp message view. */
     private static final int STATUS_MAX = 40;
     /** While true, poll the hooks' live status/progress files written to sessionDir. */
@@ -151,9 +153,29 @@ public class DialogActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (progressing) return;
+        if (confirm && firstKey != null) {
+            firstRunNo();
+            return;
+        }
         if (confirm) writeReply("no");
         else writeReply("ok");
+        closeAndContinue();
+    }
+
+    /** Declining a first-start question: remember it, and say where to change it later. */
+    private void firstRunNo() {
+        FirstRun.answer(this, firstKey, "no");
+        Intent i = new Intent(getIntent());
+        i.putExtra("nemesis_mode", "first_run_note");
+        i.putExtra("nemesis_message", getString(R.string.first_run_note));
+        bind(i);
+    }
+
+    /** Closes; after a first-start question's note, the next question follows. */
+    private void closeAndContinue() {
+        String key = confirm ? null : firstKey;
         Ui.close(this);
+        if (key != null) FirstRun.next(this);
     }
 
     private void bind(Intent intent) {
@@ -163,6 +185,7 @@ public class DialogActivity extends Activity {
         sessionDir = intent.getStringExtra("session_dir");
         if (sessionDir == null) sessionDir = "/data/nemesis/usb-session";
         targetId = intent.getStringExtra("nemesis_id");
+        firstKey = intent.getStringExtra(FirstRun.EXTRA);
         localPath = intent.getStringExtra("nemesis_path");
         String name = intent.getStringExtra("nemesis_name");
         targetName = name;
@@ -294,6 +317,9 @@ public class DialogActivity extends Activity {
         } else if ("confirm_selinux_off".equals(mode)) {
             msg.setText(R.string.confirm_disable_selinux);
             confirm = true;
+        } else if ("confirm_launcher".equals(mode)) {
+            msg.setText(R.string.confirm_launcher);
+            confirm = true;
         } else if ("confirm_adb_usb".equals(mode)) {
             msg.setText(R.string.confirm_adb_usb);
             confirm = true;
@@ -303,6 +329,8 @@ public class DialogActivity extends Activity {
         } else if ("wifi_warn".equals(mode)) {
             msg.setText(R.string.wifi_warn);
             confirm = true;
+        } else if ("first_run_note".equals(mode)) {
+            msg.setText(custom);
         } else if ("invalid".equals(mode)) {
             msg.setText(custom != null ? custom : getString(R.string.invalid));
         } else if ("forbidden".equals(mode)) {
@@ -330,6 +358,10 @@ public class DialogActivity extends Activity {
             });
             no.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
+                    if (firstKey != null) {
+                        firstRunNo();
+                        return;
+                    }
                     writeReply("no");
                     Ui.close(DialogActivity.this);
                 }
@@ -340,7 +372,7 @@ public class DialogActivity extends Activity {
             no.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     writeReply("ok");
-                    Ui.close(DialogActivity.this);
+                    closeAndContinue();
                 }
             });
         }
@@ -443,11 +475,18 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_ota_block".equals(mode)) {
+            FirstRun.answer(this, "ota", "yes");
             runHostToggle(new String[] { "ota-block", "on" }, true);
             return;
         }
         if ("confirm_selinux_off".equals(mode)) {
+            FirstRun.answer(this, "selinux", "yes");
             runHostToggle(new String[] { "selinux", "off" }, true);
+            return;
+        }
+        if ("confirm_launcher".equals(mode)) {
+            FirstRun.answer(this, "launcher", "yes");
+            runLauncherOn();
             return;
         }
         if ("confirm_adb_usb".equals(mode)) {
@@ -755,6 +794,28 @@ public class DialogActivity extends Activity {
         }).start();
     }
 
+    /** Show in launcher: installs the market stub and one stub per package (a few seconds each). */
+    private void runLauncherOn() {
+        showProgress(getString(R.string.working));
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                final String why = Stubs.set(app, true, null);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (isFinishing()) return;
+                        Intent i = new Intent(getIntent());
+                        i.putExtra("nemesis_mode", why == null ? "result_ok" : "result_fail");
+                        String note = i.hasExtra(FirstRun.EXTRA) ? "\n\n" + getString(R.string.first_run_note) : "";
+                        i.putExtra("nemesis_message", why == null ? getString(R.string.launcher_done) + note
+                                : getString(R.string.result_fail) + "\n" + why + note);
+                        bind(i);
+                    }
+                });
+            }
+        }).start();
+    }
+
     /** Runs one `nemesis <args>` and shows result_ok/fail (showResult=true) or just closes. */
     private void runHostToggle(final String[] args, final boolean showResult) {
         showProgress(getString(R.string.working));
@@ -771,6 +832,10 @@ public class DialogActivity extends Activity {
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
                         i.removeExtra("nemesis_message");
+                        // A first-start question ends on the same note either way.
+                        if (rc == 0 && i.hasExtra(FirstRun.EXTRA))
+                            i.putExtra("nemesis_message",
+                                    getString(R.string.result_ok) + "\n\n" + getString(R.string.first_run_note));
                         bind(i);
                     }
                 });

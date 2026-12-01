@@ -11,7 +11,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define NEMESIS_VERSION "1.17.2"
+#define NEMESIS_VERSION "1.17.3"
 #define NEMESIS_ROOT "/data/nemesis"
 #define NEMESIS_APPS "/data/nemesis/apps"
 #define NEMESIS_TMP "/data/local/tmp/nemesis"
@@ -154,6 +154,8 @@ typedef struct {
     char pkg_ver[32];
     char short_desc[META_SHORT_MAX * 4 + 1];
     char detailed_desc[META_DETAIL_MAX * 4 + 1];
+    /* What this version changed, one line like short-desc. Older NEMESIS ignores the key. */
+    char changelog[META_SHORT_MAX * 4 + 1];
     char depends[512];
     char os[META_LIST_MAX + 1];
     char models[META_LIST_MAX + 1];
@@ -246,6 +248,7 @@ void lp_damaged_clear(void);
 void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
+int lp_aside_active(void);
 int lp_props_check(const ini_file *ini, const char *id);
 int cmd_prop(int argc, char **argv);
 void lp_props_remove(const char *id);
