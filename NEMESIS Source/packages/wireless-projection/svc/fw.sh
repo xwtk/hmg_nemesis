@@ -3,6 +3,9 @@
 # iptrules) takes their ports only on the wired link: Ioniq 6 USA, Elantra N 260903 (#126). NEM_WPP,
 # first in INPUT, accepts them on wlan0 from the hotspot's own addresses; checked every 10 s, because
 # the stock firewall and Wi-Fi restarts take it out again. On cars that never blocked them it changes nothing.
+# It also keeps Settings.Global wifi_ap_on at 1: the Hyundai US image's WifiService (Sonata, Elantra,
+# Ioniq 6...) brings the projection AP up at boot only when that is 1 and the car's own Wi-Fi client is off,
+# and a car without stock wireless never sets it. EV6 and Ioniq 5 start the AP regardless (it only logs it).
 #   fw.sh        keep (the service)
 #   fw.sh down   take everything out (preuninstall)
 #   fw.sh once   one check, then exit
@@ -61,6 +64,16 @@ ok() { # v: our jump is INPUT's first rule and the chain holds every rule
     [ "$first" = "-A INPUT -j $C" ] && [ $have -gt 0 ] && [ $have = $n ]
 }
 
+apon() { # once per boot, once Android answers; takes effect at the next boot
+    local v
+    [ -n "$APON" ] && return
+    v=$(settings get global wifi_ap_on 2>/dev/null) || return
+    case $v in
+        1) APON=1 ;;
+        0|null) settings put global wifi_ap_on 1 >/dev/null 2>&1 && APON=1 && say "wifi_ap_on 1: the projection AP comes up at boot" ;;
+    esac
+}
+
 keep() {
     local v
     case $(getprop init.svc.iptrules) in running|restarting) return ;; esac # the stock firewall is loading
@@ -74,8 +87,9 @@ keep() {
 }
 
 if [ "$1" = down ]; then down 4; down 6; exit 0; fi
-if [ "$1" = once ]; then keep; exit 0; fi
+if [ "$1" = once ]; then apon; keep; exit 0; fi
 while :; do
+    apon
     keep
     sleep 10
 done

@@ -38,9 +38,8 @@ NEMESIS Source/packages/enhanced.projection/bin/cpatch
 NEMESIS Source/packages/enhanced.projection/files/lib*.so
 NEMESIS Source/packages/enhanced.projection/files/patched/
 NEMESIS Source/packages/enhanced.projection/files/dex/
-# EPP's patch is published as its delta (our edits, applied to the unit's own apps), with overrides and
-# resource maps; the fingerprints of every stock class and the full smali pack stay out.
-NEMESIS Source/packages/enhanced.projection/files/porter/fp/
+# EPP's patch is published as its delta (our edits, applied to the unit's own apps), with overrides,
+# resource maps and the fingerprint pack (names and body hashes, no code); the full smali pack stays out.
 NEMESIS Source/packages/enhanced.projection/native/porter/
 NEMESIS Source/tests/door_volume.sh
 NEMESIS Source/tests/emu_nemesis_flow.*

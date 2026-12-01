@@ -10,9 +10,11 @@ mkdir -p "$W/bin"
 export FAKE_IPT=$W
 for v in 4 6; do
     n=iptables; [ $v = 6 ] && n=ip6tables
-    printf '#!/bin/sh\nexec python3 -I %s %s "$@"\n' "$ROOT/tests/fake_iptables.py" $v > "$W/bin/$n"
+    printf '#!/bin/sh\nexec python3 -I "%s" %s "$@"\n' "$ROOT/tests/fake_iptables.py" $v > "$W/bin/$n"
 done
 printf '#!/bin/sh\necho stopped\n' > "$W/bin/getprop"
+# settings get|put global wifi_ap_on [v], in $W/ap; FAKE_SETTINGS_DOWN=1 fails like it does before zygote
+printf '#!/bin/sh\n[ -n "$FAKE_SETTINGS_DOWN" ] && exit 1\nf=%s/ap\nif [ "$1" = put ]; then echo "$4" > "$f"; elif [ -s "$f" ]; then cat "$f"; else echo null; fi\n' "$W" > "$W/bin/settings"
 chmod +x "$W/bin/"*
 export PATH=$W/bin:$PATH
 print() { shift 2; echo "$*"; } # mksh's print -r --
@@ -22,7 +24,11 @@ check() { if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; fail=1; fi; }
 first() { iptables -S INPUT | grep -m1 '^-A ' || true; }
 count() { "$1" -S NEM_WPP 2>/dev/null | grep -c '^-A ' || true; }
 
+out=$(FAKE_SETTINGS_DOWN=1 bash "$FW" once)
+check "Android not up yet: wifi_ap_on untouched, no error" '[ ! -e "$W/ap" ] && ! echo "$out" | grep -q wifi_ap_on'
+rm -f "$W"/*.json
 out=$(bash "$FW" once)
+check "wifi_ap_on unset: set to 1 (Hyundai US image restores the AP at boot)" '[ "$(cat "$W/ap")" = 1 ] && echo "$out" | grep -q "wifi_ap_on 1"'
 check "first run puts both chains in" '[ "$(first)" = "-A INPUT -j NEM_WPP" ] && [ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ]'
 check "first run says so" 'echo "$out" | grep -q "IPv4: 35 hotspot rules in"'
 check "replies to the car's connections come first (#129)" '[ "$(ip6tables -S NEM_WPP | grep -m1 "^-A ")" = "-A NEM_WPP -i wlan0 -s fe80::/10 -m state --state ESTABLISHED,RELATED -j ACCEPT" ]'
