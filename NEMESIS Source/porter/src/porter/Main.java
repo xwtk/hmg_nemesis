@@ -86,7 +86,7 @@ public final class Main {
             Map<String, String> cls = m.clsMap(), mem = m.memMap();
             Port.Result r = Port.port(A, P, Smali.loadTree(tdir), Port.loadOverrides(new File(u, "overrides/" + app)),
                     new Names(cls, mem, res));
-            List<String> bad = RefCheck.check(A, P, Smali.loadTree(tdir), new Names(cls, mem, res));
+            List<String> bad = RefCheck.check(A, P, Smali.loadTree(tdir), new Names(cls, mem, res), r);
             r.report.put("refs_differ", bad);
             File sm = new File(out, app + "_smali");
             writeTree(sm, r.files);
@@ -281,8 +281,8 @@ public final class Main {
                 : Port.port(A, P, Smali.fromTexts(tgt), overrides, new Names(cls, mem, res));
         long tq = System.currentTimeMillis();
         ui(app, "checking", 54);
-        List<String> bad = fp ? Fp.refCheck(A, delta, Fp.checkTree(A, delta, Smali.fromTexts(tgt), cls), new Names(cls, mem, res))
-                : RefCheck.check(A, P, Smali.fromTexts(tgt), new Names(cls, mem, res));
+        List<String> bad = fp ? Fp.refCheck(A, delta, Smali.fromTexts(tgt), cls, new Names(cls, mem, res), r)
+                : RefCheck.check(A, P, Smali.fromTexts(tgt), new Names(cls, mem, res), r);
         r.report.put("refs_differ", bad);
         if (System.getenv("PORTER_FILES") != null) { // tests: the ported classes, as text (the dex is not reproducible)
             Map<String, String> ch = new LinkedHashMap<String, String>();
@@ -524,8 +524,8 @@ public final class Main {
         long tq = System.currentTimeMillis();
         phase("checking", 53.5, 64.5);
         Map<String, Smali.Cls> ct = Smali.fromTexts(chain ? S : tgt);
-        List<String> bad = fp ? Fp.refCheck(A, delta, Fp.checkTree(A, delta, ct, nm.cls), new Names(nm.cls, mem, res))
-                : RefCheck.check(A, P, ct, new Names(nm.cls, mem, res));
+        List<String> bad = fp ? Fp.refCheck(A, delta, ct, nm.cls, new Names(nm.cls, mem, res), r)
+                : RefCheck.check(A, P, ct, new Names(nm.cls, mem, res), r);
         r.report.put("refs_differ", bad);
         r.report.put("renamed", renamed);
         r.report.put("names", how);

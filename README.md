@@ -86,6 +86,12 @@ OR
 
 ## **Changelog**
 
+### 1.17.3
+
+- **LivePatch dex patches on builds their pack was not made on.** A method replaced by an override no longer fails the reference check for lines the patch wrote and the override replaced. Overrides' own references must exist on the build. See [09 - LivePatch](09-LivePatch.md#builds-the-pack-was-not-made-on-1173).
+- **Constants' notes no longer stop a port.** The unit's baksmali writes a note after some numeric constants (`# 0.67f`) that a PC's may not, so a pack made on a PC could report a stock method as changed on the unit (for example `e/a/i.<init> differs` with Enhanced Phone Projection on CEEV CAN 250818). Bodies and references that only differ by those notes now match. Existing packs and overrides keep working as they are.
+- **Porter unit tests:** `tests/porter_unit_test.sh`.
+
 ### 1.17.2
 
 - **Safer `app_process` replacement** ([#117](https://github.com/xwtk/hmg_nemesis/issues/117), [#120](https://github.com/xwtk/hmg_nemesis/issues/120)). LivePatch now writes `app_process.real` all the way to storage before it puts its start-up script in front of it, so losing power right after an install can no longer leave the unit unable to start Android. The script is installed only over a stock `app_process`, `.real` is always copied fresh from it, and nothing is changed when both files are already modified.

@@ -15,6 +15,10 @@ import java.util.Set;
 final class Port {
     private Port() {}
 
+    static boolean sameShape(List<String> a, List<String> b) {
+        return Smali.shapeAll(Smali.canon(a)).equals(Smali.shapeAll(Smali.canon(b)));
+    }
+
     static String bodyHash(List<String> lines) {
         return Py.sha1hex(Py.join("\n", Smali.canon(lines))).substring(0, 16);
     }
@@ -37,6 +41,12 @@ final class Port {
         final List<String[]> issues = new ArrayList<String[]>();
         /** tree-relative path -> text, for every file of the output tree */
         final Map<String, String> files = new LinkedHashMap<String, String>();
+        /**
+         * "ref class\0member key" -> override text, for each method whose body came from overrides/: the
+         * patch's own lines for it were not used, so RefCheck leaves their references out and checks the
+         * override's instead
+         */
+        final Map<String, String> overridden = new LinkedHashMap<String, String>();
 
         void bad(String kind, String c, String m, String tc, String tm, String text) {
             conflicts.add(text);
@@ -130,11 +140,18 @@ final class Port {
                         continue;
                     }
                     List<String> tref = names.segTo(tname, tc.segs.get(i).lines, true);
+                    // a body that matches only without constants' notes (Smali.CONST_NOTE) is stock too
+                    if (!sameShape(am.get(k), tref) && sameShape(am.get(k), Smali.noNotes(tref)))
+                        tref = Smali.noNotes(tref);
                     // a hunk can fit its context yet write a register the target keeps live; only a body
                     // equal to stock proves the patch's register use holds
-                    if (!Smali.shapeAll(Smali.canon(am.get(k))).equals(Smali.shapeAll(Smali.canon(tref)))) {
+                    if (!sameShape(am.get(k), tref)) {
                         String h = bodyHash(tref);
                         String ov = overrides.get(h);
+                        if (ov == null && Smali.hasNotes(tref)) { // an override named on a PC, or reported by the unit
+                            h = bodyHash(Smali.noNotes(tref));
+                            ov = overrides.get(h);
+                        }
                         if (ov == null) {
                             r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0),
                                     cname + "->" + k + ": target body differs from stock (no override " + h + ".smali)");
@@ -146,11 +163,18 @@ final class Port {
                                 m.add(l);
                         tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
                         r.inc("overridden");
+                        r.overridden.put(cname + "\0" + k, ov);
                         continue;
                     }
                     List<String> m;
                     try {
-                        m = Merge.merge(am.get(k), plines, tref);
+                        try {
+                            m = Merge.merge(am.get(k), plines, tref);
+                        } catch (Merge.Conflict e) {
+                            if (!Smali.hasNotes(tref))
+                                throw e;
+                            m = Merge.merge(am.get(k), plines, Smali.noNotes(tref));
+                        }
                     } catch (Merge.Conflict e) {
                         r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0), cname + "->" + k + ": " + e.getMessage());
                         continue;

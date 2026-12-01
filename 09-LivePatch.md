@@ -194,6 +194,21 @@ A package that carries a fingerprint pack must declare `version=1.3`. NEMESIS ol
 
 The edited methods are still shipped as smali, so anything the patch itself adds or changes can be read from the pack. A method only gets the edit when its body in that build has the same shape as stock, which is the same rule smali packs use. Other bodies need an override, as before.
 
+#### Builds the pack was not made on (1.17.3)
+
+A pack is written against one build. On another build, the port can stop for these reasons, and the report says what to fix:
+
+| Report line | Meaning | What to add |
+|-------------|---------|-------------|
+| `<method>: target body differs from stock (no override <hash>.smali)` | The method the patch edits has another body on this build. | `<hash>.smali`: the whole method as the patch should leave it on this build, written in the pack's names. |
+| `<member> differs` | A member the patch's own lines reference has another body on this build. | An override of the method that references it. |
+| `<member> missing (an override references it)` | An override refers to a member this build does not have. | Fix the override. |
+
+From 1.17.3:
+
+- A method that is overridden is no longer checked against the references of the patch's own lines for it, since those lines are not used. The override's references are checked instead, for existence only: it was written for that build.
+- Constants' notes no longer make a body or a reference differ. The unit's baksmali writes a note after some numeric constants (`const v0, 0x3f2b851f    # 0.67f`) where a PC's may not, because the two use different number formatting. A body that only matches without those notes is treated as matching, and an override is found by either hash. Packs keep the hashes they were built with, so nothing has to be rebuilt.
+
 ### 3.6 Example
 
 ```ini
