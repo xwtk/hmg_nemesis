@@ -6,10 +6,24 @@
 # It also keeps Settings.Global wifi_ap_on at 1: the Hyundai US image's WifiService (Sonata, Elantra,
 # Ioniq 6...) brings the projection AP up at boot only when that is 1 and the car's own Wi-Fi client is off,
 # and a car without stock wireless never sets it. EV6 and Ioniq 5 start the AP regardless (it only logs it).
+# A shutdown through Android saves it as 0 again, so when it was 0 at boot the AP is started now, through
+# bin/nemap.jar (native/NemAp.java), not only from the next boot (#143).
+# On images whose framework broadcasts the hotspot's network for the projection AP (no ConnectivitySSID in
+# services.odex: Sonata, Elantra, K5...), the projection network the phone is told is kept equal to the
+# hotspot's, checked whenever the AP configuration file changes (#143).
+# While Wireless ADB is on, the chain also accepts TCP 5555 on wlan0 from anywhere (a car on a home network
+# as a Wi-Fi client); the stock firewall drops it otherwise (#137).
 #   fw.sh        keep (the service)
 #   fw.sh down   take everything out (preuninstall)
 #   fw.sh once   one check, then exit
 C=NEM_WPP
+ADB_PORT=5555
+D=${0%/*}/..
+# EWF_ROOT is only set by tests/ewf_fw_test.sh
+SVC=$EWF_ROOT/system/framework/services.odex
+CONF=$EWF_ROOT/data/misc/wifi/softap.conf
+SPLIT=0
+[ -f "$SVC" ] && ! grep -q ConnectivitySSID "$SVC" 2>/dev/null && SPLIT=1
 TCP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000 40515"
 UDP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000"
 ALL6="5000:5001 5020 5353 6000:6003 6011 6020 6030 6031 7000"
@@ -22,6 +36,18 @@ nl='
 '
 ipt() { if [ "$1" = 6 ]; then shift; ip6tables "$@"; else shift; iptables "$@"; fi; }
 say() { print -r -- "$(date '+%m-%d %H:%M:%S') $*"; }
+nemap() { CLASSPATH=$D/bin/nemap.jar app_process /system/bin NemAp "$@"; }
+
+tcp_on() { # Wireless ADB is on: the same rule as NEMESIS host.c tcp_adb_is_on()
+    local p
+    case $(getprop persist.service.adb.tcp.enable) in
+        1) return 0 ;;
+        0) return 1 ;;
+    esac
+    p=$(getprop service.adb.tcp.port)
+    case $p in ''|*[!0-9]*) return 1 ;; esac
+    [ "$p" -gt 0 ]
+}
 
 down() { # v
     ipt $1 -S $C >/dev/null 2>&1 || return 0
@@ -48,20 +74,27 @@ up() { # v: fill the chain, then jump to it first; N<v> = the rules iptables too
         done
     done
     [ $v = 6 ] && ipt 6 -A $C -i wlan0 -s $net -p icmpv6 -j ACCEPT && n=$((n + 1))
+    [ $v = 4 ] && [ $ADB = 1 ] && ipt 4 -A $C -i wlan0 -p tcp --dport $ADB_PORT -j ACCEPT # not in N4: ok() counts it apart
     ipt $v -I INPUT 1 -j $C
     eval N$v=$n
 }
 
-ok() { # v: our jump is INPUT's first rule and the chain holds every rule
-    local out l first= have=0 n o=$IFS
+ok() { # v: our jump is INPUT's first rule, the chain holds every rule, and the ADB rule only while ADB is on
+    local out l first= have=0 adb=0 want=0 n o=$IFS
     eval n=\$N$1
+    [ $1 = 4 ] && want=$ADB
     out=$(ipt $1 -S INPUT 2>/dev/null) || return 1
     IFS=$nl
     for l in $out; do case $l in "-A "*) first=$l; break ;; esac; done
     out=$(ipt $1 -S $C 2>/dev/null) || { IFS=$o; return 1; }
-    for l in $out; do case $l in "-A "*) have=$((have + 1)) ;; esac; done
+    for l in $out; do
+        case $l in
+            "-A $C -i wlan0 -p tcp"*"--dport $ADB_PORT -j ACCEPT") adb=$((adb + 1)) ;;
+            "-A "*) have=$((have + 1)) ;;
+        esac
+    done
     IFS=$o
-    [ "$first" = "-A INPUT -j $C" ] && [ $have -gt 0 ] && [ $have = $n ]
+    [ "$first" = "-A INPUT -j $C" ] && [ $have -gt 0 ] && [ $have = $n ] && [ $adb = $want ]
 }
 
 apon() { # once per boot, once Android answers; takes effect at the next boot
@@ -70,26 +103,44 @@ apon() { # once per boot, once Android answers; takes effect at the next boot
     v=$(settings get global wifi_ap_on 2>/dev/null) || return
     case $v in
         1) APON=1 ;;
-        0|null) settings put global wifi_ap_on 1 >/dev/null 2>&1 && APON=1 && say "wifi_ap_on 1: the projection AP comes up at boot" ;;
+        0|null)
+            settings put global wifi_ap_on 1 >/dev/null 2>&1 && APON=1 && say "wifi_ap_on 1: the projection AP comes up at boot"
+            # 0 at boot: WifiService has already read it and left the AP off this time
+            [ -n "$APON" ] && apsync && v=$(nemap up) && [ -n "$v" ] && say "$v"
+            ;;
     esac
+}
+
+apsync() { # the projection network the phone is told = the hotspot's, where that is what goes on the air
+    local m r
+    [ $SPLIT = 1 ] || return 0
+    m=$(md5 "$CONF" 2>/dev/null) || return 0
+    [ "$m" = "$SYNCED" ] && return 0
+    r=$(nemap sync) || return 1
+    [ -n "$r" ] && say "$r"
+    SYNCED=$(md5 "$CONF" 2>/dev/null) # a write still on its way gives one more (empty) sync next time
+    return 0
 }
 
 keep() {
     local v
     case $(getprop init.svc.iptrules) in running|restarting) return ;; esac # the stock firewall is loading
+    ADB=0
+    tcp_on && ADB=1
     for v in 4 6; do
         ipt $v -S INPUT >/dev/null 2>&1 || continue # no IPv6 firewall on this unit
         ok $v && continue
         down $v
         up $v
-        eval say "IPv$v: \$N$v hotspot rules in"
+        if [ $v = 4 ] && [ $ADB = 1 ]; then say "IPv4: $N4 hotspot rules in, Wireless ADB open on wlan0"; else eval say "IPv$v: \$N$v hotspot rules in"; fi
     done
 }
 
 if [ "$1" = down ]; then down 4; down 6; exit 0; fi
-if [ "$1" = once ]; then apon; keep; exit 0; fi
+if [ "$1" = once ]; then apon; [ -n "$APON" ] && apsync; keep; exit 0; fi
 while :; do
     apon
+    [ -n "$APON" ] && apsync
     keep
     sleep 10
 done

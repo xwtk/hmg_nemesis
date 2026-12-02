@@ -3,7 +3,8 @@ version=1.2
 id=wireless.projection
 name=Enable Wireless Features
 type=application
-package-version=2.0.4
+package-version=2.0.5
+changelog="Projection AP after Android shutdown, Sonata SSID, Wi-Fi ADB"
 short-desc="Enables built-in WiFi and OEM wireless Android Auto."
 os=any
 models=any
@@ -11,7 +12,8 @@ depends=usb-handler@>=1.17,!wireless.carplay.aa
 preinstall=scripts/pre.sh
 preuninstall=scripts/preun.sh
 
-; opens the CarPlay and Android Auto ports on the hotspot where the stock firewall doesn't (#126)
+; opens the CarPlay and Android Auto ports on the hotspot where the stock firewall doesn't (#126), and TCP 5555
+; while Wireless ADB is on (#137); keeps the projection AP up and its network the one on the air (#143)
 [service.0]
 name=fw
 kind=sh
