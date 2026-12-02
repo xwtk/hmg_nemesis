@@ -100,6 +100,50 @@ final class RefCheck {
         }
     }
 
+    /**
+     * The override references that the reference build does not declare (#142): a member only the target has,
+     * or a name that means a different class on the target. refs() can't check them in the reference's
+     * names, so each is translated and must be declared in the port's output (r.files), as "missing (an
+     * override references it)". A class neither tree has is the framework's and is skipped.
+     * shortcut: only constructors and invoke-direct are checked, as they resolve on that exact class. Any other
+     * member may be inherited from the framework, which is not loaded; check those too if one is ever hit.
+     */
+    static List<String> looseRefs(Map<String, Smali.Cls> A, Map<String, Smali.Cls> T, Names names, Port.Result r) {
+        TreeSet<String> bad = new TreeSet<String>();
+        if (r == null)
+            return new ArrayList<String>(bad);
+        Map<String, Smali.Cls> out = new java.util.HashMap<String, Smali.Cls>();
+        for (String ov : r.overridden.values())
+            for (String l : ov.split("\n", -1)) {
+                if (l.isEmpty() || l.startsWith("#"))
+                    continue;
+                Matcher m = Names.MREF.matcher(l);
+                while (m.find()) {
+                    String c = m.group(1), key = m.group(2) + m.group(3);
+                    if (!m.group(2).equals("<init>") && !l.trim().startsWith("invoke-direct"))
+                        continue;
+                    if (Learn.decl(A, c, key) != null)
+                        continue; // refs() checks it
+                    Smali.Cls x = outCls(T, r, Names.get(names.cls, c), out);
+                    if (x != null && !x.members().containsKey(m.group(2) + Names.sig(m.group(3), names.cls)))
+                        bad.add(c + "->" + key + " missing (an override references it)");
+                }
+            }
+        return new ArrayList<String>(bad);
+    }
+
+    /** class c as the port outputs it: its file in r.files (parsed once), else the target's, else null */
+    private static Smali.Cls outCls(Map<String, Smali.Cls> T, Port.Result r, String c, Map<String, Smali.Cls> cache) {
+        if (cache.containsKey(c))
+            return cache.get(c);
+        Smali.Cls t = T.get(c);
+        String path = t != null ? t.path : c.substring(1, c.length() - 1) + ".smali";
+        String text = r.files.get(path);
+        Smali.Cls x = text != null ? new Smali.Cls(path, text) : t;
+        cache.put(c, x);
+        return x;
+    }
+
     static List<String> check(Map<String, Smali.Cls> A, Map<String, Smali.Cls> P, Map<String, Smali.Cls> T, Names names) {
         return check(A, P, T, names, null);
     }
@@ -112,7 +156,9 @@ final class RefCheck {
         refs(A, patchLines(A, P, r == null ? Collections.<String>emptySet() : r.overridden.keySet()), mems, classes);
         TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
         overrideRefs(A, r, ovMems, ovClasses);
-        return verify(A, T, T, false, names, classes, mems, ovClasses, ovMems);
+        List<String> bad = verify(A, T, T, false, names, classes, mems, ovClasses, ovMems);
+        bad.addAll(looseRefs(A, T, names, r));
+        return bad;
     }
 
     /**

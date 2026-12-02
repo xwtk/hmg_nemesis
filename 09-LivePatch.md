@@ -208,6 +208,7 @@ From 1.17.3:
 
 - A method that is overridden is no longer checked against the references of the patch's own lines for it, since those lines are not used. The override's references are checked instead, for existence only: it was written for that build.
 - Constants' notes no longer make a body or a reference differ. The unit's baksmali writes a note after some numeric constants (`const v0, 0x3f2b851f    # 0.67f`) where a PC's may not, because the two use different number formatting. A body that only matches without those notes is treated as matching, and an override is found by either hash. Packs keep the hashes they were built with, so nothing has to be rebuilt.
+- An override's constructor calls and `invoke-direct` calls must exist even when the pack's build does not have that member. This covers a class only the target build has, or a name that means a different class there. The override is written in the pack's names, so a name the pack's build also uses is translated to its class on the target. A call that ends up on a member the target class does not declare stops the port with `missing (an override references it)`, instead of building an app that fails when that line runs. An override cannot yet name a class that only the target build has when the pack's build uses that name for another class (#142).
 
 ### 3.6 Example
 

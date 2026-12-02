@@ -41,6 +41,29 @@ public class RefCheckTest {
         return Smali.fromTexts(t);
     }
 
+    static Map<String, Smali.Cls> trees(String... pathText) {
+        Map<String, String> t = new HashMap<String, String>();
+        for (int i = 0; i < pathText.length; i += 2)
+            t.put(pathText[i], pathText[i + 1]);
+        return Smali.fromTexts(t);
+    }
+
+    static String helper(String name, String init) {
+        return ".class public " + name + "\n.super Ljava/lang/Object;\n\n.method public constructor " + init
+                + "\n    .locals 0\n    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n    return-void\n.end method\n";
+    }
+
+    /** ports a() with an override whose body is `lines`, onto the target tree given as path/text pairs */
+    static List<String> looseCase(Map<String, Smali.Cls> A, Map<String, Smali.Cls> P, Names nm, String hash, String lines,
+            String... target) {
+        Map<String, String> ov = new HashMap<String, String>();
+        ov.put(hash, ".method public a()V\n    .locals 2\n    " + lines + "    return-void\n.end method\n");
+        Port.Result r = Port.port(A, P, trees(target), ov, nm);
+        if (!r.conflicts.isEmpty())
+            return r.conflicts;
+        return RefCheck.check(A, P, trees(target), nm, r);
+    }
+
     static Names names() {
         return new Names(new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>());
     }
@@ -126,6 +149,39 @@ public class RefCheckTest {
             ov.put(free, ".method public a()V\n    .locals 2\n    return-void\n.end method\n");
             Port.Result r1 = Port.port(A2, P2, tree(tgt2), ov, names());
             check("an override named without notes is found", r1.conflicts.isEmpty() && r1.n("overridden") == 1, r1.conflicts);
+        }
+
+        // ---- #142: an override's constructor the reference build does not declare ----
+        {
+            // The reference's helper Lx/G; is Lx/F; on the target, which has its own, different Lx/G;.
+            Map<String, String> cm = new LinkedHashMap<String, String>();
+            cm.put("Lx/G;", "Lx/F;");
+            Names nm = new Names(cm, new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>());
+            String helperG = helper("Lx/G;", "<init>(Lx/Foo;)V");
+            String newH = "new-instance v0, Lx/H;\n    const/4 v1, 0x0\n    invoke-direct {v0, p0, v1}, Lx/H;-><init>(Lx/Foo;I)V\n";
+            String newN = "new-instance v0, Lx/N;\n    invoke-direct {v0}, Lx/N;-><init>()V\n";
+            Map<String, Smali.Cls> A4 = trees("x/Foo.smali", cls(A_STOCK), "x/G.smali", helperG);
+            Map<String, Smali.Cls> P4 = trees("x/Foo.smali", cls(method("a()V", "const/4 v0, 0x1", "return-void")), "x/G.smali", helperG,
+                    "x/N.smali", helper("Lx/N;", "<init>()V")); // the patch adds Lx/N;
+            String tgt = cls(A_TARGET);
+            String hash = Port.bodyHash(member(tree(tgt), "a()V"));
+            String fIs = helper("Lx/F;", "<init>(Lx/Foo;)V");
+
+            List<String> bad = looseCase(A4, P4, nm, hash, "new-instance v0, Lx/G;\n    const/4 v1, 0x0\n"
+                    + "    invoke-direct {v0, p0, v1}, Lx/G;-><init>(Lx/Foo;I)V\n",
+                    "x/Foo.smali", tgt, "x/F.smali", fIs, "x/G.smali", helper("Lx/G;", "<init>(Lx/Foo;I)V"));
+            check("a name that means another class on the target: its missing constructor fails",
+                    bad.equals(Arrays.asList("Lx/G;-><init>(Lx/Foo;I)V missing (an override references it)")), bad);
+
+            bad = looseCase(A4, P4, nm, hash, newH, "x/Foo.smali", tgt, "x/F.smali", fIs, "x/H.smali", helper("Lx/H;", "<init>(Lx/Foo;I)V"));
+            check("a target-only class's constructor that exists passes", bad.isEmpty(), bad);
+
+            bad = looseCase(A4, P4, nm, hash, newH, "x/Foo.smali", tgt, "x/F.smali", fIs, "x/H.smali", helper("Lx/H;", "<init>(Lx/Foo;)V"));
+            check("a target-only class's constructor that does not exist fails",
+                    bad.equals(Arrays.asList("Lx/H;-><init>(Lx/Foo;I)V missing (an override references it)")), bad);
+
+            bad = looseCase(A4, P4, nm, hash, newN, "x/Foo.smali", tgt, "x/F.smali", fIs);
+            check("a constructor of a class the patch adds passes", bad.isEmpty(), bad);
         }
 
         System.out.println(fails == 0 ? "RefCheckTest: all passed" : "RefCheckTest: " + fails + " failed");

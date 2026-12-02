@@ -689,7 +689,9 @@ final class Fp {
         }
         TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
         RefCheck.overrideRefs(FA, r, ovMems, ovClasses);
-        return RefCheck.verify(FA, FT, T, true, names, classes, mems, ovClasses, ovMems);
+        List<String> bad = RefCheck.verify(FA, FT, T, true, names, classes, mems, ovClasses, ovMems);
+        bad.addAll(RefCheck.looseRefs(FA, T, names, r));
+        return bad;
     }
 
     /** the delta's R/D entries ("class key", "class") a set of patch lines makes */
