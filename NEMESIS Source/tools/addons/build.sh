@@ -31,7 +31,7 @@ javac --release 8 -nowarn -Xlint:-options -cp "$JAR" -d "$R/out/cls" $(find "$R/
 java -cp "$SMALI" org.jf.baksmali.Main d -a 19 -o "$R/out/smali" "$R/out/dex/classes.dex"
 
 # porter helpers (PackFp) on the tree's porter
-javac --release 8 -nowarn -Xlint:-options -d "$D/tools/porter-ext/cls" -cp "$PCP" "$N"/porter/src/porter/*.java "$D"/tools/porter-ext/porter/*.java
+javac --release 8 -nowarn -Xlint:-options -d "$D/tools/porter-ext/cls" -cp "$PCP" "$N"/porter/src/porter/*.java "$D"/tools/porter-ext/porter/PackFp.java
 
 # 4. native recipes and LpRecipe
 NR=$A/native-recipe

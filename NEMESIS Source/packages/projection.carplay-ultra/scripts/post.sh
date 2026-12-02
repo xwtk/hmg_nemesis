@@ -1,9 +1,14 @@
 #!/system/bin/sh
-# CarPlay Ultra's mod, and its switch in the EPP app (EPP's ADDONS.md). Off until turned on there.
+# CarPlay Ultra's mod, and its switch in /data/local/epp/switches (key=0|1 in /data/local/epp/settings). Off until turned on there.
 D=/data/local/epp
 M=$D/mods/cp-climate
 umask 022
-mkdir -p $D/mods $D/switches || exit 1
+mkdir -p $D/mods $D/switches $D/state || exit 1
+# state/: the patched apps (uid system) report what they loaded there; the native gates and the status read it
+chown 0:0 $D $D/mods $D/switches
+chmod 755 $D $D/mods $D/switches
+chown 1000:1000 $D/state
+chmod 755 $D/state
 rm -rf $M
 cp -r mod $M || exit 1
 chmod 755 $D/mods $M

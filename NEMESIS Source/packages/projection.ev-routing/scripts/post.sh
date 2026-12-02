@@ -1,9 +1,14 @@
 #!/system/bin/sh
-# EV Routing's mod, and its switch in the EPP app (EPP's ADDONS.md)
+# EV Routing's mod, and its switch in /data/local/epp/switches (key=0|1 in /data/local/epp/settings)
 D=/data/local/epp
 M=$D/mods/egmp-carplay-ev-routing
 umask 022
-mkdir -p $D/mods $D/switches || exit 1
+mkdir -p $D/mods $D/switches $D/state || exit 1
+# state/: the patched apps (uid system) report what they loaded there; the native gates and the status read it
+chown 0:0 $D $D/mods $D/switches
+chmod 755 $D $D/mods $D/switches
+chown 1000:1000 $D/state
+chmod 755 $D/state
 rm -rf $M
 cp -r mod $M || exit 1
 chmod 755 $D/mods $M

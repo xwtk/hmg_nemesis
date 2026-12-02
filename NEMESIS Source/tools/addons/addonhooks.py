@@ -1,6 +1,6 @@
 """addonhooks.py <stock dir> <out dir> <runtime smali dir> ev|ultra
 
-An EPP add-on's hook calls (EPP's ADDONS.md), into a copy of the stock smali: only methods EPP leaves
+A projection add-on's hook calls, into a copy of the stock smali: only methods EPP leaves
 stock, so the add-on's LivePatch step stacks on EPP's.
 
 - ev: Iap2ServerApp, for EV Routing (egmp-carplay-ev-routing, switch ev_routing). EPP edits

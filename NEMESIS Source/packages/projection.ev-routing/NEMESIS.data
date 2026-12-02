@@ -8,7 +8,7 @@ short-desc="Battery, range and charging stops in Apple Maps."
 detailed-desc="EV Routing (E-GMP CarPlay EV Routing 0.4.3):
 Apple Maps in CarPlay gets the car's battery level and range, and plans charging stops.
 Needs Wireless CarPlay and Improved Android Auto. Made for the Ioniq 6."
-changelog="First version: E-GMP CarPlay EV Routing 0.4.3 on the projection packages."
+changelog="First version: EV Routing 0.4.3 on the projection packages."
 os=any
 models=any
 depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99

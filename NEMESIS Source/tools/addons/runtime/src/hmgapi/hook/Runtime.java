@@ -15,7 +15,7 @@ import java.util.Iterator;
 import dalvik.system.DexClassLoader;
 
 /**
- * An EPP add-on's mod runtime (EPP's ADDONS.md): the add-on's patch to the app calls start() once with
+ * A projection add-on's mod runtime: the add-on's patch to the app calls start() once with
  * "<mod id>:<switch key>". While the switch is on in /data/local/epp/settings (default: the add-on's
  * switch file), it loads the mod from /data/local/epp/mods/<id>/ (mod.json, its jar, settings.json
  * defaults, owner settings in settings.owner.json), the way HMG-API did: zygoteInit, then appLoaded.
