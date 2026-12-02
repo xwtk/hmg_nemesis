@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.AdapterView;
@@ -19,6 +20,8 @@ public class LogActivity extends Activity {
     private static final String LOGCAT = "logcat";
     /** NEMESIS, LOGCAT, or "<pkg>/<svc>" of a per-service log. */
     private String current = NEMESIS;
+    /** Its name as the list shows it, for the clear-log question. */
+    private String currentName = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,8 +50,43 @@ public class LogActivity extends Activity {
                 }
             });
         }
+        Button b = (Button) findViewById(R.id.btn_b);
+        if (b != null) {
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent ask = new Intent(LogActivity.this, DialogActivity.class);
+                    ask.putExtra("nemesis_mode", "confirm_clear_log");
+                    ask.putExtra("nemesis_id", current);
+                    ask.putExtra("nemesis_message", getString(R.string.confirm_clear_log).replace("%s", currentName));
+                    startActivity(ask);
+                }
+            });
+        }
+        currentName = getString(R.string.log_nemesis);
         bindSources();
+    }
+
+    /** Also after the clear-log popup closes. */
+    @Override
+    protected void onResume() {
+        super.onResume();
         load();
+    }
+
+    /** Empties one log: NEMESIS, LOGCAT or "<pkg>/<svc>". Writers append, so a running service keeps logging. */
+    static boolean clear(String key) {
+        if (LOGCAT.equals(key)) return Cli.runRc("log", "logcat", "-c") == 0;
+        String script;
+        if (NEMESIS.equals(key)) {
+            script = "for f in /data/nemesis/nemesis.log /data/local/tmp/nemesis/nemesis.log; do"
+                    + " [ -f $f ] && : > $f; done; true";
+        } else if (key != null && key.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+") && !key.startsWith(".")) {
+            String f = "/data/nemesis/logs/" + key + ".log";
+            script = "[ -f " + f + " ] && : > " + f;
+        } else {
+            return false;
+        }
+        return Cli.runRc("root", "-c", script) == 0;
     }
 
     private void load() {
@@ -118,6 +156,7 @@ public class LogActivity extends Activity {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 if (pos < 0 || pos >= keys.size()) return;
                 current = keys.get(pos);
+                currentName = pos < 2 ? rows.get(pos).title : current;
                 ad.setSelected(pos);
                 load();
             }

@@ -97,6 +97,7 @@ OR
 - **Show in launcher** (Manager › Settings). Adds NEMESIS Manager to the stock launcher's Apps menu, and a shortcut for each package that has something to open, with its name and icon. Open the setting to choose which packages get one. Turning it off removes them all.
 - **First-start questions** (block OTA updates, disable SELinux, show in launcher) are asked one after another until each is answered once, in the popup or in Settings, and each ends with a note that Settings can change it. The OTA question no longer disappears a moment after the Manager is opened with the trigger button.
 - **What's new.** Packages can set `changelog`, one line on what the version changed, shown under an update in Package Manager and on the details screens. Older NEMESIS ignores it. See [05 - Packages](05-Packages.md).
+- **Clear log** (Manager › Logs) empties the selected log (NEMESIS, logcat, or one service's) after asking.
 
 ### 1.17.2
 

@@ -84,7 +84,7 @@ The home screen has two columns. **My Packages** on the left scrolls vertically 
 | Android Apps | Installed Android apps. Ticks choose which apps start automatically after Android comes up. |
 | Settings | Trigger button, Auto-launch, Use built-in modem for network services, Check for updates, Reboot, Wipe NEMESIS |
 | Services | List, Start, Stop (`<package-id>/<local-name>`) |
-| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs` |
+| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear log** empties the selected log (NEMESIS, logcat, or one service's) after asking |
 | Engineering Menu | Opens Engineering Mode |
 | Dealership Menu | Opens Dealer Mode |
 

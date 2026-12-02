@@ -311,6 +311,9 @@ public class DialogActivity extends Activity {
         } else if ("confirm_stop".equals(mode)) {
             msg.setText(custom != null ? custom : getString(R.string.confirm_stop).replace("%s", ""));
             confirm = true;
+        } else if ("confirm_clear_log".equals(mode)) {
+            msg.setText(custom != null ? custom : getString(R.string.confirm_clear_log).replace("\"%s\" ", ""));
+            confirm = true;
         } else if ("confirm_ota_block".equals(mode)) {
             msg.setText(R.string.confirm_block_ota);
             confirm = true;
@@ -452,6 +455,11 @@ public class DialogActivity extends Activity {
         if ("confirm_stop".equals(mode)) {
             showProgress(getString(R.string.working));
             runStop();
+            return;
+        }
+        if ("confirm_clear_log".equals(mode)) {
+            showProgress(getString(R.string.working));
+            runClearLog();
             return;
         }
         if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
@@ -786,6 +794,24 @@ public class DialogActivity extends Activity {
                         if (isFinishing()) return;
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
+                        i.removeExtra("nemesis_message");
+                        bind(i);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void runClearLog() {
+        final String key = targetId;
+        new Thread(new Runnable() {
+            public void run() {
+                final boolean ok = LogActivity.clear(key);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (isFinishing()) return;
+                        Intent i = new Intent(getIntent());
+                        i.putExtra("nemesis_mode", ok ? "result_ok" : "result_fail");
                         i.removeExtra("nemesis_message");
                         bind(i);
                     }

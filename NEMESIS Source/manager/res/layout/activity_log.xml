@@ -60,6 +60,18 @@
                 android:background="@drawable/co_bt_title"
                 android:paddingLeft="18dp"
                 android:paddingRight="18dp" />
+            <Button
+                android:id="@+id/btn_b"
+                android:text="@string/clear_log"
+                android:layout_width="wrap_content"
+                android:layout_height="60dp"
+                android:layout_marginLeft="12dp"
+                android:minWidth="120dp"
+                android:textSize="21sp"
+                android:textColor="@color/title_btn_text"
+                android:background="@drawable/co_bt_title"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp" />
         </LinearLayout>
     </LinearLayout>
     <ImageView
