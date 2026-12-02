@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hkmc_bg">#ff1a1d1e</color>
+    <color name="text_title_bar">#ff62797f</color>
+    <color name="body">#ffb6c1c8</color>
+    <color name="dim">#ff888888</color>
+    <color name="warn">#ffe3c565</color>
+    <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/hkmc_bg</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+    <style name="section">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textColor">@color/text_title_bar</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+    <style name="button">
+        <item name="android:layout_height">60dp</item>
+        <item name="android:minWidth">200dp</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:textColor">@color/title_btn_text</item>
+        <item name="android:background">@drawable/co_bt_title</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">22dp</item>
+    </style>
+    <color name="ok">#ff6fbf73</color>
+    <color name="bad">#ffe57373</color>
+    <style name="tab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:minWidth">150dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">22dp</item>
+        <item name="android:textSize">23sp</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:background">@drawable/tab_bg</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="chip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:minWidth">110dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:layout_marginRight">8dp</item>
+        <item name="android:paddingLeft">18dp</item>
+        <item name="android:paddingRight">18dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:background">@drawable/chip_bg</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="chip_gap">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">1dp</item>
+    </style>
+    <style name="divider">
+        <item name="android:layout_width">1dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:background">#ff2e3436</item>
+    </style>
+</resources>

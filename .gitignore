@@ -45,6 +45,9 @@ NEMESIS Source/packages/enhanced.projection/files/dex/
 # resource maps and the fingerprint pack (names and body hashes, no code); the full smali pack stays out.
 NEMESIS Source/packages/enhanced.projection/native/porter/
 NEMESIS Source/packages/projection.*/native/porter/
+# the EPP app's build output (native/app/build.sh)
+NEMESIS Source/packages/enhanced.projection/app/
+NEMESIS Source/packages/enhanced.projection/native/app/out/
 NEMESIS Source/packages/projection.carplay-aa/files/lib*.so
 NEMESIS Source/tests/door_volume.sh
 NEMESIS Source/tests/emu_nemesis_flow.*

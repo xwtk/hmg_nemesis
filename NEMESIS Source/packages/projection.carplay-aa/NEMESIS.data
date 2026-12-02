@@ -22,8 +22,8 @@ preinstall=scripts/pre.sh
 ;   e/b.nemAddrIfNone). Contributed on feature/epp-ewf.
 ; - Iap2: onSendConnected logs and skips a listener that throws a RuntimeException instead of ending the
 ;   iAP2 server. Contributed on feature/epp-ewf.
-; - overrides and .ref files for CEEV CAN 250818 (feature/epp-ewf); the .ref files need NEMESIS 1.17.3.
-; Native sources: enhanced.projection/native (converter.c, livepatch/).
+; - overrides for CEEV CAN 250818 (feature/epp-ewf).
+; Native sources: native/converter.c, native/livepatch/.
 [app.0]
 kind=sh
 path=bin/status.sh

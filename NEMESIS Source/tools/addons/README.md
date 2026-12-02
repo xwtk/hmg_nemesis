@@ -24,8 +24,7 @@ function where it has one), the stock instructions checked, the code in a cave i
 | `gen_caves.py`, `caves_gen.h` | Links the caves and writes the generated header. |
 
 It is the same file in both packages, and not projection.carplay-aa's own binary, because the caves are GPL-3.0-or-later.
-NDK r21e, `A=packages/projection.carplay-aa/native/livepatch` (`enhanced.projection/native/livepatch` until EPP 4 is
-committed; `bin/livepatch` was built from EPP 4's, which has one more receiver fix):
+NDK r21e, `A=packages/projection.carplay-aa/native/livepatch`:
 
 ```sh
 python3 gen_caves.py caves_gen.h

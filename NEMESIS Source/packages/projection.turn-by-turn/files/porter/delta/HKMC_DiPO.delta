@@ -63,7 +63,13 @@ M 99304411583f4f90 0 1
 H 4 4 2 6 81f0f742c4528fc8 1
 sput-object p0, Lcom/daudio/app/dipo/e/u;->sNavi:Lcom/daudio/app/dipo/e/u;
 K a(Ljava/lang/Integer;Ljava/lang/Object;)V
-M 7dc4be609ab04bd5 0 20
+M 7dc4be609ab04bd5 0 21
+H 1 1 0 3 2b4d0f525ace41fe 5
+invoke-static {}, Lepp/Gate;->tbt()Z
+move-result v0
+if-nez v0, :epp_tbt_on
+return-void
+:epp_tbt_on
 H 46 46 44 48 3ccd277116bf6676 2
 if-nez v3, :route_live
 iget-boolean v3, p0, Lcom/daudio/app/dipo/e/u;->mNavOn:Z
@@ -1722,9 +1728,15 @@ A laneOne(Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;)[I 167
     :one_done
     return-object v0
 .end method
-A applyLanes(Ljava/lang/Object;)V 269
+A applyLanes(Ljava/lang/Object;)V 275
 .method public static applyLanes(Ljava/lang/Object;)V
     .registers 16
+
+    invoke-static {}, Lepp/Gate;->tbt()Z
+    move-result v0
+    if-nez v0, :epp_tbt_on
+    return-void
+    :epp_tbt_on
 
     sget-object v0, Lcom/daudio/app/dipo/e/u;->sNavi:Lcom/daudio/app/dipo/e/u;
 
@@ -2087,7 +2099,13 @@ A flushLanes()V 56
     return-void
 .end method
 K e(Ljava/lang/Object;)V
-M 53e0fe20f90545b6 0 1
+M 53e0fe20f90545b6 0 2
+H 1 1 0 3 eade9aaa8bd61769 5
+invoke-static {}, Lepp/Gate;->tbt()Z
+move-result v0
+if-nez v0, :epp_tbt_on
+return-void
+:epp_tbt_on
 H 8 8 6 10 b69af67d67257d81 1
 invoke-static {p0}, Lcom/daudio/app/dipo/e/u;->applyLanes(Ljava/lang/Object;)V
 K nT()V
@@ -2232,6 +2250,197 @@ M a5cdbb9f10a41074 0 1
 H 5 6 3 8 86a405feddebf5ca 1
 const/16 v2, 0x0
 E
+N Lepp/Gate; epp/Gate.smali 190
+.class public final Lepp/Gate;
+.super Ljava/lang/Object;
+.source "Gate.java"
+
+
+# static fields
+.field private static final TBT:Z
+
+
+# direct methods
+.method static constructor <clinit>()V
+    .registers 1
+
+    const-string v0, "tbt"
+
+    .line 12
+    invoke-static {v0}, Lepp/Gate;->read(Ljava/lang/String;)Z
+
+    move-result v0
+
+    sput-boolean v0, Lepp/Gate;->TBT:Z
+
+    return-void
+.end method
+
+.method private constructor <init>()V
+    .registers 1
+
+    .line 14
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+.method private static read(Ljava/lang/String;)Z
+    .registers 6
+
+    const/4 v0, 0x1
+
+    const/4 v1, 0x0
+
+    .line 23
+    :try_start_2
+    new-instance v2, Ljava/io/BufferedReader;
+
+    new-instance v3, Ljava/io/FileReader;
+
+    const-string v4, "/data/nemesis/epp/settings"
+
+    invoke-direct {v3, v4}, Ljava/io/FileReader;-><init>(Ljava/lang/String;)V
+
+    invoke-direct {v2, v3}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
+    :try_end_e
+    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_e} :catch_56
+    .catchall {:try_start_2 .. :try_end_e} :catchall_4f
+
+    .line 24
+    :cond_e
+    :try_start_e
+    invoke-virtual {v2}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
+
+    move-result-object v1
+
+    if-eqz v1, :cond_45
+
+    .line 25
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v3, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v3
+
+    const-string v4, "="
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v3
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-virtual {v1, v3}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v3
+
+    if-eqz v3, :cond_e
+
+    .line 26
+    invoke-virtual {p0}, Ljava/lang/String;->length()I
+
+    move-result p0
+
+    add-int/2addr p0, v0
+
+    invoke-virtual {v1, p0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string v1, "0"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result p0
+    :try_end_40
+    .catch Ljava/lang/Exception; {:try_start_e .. :try_end_40} :catch_4c
+    .catchall {:try_start_e .. :try_end_40} :catchall_49
+
+    xor-int/2addr p0, v0
+
+    .line 32
+    :try_start_41
+    invoke-virtual {v2}, Ljava/io/BufferedReader;->close()V
+    :try_end_44
+    .catch Ljava/lang/Exception; {:try_start_41 .. :try_end_44} :catch_44
+
+    :catch_44
+    return p0
+
+    :cond_45
+    :try_start_45
+    invoke-virtual {v2}, Ljava/io/BufferedReader;->close()V
+    :try_end_48
+    .catch Ljava/lang/Exception; {:try_start_45 .. :try_end_48} :catch_5c
+
+    goto :goto_5c
+
+    :catchall_49
+    move-exception p0
+
+    move-object v1, v2
+
+    goto :goto_50
+
+    :catch_4c
+    nop
+
+    move-object v1, v2
+
+    goto :goto_57
+
+    :catchall_4f
+    move-exception p0
+
+    :goto_50
+    if-eqz v1, :cond_55
+
+    :try_start_52
+    invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+    :try_end_55
+    .catch Ljava/lang/Exception; {:try_start_52 .. :try_end_55} :catch_55
+
+    .line 35
+    :catch_55
+    :cond_55
+    throw p0
+
+    :catch_56
+    nop
+
+    :goto_57
+    if-eqz v1, :cond_5c
+
+    .line 32
+    :try_start_59
+    invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+    :try_end_5c
+    .catch Ljava/lang/Exception; {:try_start_59 .. :try_end_5c} :catch_5c
+
+    :catch_5c
+    :cond_5c
+    :goto_5c
+    return v0
+.end method
+
+.method public static tbt()Z
+    .registers 1
+
+    .line 17
+    sget-boolean v0, Lepp/Gate;->TBT:Z
+
+    return v0
+.end method
+
 D Lcom/daudio/app/dipo/a/a;
 D Lcom/daudio/app/dipo/e/c;
 D Lcom/daudio/app/dipo/e/u;
@@ -2309,11 +2518,22 @@ R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem; getItemId()I
 R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem; getItemIntArray()[I
 R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjItem; getItemParamType()I
 R Lcom/tcc/iap2/Iap2NotiMsg; getItemGroup()Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
+R Lepp/Gate; TBT:Z
+R Lepp/Gate; read(Ljava/lang/String;)Z
+R Lepp/Gate; tbt()Z
+R Ljava/io/BufferedReader; <init>(Ljava/io/Reader;)V
+R Ljava/io/BufferedReader; close()V
+R Ljava/io/BufferedReader; readLine()Ljava/lang/String;
+R Ljava/io/FileReader; <init>(Ljava/lang/String;)V
 R Ljava/lang/Integer; valueOf(I)Ljava/lang/Integer;
+R Ljava/lang/Object; <init>()V
 R Ljava/lang/String; equals(Ljava/lang/Object;)Z
 R Ljava/lang/String; getBytes(Ljava/lang/String;)[B
 R Ljava/lang/String; length()I
 R Ljava/lang/String; replace(CC)Ljava/lang/String;
+R Ljava/lang/String; startsWith(Ljava/lang/String;)Z
+R Ljava/lang/String; substring(I)Ljava/lang/String;
+R Ljava/lang/String; trim()Ljava/lang/String;
 R Ljava/lang/StringBuilder; <init>()V
 R Ljava/lang/StringBuilder; append(I)Ljava/lang/StringBuilder;
 R Ljava/lang/StringBuilder; append(Ljava/lang/String;)Ljava/lang/StringBuilder;
