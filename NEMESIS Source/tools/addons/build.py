@@ -1,12 +1,12 @@
 """build.py [ev] [ultra]   (default both)
 Builds the add-ons' LivePatch packs, like the other projection.* packages: native/porter (full smali, not
 published) and files/porter (fingerprint pack), from the stock reference smali, the package's own classes
-(native/ev or native/ultra, Java; native/mod, smali) and direct calls to them in the stock methods below.
-bin/livepatch is built separately (livepatch/, README.md).
+(native/ev or native/ultra and native/mod, all Java) and direct calls to them in the stock methods below.
+bin/livepatch is built separately (livepatch/, README.md); srccheck.py checks files/porter against the Java.
   PACKAGES   packages directory (default ../../packages)
   UNIVERSAL  directory with ref/stock/<app>_smali and tgt/ev6_usa/system/app (default ~/universal; not published)
   PORTER_CP  the porter's classes, then smali, baksmali, dexlib2, smali-util, guava, antlr3-runtime and stringtemplate
-  ANDROID_SDK, BUILD_TOOLS
+  ANDROID_SDK, BUILD_TOOLS (the glue's d8); native/mod's d8 is in ANDROID_SDK/build-tools/<MOD version>
 """
 import os
 import re
@@ -43,16 +43,11 @@ PACKS = {
         (DP, "onSessionFinalized(I)V", NONE + UL + "sessionFinalized()V", "return"),
     ]),
 }
-# what the Java needs from native/mod (smali) to compile
-STUBS = {
-    "ev": {"org/egmp/carplay/ev/app/AppProvider.java": "package org.egmp.carplay.ev.app; public final class AppProvider {"
-           " public static void start(epp.ev.Mod m, epp.ev.Mod a, Object s, String p) throws Exception {} public static void stop() {} }",
-           "org/egmp/carplay/ev/app/NativeBridge.java": "package org.egmp.carplay.ev.app; public final class NativeBridge {"
-           " public static void load(String p) {} }"},
-    "ultra": {"ioniq6/cpclimate/CpClimate.java": "package ioniq6.cpclimate; public final class CpClimate {"
-              " public void appLoaded(epp.ultra.Mod m, epp.ultra.Mod a) throws Throwable {}"
-              " public static void sessionStarted(Object s, ClassLoader c) {} public static void sessionFinalized() {} }"},
-}
+# native/mod as it was first built (javac --release, build-tools version of d8, d8 mode, min API), so a rebuild gives the
+# classes in files/porter; the glue (native/ev, native/ultra) is built with BUILD_TOOLS, --release, API 17
+MOD = {"ev": ("7", "34.0.0", "--debug", "18"), "ultra": ("8", "36.0.0", "--release", "19")}
+# compile-only signatures of the head unit's classes the mods call (not packaged)
+STUBS = os.path.join(HERE, "stubs")
 
 
 def run(*a):
@@ -88,28 +83,45 @@ def edit(path, key, call, where):
     print("  edited", path.split("/")[-1], key)
 
 
+def java(d):
+    return [os.path.join(dp, f) for dp, _, fn in os.walk(d) for f in sorted(fn) if f.endswith(".java")]
+
+
+def classes(root, top):
+    return [os.path.join(dp, f) for dp, _, fn in os.walk(os.path.join(root, top)) for f in fn if f.endswith(".class")]
+
+
+def compile_(k, d, w):
+    """the glue's and native/mod's classes, as smali: w/own, w/mod"""
+    release, bt, mode, api = MOD[k]
+    src = java(os.path.join(d, "native", k)) + java(os.path.join(d, "native/mod")) + java(STUBS)
+    for name, rel in (("glue", "8"), ("mod", release)):
+        os.makedirs(w + "/" + name + "-cls")
+        run("javac", "--release", rel, "-nowarn", "-Xlint:-options", "-cp", JAR, "-d", w + "/" + name + "-cls", *src)
+    tops = sorted(t for t in os.listdir(w + "/mod-cls") if t not in ("epp", "com"))
+    for name, d8, flags, top, out, bak in (
+            ("glue", BT + "/d8", ["--release", "--min-api", "17"], ["epp"], "/own", ["-a", "17", "--debug-info", "false"]),
+            ("mod", SDK + "/build-tools/" + bt + "/d8", [mode, "--min-api", api], tops, "/mod", [])):
+        os.makedirs(w + "/" + name + "-dex")
+        cls = w + "/" + name + "-cls"
+        run(d8, *flags, "--lib", JAR, "--classpath", cls, "--output", w + "/" + name + "-dex", *[c for t in top for c in classes(cls, t)])
+        run("java", "-cp", CP + ":/usr/share/java/jcommander.jar", "org.jf.baksmali.Main", "d", *bak, "-o", w + out,
+            w + "/" + name + "-dex/classes.dex")
+
+
 def build(k):
     pkg, app, sites = PACKS[k]
     d = os.path.join(PK, pkg)
     print(pkg)
     with tempfile.TemporaryDirectory() as w:
-        for f, s in STUBS[k].items():
-            os.makedirs(os.path.dirname(w + "/stub/" + f), exist_ok=True)
-            open(w + "/stub/" + f, "w").write(s)
-        src = [os.path.join(d, "native", k, f) for f in sorted(os.listdir(os.path.join(d, "native", k)))]
-        os.makedirs(w + "/cls")
-        run("javac", "--release", "8", "-nowarn", "-Xlint:-options", "-cp", JAR, "-d", w + "/cls", *src, *[w + "/stub/" + f for f in STUBS[k]])
-        own = [os.path.join(dp, f) for dp, _, fn in os.walk(w + "/cls/epp") for f in fn]
-        os.makedirs(w + "/dex")
-        run(BT + "/d8", "--min-api", "17", "--lib", JAR, "--classpath", w + "/cls", "--release", "--output", w + "/dex", *own)
-        run("java", "-cp", CP + ":/usr/share/java/jcommander.jar", "org.jf.baksmali.Main", "d", "-a", "17", "--debug-info", "false", "-o", w + "/own", w + "/dex/classes.dex")
+        compile_(k, d, w)
         u = w + "/u"
         stock, patched = u + "/ref/stock/" + app + "_smali", u + "/ref/patched/" + app + "_smali"
         for t in (stock, patched):
             shutil.copytree(U + "/ref/stock/" + app + "_smali", t)
         for cls, key, call, where in sites:
             edit(os.path.join(patched, cls + ".smali"), key, call, where)
-        for tree in (w + "/own", os.path.join(d, "native/mod")):
+        for tree in (w + "/own", w + "/mod"):
             for dp, _, fn in os.walk(tree):
                 for f in fn:
                     to = os.path.join(patched, os.path.relpath(os.path.join(dp, f), tree))
@@ -122,5 +134,6 @@ def build(k):
         run("java", "-Xmx3g", "-cp", CP, "porter.Main", "convert", d + "/native/porter", d + "/files/porter", app)
 
 
-for k in sys.argv[1:] or ["ev", "ultra"]:
-    build(k)
+if __name__ == "__main__":
+    for k in sys.argv[1:] or ["ev", "ultra"]:
+        build(k)

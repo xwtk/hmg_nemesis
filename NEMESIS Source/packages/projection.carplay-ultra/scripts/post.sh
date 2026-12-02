@@ -13,7 +13,8 @@ applies=restart
 state=cp-climate
 loads-in=DiPO
 status=/data/nemesis/apps/projection.carplay-ultra/bin/status.sh
-log-match=CarPlay Ultra" > $D/switches/carplay_ultra.new || exit 1
+log-match=CarPlay Ultra
+credit=Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)" > $D/switches/carplay_ultra.new || exit 1
 [ -s $D/switches/carplay_ultra.new ] || { rm -f $D/switches/carplay_ultra.new; exit 1; }
 chmod 644 $D/switches/carplay_ultra.new
 mv $D/switches/carplay_ultra.new $D/switches/carplay_ultra

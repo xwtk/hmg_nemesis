@@ -63,6 +63,7 @@ the switch turns off. Each app has its own copy of the class, so name it after t
 | `status` | No | A tool in the add-on's own folder (`/data/nemesis/apps/<id>/...`) that the Status tab runs as root. |
 | `log-tags` | No | Log tags the app's EPP filter shows, comma separated: `CarPlayEV` (a `:I` level suffix is allowed and ignored). The logger records the whole log. |
 | `log-match` | No | Text that marks the add-on's lines under other tags: `CarPlay Ultra`. |
+| `credit` | No | An attribution the add-on's licence asks to be shown, on its own line under the summary: `Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)`. |
 
 Example, from an add-on's postinstall:
 
@@ -70,12 +71,13 @@ Example, from an add-on's postinstall:
 print -r -- "name=CarPlay Ultra
 summary=Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later.
 default=0
-package=carplay.ultra
+package=projection.carplay-ultra
 applies=restart
 state=cp-climate
 loads-in=DiPO
-status=/data/nemesis/apps/carplay.ultra/bin/status.sh
-log-match=CarPlay Ultra" > /data/nemesis/epp/switches/carplay_ultra
+status=/data/nemesis/apps/projection.carplay-ultra/bin/status.sh
+log-match=CarPlay Ultra
+credit=Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)" > /data/nemesis/epp/switches/carplay_ultra
 chmod 644 /data/nemesis/epp/switches/carplay_ultra
 ```
 

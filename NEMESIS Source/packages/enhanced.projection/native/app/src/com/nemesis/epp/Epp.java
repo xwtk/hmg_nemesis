@@ -57,10 +57,11 @@ final class Epp {
         if (preview()) {
             out.add(sw("tbt", "Turn-by-Turn Navigation Projection", "Directions from CarPlay and Android Auto on the cluster and the HUD.",
                     "1", "projection.turn-by-turn", "restart", null, null, null, null));
-            out.add(sw("ev_routing", "EV Routing", "Battery level, range and charging stops in Apple Maps and Google Maps.",
-                    "1", "carplay.ev-routing", "restart", "egmp-carplay-ev-routing", "Iap2", "CarPlayEV", null));
-            out.add(sw("carplay_ultra", "CarPlay Ultra", "Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later.",
-                    "0", "carplay.ultra", "restart", "cp-climate", "DiPO", null, "CarPlay Ultra"));
+            out.add(sw("ev_routing", "EV Routing", "Battery level, range and charging stops in Apple Maps.",
+                    "1", "projection.ev-routing", "restart", "egmp-carplay-ev-routing", "Iap2", "CarPlayEV", null));
+            out.add(sw("carplay_ultra", "CarPlay Ultra", "Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later."
+                    + "\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)",
+                    "0", "projection.carplay-ultra", "restart", "cp-climate", "DiPO", null, "CarPlay Ultra"));
         } else {
             File[] f = new File(SWITCHES).listFiles();
             if (f != null)
@@ -94,6 +95,7 @@ final class Epp {
         if (!key.matches("[a-z0-9_]+") || LOGGING.equals(key)) return null;
         Switch w = new Switch();
         w.key = key;
+        String credit = null;
         for (String l : text.split("\n")) {
             int eq = l.indexOf('=');
             if (eq <= 0 || l.trim().startsWith("#")) continue;
@@ -108,9 +110,11 @@ final class Epp {
             else if (k.equals("status")) w.status = v.length() == 0 ? null : v;
             else if (k.equals("log-tags")) w.logTags = v;
             else if (k.equals("log-match")) w.logMatch = v.length() == 0 ? null : v;
+            else if (k.equals("credit")) credit = v.length() == 0 ? null : v;
         }
         if (w.name == null || w.name.length() == 0) return null;
         if (w.summary == null) w.summary = "";
+        if (credit != null) w.summary = w.summary.length() == 0 ? credit : w.summary + "\n" + credit;
         return w;
     }
 
