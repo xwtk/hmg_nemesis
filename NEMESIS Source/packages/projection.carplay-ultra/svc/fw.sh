@@ -3,11 +3,11 @@
 # while DiPO has the mod loaded (state/cp-climate). NEM_CPU sits in INPUT next to wireless.projection's
 # NEM_WPP (which keeps itself first: this jump only has to be there). Checked every 10 s, as the stock firewall and Wi-Fi
 # restarts take rules out.
-#   fw.sh        keep (the service)
+#   fw.sh        keep (the service); with carplay_ultra off (read once, at start) it stops itself
 #   fw.sh down   take everything out (preuninstall)
 C=NEM_CPU
 PORTS="7130:7132 7134:7135"
-S=/data/local/epp/state/cp-climate
+S=/data/nemesis/epp/state/cp-climate
 nl='
 '
 ipt() { if [ "$1" = 6 ]; then shift; ip6tables "$@"; else shift; iptables "$@"; fi; }
@@ -56,6 +56,11 @@ keep() {
 }
 
 if [ "$1" = down ]; then down 4; down 6; exit 0; fi
+if ! grep -q '^carplay_ultra=1' /data/nemesis/epp/settings 2>/dev/null; then
+    down 4; down 6
+    /system/xbin/nemesis service stop projection.carplay-ultra/fw >/dev/null 2>&1 # stays stopped until the next boot
+    exit 0
+fi
 while :; do
     keep
     sleep 10

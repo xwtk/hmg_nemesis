@@ -1,0 +1,427 @@
+/* bin/livepatch of projection.carplay-ultra and projection.ev-routing: projection.carplay-aa's livepatch.c with three more
+ * kinds, patched the way its recv kind is: ultra (libCarPlayCore, on top of carplay-aa's core patch), session
+ * (libiap2session) and client (libiap2client).
+ *
+ *   livepatch check|locate <file> <kind>       0 stock, 10 already, 1 refuse
+ *   livepatch apply  <src> <dst> <kind>
+ *
+ * Each site is found by a byte window that matches exactly once (and by its exported function where it has one), and
+ * must hold the stock instructions. The caves (gen_caves.py) go in a new LOAD after the library, their tables are filled
+ * with the located addresses. A separate binary: the caves are GPL-3.0-or-later. */
+#define main livepatch_main
+#include "livepatch.c"
+#undef main
+#include "caves_gen.h"
+
+#define DT_RELSZ 18
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+static int refuse(const char *kind, const char *why, uint32_t at)
+{
+    fprintf(stderr, "livepatch: %s: %s (0x%x)\n", kind, why, at);
+    return ST_REFUSE;
+}
+
+/* ---------- sites ---------- */
+
+struct site {
+    const char *name;
+    int32_t back;     /* site = where the window starts + back */
+    const char *win;  /* hex, ?? = any byte (branches and literal offsets move with the code) */
+    const char *fn;   /* exported function the site is in, or NULL */
+    uint32_t fn_off;  /* the site's offset in it */
+};
+
+/* the one place in the executable LOAD where the window matches */
+static int find_win(const struct image *im, const char *win, uint32_t *va)
+{
+    uint32_t n = (uint32_t)strlen(win) / 2, s, k;
+    int pat[32], found = 0;
+    struct load L;
+    if (n > 32 || nth_load(im, 0, &L) != 0 || L.off != 0 || L.va != 0 || L.filesz > im->n)
+        return -1;
+    for (k = 0; k < n; k++) {
+        char t[3] = {win[2 * k], win[2 * k + 1], 0};
+        pat[k] = t[0] == '?' ? -1 : (int)strtol(t, NULL, 16);
+    }
+    for (s = 0; s + n <= L.filesz; s += 2) {
+        for (k = 0; k < n && (pat[k] < 0 || im->b[s + k] == pat[k]); k++)
+            ;
+        if (k < n)
+            continue;
+        if (found++)
+            return -1;
+        *va = s;
+    }
+    return found ? 0 : -1;
+}
+
+static int locate_sites(const struct image *im, const char *kind, const struct site *S, int n, uint32_t *out)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        uint32_t v, sz, hit;
+        if (find_win(im, S[i].win, &hit) != 0)
+            return refuse(kind, S[i].name, 0);
+        out[i] = hit + (uint32_t)S[i].back;
+        if (S[i].fn && (sym_by_name(im, S[i].fn, &v, &sz) != 0 || (v & ~1u) + S[i].fn_off != out[i]))
+            return refuse(kind, S[i].name, out[i]);
+        if (out[i] + 32 > im->n)
+            return refuse(kind, S[i].name, out[i]);
+    }
+    return ST_STOCK;
+}
+
+static int bytes_at(const struct image *im, uint32_t at, const char *hex)
+{
+    uint32_t k;
+    for (k = 0; hex[2 * k]; k++) {
+        char t[3] = {hex[2 * k], hex[2 * k + 1], 0};
+        if (at + k >= im->n || im->b[at + k] != strtol(t, NULL, 16))
+            return 0;
+    }
+    return 1;
+}
+
+/* the literal a Thumb ldr loads: T1, or T2 with a positive offset */
+static int lit_of(const struct image *im, uint32_t at, uint32_t *lit)
+{
+    uint32_t h1 = r16(im->b + at), h2 = r16(im->b + at + 2);
+    if ((h1 & 0xF800) == 0x4800)
+        *lit = ((at + 4) & ~3u) + (h1 & 0xff) * 4;
+    else if (h1 == 0xF8DF)
+        *lit = ((at + 4) & ~3u) + (h2 & 0xfff);
+    else
+        return -1;
+    return 0;
+}
+
+/* ---------- caves ---------- */
+
+/* The library is ours if its last program header is an R|X LOAD that starts with the headers (as recv's) and has the
+ * cave's marker after its table. */
+static int cave_there(const struct image *im, const char *marker, uint32_t marker_at)
+{
+    uint32_t phoff = r32(im->b + 28), n = r16(im->b + 44), base;
+    const uint8_t *p;
+    if (n < 2 || phoff + n * 32 > im->n)
+        return 0;
+    p = im->b + phoff + (n - 1) * 32;
+    base = r32(p + 4);
+    marker_at += base + n * 32;
+    return r32(p) == PT_LOAD && (r32(p + 24) & PF_X) && base == r32(p + 8) && base == phoff &&
+           marker_at + strlen(marker) < im->n && memcmp(im->b + marker_at, marker, strlen(marker) + 1) == 0;
+}
+
+/* relocate the program headers to a new LOAD after the library and put the cave behind them (patch_recv's layout) */
+static int add_cave(struct image *im, const uint8_t *cave, uint32_t len, uint32_t *at)
+{
+    uint32_t phoff = r32(im->b + 28), n = r16(im->b + 44), i, base, filesz, end = (uint32_t)im->n, loads = 0;
+    uint32_t shend = r32(im->b + 32) + (uint32_t)r16(im->b + 46) * r16(im->b + 48);
+    struct load L;
+    uint8_t *b, *p;
+    for (i = 0; nth_load(im, (int)i, &L) == 0; i++, loads++)
+        if (L.va + L.memsz > end)
+            end = L.va + L.memsz;
+    if (loads != 2 || n > 15)
+        return -1;
+    base = page_up(end > shend ? end : shend);
+    filesz = (n + 1) * 32 + len;
+    b = (uint8_t *)realloc(im->b, base + filesz);
+    if (!b)
+        return -1;
+    im->b = b;
+    memset(b + im->n, 0, base + filesz - im->n);
+    memcpy(b + base, b + phoff, n * 32);
+    for (i = 0; i < n; i++)
+        if (r32(b + base + i * 32) == PT_PHDR) {
+            p = b + base + i * 32;
+            w32(p + 4, base);
+            w32(p + 8, base);
+            w32(p + 12, base);
+            w32(p + 16, (n + 1) * 32);
+            w32(p + 20, (n + 1) * 32);
+        }
+    p = b + base + n * 32;
+    w32(p, PT_LOAD);
+    w32(p + 4, base);
+    w32(p + 8, base);
+    w32(p + 12, base);
+    w32(p + 16, filesz);
+    w32(p + 20, filesz);
+    w32(p + 24, PF_R | PF_X);
+    w32(p + 28, ELF_PAGE);
+    w32(b + 28, base);
+    put16(b + 44, (uint16_t)(n + 1));
+    *at = base + (n + 1) * 32;
+    memcpy(b + *at, cave, len);
+    im->n = base + filesz;
+    return parse_elf(im);
+}
+
+static int branch_to(struct image *im, uint32_t site, uint32_t target)
+{
+    return enc_wide(site, target, 0, im->b + site);
+}
+
+/* ---------- ultra: libCarPlayCore ---------- */
+
+#define SETUP_FN "AirPlayReceiverSessionSetup"
+enum { U_INFO, U_COMMAND, U_SEND, U_F_B6D0, U_F_D59C, U_F_F014, U_LOG_CMP, U_STREAM, U_SETUP, U_LOG_INIT, U_LOG_FLAG,
+       U_LOG_PRINT, U_N };
+static const struct site ultra_sites[U_N] = {
+    {"INFO", 0, "????????079b0546002b45d1d9f80400", NULL, 0}, /* bl AirPlayCopyServerInfo */
+    {"COMMAND", 12, "06f29c4138460023????????81460028", NULL, 0},
+    {"SEND", 0, "1f9830b1dff8????784401683229????", NULL, 0},
+    {"F_B6D0", 0, "4ef2cf53cff6ff731f9340f2c31447e4", NULL, 0},
+    {"F_D59C", 12, "08bd00bfd02301004c2d01002de9f041", NULL, 0},
+    {"F_F014", 0, "f0b5d0f8e41387b0064600200d9f0e9d", NULL, 0},
+    {"LOG_CMP", 0, "1e2b834681971c913d92????????1f9f", SETUP_FN, 0x24},
+    {"STREAM", 0, "??4878440668322e????????099a149d501ca842", SETUP_FN, 0x848},
+    {"SETUP", 0, "dff8????784403681e2b????????013305d11e21", SETUP_FN, 0x1560},
+    {"LOG_INIT", 0, "1e21????????0028????????2868dbe932671428", SETUP_FN, 0x167a},
+    {"LOG_FLAG", 0, "00211c9a0391dff8????dff8????dff8", SETUP_FN, 0x1694},
+    {"LOG_PRINT", 12, "f8360492cde90067029479441e227b44", SETUP_FN, 0x16b0},
+};
+
+/* ultra.bin's table: word i at ULTRA_CALLS + 4 * i = the address - (cave + ULTRA_CALLS) */
+#define ULTRA_CALLS 0xbc
+enum { T_PLT, T_GOT, T_SYM, T_SITE };
+struct call { int kind; const char *name; int site; uint32_t add; };
+#define P(n) {T_PLT, n, 0, 0}
+#define G(n) {T_GOT, n, 0, 0}
+#define AT(s, a) {T_SITE, NULL, s, a} /* odd: Thumb code */
+static const struct call ultra_calls[] = {
+    {T_SYM, "AirPlayCopyServerInfo", 0, 0}, AT(U_INFO, 5), AT(U_SETUP, 7),
+    {T_SYM, "gLogCategory_AirPlayReceiverCore", 0, 0},
+    G("kCFLDictionaryKeyCallBacksCFLTypes"), G("kCFLDictionaryValueCallBacksCFLTypes"), G("kCFLArrayCallBacksCFLTypes"),
+    P("CFDictionaryGetValue"), P("CFDictionarySetValue"), P("CFRelease"), P("CFBinaryPlistV0CreateWithData"),
+    P("CFArrayGetCount"), P("CFArrayGetValueAtIndex"), P("CFEqual"), P("CFArrayCreateMutable"), P("CFArrayAppendValue"),
+    P("CFDictionaryCreateMutable"), P("CFDictionarySetInt64"), P("CFStringGetCStringPtr"), P("CFStringCreateWithCString"),
+    P("LogPrintF"), P("CFGetTypeID"), P("CFArrayGetTypeID"), P("CFStringGetTypeID"), P("CFDictionaryGetTypeID"),
+    P("CFBinaryPlistV0Create"), P("free"), P("CFDictionaryApplyFunction"),
+    AT(U_STREAM, 5), AT(U_STREAM, 13), AT(U_F_F014, 1), AT(U_F_D59C, 1), P("CFDictionaryGetInt64"),
+    AT(U_COMMAND, 9), AT(U_F_B6D0, 1), AT(U_SEND, 1),
+    P("dispatch_get_global_queue"), P("dispatch_async_f"), P("dispatch_sync_f"), P("HTTPMessageCreate"),
+    P("HTTPHeader_InitRequest"), P("HTTPHeader_AddFieldF"), P("HTTPMessageSetBodyPtr"), P("HTTPClientSendMessage"),
+    P("CFRetain"), P("malloc"), P("memcpy"),
+};
+
+/* the GOT slot relocated against a symbol */
+static int find_got(const struct image *im, const char *name, uint32_t *va)
+{
+    uint32_t rel, sz, str, sym, i, ro, yo, no;
+    int found = 0;
+    if (dyn_find(im, DT_REL, &rel) || dyn_find(im, DT_RELSZ, &sz) || dyn_find(im, DT_STRTAB, &str) ||
+        dyn_find(im, DT_SYMTAB, &sym) || va_ok(im, rel, &ro) || va_ok(im, sym, &yo) || sz > im->n - ro)
+        return -1;
+    for (i = 0; i + 8 <= sz; i += 8) {
+        uint32_t s = r32(im->b + ro + i + 4) >> 8;
+        if (s == 0 || s >= (im->n - yo) / 16 || va_ok(im, str + r32(im->b + yo + s * 16), &no) != 0 ||
+            strcmp((char *)im->b + no, name) != 0)
+            continue;
+        if (found && *va != r32(im->b + ro + i))
+            return -1;
+        *va = r32(im->b + ro + i);
+        found = 1;
+    }
+    return found ? 0 : -1;
+}
+
+static int patch_ultra(struct image *im, uint32_t *s)
+{
+    uint32_t call[COUNT(ultra_calls)], sz, info, lit_setup, lit_stream, at, w;
+    int i;
+    if (cave_there(im, "eppultra1", ULTRA_TABLE + 8 * 4))
+        return ST_ALREADY;
+    if (locate_sites(im, "ultra", ultra_sites, U_N, s) != ST_STOCK)
+        return ST_REFUSE;
+    for (i = 0; i < COUNT(ultra_calls); i++) {
+        const struct call *c = &ultra_calls[i];
+        int rc = 0;
+        if (c->kind == T_PLT)
+            rc = find_plt(im, c->name, &call[i]);
+        else if (c->kind == T_GOT)
+            rc = find_got(im, c->name, &call[i]);
+        else if (c->kind == T_SYM)
+            rc = sym_by_name(im, c->name, &call[i], &sz) != 0 || call[i] == 0;
+        else
+            call[i] = s[c->site] + c->add;
+        if (rc != 0)
+            return refuse("ultra", c->name, 0);
+    }
+    /* stock instructions: bl AirPlayCopyServerInfo; mov r9, r0 + cmp r0, #0; ldr r0 + add r0, pc; ldr.w r0;
+     * cmp r3, #30; movs r1, #30; movs r1, #0; movs r2, #30 */
+    if (dec_bl(s[U_INFO], r16(im->b + s[U_INFO]), r16(im->b + s[U_INFO] + 2), 1, &info) != 0 || info != (call[0] & ~1u) ||
+        !bytes_at(im, s[U_COMMAND], "81460028") ||
+        !bytes_at(im, s[U_STREAM] + 1, "487844") || lit_of(im, s[U_STREAM], &lit_stream) != 0 ||
+        !bytes_at(im, s[U_SETUP], "dff8") || (im->b[s[U_SETUP] + 3] & 0xf0) != 0 || lit_of(im, s[U_SETUP], &lit_setup) != 0 ||
+        !bytes_at(im, s[U_LOG_CMP], "1e2b") || !bytes_at(im, s[U_LOG_INIT], "1e21") ||
+        !bytes_at(im, s[U_LOG_FLAG], "0021") || !bytes_at(im, s[U_LOG_PRINT], "1e22"))
+        return refuse("ultra", "not the stock instructions", s[U_INFO]);
+    if (add_cave(im, ultra_cave, sizeof ultra_cave, &at) != 0)
+        return refuse("ultra", "no room for the cave", 0);
+    for (i = 0; i < COUNT(ultra_calls); i++)
+        w32(im->b + at + ULTRA_CALLS + 4 * i, call[i] - (at + ULTRA_CALLS));
+    {
+        /* ultra.S: INFO_RET, INFO_CALL, SETUP_LIT, SETUP_RET, STREAM_LIT, STREAM_PC, STREAM_RET, COMMAND_RET */
+        const uint32_t t[8] = {s[U_INFO] + 5, call[0] | 1, lit_setup, s[U_SETUP] + 5, lit_stream, s[U_STREAM] + 6,
+                               s[U_STREAM] + 5, s[U_COMMAND] + 5};
+        w = at + ULTRA_TABLE;
+        for (i = 0; i < 8; i++)
+            w32(im->b + w + 4 * i, t[i] - w);
+    }
+    if (branch_to(im, s[U_INFO], at + GATE_INFO_AT) || branch_to(im, s[U_SETUP], at + GATE_SETUP_AT) ||
+        branch_to(im, s[U_STREAM], at + GATE_STREAM_AT) || branch_to(im, s[U_COMMAND], at + GATE_COMMAND_AT))
+        return refuse("ultra", "branch out of range", at);
+    im->b[s[U_LOG_CMP]] = 50;
+    im->b[s[U_LOG_INIT]] = 50;
+    im->b[s[U_LOG_FLAG]] = 1;
+    im->b[s[U_LOG_PRINT]] = 50;
+    return ST_STOCK;
+}
+
+/* ---------- session, client: libiap2session, libiap2client ---------- */
+
+/* EV Routing's libcarplayev.so is made for one version of each library, and no reference copy of them is at hand, so
+ * the whole stock file must have its md5 (RFC 1321). */
+static int md5_is(const uint8_t *p, uint32_t n, const char *want)
+{
+    static const uint8_t R[16] = {7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21};
+    static const uint32_t K[64] = {
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
+    uint32_t h[4] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476}, pos, i, total = ((n + 8) / 64 + 1) * 64;
+    char s[33];
+    for (pos = 0; pos < total; pos += 64) {
+        uint8_t t[64];
+        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], f, g;
+        for (i = 0; i < 64; i++)
+            t[i] = pos + i < n ? p[pos + i] : pos + i == n ? 0x80 : 0;
+        if (pos + 64 == total) {
+            w32(t + 56, n << 3);
+            w32(t + 60, n >> 29);
+        }
+        for (i = 0; i < 64; i++) {
+            uint32_t r = R[(i / 16) * 4 + (i & 3)];
+            if (i < 16)
+                f = (b & c) | (~b & d), g = i;
+            else if (i < 32)
+                f = (d & b) | (~d & c), g = (5 * i + 1) & 15;
+            else if (i < 48)
+                f = b ^ c ^ d, g = (3 * i + 5) & 15;
+            else
+                f = c ^ (b | ~d), g = (7 * i) & 15;
+            f += a + K[i] + r32(t + 4 * g);
+            a = d;
+            d = c;
+            c = b;
+            b += (f << r) | (f >> (32 - r));
+        }
+        h[0] += a;
+        h[1] += b;
+        h[2] += c;
+        h[3] += d;
+    }
+    for (i = 0; i < 16; i++)
+        snprintf(s + 2 * i, 3, "%02x", (h[i / 4] >> (8 * (i & 3))) & 0xff);
+    return strcmp(s, want) == 0;
+}
+
+#ifndef SESSION_MD5 /* a test build sets its own */
+#define SESSION_MD5 "fc7cb675b46a44bd893a1edc054c5e71"
+#define CLIENT_MD5 "153a97fd6d2c62dc58286aa47c35feb3"
+#endif
+
+enum { S_PACKET, S_GROUP13, S_N };
+static const struct site session_sites[S_N] = {
+    {"PACKET", -4, "85b00d460646119fddf83c90", "iAP2SessionPacketMakePacketUsingParamListNew", 0},
+    {"GROUP13", 0, "04f58a2000f5ac52d560204604f59224", NULL, 0},
+};
+/* the identification's group 13 (vehicle status) enabled: mov r0, r4; movs r1, #19; movs r2, #1; movs r3, #1; bl ... */
+static const uint8_t GROUP13[26] = {0x20, 0x46, 0x13, 0x21, 0x01, 0x22, 0x01, 0x23, 0xff, 0xf7, 0xe3, 0xfc, 0x20,
+                                    0x46, 0x0e, 0xf0, 0x8c, 0xfb, 0xc4, 0xf8, 0x14, 0x56, 0x38, 0xbd, 0x00, 0xbf};
+
+static int patch_session(struct image *im, uint32_t *s)
+{
+    uint32_t at, w;
+    if (cave_there(im, "eppsession1", SESSION_TABLE + 4))
+        return ST_ALREADY;
+    if (!md5_is(im->b, (uint32_t)im->n, SESSION_MD5))
+        return refuse("session", "not the libiap2session it is made for", 0);
+    if (locate_sites(im, "session", session_sites, S_N, s) != ST_STOCK)
+        return ST_REFUSE;
+    if (!bytes_at(im, s[S_PACKET], "2de9f04f")) /* stmdb sp!, {r4-r11, lr} */
+        return refuse("session", "not the stock instruction", s[S_PACKET]);
+    if (add_cave(im, session_cave, sizeof session_cave, &at) != 0)
+        return refuse("session", "no room for the cave", 0);
+    w = at + SESSION_TABLE;
+    w32(im->b + w, s[S_PACKET] + 5 - w);
+    if (branch_to(im, s[S_PACKET], at + SESSION_AT))
+        return refuse("session", "branch out of range", at);
+    memcpy(im->b + s[S_GROUP13], GROUP13, sizeof GROUP13);
+    return ST_STOCK;
+}
+
+static const struct site client_sites[1] = {
+    {"FT_VERSION", 0, "8df865604e464ff00309ffe73846????", NULL, 0}, /* strb.w r6, [sp, #0x65] */
+};
+
+static int patch_client(struct image *im, uint32_t *s)
+{
+    uint32_t at, w;
+    if (cave_there(im, "eppclient1", CLIENT_TABLE + 4))
+        return ST_ALREADY;
+    if (!md5_is(im->b, (uint32_t)im->n, CLIENT_MD5))
+        return refuse("client", "not the libiap2client it is made for", 0);
+    if (locate_sites(im, "client", client_sites, 1, s) != ST_STOCK)
+        return ST_REFUSE;
+    if (add_cave(im, client_cave, sizeof client_cave, &at) != 0)
+        return refuse("client", "no room for the cave", 0);
+    w = at + CLIENT_TABLE;
+    w32(im->b + w, s[0] + 5 - w);
+    if (branch_to(im, s[0], at + GATE_FT_AT))
+        return refuse("client", "branch out of range", at);
+    return ST_STOCK;
+}
+
+static const struct {
+    const char *kind;
+    const struct site *sites;
+    int n;
+    int (*patch)(struct image *, uint32_t *);
+} KINDS[] = {{"ultra", ultra_sites, U_N, patch_ultra},
+             {"session", session_sites, S_N, patch_session},
+             {"client", client_sites, 1, patch_client}};
+
+int main(int argc, char **argv)
+{
+    const char *cmd = argc > 1 ? argv[1] : "", *kind = argc > 3 ? argv[argc - 1] : "";
+    int apply = argc == 5 && strcmp(cmd, "apply") == 0, locate = argc == 4 && strcmp(cmd, "locate") == 0;
+    uint32_t sites[U_N];
+    struct image im;
+    int k, i, st;
+    for (k = 0; k < COUNT(KINDS) && strcmp(kind, KINDS[k].kind) != 0; k++)
+        ;
+    if (k == COUNT(KINDS) || !(apply || locate || (argc == 4 && strcmp(cmd, "check") == 0)))
+        return livepatch_main(argc, argv);
+    if (load_image(argv[2], &im) != 0)
+        return ST_REFUSE;
+    /* check builds the patched copy too, so what it accepts is what apply can write */
+    st = parse_elf(&im) != 0 ? refuse(kind, "not a 32-bit ARM library", 0) : KINDS[k].patch(&im, sites);
+    if (st == ST_STOCK && locate)
+        for (i = 0; i < KINDS[k].n; i++)
+            printf("%s %s 0x%x\n", kind, KINDS[k].sites[i].name, sites[i]);
+    if (st == ST_STOCK && apply && wr_file(argv[3], im.b, im.n) != 0) {
+        remove(argv[3]);
+        st = refuse(kind, "cannot write the output", 0);
+    }
+    free(im.b);
+    return st;
+}

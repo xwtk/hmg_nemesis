@@ -77,9 +77,9 @@ com/android/ex/editstyledtext/EditStyledText$SoftKeyReceiver.smali 2c2a4417e0343
 com/android/ex/editstyledtext/EditStyledText$StyledTextArrowKeyMethod.smali cf4c6636867c6d81
 com/android/ex/editstyledtext/EditStyledText$StyledTextConverter$1.smali 2eb4619299e778fa
 com/android/ex/editstyledtext/EditStyledText$StyledTextConverter.smali feafd33533f46b2e
-com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$1.smali f3039ac27e6bedca
 com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$10.smali 0ee45360cca6b7c6
 com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$11.smali 9387643afa9557b6
+com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$1.smali f3039ac27e6bedca
 com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$2.smali d3edc2ebac8fea89
 com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$3.smali 53afd78da7288b93
 com/android/ex/editstyledtext/EditStyledText$StyledTextDialog$4.smali 74574353ece0dfe2
@@ -99,7 +99,7 @@ com/tcc/iap2schema/ReadyEaSession.smali ae75e6b8f76f5d0c
 com/tcc/iap2server/Iap2Authentication.smali bd381e2188df4574
 com/tcc/iap2server/Iap2ConnectionManager$Iap2Connection.smali 8151c6e986e79c55
 com/tcc/iap2server/Iap2ConnectionManager.smali 2130e85efef6a99c
-com/tcc/iap2server/Iap2DeviceManager.smali 1d1faacc5a761ac2
+com/tcc/iap2server/Iap2DeviceManager.smali 987959f48d8d2cb6
 com/tcc/iap2server/Iap2EaNativeManager$EaNativeCallback.smali 6d8a33cb440f59b4
 com/tcc/iap2server/Iap2EaNativeManager$EaNativeManagerListenerInterface.smali 40901c618c9bbdcf
 com/tcc/iap2server/Iap2EaNativeManager$EaReceiver.smali 773216d3c573aa84

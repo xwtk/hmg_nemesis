@@ -1,13 +1,12 @@
-"""gatetest.py <patched libCarPlayCore.so> <patched libiap2client.so>
+"""gatetest.py <patched libCarPlayCore.so> [<patched libiap2client.so> <patched libiap2session.so>]
 
-SHIFT=<n>: the libraries are tools/recipemove_test.py copies with their code moved by n (the add-on gates,
-applied by LpRecipe): every library address below is expected n further on; the segment stays.
+SHIFT=<n>: the libraries are movetest.py copies with their code moved by n: every library address below is expected n
+further on. The caves are in the last LOAD, after its program headers.
 
-Runs EPP's native gates (epp/native/gate, put in by tools/gatebuild.py) in a Thumb-2 CPU emulator
-(Unicorn), from each hook site of the patched library, with fake /data/local/epp/state/<mod> files behind
-the open/read/close syscalls. For each setting state it checks where the gate goes on, and that every
-register, the stack pointer and the flags are as at the site, except what the site's own (stock or
-mod) instructions define. The library is mapped at an odd base, so position independence is tested.
+Runs the caves (livepatch/) in a Thumb-2 CPU emulator (Unicorn), from each patched site of the library, with fake
+/data/nemesis/epp/state/<name> files behind the open/read/close syscalls. For each setting state it checks where the cave
+goes on, and that every register, the stack pointer and the flags are as at the site, except what the site's own (stock or
+feature) instructions define. The library is mapped at an odd base, so position independence is tested.
 """
 import os
 import struct
@@ -20,7 +19,7 @@ from unicorn.arm_const import *
 BASE = 0x40123000          # load bias (page aligned, not 0)
 STACK = 0x7F000000
 SP0 = STACK + 0x80000
-STATE = "/data/local/epp/state/"
+STATE = "/data/nemesis/epp/state/"
 REGS = [UC_ARM_REG_R0 + i for i in range(13)] + [UC_ARM_REG_LR]
 NAMES = ["r%d" % i for i in range(13)] + ["lr"]
 FLAGS = 0xA0000000          # N=1 Z=0 C=1 V=0
@@ -44,6 +43,12 @@ def load(path):
             uc.mem_write(BASE + s["p_vaddr"], data[s["p_offset"]:s["p_offset"] + s["p_filesz"]])
     uc.mem_map(STACK, 0x100000, UC_PROT_ALL)
     return uc
+
+
+def cave(path):
+    e = ELFFile(open(path, "rb"))
+    s = [s for s in e.iter_segments() if s["p_type"] == "PT_LOAD"][-1]
+    return s["p_vaddr"] + e.num_segments() * 32
 
 
 def run(uc, site, stops, files):
@@ -124,7 +129,7 @@ def u32(uc, a):
 def core(path):
     print("libCarPlayCore gates:", path)
     uc = load(path)
-    seg = 0x30000
+    seg = cave(path)
     on = {0x9c20: seg + 0x0, 0x12430: seg + 0x26, 0x11718: seg + 0x46, 0xaf10: seg + 0x74}
     off = {0x9c20: m(0x91FC), 0x12430: m(0x12434), 0x11718: m(0x1171C), 0xaf10: m(0xAF14)}
     f = STATE + "cp-climate"
@@ -147,10 +152,10 @@ def core(path):
             if f in text:
                 check(name, any(c[0] == "close" for c in calls), "fd not closed")
             if went_on:
-                # cp-climate's stub is entered exactly as from the site's old b.w
+                # CarPlay Ultra's stub is entered exactly as from the site's old b.w
                 same(name, init, regs, sp, cpsr, ())
                 check(name, cpsr >> 28 == FLAGS >> 28, "flags %#x" % (cpsr >> 28))
-                print("  ok   %-16s -> cp-climate" % name)
+                print("  ok   %-16s -> CarPlay Ultra" % name)
                 continue
             if site == 0x9c20:  # bl AirPlayCopyServerInfo: lr = return after the site
                 same(name, init, regs, sp, cpsr, ("lr", "r12"))
@@ -169,15 +174,46 @@ def core(path):
                 check(name, regs[9] == init[0], "r9 %#x" % regs[9])
                 z = (cpsr >> 30) & 1
                 check(name, z == (1 if init[0] == 0 else 0), "Z after cmp r0, #0")
-            print("  ok   %-16s -> %s" % (name, "cp-climate" if went_on else "stock"))
+            print("  ok   %-16s -> %s" % (name, "CarPlay Ultra" if went_on else "stock"))
         if not failures:
             print("  ok   %#x (all cases)" % site)
+
+
+def session(path):
+    """libcarplayev.so's slot: empty, the stock prologue and on; filled, straight to what it says"""
+    print("libiap2session cave:", path)
+    uc, c = load(path), cave(path)
+    f = ELFFile(open(path, "rb")).get_section_by_name(".dynsym")
+    site = [s["st_value"] & ~1 for s in f.iter_symbols() if s.name == "iAP2SessionPacketMakePacketUsingParamListNew"][0]
+    # as libcarplayev.so's NativeBridge.open does: follow the branch, read the header at +16
+    hw1, hw2 = struct.unpack("<HH", bytes(uc.mem_read(BASE + site, 4)))
+    s, j1, j2 = (hw1 >> 10) & 1, (hw2 >> 13) & 1, (hw2 >> 11) & 1
+    off = (s << 24) | ((1 - (j1 ^ s)) << 23) | ((1 - (j2 ^ s)) << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
+    entry = site + 4 + off - (s << 25)
+    magic, version, stock, slot = struct.unpack("<4I", bytes(uc.mem_read(BASE + entry + 16, 16)))
+    check("session", (entry, magic, version, slot) == (c, 0x56454731, 1, 0) and 32 <= stock - 1 <= 128 and stock & 1,
+          "header %#x: %#x %d %#x %#x" % (entry, magic, version, stock, slot))
+    hit, init, regs, sp, cpsr, _ = run(uc, site, {BASE + site + 4}, {})
+    check("empty slot", hit.get("at") == BASE + site + 4 and sp == SP0 - 36, "%s sp %#x" % (hit, sp))
+    pushed = struct.unpack("<9I", bytes(uc.mem_read(SP0 - 36, 36)))
+    check("empty slot", list(pushed) == init[4:12] + [init[13]], "pushed %s" % (pushed,))
+    check("empty slot", [r for i, r in enumerate(regs) if i not in (4, 12)] == [r for i, r in enumerate(init) if i not in (4, 12)], "registers")
+    hit, init, regs, sp, cpsr, _ = run(uc, entry + stock - 1, {BASE + site + 4}, {})
+    check("stock entry", hit.get("at") == BASE + site + 4 and sp == SP0 - 36, "libcarplayev.so's way to the stock code: %s" % hit)
+    target = BASE + 0x100
+    uc.mem_write(BASE + entry + 28, struct.pack("<I", target | 1))
+    hit, init, regs, sp, cpsr, _ = run(uc, site, {target}, {})
+    check("filled slot", hit.get("at") == target, "%s" % hit)
+    same("filled slot", init, regs, sp, cpsr, ("r12",))
+    print("  ok   header, empty slot, filled slot" if not failures else "  (failures)")
 
 
 def client(path):
     print("libiap2client gate:", path)
     uc = load(path)
-    site, ret = m(0xA14E), m(0xA152)
+    site = int(os.environ.get("FT_SITE", "0xA14E"), 0)
+    ret = site + 4
+    site, ret = m(site), m(ret)
     f = STATE + "egmp-carplay-ev-routing"
     for label, text, version_reg in [("loaded", {f: "loaded 0.4.3-ioniq6.15.1\n"}, 9), ("off", {f: "off\n"}, 6),
                                      ("missing", {}, 6), ("failed", {f: "failed x\n"}, 6),
@@ -194,6 +230,8 @@ def client(path):
 
 
 core(sys.argv[1])
-client(sys.argv[2])
+if len(sys.argv) > 2:
+    client(sys.argv[2])
+    session(sys.argv[3])
 print("FAILED: %d" % failures if failures else "all gate tests passed")
 sys.exit(1 if failures else 0)

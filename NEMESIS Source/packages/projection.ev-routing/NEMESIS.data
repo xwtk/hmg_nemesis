@@ -5,20 +5,32 @@ name=EV Routing for Apple Maps
 type=application
 package-version=1.0.0
 short-desc="Battery, range and charging stops in Apple Maps."
-detailed-desc="EV Routing (E-GMP CarPlay EV Routing 0.4.3):
-Apple Maps in CarPlay gets the car's battery level and range, and plans charging stops.
-Needs Wireless CarPlay and Improved Android Auto. Made for the Ioniq 6."
+detailed-desc="EV Routing for Apple Maps:
+- The car's battery level and range in Apple Maps (CarPlay)
+- Charging stops planned on the route
+Turn it on or off in the EPP app. Made for the Ioniq 6."
 changelog="First version: EV Routing 0.4.3 on the projection packages."
 os=any
 models=any
-depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
+depends=usb-handler@>=1.17.3,enhanced.projection@>=4.0.0,projection.carplay-aa@>=1.0.0
+preinstall=scripts/pre.sh
 postinstall=scripts/post.sh
 postuninstall=scripts/postun.sh
 
-; Iap2ServerApp loads the mod (mod/, copied to /data/local/epp/mods) while ev_routing is on. Its hooks
-; are only in methods projection.carplay-aa and projection.turn-by-turn leave stock: the Iap2SvcManager.onCreate start, onBind /
-; onStartCommand for after onCreate, writeToParcel / updateEaNativeScenario for after
-; checkSupportsFeatures, onDestroy, receiveConnect, receiveDisconnect
+; E-GMP CarPlay EV Routing 0.4.3 (GPL-3.0-or-later: LICENSE, NOTICE.md). Its classes (native/mod) are in the app;
+; epp.ev.Ev (native/ev) starts them from direct calls. Switch ev_routing (scripts/post.sh): Ev.boot reads
+; /data/nemesis/epp/settings once, when Iap2ServerApp starts; off, every call returns at once.
+; - Iap2: ports on projection.carplay-aa's and projection.turn-by-turn's output and edits none of the methods they
+;   edit: Iap2SvcManager.onCreate (boot), Iap2Service.onBind / onStartCommand (they run after onCreate) and
+;   onDestroy, Iap2InitInformationMsg.writeToParcel / updateEaNativeScenario (they run after checkSupportsFeatures).
+; - libiap2session: a cave libcarplayev.so puts its packet builder in (stock until it does), and the vehicle status group.
+; - libiap2client: file transfer session version 2 while EV Routing is loaded (state/egmp-carplay-ev-routing).
+; - The CarPlay theme is named to the iPhone only while carplay_ultra=1 (CarPlay can stay black without Ultra).
+; - Left out: the mod's iAP bridge experiment (off by default, and EPP has no setting for it).
+; bin/lp-lib (bin/livepatch, kinds session and client) finds every site in this unit's own library, checks the stock
+; instructions and refuses a library it can't patch, as in projection.carplay-aa. Both libraries must be the exact stock
+; versions EV Routing is made for.
+; Native sources: native/; tools/addons (build.py, livepatch/).
 [patch.1]
 target=/system/app/Iap2ServerApp.odex
 engine=dex
@@ -26,24 +38,20 @@ app=Iap2ServerApp
 pack=files/porter
 stop=com.tcc.iap2server
 
-; the EV serializer (native-fc7), on this unit's own build of the library (bin/lp-recipe: every address
-; found again, every byte checked first; a build it can't place it in is left as it is, and EV Routing
-; stays off there). It passes through while the mod isn't loaded.
 [patch.2]
 target=/system/lib/libiap2session.so
 engine=exec
-tool=bin/lp-recipe
-args=files/ev-session.recipe libiap2session.so
+tool=bin/lp-lib
+args=session
 stop=com.tcc.iap2server
 
-; file transfer session version 2 (link-ft-v2), behind a gate on state/egmp-carplay-ev-routing
 [patch.3]
 target=/system/lib/libiap2client.so
 engine=exec
-tool=bin/lp-recipe
-args=files/ev-client.recipe libiap2client.so
+tool=bin/lp-lib
+args=client
 stop=com.tcc.iap2server
 
-[file.4]
+[file.1]
 target=/system/lib/libcarplayev.so
 source=files/libcarplayev.so

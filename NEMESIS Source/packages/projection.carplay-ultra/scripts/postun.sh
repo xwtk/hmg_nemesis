@@ -1,6 +1,4 @@
 #!/system/bin/sh
-# the mod and its switch go; carplay_ultra stays in the settings for a reinstall
-rm -rf /data/local/epp/mods/cp-climate /data/local/epp/state/cp-climate
-rm -f /data/local/epp/switches/carplay_ultra
-rm -f /data/local/epp/native/libCarPlayCore.so
+# The switch goes; carplay_ultra= stays in /data/nemesis/epp/settings, so the choice comes back with the package.
+rm -f /data/nemesis/epp/switches/carplay_ultra /data/nemesis/epp/state/cp-climate
 exit 0

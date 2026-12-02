@@ -1,6 +1,4 @@
 #!/system/bin/sh
-# the mod and its switch go; ev_routing stays in the settings for a reinstall
-rm -rf /data/local/epp/mods/egmp-carplay-ev-routing /data/local/epp/state/egmp-carplay-ev-routing
-rm -f /data/local/epp/switches/ev_routing
-rm -f /data/local/epp/native/libiap2session.so /data/local/epp/native/libiap2client.so
+# The switch goes; ev_routing= stays in /data/nemesis/epp/settings, so the choice comes back with the package.
+rm -f /data/nemesis/epp/switches/ev_routing /data/nemesis/epp/state/egmp-carplay-ev-routing
 exit 0
