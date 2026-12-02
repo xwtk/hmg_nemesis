@@ -1,0 +1,49 @@
+[nemesis]
+version=1.3
+id=projection.ev-routing
+name=EV Routing for Apple Maps
+type=application
+package-version=1.0.0
+short-desc="Battery, range and charging stops in Apple Maps."
+detailed-desc="EV Routing (E-GMP CarPlay EV Routing 0.4.3):
+Apple Maps in CarPlay gets the car's battery level and range, and plans charging stops.
+Needs Wireless CarPlay and Improved Android Auto. Made for the Ioniq 6."
+changelog="First version: E-GMP CarPlay EV Routing 0.4.3 on the projection packages."
+os=any
+models=any
+depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
+postinstall=scripts/post.sh
+postuninstall=scripts/postun.sh
+
+; Iap2ServerApp loads the mod (mod/, copied to /data/local/epp/mods) while ev_routing is on. Its hooks
+; are only in methods projection.carplay-aa and projection.turn-by-turn leave stock: the Iap2SvcManager.onCreate start, onBind /
+; onStartCommand for after onCreate, writeToParcel / updateEaNativeScenario for after
+; checkSupportsFeatures, onDestroy, receiveConnect, receiveDisconnect
+[patch.1]
+target=/system/app/Iap2ServerApp.odex
+engine=dex
+app=Iap2ServerApp
+pack=files/porter
+stop=com.tcc.iap2server
+
+; the EV serializer (native-fc7), on this unit's own build of the library (bin/lp-recipe: every address
+; found again, every byte checked first; a build it can't place it in is left as it is, and EV Routing
+; stays off there). It passes through while the mod isn't loaded.
+[patch.2]
+target=/system/lib/libiap2session.so
+engine=exec
+tool=bin/lp-recipe
+args=files/ev-session.recipe libiap2session.so
+stop=com.tcc.iap2server
+
+; file transfer session version 2 (link-ft-v2), behind a gate on state/egmp-carplay-ev-routing
+[patch.3]
+target=/system/lib/libiap2client.so
+engine=exec
+tool=bin/lp-recipe
+args=files/ev-client.recipe libiap2client.so
+stop=com.tcc.iap2server
+
+[file.4]
+target=/system/lib/libcarplayev.so
+source=files/libcarplayev.so

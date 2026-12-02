@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "settings": [
+    {
+      "key": "carplay_theme",
+      "type": "choice",
+      "default": "44C9FA31EC:985:19.0",
+      "title": "CarPlay theme (experiment)",
+      "description": "Names a CarPlay Ultra theme in the car's wireless CarPlay identification (as LIVI does), so the iPhone can download it from Apple and offer theme sync. Only the wireless transport part changes; the EV vehicle identity Apple Maps uses for routing stays the same. Needs cp-climate's Ultra virtual cluster to be on. Restart the head unit afterwards and re-pair the iPhone. Set back to Off if CarPlay or Maps misbehave.",
+      "apply": "restart",
+      "options": [
+        {
+          "value": "off",
+          "title": "Off (stock identification)"
+        },
+        {
+          "value": "44C9FA31EC:985:19.0",
+          "title": "44C9FA31EC v985 (LIVI's default)"
+        },
+        {
+          "value": "44C9FA31EC-Single:547:19.0",
+          "title": "44C9FA31EC-Single v547"
+        }
+      ]
+    },
+    {
+      "key": "carplay_iap_bridge",
+      "type": "toggle",
+      "default": false,
+      "title": "iAP over CarPlay bridge (experiment)",
+      "description": "With cp-climate's iAP over CarPlay set to Bridge: runs the car's own iAP2 link (identification, authentication, Now Playing, EV data) inside the CarPlay Wi-Fi session instead of Bluetooth, through iap2server's stock CarplayClient transport, as CarPlay Ultra cars do. An experiment: turn it off if CarPlay, Bluetooth audio, Now Playing or EV routing misbehave. Restart the head unit afterwards.",
+      "apply": "restart"
+    },
+    {
+      "key": "carplay_iap_ft_v2",
+      "type": "toggle",
+      "default": false,
+      "title": "iAP bridge: file transfer version 2 (experiment)",
+      "description": "With the iAP over CarPlay bridge on: tells the iPhone the car's file transfer session is version 2 (as LIVI does) by rewriting the link sync packets on the CarPlay link only; the car's own iAP2 code still sees its version 1. A test of whether the phone then allows CarPlay theme assets. Turn it off if Now Playing artwork or the CarPlay link misbehave. Restart the head unit afterwards.",
+      "apply": "restart"
+    },
+    {
+      "key": "carplay_start_session",
+      "type": "toggle",
+      "default": true,
+      "title": "CarPlayStartSession (experiment)",
+      "description": "Tells the iPhone the car also speaks the newer wireless CarPlay start (iAP2 CarPlayAvailability / CarPlayStartSession, as LIVI does) and answers with the hotspot, the AirPlay receiver and the CarPlay theme's asset id and version, which the stock start never sends. Needs cp-climate 0.9.6 or later, which saves the AirPlay identity at a CarPlay session. Restart the head unit afterwards and re-pair the iPhone. If wireless CarPlay stops connecting, turn this off, restart and re-pair.",
+      "apply": "restart"
+    },
+    {
+      "key": "carplay_link_ft_v2",
+      "type": "toggle",
+      "default": false,
+      "title": "iAP2 file transfer version 2 (experiment)",
+      "description": "Makes the car's iAP2 links (Bluetooth and iAP over CarPlay) advertise file transfer version 2, as LIVI does, to see whether the iPhone then treats the CarPlay session as supporting file transfer (CarPlay theme transfer). The car's own file transfer code is unchanged. Restart the head unit afterwards. Turn it off if album art, Bluetooth or CarPlay misbehave.",
+      "apply": "restart"
+    },
+    {
+      "key": "carplay_theme_alt",
+      "type": "choice",
+      "default": "off",
+      "title": "Alternate theme in later answers (experiment)",
+      "description": "With CarPlayStartSession on: after each answer to the iPhone, the next one names this theme instead (and then back), so the iPhone re-checks the theme transfer once the CarPlay session's iAP link is up. Set to a different version of the same theme. Restart the head unit afterwards.",
+      "apply": "restart",
+      "options": [
+        {
+          "value": "off",
+          "title": "Off"
+        },
+        {
+          "value": "44C9FA31EC:985:19.0",
+          "title": "44C9FA31EC 985"
+        },
+        {
+          "value": "44C9FA31EC-Single:547:19.0",
+          "title": "44C9FA31EC-Single 547"
+        }
+      ]
+    },
+    {
+      "key": "carplay_engine",
+      "type": "choice",
+      "default": "electric",
+      "title": "Engine type sent to the iPhone (experiment)",
+      "description": "The engine type in the car's identification. Electric (default) is what Apple Maps needs for EV routing. Gasoline or none (as LIVI sends by default) are for testing whether the iPhone then accepts the CarPlay theme, which Apple built for a combustion car. Apple Maps EV routing won't work while this isn't electric. Restart the head unit afterwards and re-pair the iPhone if nothing changes.",
+      "apply": "restart",
+      "options": [
+        {
+          "value": "electric",
+          "title": "Electric (EV routing)"
+        },
+        {
+          "value": "gasoline",
+          "title": "Gasoline (test)"
+        },
+        {
+          "value": "none",
+          "title": "None, as LIVI (test)"
+        }
+      ]
+    }
+  ]
+}

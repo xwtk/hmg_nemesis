@@ -1,0 +1,46 @@
+[nemesis]
+version=1.3
+id=projection.carplay-ultra
+name=CarPlay Ultra
+type=application,service
+package-version=1.0.0
+short-desc="The car's climate and vehicle panel in CarPlay."
+detailed-desc="CarPlay Ultra (cp-climate 1.2.2):
+the car's climate in CarPlay both ways, the vehicle panel and themes.
+Wireless CarPlay, iOS 26 or later. Off at first.
+Needs Wireless CarPlay and Improved Android Auto. Made for the Ioniq 6."
+changelog="First version: cp-climate 1.2.2 on the projection packages."
+os=any
+models=any
+depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
+postinstall=scripts/post.sh
+preuninstall=scripts/preun.sh
+postuninstall=scripts/postun.sh
+
+; DiPO loads the mod (mod/, copied to /data/local/epp/mods) while carplay_ultra is on, from
+; CarPlayService.onCreate, with its session callbacks: methods projection.carplay-aa and projection.turn-by-turn leave stock
+[patch.1]
+target=/system/app/HKMC_DiPO.odex
+engine=dex
+app=HKMC_DiPO
+pack=files/porter
+stop=com.daudio.app.dipo
+
+; cp-climate's code on this unit's own build of the library, on top of projection.carplay-aa's core patch (bin/lp-recipe:
+; every address found again, every byte checked first; a build it can't place it in is left as it is,
+; and CarPlay Ultra stays off there), behind a gate on state/cp-climate (stock instructions while the
+; mod isn't loaded)
+[patch.2]
+target=/system/lib/libCarPlayCore.so
+engine=exec
+tool=bin/lp-recipe
+args=files/carplay-ultra-core.recipe libCarPlayCore.so
+stop=com.daudio.app.dipo
+
+; the vehicle state streams (TCP 7130-7132, 7134-7135) from the hotspot, while the mod is loaded
+[service.0]
+name=fw
+kind=sh
+path=svc/fw.sh
+uid=root
+mode=restart

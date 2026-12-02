@@ -1,0 +1,138 @@
+{
+  "id": "egmp-carplay-ev-routing",
+  "name": "E-GMP CarPlay EV Routing",
+  "version": "0.4.3-ioniq6.15.1",
+  "hmgapi": ">=1.0.0-beta.6 <2.0.0",
+  "authors": [
+    "E-GMP CarPlay EV Routing contributors"
+  ],
+  "license": "GPL-3.0-or-later",
+  "description": "Experimental native EV serializer extension for Apple Maps.",
+  "system": [
+    {
+      "model": [
+        "NEEV23"
+      ],
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "CVEV"
+      ],
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "NEEV"
+      ],
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "CEEV"
+      ],
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "CEEV"
+      ],
+      "region": "CAN",
+      "firmware": "250818"
+    }
+  ],
+  "requires": [
+    "wireless-carplay-aa"
+  ],
+  "logs": {
+    "tags": [
+      "CarPlayEV"
+    ],
+    "match": [
+      "CarPlayEV"
+    ]
+  },
+  "hooks": {
+    "jar": "egmp-carplay-ev-routing.jar",
+    "entry": "org.egmp.carplay.ev.EvRouting",
+    "points": {
+      "iap2.init_info.check_supports_features": "change",
+      "iap2.service.on_create": "observe",
+      "iap2.service.on_destroy": "observe",
+      "iap2.service.receive_connect": "change",
+      "iap2.service.receive_disconnect": "change"
+    },
+    "native": {
+      "libiap2session.so": [
+        "recipes/native-fc7.recipe"
+      ],
+      "libiap2client.so": [
+        "recipes/link-ft-v2.recipe"
+      ]
+    }
+  },
+  "services": [
+    {
+      "name": "runtime-capture",
+      "script": "svc/capture.sh",
+      "user": "root",
+      "restart": true
+    }
+  ],
+  "parts": [
+    {
+      "id": "neev23",
+      "system": {
+        "model": [
+          "NEEV23"
+        ],
+        "region": "USA",
+        "firmware": "260507"
+      }
+    },
+    {
+      "id": "cvev",
+      "system": {
+        "model": [
+          "CVEV"
+        ],
+        "region": "USA",
+        "firmware": "260507"
+      }
+    },
+    {
+      "id": "neev",
+      "system": {
+        "model": [
+          "NEEV"
+        ],
+        "region": "USA",
+        "firmware": "260507"
+      }
+    },
+    {
+      "id": "ceev",
+      "system": {
+        "model": [
+          "CEEV"
+        ],
+        "region": "USA",
+        "firmware": "260507"
+      }
+    },
+    {
+      "id": "ceev-can",
+      "system": {
+        "model": [
+          "CEEV"
+        ],
+        "region": "CAN",
+        "firmware": "250818"
+      }
+    }
+  ]
+}

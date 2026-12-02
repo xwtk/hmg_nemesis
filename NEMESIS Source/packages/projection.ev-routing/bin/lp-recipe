@@ -1,0 +1,34 @@
+#!/system/bin/sh
+# LivePatch exec tool: lp-recipe <recipe> <library name> <in> <out>. Exit 10 = <in> is already patched.
+# Applies a located native recipe (tools/recipelocate.py) to this head unit's own build of the library:
+# bin/lp-recipe.jar (LpRecipe) on dalvikvm finds every address the patch uses again and checks the bytes
+# first. A build it can't place the patch in is left as it is, and the feature stays off there.
+# /data/local/epp/native/<library name> says which: "patched <md5 out> <md5 in>" or "skipped <reason>".
+r="$1"; name="$2"; in="$3"; out="$4"
+N=/data/local/epp/native
+D=/data/local/epp/.dalvik
+mkdir -p $N $D/dalvik-cache
+chmod 755 $N
+BCP=${BOOTCLASSPATH:-/system/framework/core.jar:/system/framework/conscrypt.jar:/system/framework/okhttp.jar:/system/framework/core-junit.jar:/system/framework/bouncycastle.jar:/system/framework/ext.jar:/system/framework/framework.jar}
+res=$(ANDROID_DATA=$D ANDROID_ROOT=/system BOOTCLASSPATH=$BCP /system/bin/dalvikvm -Xmx128m \
+    -cp "$PWD/bin/lp-recipe.jar" LpRecipe apply "$r" "$in" "$out" 2>&1)
+rc=$?
+echo "lp-recipe: $res"
+case $rc in
+0)
+    set -- $(md5 "$out" 2>/dev/null); o=$1
+    set -- $(md5 "$in" 2>/dev/null); i=$1
+    print -r -- "patched $o $i" > $N/$name
+    chmod 644 $N/$name
+    exit 0 ;;
+10)
+    exit 10 ;;
+2)
+    rm -f "$out"
+    cp "$in" "$out" || exit 1
+    print -r -- "skipped ${res#not this library: }" > $N/$name
+    chmod 644 $N/$name
+    echo "lp-recipe: $name left as it is"
+    exit 0 ;;
+esac
+exit 1

@@ -1,0 +1,16 @@
+# EV Routing (EPP add-on): link-ft-v2 through the gate on state/egmp-carplay-ev-routing (tools/addongate.py client)
+# ARM32 260507: the iAP2 link's file transfer session (id 2, type 1) advertised as version 2, as LIVI's
+# (iap2-link LspSession FILE_TRANSFER version 2). iAP2ClientStart builds the SYN session list on its
+# stack; the file transfer entry's version store becomes r9 (2 there, as the control entry's) instead of r6 (1).
+id carplay-link-ft-v2-gated
+file /system/lib/libiap2client.so
+verify 0xa14e 4 aa47cb92390a322bf05f37d4eee3dafc -
+
+rel32 0x50 0x4c 0xa153
+rel32 0x64 0x60 0xa153
+segment 0x20000 80b41f4600df80bc704782b02de9ff5feff3008003b400f063f800280648074908bf08467844109003bc80f30088bde8ff5f5df808fb00bf190000002d0000008df8659003b402487844019001bd00bf07a1feff8df8656003b402487844019001bd00bff3a0feff0148784402e000bf7e000000f0b583b00021002205230024fff7beff002825d401ad0822032306462946fff7b5ff074630460021002206230024fff7adff062f14db9df804006c2810d10a49681c002379441a46052b05d08b18875c5e78531cb742f6d00024042a88bf0124204603b0f0bd00bf7f00000001487844c6e700bf270000002f646174612f6c6f63616c2f6570702f73746174652f63702d636c696d617465002f646174612f6c6f63616c2f6570702f73746174652f65676d702d636172706c61792d65762d726f7574696e67006c6f6164656400
+branch 0xa14e 0xa
+
+# anchors (tools/recipelocate.py): how each library address is found in another build
+anchor 0xa14e code 0 8df865604e464ff00309ffe73846????
+anchor 0xa153 code 0 4e464ff00309ffe73846????????0028

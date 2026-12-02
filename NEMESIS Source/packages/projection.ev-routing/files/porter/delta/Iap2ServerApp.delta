@@ -1,0 +1,4086 @@
+C Lcom/tcc/iap2server/Iap2InitInformationMsg;
+K updateEaNativeScenario()V
+M b2282d1eed917ebf 0 1
+H 1 1 0 3 2ae6ea72cfa89d57 3
+const-string v0, "iap2.init_info.check_supports_features"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+K writeToParcel(Landroid/os/Parcel;I)V
+M af9abf8bdc3d2dcf 0 1
+H 1 1 0 3 7129e4326ebfab0c 4
+const-string v0, "iap2.init_info.check_supports_features"
+move-object/from16 v1, p0
+const/4 v2, 0x0
+invoke-static {v0, v1, v2}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+E
+C Lcom/tcc/iap2server/Iap2Service;
+K receiveConnect(I)V
+M 6f2532ead626dfa9 0 2
+H 1 1 0 3 6c7521505778d309 6
+invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+move-result-object v0
+filled-new-array {v0}, [Ljava/lang/Object;
+move-result-object v1
+const-string v0, "iap2.service.receive_connect"
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->before(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+H 34 34 32 36 945728daa39aba74 3
+const-string v0, "iap2.service.receive_connect"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+K receiveDisconnect(I)V
+M 331f011f73f84d97 0 2
+H 1 1 0 3 3402d80a4c6e43c3 6
+invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+move-result-object v0
+filled-new-array {v0}, [Ljava/lang/Object;
+move-result-object v1
+const-string v0, "iap2.service.receive_disconnect"
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->before(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+H 30 30 28 32 e2794a9fd46ac31d 3
+const-string v0, "iap2.service.receive_disconnect"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+K onBind(Landroid/content/Intent;)Landroid/os/IBinder;
+M 41f8833764848149 0 1
+H 1 1 0 3 72658e7b73d169bb 3
+const-string v0, "iap2.service.on_create"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->afterOnce(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+K onDestroy()V
+M 36a0198c19beccf8 0 2
+H 1 1 0 3 34c17036b19ec48f 3
+const-string v0, "iap2.service.on_destroy"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->before(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+H 16 16 14 18 fdce9fdbe9765079 3
+const-string v0, "iap2.service.on_destroy"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+K onStartCommand(Landroid/content/Intent;II)I
+M f94f37e3448ba8c0 1 1
+H 1 1 0 3 c22c718445a5ed56 3
+const-string v0, "iap2.service.on_create"
+const/4 v1, 0x0
+invoke-static {v0, p0, v1}, Lhmgapi/hook/Points;->afterOnce(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+E
+C Lcom/tcc/iap2server/Iap2SvcManager;
+K onCreate()V
+M a9c079b2ecb98f26 0 1
+H 1 1 0 3 dd70706328857631 3
+move-object/from16 v0, p0
+const-string v1, "egmp-carplay-ev-routing:ev_routing"
+invoke-static {v0, v1}, Lhmgapi/hook/Runtime;->start(Landroid/content/Context;Ljava/lang/String;)V
+E
+N Lhmgapi/hook/LoadedApp; hmgapi/hook/LoadedApp.smali 37
+.class public final Lhmgapi/hook/LoadedApp;
+.super Ljava/lang/Object;
+.source "LoadedApp.java"
+
+
+# instance fields
+.field public final classLoader:Ljava/lang/ClassLoader;
+
+.field public final context:Landroid/content/Context;
+
+.field public final packageName:Ljava/lang/String;
+
+.field public final processName:Ljava/lang/String;
+
+
+# direct methods
+.method constructor <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;Landroid/content/Context;)V
+    .registers 5
+
+    .line 11
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 12
+    iput-object p1, p0, Lhmgapi/hook/LoadedApp;->packageName:Ljava/lang/String;
+
+    .line 13
+    iput-object p2, p0, Lhmgapi/hook/LoadedApp;->processName:Ljava/lang/String;
+
+    .line 14
+    iput-object p3, p0, Lhmgapi/hook/LoadedApp;->classLoader:Ljava/lang/ClassLoader;
+
+    .line 15
+    iput-object p4, p0, Lhmgapi/hook/LoadedApp;->context:Landroid/content/Context;
+
+    return-void
+.end method
+
+N Lhmgapi/hook/MethodHook$Param; hmgapi/hook/MethodHook$Param.smali 167
+.class public final Lhmgapi/hook/MethodHook$Param;
+.super Ljava/lang/Object;
+.source "MethodHook.java"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lhmgapi/hook/MethodHook;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x19
+    name = "Param"
+.end annotation
+
+
+# instance fields
+.field public final args:[Ljava/lang/Object;
+
+.field public final method:Ljava/lang/reflect/Member;
+
+.field private result:Ljava/lang/Object;
+
+.field returnEarly:Z
+
+.field public final thisObject:Ljava/lang/Object;
+
+.field private throwable:Ljava/lang/Throwable;
+
+
+# direct methods
+.method constructor <init>(Ljava/lang/reflect/Member;Ljava/lang/Object;[Ljava/lang/Object;)V
+    .registers 4
+
+    .line 21
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 22
+    iput-object p1, p0, Lhmgapi/hook/MethodHook$Param;->method:Ljava/lang/reflect/Member;
+
+    .line 23
+    iput-object p2, p0, Lhmgapi/hook/MethodHook$Param;->thisObject:Ljava/lang/Object;
+
+    .line 24
+    iput-object p3, p0, Lhmgapi/hook/MethodHook$Param;->args:[Ljava/lang/Object;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public getResult()Ljava/lang/Object;
+    .registers 2
+
+    .line 27
+    iget-object v0, p0, Lhmgapi/hook/MethodHook$Param;->result:Ljava/lang/Object;
+
+    return-object v0
+.end method
+
+.method public getResultOrThrowable()Ljava/lang/Object;
+    .registers 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    .line 52
+    iget-object v0, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    if-nez v0, :cond_7
+
+    .line 53
+    iget-object v0, p0, Lhmgapi/hook/MethodHook$Param;->result:Ljava/lang/Object;
+
+    return-object v0
+
+    .line 52
+    :cond_7
+    throw v0
+.end method
+
+.method public getThrowable()Ljava/lang/Throwable;
+    .registers 2
+
+    .line 35
+    iget-object v0, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    return-object v0
+.end method
+
+.method public hasThrowable()Z
+    .registers 2
+
+    .line 37
+    iget-object v0, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    if-eqz v0, :cond_6
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_6
+    const/4 v0, 0x0
+
+    return v0
+.end method
+
+.method reset()V
+    .registers 2
+
+    const/4 v0, 0x0
+
+    .line 46
+    iput-object v0, p0, Lhmgapi/hook/MethodHook$Param;->result:Ljava/lang/Object;
+
+    .line 47
+    iput-object v0, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    const/4 v0, 0x0
+
+    .line 48
+    iput-boolean v0, p0, Lhmgapi/hook/MethodHook$Param;->returnEarly:Z
+
+    return-void
+.end method
+
+.method public setResult(Ljava/lang/Object;)V
+    .registers 2
+
+    .line 30
+    iput-object p1, p0, Lhmgapi/hook/MethodHook$Param;->result:Ljava/lang/Object;
+
+    const/4 p1, 0x0
+
+    .line 31
+    iput-object p1, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    const/4 p1, 0x1
+
+    .line 32
+    iput-boolean p1, p0, Lhmgapi/hook/MethodHook$Param;->returnEarly:Z
+
+    return-void
+.end method
+
+.method public setThrowable(Ljava/lang/Throwable;)V
+    .registers 2
+
+    .line 40
+    iput-object p1, p0, Lhmgapi/hook/MethodHook$Param;->throwable:Ljava/lang/Throwable;
+
+    const/4 p1, 0x0
+
+    .line 41
+    iput-object p1, p0, Lhmgapi/hook/MethodHook$Param;->result:Ljava/lang/Object;
+
+    const/4 p1, 0x1
+
+    .line 42
+    iput-boolean p1, p0, Lhmgapi/hook/MethodHook$Param;->returnEarly:Z
+
+    return-void
+.end method
+
+N Lhmgapi/hook/MethodHook; hmgapi/hook/MethodHook.smali 51
+.class public abstract Lhmgapi/hook/MethodHook;
+.super Ljava/lang/Object;
+.source "MethodHook.java"
+
+
+# annotations
+.annotation system Ldalvik/annotation/MemberClasses;
+    value = {
+        Lhmgapi/hook/MethodHook$Param;
+    }
+.end annotation
+
+
+# instance fields
+.field priority:I
+
+
+# direct methods
+.method public constructor <init>()V
+    .registers 1
+
+    .line 6
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+
+# virtual methods
+.method protected afterHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    .registers 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+.method protected beforeHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    .registers 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+N Lhmgapi/hook/ModContext$Guard; hmgapi/hook/ModContext$Guard.smali 305
+.class final Lhmgapi/hook/ModContext$Guard;
+.super Lhmgapi/hook/MethodHook;
+.source "ModContext.java"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lhmgapi/hook/ModContext;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x18
+    name = "Guard"
+.end annotation
+
+
+# instance fields
+.field final inner:Lhmgapi/hook/MethodHook;
+
+.field final mod:Lhmgapi/hook/ModContext;
+
+.field final mode:Ljava/lang/String;
+
+.field final point:Ljava/lang/String;
+
+.field warned:Z
+
+
+# direct methods
+.method constructor <init>(Lhmgapi/hook/ModContext;Ljava/lang/String;Ljava/lang/String;Lhmgapi/hook/MethodHook;)V
+    .registers 5
+
+    .line 62
+    invoke-direct {p0}, Lhmgapi/hook/MethodHook;-><init>()V
+
+    .line 63
+    iput-object p1, p0, Lhmgapi/hook/ModContext$Guard;->mod:Lhmgapi/hook/ModContext;
+
+    .line 64
+    iput-object p2, p0, Lhmgapi/hook/ModContext$Guard;->point:Ljava/lang/String;
+
+    .line 65
+    iput-object p3, p0, Lhmgapi/hook/ModContext$Guard;->mode:Ljava/lang/String;
+
+    .line 66
+    iput-object p4, p0, Lhmgapi/hook/ModContext$Guard;->inner:Lhmgapi/hook/MethodHook;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method protected afterHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    .registers 6
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    .line 97
+    iget-object v0, p0, Lhmgapi/hook/ModContext$Guard;->mod:Lhmgapi/hook/ModContext;
+
+    iget-boolean v0, v0, Lhmgapi/hook/ModContext;->enabled:Z
+
+    if-nez v0, :cond_7
+
+    goto :goto_40
+
+    .line 98
+    :cond_7
+    invoke-virtual {p1}, Lhmgapi/hook/MethodHook$Param;->getResult()Ljava/lang/Object;
+
+    move-result-object v0
+
+    .line 99
+    invoke-virtual {p1}, Lhmgapi/hook/MethodHook$Param;->getThrowable()Ljava/lang/Throwable;
+
+    move-result-object v1
+
+    .line 100
+    iget-object v2, p0, Lhmgapi/hook/ModContext$Guard;->inner:Lhmgapi/hook/MethodHook;
+
+    invoke-virtual {v2, p1}, Lhmgapi/hook/MethodHook;->afterHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+
+    .line 101
+    iget-object v2, p0, Lhmgapi/hook/ModContext$Guard;->mod:Lhmgapi/hook/ModContext;
+
+    iget-object v2, v2, Lhmgapi/hook/ModContext;->declared:Ljava/util/Map;
+
+    iget-object v3, p0, Lhmgapi/hook/ModContext$Guard;->point:Ljava/lang/String;
+
+    invoke-interface {v2, v3}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v2
+
+    const-string v3, "observe"
+
+    invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_40
+
+    invoke-virtual {p1}, Lhmgapi/hook/MethodHook$Param;->getResult()Ljava/lang/Object;
+
+    move-result-object v2
+
+    if-ne v2, v0, :cond_32
+
+    invoke-virtual {p1}, Lhmgapi/hook/MethodHook$Param;->getThrowable()Ljava/lang/Throwable;
+
+    move-result-object v2
+
+    if-eq v2, v1, :cond_40
+
+    :cond_32
+    if-eqz v1, :cond_38
+
+    .line 102
+    invoke-virtual {p1, v1}, Lhmgapi/hook/MethodHook$Param;->setThrowable(Ljava/lang/Throwable;)V
+
+    goto :goto_3b
+
+    .line 103
+    :cond_38
+    invoke-virtual {p1, v0}, Lhmgapi/hook/MethodHook$Param;->setResult(Ljava/lang/Object;)V
+
+    .line 104
+    :goto_3b
+    const-string p1, "it changed the result"
+
+    invoke-virtual {p0, p1}, Lhmgapi/hook/ModContext$Guard;->warn(Ljava/lang/String;)V
+
+    :cond_40
+    :goto_40
+    return-void
+.end method
+
+.method protected beforeHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    .registers 7
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    .line 77
+    iget-object v0, p0, Lhmgapi/hook/ModContext$Guard;->mod:Lhmgapi/hook/ModContext;
+
+    iget-boolean v0, v0, Lhmgapi/hook/ModContext;->enabled:Z
+
+    if-nez v0, :cond_7
+
+    goto :goto_50
+
+    .line 78
+    :cond_7
+    iget-object v0, p1, Lhmgapi/hook/MethodHook$Param;->args:[Ljava/lang/Object;
+
+    invoke-virtual {v0}, [Ljava/lang/Object;->clone()Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, [Ljava/lang/Object;
+
+    .line 79
+    iget-object v1, p0, Lhmgapi/hook/ModContext$Guard;->inner:Lhmgapi/hook/MethodHook;
+
+    invoke-virtual {v1, p1}, Lhmgapi/hook/MethodHook;->beforeHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+
+    .line 80
+    iget-boolean v1, p1, Lhmgapi/hook/MethodHook$Param;->returnEarly:Z
+
+    if-eqz v1, :cond_2a
+
+    const-string v1, "replace"
+
+    iget-object v2, p0, Lhmgapi/hook/ModContext$Guard;->mode:Ljava/lang/String;
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_2a
+
+    .line 81
+    invoke-virtual {p1}, Lhmgapi/hook/MethodHook$Param;->reset()V
+
+    .line 82
+    const-string v1, "it skipped the original method"
+
+    invoke-virtual {p0, v1}, Lhmgapi/hook/ModContext$Guard;->warn(Ljava/lang/String;)V
+
+    .line 84
+    :cond_2a
+    const-string v1, "observe"
+
+    iget-object v2, p0, Lhmgapi/hook/ModContext$Guard;->mode:Ljava/lang/String;
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_50
+
+    const/4 v1, 0x0
+
+    const/4 v2, 0x0
+
+    .line 85
+    :goto_36
+    array-length v3, v0
+
+    if-ge v2, v3, :cond_50
+
+    .line 86
+    iget-object v3, p1, Lhmgapi/hook/MethodHook$Param;->args:[Ljava/lang/Object;
+
+    aget-object v3, v3, v2
+
+    aget-object v4, v0, v2
+
+    if-eq v3, v4, :cond_4d
+
+    .line 87
+    iget-object p1, p1, Lhmgapi/hook/MethodHook$Param;->args:[Ljava/lang/Object;
+
+    array-length v2, v0
+
+    invoke-static {v0, v1, p1, v1, v2}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+
+    .line 88
+    const-string p1, "it changed the arguments"
+
+    invoke-virtual {p0, p1}, Lhmgapi/hook/ModContext$Guard;->warn(Ljava/lang/String;)V
+
+    return-void
+
+    :cond_4d
+    add-int/lit8 v2, v2, 0x1
+
+    goto :goto_36
+
+    :cond_50
+    :goto_50
+    return-void
+.end method
+
+.method warn(Ljava/lang/String;)V
+    .registers 4
+
+    .line 70
+    iget-boolean v0, p0, Lhmgapi/hook/ModContext$Guard;->warned:Z
+
+    if-eqz v0, :cond_5
+
+    return-void
+
+    :cond_5
+    const/4 v0, 0x1
+
+    .line 71
+    iput-boolean v0, p0, Lhmgapi/hook/ModContext$Guard;->warned:Z
+
+    .line 72
+    iget-object v0, p0, Lhmgapi/hook/ModContext$Guard;->mod:Lhmgapi/hook/ModContext;
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, " on "
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    iget-object p1, p0, Lhmgapi/hook/ModContext$Guard;->point:Ljava/lang/String;
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, ", but it declared \""
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    iget-object p1, p0, Lhmgapi/hook/ModContext$Guard;->mode:Ljava/lang/String;
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, "\": undone"
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    const/4 v1, 0x0
+
+    invoke-virtual {v0, p1, v1}, Lhmgapi/hook/ModContext;->error(Ljava/lang/String;Ljava/lang/Throwable;)V
+
+    return-void
+.end method
+
+N Lhmgapi/hook/ModContext; hmgapi/hook/ModContext.smali 722
+.class public final Lhmgapi/hook/ModContext;
+.super Ljava/lang/Object;
+.source "ModContext.java"
+
+
+# annotations
+.annotation system Ldalvik/annotation/MemberClasses;
+    value = {
+        Lhmgapi/hook/ModContext$Guard;
+    }
+.end annotation
+
+
+# static fields
+.field private static final MD5S:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field static final STOCK_ALIAS:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field static final published:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/lang/Object;",
+            ">;>;"
+        }
+    .end annotation
+.end field
+
+
+# instance fields
+.field final declared:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field public final dir:Ljava/io/File;
+
+.field volatile enabled:Z
+
+.field public final id:Ljava/lang/String;
+
+.field modLoader:Ljava/lang/ClassLoader;
+
+.field final requires:Ljava/util/Set;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Set<",
+            "Ljava/lang/String;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field volatile settings:Lorg/json/JSONObject;
+
+.field public final version:Ljava/lang/String;
+
+
+# direct methods
+.method static constructor <clinit>()V
+    .registers 1
+
+    .line 29
+    new-instance v0, Ljava/util/concurrent/ConcurrentHashMap;
+
+    invoke-direct {v0}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/ModContext;->published:Ljava/util/Map;
+
+    .line 38
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/ModContext;->STOCK_ALIAS:Ljava/util/Map;
+
+    .line 160
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/ModContext;->MD5S:Ljava/util/Map;
+
+    return-void
+.end method
+
+.method constructor <init>(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)V
+    .registers 6
+
+    .line 40
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    const/4 v0, 0x1
+
+    .line 27
+    iput-boolean v0, p0, Lhmgapi/hook/ModContext;->enabled:Z
+
+    .line 28
+    new-instance v0, Ljava/util/HashSet;
+
+    invoke-direct {v0}, Ljava/util/HashSet;-><init>()V
+
+    iput-object v0, p0, Lhmgapi/hook/ModContext;->requires:Ljava/util/Set;
+
+    .line 30
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    iput-object v0, p0, Lhmgapi/hook/ModContext;->declared:Ljava/util/Map;
+
+    .line 41
+    iput-object p1, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    .line 42
+    iput-object p2, p0, Lhmgapi/hook/ModContext;->version:Ljava/lang/String;
+
+    .line 43
+    iput-object p3, p0, Lhmgapi/hook/ModContext;->dir:Ljava/io/File;
+
+    .line 44
+    iput-object p4, p0, Lhmgapi/hook/ModContext;->settings:Lorg/json/JSONObject;
+
+    return-void
+.end method
+
+.method public static md5(Ljava/lang/String;)Ljava/lang/String;
+    .registers 10
+
+    .line 163
+    sget-object v0, Lhmgapi/hook/ModContext;->MD5S:Ljava/util/Map;
+
+    monitor-enter v0
+
+    .line 164
+    :try_start_3
+    invoke-interface {v0, p0}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_11
+
+    invoke-interface {v0, p0}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+
+    check-cast p0, Ljava/lang/String;
+
+    monitor-exit v0
+    :try_end_10
+    .catchall {:try_start_3 .. :try_end_10} :catchall_71
+
+    return-object p0
+
+    .line 167
+    :cond_11
+    :try_start_11
+    const-string v1, "MD5"
+
+    invoke-static {v1}, Ljava/security/MessageDigest;->getInstance(Ljava/lang/String;)Ljava/security/MessageDigest;
+
+    move-result-object v1
+
+    .line 168
+    new-instance v2, Ljava/io/FileInputStream;
+
+    invoke-direct {v2, p0}, Ljava/io/FileInputStream;-><init>(Ljava/lang/String;)V
+    :try_end_1c
+    .catch Ljava/lang/Exception; {:try_start_11 .. :try_end_1c} :catch_69
+    .catchall {:try_start_11 .. :try_end_1c} :catchall_71
+
+    const/high16 v3, 0x10000
+
+    .line 170
+    :try_start_1e
+    new-array v3, v3, [B
+
+    .line 172
+    :goto_20
+    invoke-virtual {v2, v3}, Ljava/io/InputStream;->read([B)I
+
+    move-result v4
+
+    const/4 v5, 0x0
+
+    if-lez v4, :cond_2b
+
+    invoke-virtual {v1, v3, v5, v4}, Ljava/security/MessageDigest;->update([BII)V
+    :try_end_2a
+    .catchall {:try_start_1e .. :try_end_2a} :catchall_64
+
+    goto :goto_20
+
+    .line 174
+    :cond_2b
+    :try_start_2b
+    invoke-virtual {v2}, Ljava/io/InputStream;->close()V
+
+    .line 176
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+
+    .line 177
+    invoke-virtual {v1}, Ljava/security/MessageDigest;->digest()[B
+
+    move-result-object v1
+
+    array-length v3, v1
+
+    const/4 v4, 0x0
+
+    :goto_39
+    if-ge v4, v3, :cond_54
+
+    aget-byte v6, v1, v4
+
+    const-string v7, "%02x"
+
+    and-int/lit16 v6, v6, 0xff
+
+    invoke-static {v6}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object v6
+
+    const/4 v8, 0x1
+
+    new-array v8, v8, [Ljava/lang/Object;
+
+    aput-object v6, v8, v5
+
+    invoke-static {v7, v8}, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;
+
+    move-result-object v6
+
+    invoke-virtual {v2, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    add-int/lit8 v4, v4, 0x1
+
+    goto :goto_39
+
+    .line 178
+    :cond_54
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 179
+    sget-object v2, Lhmgapi/hook/ModContext;->STOCK_ALIAS:Ljava/util/Map;
+
+    invoke-interface {v2, v1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Ljava/lang/String;
+
+    if-eqz v2, :cond_6a
+
+    move-object v1, v2
+
+    goto :goto_6a
+
+    :catchall_64
+    move-exception v1
+
+    .line 174
+    invoke-virtual {v2}, Ljava/io/InputStream;->close()V
+
+    .line 175
+    throw v1
+    :try_end_69
+    .catch Ljava/lang/Exception; {:try_start_2b .. :try_end_69} :catch_69
+    .catchall {:try_start_2b .. :try_end_69} :catchall_71
+
+    :catch_69
+    const/4 v1, 0x0
+
+    .line 184
+    :cond_6a
+    :goto_6a
+    :try_start_6a
+    sget-object v2, Lhmgapi/hook/ModContext;->MD5S:Ljava/util/Map;
+
+    invoke-interface {v2, p0, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 185
+    monitor-exit v0
+
+    return-object v1
+
+    :catchall_71
+    move-exception p0
+
+    .line 186
+    monitor-exit v0
+    :try_end_73
+    .catchall {:try_start_6a .. :try_end_73} :catchall_71
+
+    goto :goto_75
+
+    :goto_74
+    throw p0
+
+    :goto_75
+    goto :goto_74
+.end method
+
+
+# virtual methods
+.method public appPart(Lhmgapi/hook/LoadedApp;Ljava/lang/String;)Ljava/lang/Class;
+    .registers 4
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Lhmgapi/hook/LoadedApp;",
+            "Ljava/lang/String;",
+            ")",
+            "Ljava/lang/Class<",
+            "*>;"
+        }
+    .end annotation
+
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    const/4 p1, 0x1
+
+    .line 110
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->modLoader:Ljava/lang/ClassLoader;
+
+    invoke-static {p2, p1, v0}, Ljava/lang/Class;->forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public enabled()Z
+    .registers 2
+
+    .line 119
+    iget-boolean v0, p0, Lhmgapi/hook/ModContext;->enabled:Z
+
+    return v0
+.end method
+
+.method public error(Ljava/lang/String;Ljava/lang/Throwable;)V
+    .registers 5
+
+    .line 157
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v1, "["
+
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    iget-object v1, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    invoke-static {v1}, Lhmgapi/hook/Runtime;->name(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, "] "
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    if-nez p2, :cond_1d
+
+    const-string p1, ""
+
+    goto :goto_2f
+
+    :cond_1d
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string v1, ": "
+
+    invoke-direct {p1, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {p2}, Landroid/util/Log;->getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    :goto_2f
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string p2, "EPP"
+
+    invoke-static {p2, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-void
+.end method
+
+.method public hook(Ljava/lang/ClassLoader;Ljava/lang/String;Lhmgapi/hook/MethodHook;)Ljava/lang/reflect/Member;
+    .registers 6
+
+    .line 48
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->declared:Ljava/util/Map;
+
+    invoke-interface {v0, p2}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Ljava/lang/String;
+
+    if-eqz v0, :cond_1c
+
+    .line 50
+    new-instance v1, Lhmgapi/hook/ModContext$Guard;
+
+    invoke-direct {v1, p0, p2, v0, p3}, Lhmgapi/hook/ModContext$Guard;-><init>(Lhmgapi/hook/ModContext;Ljava/lang/String;Ljava/lang/String;Lhmgapi/hook/MethodHook;)V
+
+    .line 51
+    const-string p3, "replace"
+
+    invoke-virtual {p3, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result p3
+
+    iput p3, v1, Lhmgapi/hook/ModContext$Guard;->priority:I
+
+    .line 52
+    invoke-static {p1, p2, v1}, Lhmgapi/hook/Points;->hook(Ljava/lang/ClassLoader;Ljava/lang/String;Lhmgapi/hook/MethodHook;)Ljava/lang/reflect/Member;
+
+    move-result-object p1
+
+    return-object p1
+
+    .line 49
+    :cond_1c
+    new-instance p1, Ljava/lang/IllegalStateException;
+
+    new-instance p3, Ljava/lang/StringBuilder;
+
+    invoke-direct {p3}, Ljava/lang/StringBuilder;-><init>()V
+
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, ": hook point "
+
+    invoke-virtual {p3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p3, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p2, " isn\'t declared in mod.json"
+
+    invoke-virtual {p3, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-direct {p1, p2}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+
+    throw p1
+.end method
+
+.method public log(Ljava/lang/String;)V
+    .registers 4
+
+    .line 153
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v1, "["
+
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    iget-object v1, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    invoke-static {v1}, Lhmgapi/hook/Runtime;->name(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, "] "
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string v0, "EPP"
+
+    invoke-static {v0, p1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-void
+.end method
+
+.method public nativePatch(Lhmgapi/hook/LoadedApp;Ljava/lang/String;)V
+    .registers 4
+
+    .line 115
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string v0, "native patch "
+
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p2, ": in the file (Enhanced Phone Projection)"
+
+    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p0, p1}, Lhmgapi/hook/ModContext;->log(Ljava/lang/String;)V
+
+    return-void
+.end method
+
+.method public publish(Ljava/lang/String;Ljava/lang/Object;)V
+    .registers 6
+
+    .line 123
+    sget-object v0, Lhmgapi/hook/ModContext;->published:Ljava/util/Map;
+
+    iget-object v1, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    invoke-interface {v0, v1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/util/Map;
+
+    if-nez v1, :cond_17
+
+    .line 124
+    iget-object v1, p0, Lhmgapi/hook/ModContext;->id:Ljava/lang/String;
+
+    new-instance v2, Ljava/util/concurrent/ConcurrentHashMap;
+
+    invoke-direct {v2}, Ljava/util/concurrent/ConcurrentHashMap;-><init>()V
+
+    invoke-interface {v0, v1, v2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-object v1, v2
+
+    .line 125
+    :cond_17
+    invoke-interface {v1, p1, p2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    return-void
+.end method
+
+.method public setting(Ljava/lang/String;)Ljava/lang/Object;
+    .registers 3
+
+    .line 134
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->settings:Lorg/json/JSONObject;
+
+    invoke-virtual {v0, p1}, Lorg/json/JSONObject;->opt(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+.method public settingBoolean(Ljava/lang/String;Z)Z
+    .registers 4
+
+    .line 143
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->settings:Lorg/json/JSONObject;
+
+    invoke-virtual {v0, p1}, Lorg/json/JSONObject;->opt(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    .line 144
+    instance-of v0, p1, Ljava/lang/Boolean;
+
+    if-eqz v0, :cond_11
+
+    check-cast p1, Ljava/lang/Boolean;
+
+    invoke-virtual {p1}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result p1
+
+    return p1
+
+    :cond_11
+    return p2
+.end method
+
+.method public settingInt(Ljava/lang/String;I)I
+    .registers 4
+
+    .line 148
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->settings:Lorg/json/JSONObject;
+
+    invoke-virtual {v0, p1}, Lorg/json/JSONObject;->opt(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    .line 149
+    instance-of v0, p1, Ljava/lang/Number;
+
+    if-eqz v0, :cond_11
+
+    check-cast p1, Ljava/lang/Number;
+
+    invoke-virtual {p1}, Ljava/lang/Number;->intValue()I
+
+    move-result p1
+
+    return p1
+
+    :cond_11
+    return p2
+.end method
+
+.method public settingString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .registers 4
+
+    .line 138
+    iget-object v0, p0, Lhmgapi/hook/ModContext;->settings:Lorg/json/JSONObject;
+
+    invoke-virtual {v0, p1}, Lorg/json/JSONObject;->opt(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    if-eqz p1, :cond_12
+
+    .line 139
+    sget-object v0, Lorg/json/JSONObject;->NULL:Ljava/lang/Object;
+
+    if-ne p1, v0, :cond_d
+
+    goto :goto_12
+
+    :cond_d
+    invoke-static {p1}, Ljava/lang/String;->valueOf(Ljava/lang/Object;)Ljava/lang/String;
+
+    move-result-object p1
+
+    return-object p1
+
+    :cond_12
+    :goto_12
+    return-object p2
+.end method
+
+.method public use(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
+    .registers 4
+
+    .line 129
+    sget-object v0, Lhmgapi/hook/ModContext;->published:Ljava/util/Map;
+
+    invoke-interface {v0, p1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    check-cast p1, Ljava/util/Map;
+
+    if-nez p1, :cond_c
+
+    const/4 p1, 0x0
+
+    return-object p1
+
+    .line 130
+    :cond_c
+    invoke-interface {p1, p2}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    return-object p1
+.end method
+
+N Lhmgapi/hook/ModEntry; hmgapi/hook/ModEntry.smali 61
+.class public abstract Lhmgapi/hook/ModEntry;
+.super Ljava/lang/Object;
+.source "ModEntry.java"
+
+
+# direct methods
+.method public constructor <init>()V
+    .registers 1
+
+    .line 4
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public appLoaded(Lhmgapi/hook/ModContext;Lhmgapi/hook/LoadedApp;)V
+    .registers 3
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+.method public onEnabled(Lhmgapi/hook/ModContext;Z)V
+    .registers 3
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+.method public onSettingsChanged(Lhmgapi/hook/ModContext;)V
+    .registers 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+.method public zygoteInit(Lhmgapi/hook/ModContext;)V
+    .registers 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    return-void
+.end method
+
+N Lhmgapi/hook/Points; hmgapi/hook/Points.smali 1257
+.class public final Lhmgapi/hook/Points;
+.super Ljava/lang/Object;
+.source "Points.java"
+
+
+# static fields
+.field static final HOOKS:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/util/List<",
+            "Lhmgapi/hook/MethodHook;",
+            ">;>;"
+        }
+    .end annotation
+.end field
+
+.field static final MEMBERS:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "Ljava/lang/reflect/Member;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field private static final ONCE:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/Object;",
+            "Ljava/lang/Boolean;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field static final TABLE:Ljava/util/Map;
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "Ljava/util/Map<",
+            "Ljava/lang/String;",
+            "[",
+            "Ljava/lang/String;",
+            ">;"
+        }
+    .end annotation
+.end field
+
+.field static final TAG:Ljava/lang/String; = "EPP"
+
+
+# direct methods
+.method static constructor <clinit>()V
+    .registers 7
+
+    .line 25
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/Points;->TABLE:Ljava/util/Map;
+
+    const/4 v0, 0x0
+
+    .line 30
+    new-array v1, v0, [Ljava/lang/String;
+
+    const-string v2, "iap2.init_info.check_supports_features"
+
+    const-string v3, "com.tcc.iap2server.Iap2InitInformationMsg"
+
+    const-string v4, "checkSupportsFeatures"
+
+    const-string v5, "m"
+
+    invoke-static {v2, v3, v4, v5, v1}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 31
+    new-array v1, v0, [Ljava/lang/String;
+
+    const-string v2, "iap2.init_info.use_vehicle_information"
+
+    const-string v4, "iAP2UsedVehicelInformation"
+
+    const-string v6, "f"
+
+    invoke-static {v2, v3, v4, v6, v1}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 32
+    const-string v1, "iAP2UsedVehicleStatus"
+
+    new-array v2, v0, [Ljava/lang/String;
+
+    const-string v4, "iap2.init_info.use_vehicle_status"
+
+    invoke-static {v4, v3, v1, v6, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 33
+    const-string v1, "getComponent"
+
+    new-array v2, v0, [Ljava/lang/String;
+
+    const-string v3, "iap2.service.get_component"
+
+    const-string v4, "com.tcc.iap2server.Iap2Service"
+
+    invoke-static {v3, v4, v1, v5, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 34
+    const-string v1, "mHandleIap2"
+
+    new-array v2, v0, [Ljava/lang/String;
+
+    const-string v3, "iap2.service.native_handle"
+
+    invoke-static {v3, v4, v1, v6, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 35
+    const-string v1, "mLock"
+
+    new-array v2, v0, [Ljava/lang/String;
+
+    const-string v3, "iap2.service.native_lock"
+
+    invoke-static {v3, v4, v1, v6, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 36
+    const-string v1, "android.content.Intent"
+
+    filled-new-array {v1}, [Ljava/lang/String;
+
+    move-result-object v1
+
+    const-string v2, "iap2.service.on_bind"
+
+    const-string v3, "onBind"
+
+    invoke-static {v2, v4, v3, v5, v1}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 37
+    const-string v1, "onCreate"
+
+    new-array v2, v0, [Ljava/lang/String;
+
+    const-string v3, "iap2.service.on_create"
+
+    invoke-static {v3, v4, v1, v5, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 38
+    const-string v1, "onDestroy"
+
+    new-array v0, v0, [Ljava/lang/String;
+
+    const-string v2, "iap2.service.on_destroy"
+
+    invoke-static {v2, v4, v1, v5, v0}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 39
+    const-string v0, "int"
+
+    filled-new-array {v0}, [Ljava/lang/String;
+
+    move-result-object v1
+
+    const-string v2, "iap2.service.receive_connect"
+
+    const-string v3, "receiveConnect"
+
+    invoke-static {v2, v4, v3, v5, v1}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 40
+    const-string v1, "receiveDisconnect"
+
+    filled-new-array {v0}, [Ljava/lang/String;
+
+    move-result-object v2
+
+    const-string v3, "iap2.service.receive_disconnect"
+
+    invoke-static {v3, v4, v1, v5, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 41
+    const-string v1, "onSessionStarted"
+
+    filled-new-array {v0}, [Ljava/lang/String;
+
+    move-result-object v2
+
+    const-string v3, "dipo.carplay.session_started"
+
+    const-string v4, "com.daudio.app.dipo.telechips.CarPlayService"
+
+    invoke-static {v3, v4, v1, v5, v2}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 42
+    const-string v1, "onSessionFinalized"
+
+    filled-new-array {v0}, [Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v2, "dipo.carplay.session_finalized"
+
+    invoke-static {v2, v4, v1, v5, v0}, Lhmgapi/hook/Points;->put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+
+    .line 54
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/Points;->HOOKS:Ljava/util/Map;
+
+    .line 55
+    new-instance v0, Ljava/util/HashMap;
+
+    invoke-direct {v0}, Ljava/util/HashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/Points;->MEMBERS:Ljava/util/Map;
+
+    .line 189
+    new-instance v0, Ljava/util/WeakHashMap;
+
+    invoke-direct {v0}, Ljava/util/WeakHashMap;-><init>()V
+
+    sput-object v0, Lhmgapi/hook/Points;->ONCE:Ljava/util/Map;
+
+    return-void
+.end method
+
+.method private constructor <init>()V
+    .registers 1
+
+    .line 20
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+.method public static after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+    .registers 5
+
+    .line 176
+    invoke-static {p0}, Lhmgapi/hook/Points;->hooks(Ljava/lang/String;)Ljava/util/List;
+
+    move-result-object v0
+
+    if-nez v0, :cond_7
+
+    return-void
+
+    .line 180
+    :cond_7
+    :try_start_7
+    new-instance v0, Lhmgapi/hook/MethodHook$Param;
+
+    if-eqz p1, :cond_14
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v1
+
+    goto :goto_15
+
+    :cond_14
+    const/4 v1, 0x0
+
+    :goto_15
+    invoke-static {v1, p0}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object v1
+
+    if-eqz p2, :cond_1c
+
+    goto :goto_1f
+
+    :cond_1c
+    const/4 p2, 0x0
+
+    .line 181
+    new-array p2, p2, [Ljava/lang/Object;
+
+    :goto_1f
+    invoke-direct {v0, v1, p1, p2}, Lhmgapi/hook/MethodHook$Param;-><init>(Ljava/lang/reflect/Member;Ljava/lang/Object;[Ljava/lang/Object;)V
+    :try_end_22
+    .catchall {:try_start_7 .. :try_end_22} :catchall_26
+
+    .line 186
+    invoke-static {v0, p0, p1}, Lhmgapi/hook/Points;->exit(Lhmgapi/hook/MethodHook$Param;Ljava/lang/String;Ljava/lang/Object;)V
+
+    return-void
+
+    :catchall_26
+    move-exception p1
+
+    .line 183
+    new-instance p2, Ljava/lang/StringBuilder;
+
+    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, ": "
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string p1, "EPP"
+
+    invoke-static {p1, p0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-void
+.end method
+
+.method public static afterOnce(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+    .registers 5
+
+    .line 196
+    sget-object v0, Lhmgapi/hook/Points;->ONCE:Ljava/util/Map;
+
+    monitor-enter v0
+
+    if-eqz p1, :cond_16
+
+    .line 197
+    :try_start_5
+    invoke-interface {v0, p1}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_c
+
+    goto :goto_16
+
+    .line 198
+    :cond_c
+    sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+
+    invoke-interface {v0, p1, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 199
+    monitor-exit v0
+    :try_end_12
+    .catchall {:try_start_5 .. :try_end_12} :catchall_18
+
+    .line 200
+    invoke-static {p0, p1, p2}, Lhmgapi/hook/Points;->after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+
+    return-void
+
+    .line 197
+    :cond_16
+    :goto_16
+    :try_start_16
+    monitor-exit v0
+
+    return-void
+
+    :catchall_18
+    move-exception p0
+
+    .line 199
+    monitor-exit v0
+    :try_end_1a
+    .catchall {:try_start_16 .. :try_end_1a} :catchall_18
+
+    throw p0
+.end method
+
+.method public static before(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+    .registers 3
+
+    .line 171
+    invoke-static {p0, p1, p2}, Lhmgapi/hook/Points;->enter(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+
+    return-void
+.end method
+
+.method public static varargs call(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    .registers 4
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    .line 121
+    invoke-static {p0, p1}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object p0
+
+    check-cast p0, Ljava/lang/reflect/Method;
+
+    invoke-virtual {p0, p2, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+
+    return-object p0
+.end method
+
+.method public static complete(Ljava/lang/String;)Z
+    .registers 1
+
+    const/4 p0, 0x1
+
+    return p0
+.end method
+
+.method public static enter(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+    .registers 8
+
+    .line 149
+    const-string v0, "EPP"
+
+    invoke-static {p0}, Lhmgapi/hook/Points;->hooks(Ljava/lang/String;)Ljava/util/List;
+
+    move-result-object v1
+
+    const/4 v2, 0x0
+
+    if-nez v1, :cond_a
+
+    return-object v2
+
+    .line 153
+    :cond_a
+    :try_start_a
+    new-instance v3, Lhmgapi/hook/MethodHook$Param;
+
+    if-eqz p1, :cond_17
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v4
+
+    invoke-virtual {v4}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v4
+
+    goto :goto_18
+
+    :cond_17
+    move-object v4, v2
+
+    :goto_18
+    invoke-static {v4, p0}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object v4
+
+    if-eqz p2, :cond_1f
+
+    goto :goto_22
+
+    :cond_1f
+    const/4 p2, 0x0
+
+    .line 154
+    new-array p2, p2, [Ljava/lang/Object;
+
+    :goto_22
+    invoke-direct {v3, v4, p1, p2}, Lhmgapi/hook/MethodHook$Param;-><init>(Ljava/lang/reflect/Member;Ljava/lang/Object;[Ljava/lang/Object;)V
+    :try_end_25
+    .catchall {:try_start_a .. :try_end_25} :catchall_57
+
+    .line 159
+    invoke-interface {v1}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object p1
+
+    :goto_29
+    invoke-interface {p1}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result p2
+
+    if-eqz p2, :cond_56
+
+    invoke-interface {p1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object p2
+
+    check-cast p2, Lhmgapi/hook/MethodHook;
+
+    .line 161
+    :try_start_35
+    invoke-virtual {p2, v3}, Lhmgapi/hook/MethodHook;->beforeHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    :try_end_38
+    .catchall {:try_start_35 .. :try_end_38} :catchall_39
+
+    goto :goto_29
+
+    :catchall_39
+    move-exception p2
+
+    .line 163
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v2, " before: "
+
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {p2}, Landroid/util/Log;->getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-virtual {v1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p2
+
+    invoke-static {v0, p2}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    goto :goto_29
+
+    :cond_56
+    return-object v3
+
+    :catchall_57
+    move-exception p1
+
+    .line 156
+    new-instance p2, Ljava/lang/StringBuilder;
+
+    invoke-direct {p2}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, ": "
+
+    invoke-virtual {p2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {v0, p0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-object v2
+.end method
+
+.method private static enter0(Ljava/lang/String;Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+    .registers 5
+
+    const/4 v0, 0x0
+
+    .line 225
+    :try_start_1
+    new-instance v1, Lhmgapi/hook/MethodHook$Param;
+
+    if-eqz p1, :cond_e
+
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v2
+
+    goto :goto_f
+
+    :cond_e
+    move-object v2, v0
+
+    :goto_f
+    invoke-static {v2, p0}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object p0
+
+    const/4 v2, 0x0
+
+    new-array v2, v2, [Ljava/lang/Object;
+
+    invoke-direct {v1, p0, p1, v2}, Lhmgapi/hook/MethodHook$Param;-><init>(Ljava/lang/reflect/Member;Ljava/lang/Object;[Ljava/lang/Object;)V
+    :try_end_19
+    .catchall {:try_start_1 .. :try_end_19} :catchall_1a
+
+    return-object v1
+
+    :catchall_1a
+    return-object v0
+.end method
+
+.method static entry(Ljava/lang/String;)[Ljava/lang/String;
+    .registers 4
+
+    .line 70
+    sget-object v0, Lhmgapi/hook/Points;->TABLE:Ljava/util/Map;
+
+    invoke-interface {v0, p0}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, [Ljava/lang/String;
+
+    if-eqz v0, :cond_b
+
+    return-object v0
+
+    .line 71
+    :cond_b
+    new-instance v0, Ljava/lang/IllegalArgumentException;
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    const-string v2, "no hook point "
+
+    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, " in this car\'s map"
+
+    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-direct {v0, p0}, Ljava/lang/IllegalArgumentException;-><init>(Ljava/lang/String;)V
+
+    throw v0
+.end method
+
+.method public static exit(Lhmgapi/hook/MethodHook$Param;Ljava/lang/String;Ljava/lang/Object;)V
+    .registers 6
+
+    if-nez p0, :cond_10
+
+    .line 206
+    invoke-static {p1}, Lhmgapi/hook/Points;->hooks(Ljava/lang/String;)Ljava/util/List;
+
+    move-result-object p0
+
+    if-nez p0, :cond_9
+
+    goto :goto_4a
+
+    .line 208
+    :cond_9
+    invoke-static {p1, p2}, Lhmgapi/hook/Points;->enter0(Ljava/lang/String;Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+
+    move-result-object p0
+
+    if-nez p0, :cond_10
+
+    goto :goto_4a
+
+    .line 211
+    :cond_10
+    invoke-static {p1}, Lhmgapi/hook/Points;->hooks(Ljava/lang/String;)Ljava/util/List;
+
+    move-result-object p2
+
+    if-nez p2, :cond_17
+
+    goto :goto_4a
+
+    .line 213
+    :cond_17
+    invoke-interface {p2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object p2
+
+    :goto_1b
+    invoke-interface {p2}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_4a
+
+    invoke-interface {p2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Lhmgapi/hook/MethodHook;
+
+    .line 215
+    :try_start_27
+    invoke-virtual {v0, p0}, Lhmgapi/hook/MethodHook;->afterHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+    :try_end_2a
+    .catchall {:try_start_27 .. :try_end_2a} :catchall_2b
+
+    goto :goto_1b
+
+    :catchall_2b
+    move-exception v0
+
+    .line 217
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v2, " after: "
+
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {v0}, Landroid/util/Log;->getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v1, "EPP"
+
+    invoke-static {v1, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    goto :goto_1b
+
+    :cond_4a
+    :goto_4a
+    return-void
+.end method
+
+.method public static field(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Field;
+    .registers 2
+
+    .line 109
+    invoke-static {p0, p1}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object p0
+
+    check-cast p0, Ljava/lang/reflect/Field;
+
+    return-object p0
+.end method
+
+.method public static get(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;
+    .registers 4
+
+    .line 114
+    :try_start_0
+    invoke-static {p0, p1}, Lhmgapi/hook/Points;->field(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Field;
+
+    move-result-object p0
+
+    invoke-virtual {p0, p2}, Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+    :try_end_8
+    .catch Ljava/lang/IllegalAccessException; {:try_start_0 .. :try_end_8} :catch_9
+
+    return-object p0
+
+    :catch_9
+    move-exception p0
+
+    .line 116
+    new-instance p2, Ljava/lang/IllegalStateException;
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, ": "
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-direct {p2, p0}, Ljava/lang/IllegalStateException;-><init>(Ljava/lang/String;)V
+
+    throw p2
+.end method
+
+.method public static has(Ljava/lang/String;)Z
+    .registers 2
+
+    .line 62
+    sget-object v0, Lhmgapi/hook/Points;->TABLE:Ljava/util/Map;
+
+    invoke-interface {v0, p0}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z
+
+    move-result p0
+
+    return p0
+.end method
+
+.method public static hook(Ljava/lang/ClassLoader;Ljava/lang/String;Lhmgapi/hook/MethodHook;)Ljava/lang/reflect/Member;
+    .registers 7
+
+    .line 125
+    invoke-static {p0, p1}, Lhmgapi/hook/Points;->member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+
+    move-result-object p0
+
+    .line 126
+    sget-object v0, Lhmgapi/hook/Points;->HOOKS:Ljava/util/Map;
+
+    monitor-enter v0
+
+    .line 127
+    :try_start_7
+    invoke-interface {v0, p1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/util/List;
+
+    if-nez v1, :cond_17
+
+    .line 128
+    new-instance v1, Ljava/util/ArrayList;
+
+    invoke-direct {v1}, Ljava/util/ArrayList;-><init>()V
+
+    invoke-interface {v0, p1, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 129
+    :cond_17
+    invoke-interface {v1}, Ljava/util/List;->size()I
+
+    move-result p1
+
+    :goto_1b
+    if-lez p1, :cond_2e
+
+    add-int/lit8 v2, p1, -0x1
+
+    .line 130
+    invoke-interface {v1, v2}, Ljava/util/List;->get(I)Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Lhmgapi/hook/MethodHook;
+
+    iget v2, v2, Lhmgapi/hook/MethodHook;->priority:I
+
+    iget v3, p2, Lhmgapi/hook/MethodHook;->priority:I
+
+    if-le v2, v3, :cond_2e
+
+    add-int/lit8 p1, p1, -0x1
+
+    goto :goto_1b
+
+    .line 131
+    :cond_2e
+    invoke-interface {v1, p1, p2}, Ljava/util/List;->add(ILjava/lang/Object;)V
+
+    .line 132
+    monitor-exit v0
+
+    return-object p0
+
+    :catchall_33
+    move-exception p0
+
+    monitor-exit v0
+    :try_end_35
+    .catchall {:try_start_7 .. :try_end_35} :catchall_33
+
+    goto :goto_37
+
+    :goto_36
+    throw p0
+
+    :goto_37
+    goto :goto_36
+.end method
+
+.method static hooks(Ljava/lang/String;)Ljava/util/List;
+    .registers 3
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Ljava/lang/String;",
+            ")",
+            "Ljava/util/List<",
+            "Lhmgapi/hook/MethodHook;",
+            ">;"
+        }
+    .end annotation
+
+    .line 137
+    sget-object v0, Lhmgapi/hook/Points;->HOOKS:Ljava/util/Map;
+
+    monitor-enter v0
+
+    .line 138
+    :try_start_3
+    invoke-interface {v0, p0}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+
+    check-cast p0, Ljava/util/List;
+
+    if-eqz p0, :cond_18
+
+    .line 139
+    invoke-interface {p0}, Ljava/util/List;->isEmpty()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_12
+
+    goto :goto_18
+
+    :cond_12
+    new-instance v1, Ljava/util/ArrayList;
+
+    invoke-direct {v1, p0}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
+
+    goto :goto_19
+
+    :cond_18
+    :goto_18
+    const/4 v1, 0x0
+
+    :goto_19
+    monitor-exit v0
+
+    return-object v1
+
+    :catchall_1b
+    move-exception p0
+
+    .line 140
+    monitor-exit v0
+    :try_end_1d
+    .catchall {:try_start_3 .. :try_end_1d} :catchall_1b
+
+    throw p0
+.end method
+
+.method static member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+    .registers 10
+
+    .line 83
+    sget-object v0, Lhmgapi/hook/Points;->MEMBERS:Ljava/util/Map;
+
+    monitor-enter v0
+
+    .line 84
+    :try_start_3
+    invoke-interface {v0, p1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/lang/reflect/Member;
+
+    if-eqz v1, :cond_d
+
+    .line 85
+    monitor-exit v0
+
+    return-object v1
+
+    .line 86
+    :cond_d
+    invoke-static {p1}, Lhmgapi/hook/Points;->entry(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v1
+    :try_end_11
+    .catchall {:try_start_3 .. :try_end_11} :catchall_7b
+
+    const/4 v2, 0x0
+
+    .line 88
+    :try_start_12
+    aget-object v3, v1, v2
+
+    if-eqz p0, :cond_17
+
+    goto :goto_1d
+
+    :cond_17
+    const-class p0, Lhmgapi/hook/Points;
+
+    invoke-virtual {p0}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object p0
+
+    :goto_1d
+    invoke-static {v3, v2, p0}, Ljava/lang/Class;->forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;
+
+    move-result-object p0
+
+    .line 89
+    const-string v2, "f"
+
+    const/4 v3, 0x2
+
+    aget-object v3, v1, v3
+
+    invoke-virtual {v2, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    const/4 v3, 0x1
+
+    if-eqz v2, :cond_37
+
+    .line 90
+    aget-object v1, v1, v3
+
+    invoke-virtual {p0, v1}, Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;
+
+    move-result-object p0
+
+    .line 91
+    invoke-virtual {p0, v3}, Ljava/lang/reflect/Field;->setAccessible(Z)V
+
+    goto :goto_59
+
+    .line 94
+    :cond_37
+    array-length v2, v1
+
+    const/4 v4, 0x3
+
+    sub-int/2addr v2, v4
+
+    new-array v2, v2, [Ljava/lang/Class;
+
+    .line 95
+    :goto_3c
+    array-length v5, v1
+
+    if-ge v4, v5, :cond_50
+
+    add-int/lit8 v5, v4, -0x3
+
+    aget-object v6, v1, v4
+
+    invoke-virtual {p0}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v7
+
+    invoke-static {v6, v7}, Lhmgapi/hook/Points;->type(Ljava/lang/String;Ljava/lang/ClassLoader;)Ljava/lang/Class;
+
+    move-result-object v6
+
+    aput-object v6, v2, v5
+
+    add-int/lit8 v4, v4, 0x1
+
+    goto :goto_3c
+
+    .line 96
+    :cond_50
+    aget-object v1, v1, v3
+
+    invoke-virtual {p0, v1, v2}, Ljava/lang/Class;->getDeclaredMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+
+    move-result-object p0
+
+    .line 97
+    invoke-virtual {p0, v3}, Ljava/lang/reflect/Method;->setAccessible(Z)V
+    :try_end_59
+    .catch Ljava/lang/Exception; {:try_start_12 .. :try_end_59} :catch_60
+    .catchall {:try_start_12 .. :try_end_59} :catchall_7b
+
+    .line 103
+    :goto_59
+    :try_start_59
+    sget-object v1, Lhmgapi/hook/Points;->MEMBERS:Ljava/util/Map;
+
+    invoke-interface {v1, p1, p0}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 104
+    monitor-exit v0
+
+    return-object p0
+
+    :catch_60
+    move-exception p0
+
+    .line 101
+    new-instance v1, Ljava/lang/IllegalArgumentException;
+
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, ": "
+
+    invoke-virtual {v2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v2, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-direct {v1, p0}, Ljava/lang/IllegalArgumentException;-><init>(Ljava/lang/String;)V
+
+    throw v1
+
+    :catchall_7b
+    move-exception p0
+
+    .line 105
+    monitor-exit v0
+    :try_end_7d
+    .catchall {:try_start_59 .. :try_end_7d} :catchall_7b
+
+    goto :goto_7f
+
+    :goto_7e
+    throw p0
+
+    :goto_7f
+    goto :goto_7e
+.end method
+
+.method static varargs put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+    .registers 8
+
+    .line 46
+    array-length v0, p4
+
+    const/4 v1, 0x3
+
+    add-int/2addr v0, v1
+
+    new-array v0, v0, [Ljava/lang/String;
+
+    const/4 v2, 0x0
+
+    .line 47
+    aput-object p1, v0, v2
+
+    const/4 p1, 0x1
+
+    .line 48
+    aput-object p2, v0, p1
+
+    const/4 p1, 0x2
+
+    .line 49
+    aput-object p3, v0, p1
+
+    .line 50
+    array-length p1, p4
+
+    invoke-static {p4, v2, v0, v1, p1}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+
+    .line 51
+    sget-object p1, Lhmgapi/hook/Points;->TABLE:Ljava/util/Map;
+
+    invoke-interface {p1, p0, v0}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    return-void
+.end method
+
+.method public static ready()Z
+    .registers 1
+
+    const/4 v0, 0x1
+
+    return v0
+.end method
+
+.method static type(Ljava/lang/String;Ljava/lang/ClassLoader;)Ljava/lang/Class;
+    .registers 3
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Ljava/lang/String;",
+            "Ljava/lang/ClassLoader;",
+            ")",
+            "Ljava/lang/Class<",
+            "*>;"
+        }
+    .end annotation
+
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/ClassNotFoundException;
+        }
+    .end annotation
+
+    .line 76
+    const-string v0, "int"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_b
+
+    sget-object p0, Ljava/lang/Integer;->TYPE:Ljava/lang/Class;
+
+    return-object p0
+
+    .line 77
+    :cond_b
+    const-string v0, "long"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_16
+
+    sget-object p0, Ljava/lang/Long;->TYPE:Ljava/lang/Class;
+
+    return-object p0
+
+    .line 78
+    :cond_16
+    const-string v0, "boolean"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_21
+
+    sget-object p0, Ljava/lang/Boolean;->TYPE:Ljava/lang/Class;
+
+    return-object p0
+
+    :cond_21
+    const/4 v0, 0x0
+
+    .line 79
+    invoke-static {p0, v0, p1}, Ljava/lang/Class;->forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;
+
+    move-result-object p0
+
+    return-object p0
+.end method
+
+N Lhmgapi/hook/Runtime; hmgapi/hook/Runtime.smali 1228
+.class public final Lhmgapi/hook/Runtime;
+.super Ljava/lang/Object;
+.source "Runtime.java"
+
+
+# static fields
+.field static final ROOT:Ljava/lang/String; = "/data/local/epp"
+
+.field static final TAG:Ljava/lang/String; = "EPP"
+
+.field private static volatile label:Ljava/lang/String;
+
+.field private static started:Z
+
+
+# direct methods
+.method private constructor <init>()V
+    .registers 1
+
+    .line 25
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+.method static load(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
+    .registers 14
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Throwable;
+        }
+    .end annotation
+
+    .line 132
+    new-instance v0, Ljava/io/File;
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    const-string v2, "/data/local/epp/mods/"
+
+    invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v1, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    .line 133
+    new-instance v1, Lorg/json/JSONObject;
+
+    new-instance v2, Ljava/io/File;
+
+    const-string v3, "mod.json"
+
+    invoke-direct {v2, v0, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-static {v2}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-direct {v1, v2}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 134
+    const-string v2, "hooks"
+
+    invoke-virtual {v1, v2}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v2
+
+    .line 135
+    const-string v3, "hooks.jar"
+
+    if-eqz v2, :cond_33
+
+    const-string v4, "jar"
+
+    invoke-virtual {v2, v4, v3}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v3
+
+    .line 136
+    :cond_33
+    new-instance v4, Lorg/json/JSONObject;
+
+    invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
+
+    .line 137
+    new-instance v5, Ljava/io/File;
+
+    const-string v6, "settings.json"
+
+    invoke-direct {v5, v0, v6}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-static {v5}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object v5
+
+    const/4 v6, 0x0
+
+    if-eqz v5, :cond_7c
+
+    .line 139
+    new-instance v7, Lorg/json/JSONObject;
+
+    invoke-direct {v7, v5}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    const-string v5, "settings"
+
+    invoke-virtual {v7, v5}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+
+    move-result-object v5
+
+    const/4 v7, 0x0
+
+    :goto_52
+    if-eqz v5, :cond_7c
+
+    .line 140
+    invoke-virtual {v5}, Lorg/json/JSONArray;->length()I
+
+    move-result v8
+
+    if-ge v7, v8, :cond_7c
+
+    .line 141
+    invoke-virtual {v5, v7}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
+
+    move-result-object v8
+
+    .line 142
+    const-string v9, "key"
+
+    invoke-virtual {v8, v9}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_79
+
+    const-string v10, "default"
+
+    invoke-virtual {v8, v10}, Lorg/json/JSONObject;->has(Ljava/lang/String;)Z
+
+    move-result v11
+
+    if-eqz v11, :cond_79
+
+    invoke-virtual {v8, v9}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v9
+
+    invoke-virtual {v8, v10}, Lorg/json/JSONObject;->get(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v8
+
+    invoke-virtual {v4, v9, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    :cond_79
+    add-int/lit8 v7, v7, 0x1
+
+    goto :goto_52
+
+    .line 145
+    :cond_7c
+    new-instance v5, Ljava/io/File;
+
+    const-string v7, "settings.owner.json"
+
+    invoke-direct {v5, v0, v7}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-static {v5}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object v5
+
+    if-eqz v5, :cond_a6
+
+    .line 147
+    new-instance v7, Lorg/json/JSONObject;
+
+    invoke-direct {v7, v5}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    .line 148
+    invoke-virtual {v7}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+
+    move-result-object v5
+
+    :goto_92
+    invoke-interface {v5}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v8
+
+    if-eqz v8, :cond_a6
+
+    .line 149
+    invoke-interface {v5}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v8
+
+    check-cast v8, Ljava/lang/String;
+
+    .line 150
+    invoke-virtual {v7, v8}, Lorg/json/JSONObject;->get(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v9
+
+    invoke-virtual {v4, v8, v9}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    goto :goto_92
+
+    .line 153
+    :cond_a6
+    new-instance v5, Lhmgapi/hook/ModContext;
+
+    const-string v7, "version"
+
+    const-string v8, ""
+
+    invoke-virtual {v1, v7, v8}, Lorg/json/JSONObject;->optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v7
+
+    invoke-direct {v5, p1, v7, v0, v4}, Lhmgapi/hook/ModContext;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)V
+
+    const/4 v4, 0x0
+
+    if-eqz v2, :cond_bd
+
+    .line 154
+    const-string v7, "points"
+
+    invoke-virtual {v2, v7}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+
+    move-result-object v7
+
+    goto :goto_be
+
+    :cond_bd
+    move-object v7, v4
+
+    :goto_be
+    if-eqz v7, :cond_da
+
+    .line 156
+    invoke-virtual {v7}, Lorg/json/JSONObject;->keys()Ljava/util/Iterator;
+
+    move-result-object v8
+
+    :goto_c4
+    invoke-interface {v8}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v9
+
+    if-eqz v9, :cond_da
+
+    .line 157
+    invoke-interface {v8}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v9
+
+    check-cast v9, Ljava/lang/String;
+
+    .line 158
+    iget-object v10, v5, Lhmgapi/hook/ModContext;->declared:Ljava/util/Map;
+
+    invoke-virtual {v7, v9}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v11
+
+    invoke-interface {v10, v9, v11}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    goto :goto_c4
+
+    .line 160
+    :cond_da
+    const-string v7, "requires"
+
+    invoke-virtual {v1, v7}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+
+    move-result-object v1
+
+    const/4 v7, 0x0
+
+    :goto_e1
+    if-eqz v1, :cond_f5
+
+    .line 161
+    invoke-virtual {v1}, Lorg/json/JSONArray;->length()I
+
+    move-result v8
+
+    if-ge v7, v8, :cond_f5
+
+    iget-object v8, v5, Lhmgapi/hook/ModContext;->requires:Ljava/util/Set;
+
+    invoke-virtual {v1, v7}, Lorg/json/JSONArray;->getString(I)Ljava/lang/String;
+
+    move-result-object v9
+
+    invoke-interface {v8, v9}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
+
+    add-int/lit8 v7, v7, 0x1
+
+    goto :goto_e1
+
+    .line 162
+    :cond_f5
+    const-string v1, "epp-dex"
+
+    invoke-virtual {p0, v1, v6}, Landroid/content/Context;->getDir(Ljava/lang/String;I)Ljava/io/File;
+
+    move-result-object v1
+
+    .line 163
+    new-instance v6, Ldalvik/system/DexClassLoader;
+
+    new-instance v7, Ljava/io/File;
+
+    invoke-direct {v7, v0, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {v7}, Ljava/io/File;->getPath()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v1}, Ljava/io/File;->getPath()Ljava/lang/String;
+
+    move-result-object v1
+
+    const-class v3, Lhmgapi/hook/Runtime;
+
+    invoke-virtual {v3}, Ljava/lang/Class;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v3
+
+    invoke-direct {v6, v0, v1, v4, v3}, Ldalvik/system/DexClassLoader;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V
+
+    .line 164
+    iput-object v6, v5, Lhmgapi/hook/ModContext;->modLoader:Ljava/lang/ClassLoader;
+
+    .line 165
+    const-string v0, "entry"
+
+    invoke-virtual {v2, v0}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v6, v0}, Ldalvik/system/DexClassLoader;->loadClass(Ljava/lang/String;)Ljava/lang/Class;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/Class;->newInstance()Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Lhmgapi/hook/ModEntry;
+
+    .line 166
+    invoke-virtual {p0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+
+    move-result-object v1
+
+    .line 167
+    new-instance v2, Lhmgapi/hook/LoadedApp;
+
+    invoke-virtual {p0}, Landroid/content/Context;->getClassLoader()Ljava/lang/ClassLoader;
+
+    move-result-object v3
+
+    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+
+    move-result-object v4
+
+    if-eqz v4, :cond_139
+
+    invoke-virtual {p0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
+
+    move-result-object p0
+
+    :cond_139
+    invoke-direct {v2, v1, v1, v3, p0}, Lhmgapi/hook/LoadedApp;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;Landroid/content/Context;)V
+
+    .line 168
+    invoke-virtual {v0, v5}, Lhmgapi/hook/ModEntry;->zygoteInit(Lhmgapi/hook/ModContext;)V
+
+    .line 169
+    invoke-virtual {v0, v5, v2}, Lhmgapi/hook/ModEntry;->appLoaded(Lhmgapi/hook/ModContext;Lhmgapi/hook/LoadedApp;)V
+
+    .line 170
+    new-instance p0, Ljava/lang/StringBuilder;
+
+    invoke-direct {p0}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-static {p1}, Lhmgapi/hook/Runtime;->name(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, " "
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    iget-object p1, v5, Lhmgapi/hook/ModContext;->version:Ljava/lang/String;
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, " loaded in "
+
+    invoke-virtual {p0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string p1, "EPP"
+
+    invoke-static {p1, p0}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 171
+    iget-object p0, v5, Lhmgapi/hook/ModContext;->version:Ljava/lang/String;
+
+    return-object p0
+.end method
+
+.method static name(Ljava/lang/String;)Ljava/lang/String;
+    .registers 2
+
+    .line 36
+    sget-object v0, Lhmgapi/hook/Runtime;->label:Ljava/lang/String;
+
+    if-eqz v0, :cond_5
+
+    return-object v0
+
+    :cond_5
+    return-object p0
+.end method
+
+.method static nativeAliases()V
+    .registers 8
+
+    .line 80
+    new-instance v0, Ljava/io/File;
+
+    const-string v1, "/data/local/epp"
+
+    const-string v2, "native"
+
+    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {v0}, Ljava/io/File;->listFiles()[Ljava/io/File;
+
+    move-result-object v0
+
+    if-nez v0, :cond_10
+
+    goto :goto_44
+
+    .line 82
+    :cond_10
+    array-length v1, v0
+
+    const/4 v2, 0x0
+
+    const/4 v3, 0x0
+
+    :goto_13
+    if-ge v3, v1, :cond_44
+
+    aget-object v4, v0, v3
+
+    .line 83
+    invoke-static {v4}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object v4
+
+    if-nez v4, :cond_1e
+
+    goto :goto_41
+
+    .line 85
+    :cond_1e
+    invoke-virtual {v4}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v4
+
+    const-string v5, "\\s+"
+
+    invoke-virtual {v4, v5}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v4
+
+    .line 86
+    array-length v5, v4
+
+    const/4 v6, 0x3
+
+    if-lt v5, v6, :cond_41
+
+    aget-object v5, v4, v2
+
+    const-string v6, "patched"
+
+    invoke-virtual {v5, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v5
+
+    if-eqz v5, :cond_41
+
+    sget-object v5, Lhmgapi/hook/ModContext;->STOCK_ALIAS:Ljava/util/Map;
+
+    const/4 v6, 0x1
+
+    aget-object v6, v4, v6
+
+    const/4 v7, 0x2
+
+    aget-object v4, v4, v7
+
+    invoke-interface {v5, v6, v4}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    :cond_41
+    :goto_41
+    add-int/lit8 v3, v3, 0x1
+
+    goto :goto_13
+
+    :cond_44
+    :goto_44
+    return-void
+.end method
+
+.method static read(Ljava/io/File;)Ljava/lang/String;
+    .registers 5
+
+    .line 176
+    :try_start_0
+    new-instance v0, Ljava/io/FileInputStream;
+
+    invoke-direct {v0, p0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
+    :try_end_5
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_5} :catch_28
+
+    .line 178
+    :try_start_5
+    new-instance p0, Ljava/io/ByteArrayOutputStream;
+
+    invoke-direct {p0}, Ljava/io/ByteArrayOutputStream;-><init>()V
+
+    const/16 v1, 0x2000
+
+    .line 179
+    new-array v1, v1, [B
+
+    .line 181
+    :goto_e
+    invoke-virtual {v0, v1}, Ljava/io/InputStream;->read([B)I
+
+    move-result v2
+
+    if-lez v2, :cond_19
+
+    const/4 v3, 0x0
+
+    invoke-virtual {p0, v1, v3, v2}, Ljava/io/ByteArrayOutputStream;->write([BII)V
+
+    goto :goto_e
+
+    .line 182
+    :cond_19
+    const-string v1, "UTF-8"
+
+    invoke-virtual {p0, v1}, Ljava/io/ByteArrayOutputStream;->toString(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+    :try_end_1f
+    .catchall {:try_start_5 .. :try_end_1f} :catchall_23
+
+    .line 184
+    :try_start_1f
+    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
+
+    return-object p0
+
+    :catchall_23
+    move-exception p0
+
+    invoke-virtual {v0}, Ljava/io/InputStream;->close()V
+
+    .line 185
+    throw p0
+    :try_end_28
+    .catch Ljava/lang/Exception; {:try_start_1f .. :try_end_28} :catch_28
+
+    :catch_28
+    const/4 p0, 0x0
+
+    return-object p0
+.end method
+
+.method public static setting(Ljava/lang/String;Z)Z
+    .registers 8
+
+    .line 121
+    new-instance v0, Ljava/io/File;
+
+    const-string v1, "/data/local/epp"
+
+    const-string v2, "settings"
+
+    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-static {v0}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object v0
+
+    if-nez v0, :cond_10
+
+    goto :goto_41
+
+    .line 123
+    :cond_10
+    const-string v1, "\n"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v0
+
+    array-length v1, v0
+
+    const/4 v2, 0x0
+
+    :goto_18
+    if-ge v2, v1, :cond_41
+
+    aget-object v3, v0, v2
+
+    .line 124
+    invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v3
+
+    .line 125
+    new-instance v4, Ljava/lang/StringBuilder;
+
+    invoke-direct {v4}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v4, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v5, "="
+
+    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-virtual {v3, v4}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_3e
+
+    const-string p0, "=1"
+
+    invoke-virtual {v3, p0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result p0
+
+    return p0
+
+    :cond_3e
+    add-int/lit8 v2, v2, 0x1
+
+    goto :goto_18
+
+    :cond_41
+    :goto_41
+    return p1
+.end method
+
+.method public static start(Landroid/content/Context;Ljava/lang/String;)V
+    .registers 6
+
+    const-string v0, "loaded "
+
+    .line 50
+    const-class v1, Lhmgapi/hook/Runtime;
+
+    monitor-enter v1
+
+    .line 51
+    :try_start_5
+    sget-boolean v2, Lhmgapi/hook/Runtime;->started:Z
+
+    if-nez v2, :cond_ea
+
+    if-eqz p0, :cond_ea
+
+    if-nez p1, :cond_f
+
+    goto/16 :goto_ea
+
+    :cond_f
+    const/4 v2, 0x1
+
+    .line 52
+    sput-boolean v2, Lhmgapi/hook/Runtime;->started:Z
+
+    .line 53
+    monitor-exit v1
+    :try_end_13
+    .catchall {:try_start_5 .. :try_end_13} :catchall_ec
+
+    const/16 v1, 0x3a
+
+    .line 54
+    invoke-virtual {p1, v1}, Ljava/lang/String;->indexOf(I)I
+
+    move-result v1
+
+    if-gez v1, :cond_1d
+
+    move-object v3, p1
+
+    goto :goto_22
+
+    :cond_1d
+    const/4 v3, 0x0
+
+    .line 55
+    invoke-virtual {p1, v3, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+
+    move-result-object v3
+
+    :goto_22
+    if-gez v1, :cond_25
+
+    goto :goto_2a
+
+    :cond_25
+    add-int/2addr v1, v2
+
+    invoke-virtual {p1, v1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object p1
+
+    .line 56
+    :goto_2a
+    invoke-static {p1}, Lhmgapi/hook/Runtime;->switchName(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    sput-object v1, Lhmgapi/hook/Runtime;->label:Ljava/lang/String;
+
+    .line 57
+    invoke-static {}, Lhmgapi/hook/Runtime;->nativeAliases()V
+
+    .line 58
+    invoke-static {p1}, Lhmgapi/hook/Runtime;->switchDefault(Ljava/lang/String;)Z
+
+    move-result v1
+
+    invoke-static {p1, v1}, Lhmgapi/hook/Runtime;->setting(Ljava/lang/String;Z)Z
+
+    move-result v1
+
+    if-nez v1, :cond_75
+
+    .line 59
+    new-instance p0, Ljava/lang/StringBuilder;
+
+    const-string v0, "off "
+
+    invoke-direct {p0, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v0
+
+    invoke-virtual {p0, v0, v1}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {v3, p0}, Lhmgapi/hook/Runtime;->state(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 60
+    const-string p0, "EPP"
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-static {v3}, Lhmgapi/hook/Runtime;->name(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, ": off ("
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, "=0)"
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p0, p1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-void
+
+    .line 64
+    :cond_75
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string v1, "starting "
+
+    invoke-direct {p1, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v1
+
+    invoke-virtual {p1, v1, v2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {v3, p1}, Lhmgapi/hook/Runtime;->state(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 66
+    :try_start_8a
+    invoke-static {p0, v3}, Lhmgapi/hook/Runtime;->load(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p0
+
+    .line 67
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, " "
+
+    invoke-virtual {p1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v0
+
+    invoke-virtual {p1, v0, v1}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {v3, p0}, Lhmgapi/hook/Runtime;->state(Ljava/lang/String;Ljava/lang/String;)V
+    :try_end_a9
+    .catchall {:try_start_8a .. :try_end_a9} :catchall_aa
+
+    return-void
+
+    :catchall_aa
+    move-exception p0
+
+    .line 69
+    new-instance p1, Ljava/lang/StringBuilder;
+
+    const-string v0, "failed "
+
+    invoke-direct {p1, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-static {p0}, Ljava/lang/String;->valueOf(Ljava/lang/Object;)Ljava/lang/String;
+
+    move-result-object v0
+
+    const/16 v1, 0xa
+
+    const/16 v2, 0x20
+
+    invoke-virtual {v0, v1, v2}, Ljava/lang/String;->replace(CC)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {p1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {v3, p1}, Lhmgapi/hook/Runtime;->state(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 70
+    const-string p1, "EPP"
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-static {v3}, Lhmgapi/hook/Runtime;->name(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v1, " not loaded: "
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-static {p0}, Landroid/util/Log;->getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-static {p1, p0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    return-void
+
+    .line 51
+    :cond_ea
+    :goto_ea
+    :try_start_ea
+    monitor-exit v1
+
+    return-void
+
+    :catchall_ec
+    move-exception p0
+
+    .line 53
+    monitor-exit v1
+    :try_end_ee
+    .catchall {:try_start_ea .. :try_end_ee} :catchall_ec
+
+    throw p0
+.end method
+
+.method static state(Ljava/lang/String;Ljava/lang/String;)V
+    .registers 6
+
+    const-string v0, "."
+
+    .line 105
+    :try_start_2
+    new-instance v1, Ljava/io/File;
+
+    const-string v2, "/data/local/epp"
+
+    const-string v3, "state"
+
+    invoke-direct {v1, v2, v3}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    new-instance v2, Ljava/io/File;
+
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    invoke-direct {v3, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v3, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string v0, ".tmp"
+
+    invoke-virtual {v3, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-direct {v2, v1, v0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 106
+    new-instance v0, Ljava/io/FileOutputStream;
+
+    invoke-direct {v0, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
+    :try_end_26
+    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_26} :catch_5c
+
+    .line 108
+    :try_start_26
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+
+    invoke-virtual {v3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p1, "\n"
+
+    invoke-virtual {v3, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string v3, "UTF-8"
+
+    invoke-virtual {p1, v3}, Ljava/lang/String;->getBytes(Ljava/lang/String;)[B
+
+    move-result-object p1
+
+    invoke-virtual {v0, p1}, Ljava/io/FileOutputStream;->write([B)V
+    :try_end_40
+    .catchall {:try_start_26 .. :try_end_40} :catchall_57
+
+    .line 110
+    :try_start_40
+    invoke-virtual {v0}, Ljava/io/FileOutputStream;->close()V
+
+    const/4 p1, 0x1
+
+    const/4 v0, 0x0
+
+    .line 112
+    invoke-virtual {v2, p1, v0}, Ljava/io/File;->setReadable(ZZ)Z
+
+    .line 113
+    new-instance p1, Ljava/io/File;
+
+    invoke-direct {p1, v1, p0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {v2, p1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
+
+    move-result p1
+
+    if-nez p1, :cond_78
+
+    invoke-virtual {v2}, Ljava/io/File;->delete()Z
+
+    return-void
+
+    :catchall_57
+    move-exception p1
+
+    .line 110
+    invoke-virtual {v0}, Ljava/io/FileOutputStream;->close()V
+
+    .line 111
+    throw p1
+    :try_end_5c
+    .catch Ljava/lang/Exception; {:try_start_40 .. :try_end_5c} :catch_5c
+
+    :catch_5c
+    move-exception p1
+
+    .line 115
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    const-string v1, "state "
+
+    invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    const-string p0, ": "
+
+    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string p1, "EPP"
+
+    invoke-static {p1, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+
+    :cond_78
+    return-void
+.end method
+
+.method static switchDefault(Ljava/lang/String;)Z
+    .registers 7
+
+    .line 92
+    new-instance v0, Ljava/io/File;
+
+    const-string v1, "/data/local/epp/switches"
+
+    invoke-direct {v0, v1, p0}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-static {v0}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object p0
+
+    const/4 v0, 0x0
+
+    if-eqz p0, :cond_34
+
+    .line 94
+    const-string v1, "\n"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object p0
+
+    array-length v1, p0
+
+    const/4 v2, 0x0
+
+    :goto_16
+    if-ge v2, v1, :cond_34
+
+    aget-object v3, p0, v2
+
+    .line 95
+    invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v4
+
+    const-string v5, "default="
+
+    invoke-virtual {v4, v5}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_31
+
+    invoke-virtual {v3}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string v0, "=1"
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+
+    move-result p0
+
+    return p0
+
+    :cond_31
+    add-int/lit8 v2, v2, 0x1
+
+    goto :goto_16
+
+    :cond_34
+    return v0
+.end method
+
+.method static switchName(Ljava/lang/String;)Ljava/lang/String;
+    .registers 6
+
+    .line 41
+    new-instance v0, Ljava/io/File;
+
+    const-string v1, "/data/local/epp/switches"
+
+    invoke-direct {v0, v1, p0}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-static {v0}, Lhmgapi/hook/Runtime;->read(Ljava/io/File;)Ljava/lang/String;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_36
+
+    .line 43
+    const-string v0, "\n"
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object p0
+
+    array-length v0, p0
+
+    const/4 v1, 0x0
+
+    :goto_15
+    if-ge v1, v0, :cond_36
+
+    aget-object v2, p0, v1
+
+    .line 44
+    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v3
+
+    const-string v4, "name="
+
+    invoke-virtual {v3, v4}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v3
+
+    if-eqz v3, :cond_33
+
+    invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p0
+
+    const/4 v0, 0x5
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object p0
+
+    return-object p0
+
+    :cond_33
+    add-int/lit8 v1, v1, 0x1
+
+    goto :goto_15
+
+    :cond_36
+    const/4 p0, 0x0
+
+    return-object p0
+.end method
+
+R Landroid/content/Context; getApplicationContext()Landroid/content/Context;
+R Landroid/content/Context; getClassLoader()Ljava/lang/ClassLoader;
+R Landroid/content/Context; getDir(Ljava/lang/String;I)Ljava/io/File;
+R Landroid/content/Context; getPackageName()Ljava/lang/String;
+R Landroid/util/Log; e(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
+R Landroid/util/Log; i(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; w(Ljava/lang/String;Ljava/lang/String;)I
+R Ldalvik/system/DexClassLoader; <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V
+R Ldalvik/system/DexClassLoader; loadClass(Ljava/lang/String;)Ljava/lang/Class;
+R Lhmgapi/hook/LoadedApp; <init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;Landroid/content/Context;)V
+R Lhmgapi/hook/LoadedApp; classLoader:Ljava/lang/ClassLoader;
+R Lhmgapi/hook/LoadedApp; context:Landroid/content/Context;
+R Lhmgapi/hook/LoadedApp; packageName:Ljava/lang/String;
+R Lhmgapi/hook/LoadedApp; processName:Ljava/lang/String;
+R Lhmgapi/hook/MethodHook$Param; <init>(Ljava/lang/reflect/Member;Ljava/lang/Object;[Ljava/lang/Object;)V
+R Lhmgapi/hook/MethodHook$Param; args:[Ljava/lang/Object;
+R Lhmgapi/hook/MethodHook$Param; getResult()Ljava/lang/Object;
+R Lhmgapi/hook/MethodHook$Param; getThrowable()Ljava/lang/Throwable;
+R Lhmgapi/hook/MethodHook$Param; method:Ljava/lang/reflect/Member;
+R Lhmgapi/hook/MethodHook$Param; reset()V
+R Lhmgapi/hook/MethodHook$Param; result:Ljava/lang/Object;
+R Lhmgapi/hook/MethodHook$Param; returnEarly:Z
+R Lhmgapi/hook/MethodHook$Param; setResult(Ljava/lang/Object;)V
+R Lhmgapi/hook/MethodHook$Param; setThrowable(Ljava/lang/Throwable;)V
+R Lhmgapi/hook/MethodHook$Param; thisObject:Ljava/lang/Object;
+R Lhmgapi/hook/MethodHook$Param; throwable:Ljava/lang/Throwable;
+R Lhmgapi/hook/MethodHook; <init>()V
+R Lhmgapi/hook/MethodHook; afterHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+R Lhmgapi/hook/MethodHook; beforeHookedMethod(Lhmgapi/hook/MethodHook$Param;)V
+R Lhmgapi/hook/MethodHook; priority:I
+R Lhmgapi/hook/ModContext$Guard; <init>(Lhmgapi/hook/ModContext;Ljava/lang/String;Ljava/lang/String;Lhmgapi/hook/MethodHook;)V
+R Lhmgapi/hook/ModContext$Guard; inner:Lhmgapi/hook/MethodHook;
+R Lhmgapi/hook/ModContext$Guard; mod:Lhmgapi/hook/ModContext;
+R Lhmgapi/hook/ModContext$Guard; mode:Ljava/lang/String;
+R Lhmgapi/hook/ModContext$Guard; point:Ljava/lang/String;
+R Lhmgapi/hook/ModContext$Guard; priority:I
+R Lhmgapi/hook/ModContext$Guard; warn(Ljava/lang/String;)V
+R Lhmgapi/hook/ModContext$Guard; warned:Z
+R Lhmgapi/hook/ModContext; <init>(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)V
+R Lhmgapi/hook/ModContext; MD5S:Ljava/util/Map;
+R Lhmgapi/hook/ModContext; STOCK_ALIAS:Ljava/util/Map;
+R Lhmgapi/hook/ModContext; declared:Ljava/util/Map;
+R Lhmgapi/hook/ModContext; dir:Ljava/io/File;
+R Lhmgapi/hook/ModContext; enabled:Z
+R Lhmgapi/hook/ModContext; error(Ljava/lang/String;Ljava/lang/Throwable;)V
+R Lhmgapi/hook/ModContext; id:Ljava/lang/String;
+R Lhmgapi/hook/ModContext; log(Ljava/lang/String;)V
+R Lhmgapi/hook/ModContext; modLoader:Ljava/lang/ClassLoader;
+R Lhmgapi/hook/ModContext; published:Ljava/util/Map;
+R Lhmgapi/hook/ModContext; requires:Ljava/util/Set;
+R Lhmgapi/hook/ModContext; settings:Lorg/json/JSONObject;
+R Lhmgapi/hook/ModContext; version:Ljava/lang/String;
+R Lhmgapi/hook/ModEntry; appLoaded(Lhmgapi/hook/ModContext;Lhmgapi/hook/LoadedApp;)V
+R Lhmgapi/hook/ModEntry; zygoteInit(Lhmgapi/hook/ModContext;)V
+R Lhmgapi/hook/Points; HOOKS:Ljava/util/Map;
+R Lhmgapi/hook/Points; MEMBERS:Ljava/util/Map;
+R Lhmgapi/hook/Points; ONCE:Ljava/util/Map;
+R Lhmgapi/hook/Points; TABLE:Ljava/util/Map;
+R Lhmgapi/hook/Points; after(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+R Lhmgapi/hook/Points; afterOnce(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+R Lhmgapi/hook/Points; before(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)V
+R Lhmgapi/hook/Points; enter(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+R Lhmgapi/hook/Points; enter0(Ljava/lang/String;Ljava/lang/Object;)Lhmgapi/hook/MethodHook$Param;
+R Lhmgapi/hook/Points; entry(Ljava/lang/String;)[Ljava/lang/String;
+R Lhmgapi/hook/Points; exit(Lhmgapi/hook/MethodHook$Param;Ljava/lang/String;Ljava/lang/Object;)V
+R Lhmgapi/hook/Points; field(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Field;
+R Lhmgapi/hook/Points; hook(Ljava/lang/ClassLoader;Ljava/lang/String;Lhmgapi/hook/MethodHook;)Ljava/lang/reflect/Member;
+R Lhmgapi/hook/Points; hooks(Ljava/lang/String;)Ljava/util/List;
+R Lhmgapi/hook/Points; member(Ljava/lang/ClassLoader;Ljava/lang/String;)Ljava/lang/reflect/Member;
+R Lhmgapi/hook/Points; put(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+R Lhmgapi/hook/Points; type(Ljava/lang/String;Ljava/lang/ClassLoader;)Ljava/lang/Class;
+R Lhmgapi/hook/Runtime; label:Ljava/lang/String;
+R Lhmgapi/hook/Runtime; load(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
+R Lhmgapi/hook/Runtime; name(Ljava/lang/String;)Ljava/lang/String;
+R Lhmgapi/hook/Runtime; nativeAliases()V
+R Lhmgapi/hook/Runtime; read(Ljava/io/File;)Ljava/lang/String;
+R Lhmgapi/hook/Runtime; setting(Ljava/lang/String;Z)Z
+R Lhmgapi/hook/Runtime; start(Landroid/content/Context;Ljava/lang/String;)V
+R Lhmgapi/hook/Runtime; started:Z
+R Lhmgapi/hook/Runtime; state(Ljava/lang/String;Ljava/lang/String;)V
+R Lhmgapi/hook/Runtime; switchDefault(Ljava/lang/String;)Z
+R Lhmgapi/hook/Runtime; switchName(Ljava/lang/String;)Ljava/lang/String;
+R Ljava/io/ByteArrayOutputStream; <init>()V
+R Ljava/io/ByteArrayOutputStream; toString(Ljava/lang/String;)Ljava/lang/String;
+R Ljava/io/ByteArrayOutputStream; write([BII)V
+R Ljava/io/File; <init>(Ljava/io/File;Ljava/lang/String;)V
+R Ljava/io/File; <init>(Ljava/lang/String;)V
+R Ljava/io/File; <init>(Ljava/lang/String;Ljava/lang/String;)V
+R Ljava/io/File; delete()Z
+R Ljava/io/File; getPath()Ljava/lang/String;
+R Ljava/io/File; listFiles()[Ljava/io/File;
+R Ljava/io/File; renameTo(Ljava/io/File;)Z
+R Ljava/io/File; setReadable(ZZ)Z
+R Ljava/io/FileInputStream; <init>(Ljava/io/File;)V
+R Ljava/io/FileInputStream; <init>(Ljava/lang/String;)V
+R Ljava/io/FileOutputStream; <init>(Ljava/io/File;)V
+R Ljava/io/FileOutputStream; close()V
+R Ljava/io/FileOutputStream; write([B)V
+R Ljava/io/InputStream; close()V
+R Ljava/io/InputStream; read([B)I
+R Ljava/lang/Boolean; TRUE:Ljava/lang/Boolean;
+R Ljava/lang/Boolean; TYPE:Ljava/lang/Class;
+R Ljava/lang/Boolean; booleanValue()Z
+R Ljava/lang/Class; forName(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;
+R Ljava/lang/Class; getClassLoader()Ljava/lang/ClassLoader;
+R Ljava/lang/Class; getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;
+R Ljava/lang/Class; getDeclaredMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+R Ljava/lang/Class; newInstance()Ljava/lang/Object;
+R Ljava/lang/IllegalArgumentException; <init>(Ljava/lang/String;)V
+R Ljava/lang/IllegalStateException; <init>(Ljava/lang/String;)V
+R Ljava/lang/Integer; TYPE:Ljava/lang/Class;
+R Ljava/lang/Integer; valueOf(I)Ljava/lang/Integer;
+R Ljava/lang/Long; TYPE:Ljava/lang/Class;
+R Ljava/lang/Number; intValue()I
+R Ljava/lang/Object; <init>()V
+R Ljava/lang/Object; clone()Ljava/lang/Object;
+R Ljava/lang/Object; getClass()Ljava/lang/Class;
+R Ljava/lang/String; endsWith(Ljava/lang/String;)Z
+R Ljava/lang/String; equals(Ljava/lang/Object;)Z
+R Ljava/lang/String; format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;
+R Ljava/lang/String; getBytes(Ljava/lang/String;)[B
+R Ljava/lang/String; indexOf(I)I
+R Ljava/lang/String; replace(CC)Ljava/lang/String;
+R Ljava/lang/String; split(Ljava/lang/String;)[Ljava/lang/String;
+R Ljava/lang/String; startsWith(Ljava/lang/String;)Z
+R Ljava/lang/String; substring(I)Ljava/lang/String;
+R Ljava/lang/String; substring(II)Ljava/lang/String;
+R Ljava/lang/String; trim()Ljava/lang/String;
+R Ljava/lang/String; valueOf(Ljava/lang/Object;)Ljava/lang/String;
+R Ljava/lang/StringBuilder; <init>()V
+R Ljava/lang/StringBuilder; <init>(Ljava/lang/String;)V
+R Ljava/lang/StringBuilder; append(J)Ljava/lang/StringBuilder;
+R Ljava/lang/StringBuilder; append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+R Ljava/lang/StringBuilder; append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+R Ljava/lang/StringBuilder; toString()Ljava/lang/String;
+R Ljava/lang/System; arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+R Ljava/lang/System; currentTimeMillis()J
+R Ljava/lang/reflect/Field; get(Ljava/lang/Object;)Ljava/lang/Object;
+R Ljava/lang/reflect/Field; setAccessible(Z)V
+R Ljava/lang/reflect/Method; invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+R Ljava/lang/reflect/Method; setAccessible(Z)V
+R Ljava/security/MessageDigest; digest()[B
+R Ljava/security/MessageDigest; getInstance(Ljava/lang/String;)Ljava/security/MessageDigest;
+R Ljava/security/MessageDigest; update([BII)V
+R Ljava/util/ArrayList; <init>()V
+R Ljava/util/ArrayList; <init>(Ljava/util/Collection;)V
+R Ljava/util/HashMap; <init>()V
+R Ljava/util/HashSet; <init>()V
+R Ljava/util/Iterator; hasNext()Z
+R Ljava/util/Iterator; next()Ljava/lang/Object;
+R Ljava/util/List; add(ILjava/lang/Object;)V
+R Ljava/util/List; get(I)Ljava/lang/Object;
+R Ljava/util/List; isEmpty()Z
+R Ljava/util/List; iterator()Ljava/util/Iterator;
+R Ljava/util/List; size()I
+R Ljava/util/Map; containsKey(Ljava/lang/Object;)Z
+R Ljava/util/Map; get(Ljava/lang/Object;)Ljava/lang/Object;
+R Ljava/util/Map; put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+R Ljava/util/Set; add(Ljava/lang/Object;)Z
+R Ljava/util/WeakHashMap; <init>()V
+R Ljava/util/concurrent/ConcurrentHashMap; <init>()V
+R Lorg/json/JSONArray; getJSONObject(I)Lorg/json/JSONObject;
+R Lorg/json/JSONArray; getString(I)Ljava/lang/String;
+R Lorg/json/JSONArray; length()I
+R Lorg/json/JSONObject; <init>()V
+R Lorg/json/JSONObject; <init>(Ljava/lang/String;)V
+R Lorg/json/JSONObject; NULL:Ljava/lang/Object;
+R Lorg/json/JSONObject; get(Ljava/lang/String;)Ljava/lang/Object;
+R Lorg/json/JSONObject; getString(Ljava/lang/String;)Ljava/lang/String;
+R Lorg/json/JSONObject; has(Ljava/lang/String;)Z
+R Lorg/json/JSONObject; keys()Ljava/util/Iterator;
+R Lorg/json/JSONObject; opt(Ljava/lang/String;)Ljava/lang/Object;
+R Lorg/json/JSONObject; optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
+R Lorg/json/JSONObject; optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
+R Lorg/json/JSONObject; optString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+R Lorg/json/JSONObject; put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
