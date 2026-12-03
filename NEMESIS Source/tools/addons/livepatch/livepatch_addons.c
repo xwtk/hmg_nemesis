@@ -1,6 +1,6 @@
 /* bin/livepatch of projection.carplay-ultra and projection.ev-routing: projection.carplay-aa's livepatch.c with three more
  * kinds, patched the way its recv kind is: ultra (libCarPlayCore, on top of carplay-aa's core patch), session
- * (libiap2session) and client (libiap2client).
+ * (libiap2session) and client (libiap2client). A fourth, aa (libautoreceiver_infobank), only changes code in place.
  *
  *   livepatch check|locate <file> <kind>       0 stock, 10 already, 1 refuse
  *   livepatch apply  <src> <dst> <kind>
@@ -498,6 +498,66 @@ static int patch_client(struct image *im, uint32_t *s)
     return ST_STOCK;
 }
 
+/* ---------- aa: libautoreceiver_infobank ---------- */
+
+/* Android Auto's energy model sensor (23), for epp.ev.Aa in HKMC_GPM:
+ * - SensorType_IsValid takes types up to 23 (stock 21), so the phone's request parses;
+ * - handleSensorRequest answers a registered type it has no case for with 0 (stock -9);
+ * - reportDiagnosticsData(this, data, len), which nothing in the firmware calls, queues the bytes as they are: a branch to
+ *   the function sendSensorBatch queues with. The marker Aa.java looks for is in the code that no longer runs. */
+#define AA_MARKER "eppaaev1"
+enum { A_VALID, A_REPLY, A_REPORT, A_N };
+static const struct site aa_sites[A_N] = {
+    {"VALID", 2, "013814288cbf002001207047", "_Z18SensorType_IsValidi", 2},
+    /* movs r6, #0; mvn r7, #8; mov r0, r4; mov r1, r7; bl sendSensorResponse; cbz r6 */
+    {"REPLY", 2, "00266ff0080720463946????????1eb1", NULL, 0},
+    /* push.w {r4-r8, lr}; ldr r3; mov r7, r2; ldr r2; add r3, pc; ldr r3, [r3, r2]; mov r6, r0 */
+    {"REPORT", 0, "2de9f041??4b1746??4a7b449b580646", "_ZN12SensorSource21reportDiagnosticsDataEPhj", 0},
+};
+
+static int aa_there(const struct image *im)
+{
+    uint32_t at, sz;
+    return sym_by_name(im, aa_sites[A_REPORT].fn, &at, &sz) == 0 && (at & ~1u) + 12 <= im->n &&
+           memcmp(im->b + (at & ~1u) + 4, AA_MARKER, 8) == 0;
+}
+
+/* sendSensorBatch: movw r1, #0x8003 ... mov r0, r4; adds r1, r1, r3; subs r2, r2, r3; bl queue(this, data, len) */
+static int find_queue(const struct image *im, uint32_t *queue)
+{
+    uint32_t fn, sz, at;
+    int type = 0;
+    if (fn_code(im, "_ZN12SensorSource15sendSensorBatchERK11SensorBatch", &fn, &sz) != 0)
+        return -1;
+    for (at = fn; at + 10 <= fn + sz; at += 2) {
+        type |= bytes_at(im, at, "48f20301");
+        if (type && bytes_at(im, at, "2046c918d21a"))
+            return dec_bl(at + 6, r16(im->b + at + 6), r16(im->b + at + 8), 1, queue);
+    }
+    return -1;
+}
+
+static int patch_aa(struct image *im, uint32_t *s)
+{
+    uint32_t fn, sz, queue;
+    if (aa_there(im))
+        return ST_ALREADY;
+    if (locate_sites(im, "aa", aa_sites, A_N, s) != ST_STOCK)
+        return ST_REFUSE;
+    if (fn_code(im, "_ZN12SensorSource19handleSensorRequestERK13SensorRequest", &fn, &sz) != 0 || s[A_REPLY] < fn ||
+        s[A_REPLY] >= fn + sz)
+        return refuse("aa", "not in handleSensorRequest", s[A_REPLY]);
+    if (find_queue(im, &queue) != 0)
+        return refuse("aa", "no queue call in sendSensorBatch", 0);
+    im->b[s[A_VALID]] = 22;                                      /* cmp r0, #22 (the type - 1) */
+    put16(im->b + s[A_REPLY], 0x2700);                           /* movs r7, #0 */
+    put16(im->b + s[A_REPLY] + 2, 0xBF00);                       /* nop */
+    if (branch_to(im, s[A_REPORT], queue))
+        return refuse("aa", "branch out of range", queue);
+    memcpy(im->b + s[A_REPORT] + 4, AA_MARKER, 8);
+    return ST_STOCK;
+}
+
 static const struct {
     const char *kind;
     const struct site *sites;
@@ -505,7 +565,8 @@ static const struct {
     int (*patch)(struct image *, uint32_t *);
 } KINDS[] = {{"ultra", ultra_sites, U_N, patch_ultra},
              {"session", session_sites, S_N, patch_session},
-             {"client", client_sites, 1, patch_client}};
+             {"client", client_sites, 1, patch_client},
+             {"aa", aa_sites, A_N, patch_aa}};
 
 int main(int argc, char **argv)
 {

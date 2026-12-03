@@ -22,6 +22,8 @@ public final class VehicleSource {
     private Integer lastAuxiliary;
     private final Calibration calibration;
     public final double appliedScale;
+    /** for Android Auto: battery Wh/m at RoadModel.REF_MPS, the profile's mean with the scale learned on faster roads */
+    public final double roadWhPerM,roadScale;
     private long auxiliaryHeldNs;
     public VehicleSource(Object service,String source) throws Exception {
         this.service=service;JSONObject p=new JSONObject(source);
@@ -44,17 +46,18 @@ public final class VehicleSource {
         JSONArray values=vp.getJSONArray("vehicle_consumption_values_wh_per_m");double sum=0;
         for(int i=0;i<values.length();i++)sum+=values.getDouble(i);
         calibration=Calibration.load(calibrationFile(service),sum/values.length()*1000.0,maxWh);
-        appliedScale=calibration.scale();
+        appliedScale=calibration.scale();roadScale=calibration.roadScale();roadWhPerM=sum/values.length()*roadScale;
         if(appliedScale!=1.0)for(int i=0;i<values.length();i++)values.put(i,Math.round(values.getDouble(i)*appliedScale*100000.0)/100000.0);
         charging=ch.toString();consumption=co.toString();
         bounded(charging);bounded(consumption);
         double aux=co.getJSONObject("vehicle_parameters").getDouble("vehicle_auxiliary_power_w");
         if(Double.isNaN(aux) || Double.isInfinite(aux) || aux<0 || aux>30000)throw new IllegalArgumentException("auxiliary default");
     }
-    /** The learned scale lives in the iAP2 app's own files folder; none (no persistence) off the car. */
+    /** One learned scale for CarPlay (Iap2ServerApp) and Android Auto (HKMC_GPM), which both run as system: in EPP's
+     *  state folder; none (no persistence) off the car. */
     static File calibrationFile(Object service){
-        try{return new File((File)service.getClass().getMethod("getFilesDir").invoke(service),"carplay-ev-calibration.json");}
-        catch(Exception none){return null;}
+        File dir=new File("/data/nemesis/epp/state");
+        return dir.isDirectory()?new File(dir,"ev-calibration.json"):null;
     }
     public static String readFile(String path) throws Exception {
         InputStream in=new FileInputStream(path);

@@ -1,4 +1,4 @@
-"""build.py [ev] [ultra]   (default both)
+"""build.py [ev] [aa] [ultra]   (default all; ev and aa are projection.ev-routing's two apps)
 Builds the add-ons' LivePatch packs, like the other projection.* packages: native/porter (full smali, not
 published) and files/porter (fingerprint pack), from the stock reference smali, the package's own classes
 (native/ev or native/ultra and native/mod, all Java) and direct calls to them in the stock methods below.
@@ -23,7 +23,7 @@ SDK = os.environ.get("ANDROID_SDK", "/usr/lib/android-sdk")
 BT = os.environ.get("BUILD_TOOLS", SDK + "/build-tools/34.0.0")
 JAR = SDK + "/platforms/android-34/android.jar"
 
-EV, UL = "Lepp/ev/Ev;->", "Lepp/ultra/Ultra;->"
+EV, AA, UL = "Lepp/ev/Ev;->", "Lepp/ev/Aa;->", "Lepp/ultra/Ultra;->"
 THIS = "    invoke-static/range {p0 .. p0}, "   # reaches p0 in any method without a free register
 NONE = "    invoke-static {}, "
 I2, DP = "com/tcc/iap2server/", "com/daudio/app/dipo/telechips/CarPlayService"
@@ -37,6 +37,13 @@ PACKS = {
         (I2 + "Iap2InitInformationMsg", "writeToParcel(Landroid/os/Parcel;I)V", NONE + EV + "groups()V", "first"),
         (I2 + "Iap2InitInformationMsg", "updateEaNativeScenario()V", NONE + EV + "groups()V", "first"),
     ]),
+    # p4 sensors, p6 fuel types, p7 EV connectors
+    "aa": ("projection.ev-routing", "HKMC_GPM", [
+        ("com/google/android/projection/protocol/SensorSource", "init(IJ[II[I[I)Z", "\n\n".join(
+            ["    invoke-static/range {%s .. %s}, %s%s([I)[I\n\n    move-result-object %s" % (p, p, AA, f, p)
+             for p, f in (("p4", "sensors"), ("p6", "fuels"), ("p7", "connectors"))] + [THIS + AA + "started(Ljava/lang/Object;)V"]), "first"),
+        ("com/google/android/projection/protocol/SensorSource", "shutdown()V", THIS + AA + "stopped(Ljava/lang/Object;)V", "first"),
+    ]),
     "ultra": ("projection.carplay-ultra", "HKMC_DiPO", [
         (DP, "onCreate()V", THIS + UL + "boot(Landroid/content/Context;)V", "first"),
         (DP, "onSessionStarted(I)V", THIS + UL + "sessionStarted(Ljava/lang/Object;)V", "return"),
@@ -45,7 +52,10 @@ PACKS = {
 }
 # native/mod as it was first built (javac --release, build-tools version of d8, d8 mode, min API), so a rebuild gives the
 # classes in files/porter; the glue (native/ev, native/ultra) is built with BUILD_TOOLS, --release, API 17
-MOD = {"ev": ("7", "34.0.0", "--debug", "18"), "ultra": ("8", "36.0.0", "--release", "19")}
+MOD = {"ev": ("7", "34.0.0", "--debug", "18"), "aa": ("7", "34.0.0", "--debug", "18"), "ultra": ("8", "36.0.0", "--release", "19")}
+# aa shares ev's sources: the classes that go in HKMC_GPM (with their inner classes)
+ONLY = {"aa": ("epp/ev/Aa", "epp/ev/AaModel", "epp/ev/Mod", "epp/ev/Profile", "org/egmp/carplay/ev/app/VehicleSource",
+               "org/egmp/carplay/ev/app/Calibration", "org/egmp/carplay/ev/app/RoadModel")}
 # compile-only signatures of the head unit's classes the mods call (not packaged)
 STUBS = os.path.join(HERE, "stubs")
 
@@ -95,6 +105,9 @@ def compile_(k, d, w):
     """the glue's and native/mod's classes, as smali: w/own, w/mod"""
     release, bt, mode, api = MOD[k]
     src = java(os.path.join(d, "native", k)) + java(os.path.join(d, "native/mod")) + java(STUBS)
+    if k == "aa":
+        src += java(os.path.join(d, "native/ev"))
+    keep = lambda cls, f: k not in ONLY or os.path.relpath(f, cls)[:-6].split("$")[0] in ONLY[k]
     for name, rel in (("glue", "8"), ("mod", release)):
         os.makedirs(w + "/" + name + "-cls")
         run("javac", "--release", rel, "-nowarn", "-Xlint:-options", "-cp", JAR, "-d", w + "/" + name + "-cls", *src)
@@ -104,7 +117,7 @@ def compile_(k, d, w):
             ("mod", SDK + "/build-tools/" + bt + "/d8", [mode, "--min-api", api], tops, "/mod", [])):
         os.makedirs(w + "/" + name + "-dex")
         cls = w + "/" + name + "-cls"
-        run(d8, *flags, "--lib", JAR, "--classpath", cls, "--output", w + "/" + name + "-dex", *[c for t in top for c in classes(cls, t)])
+        run(d8, *flags, "--lib", JAR, "--classpath", cls, "--output", w + "/" + name + "-dex", *[c for t in top for c in classes(cls, t) if keep(cls, c)])
         run("java", "-cp", CP + ":/usr/share/java/jcommander.jar", "org.jf.baksmali.Main", "d", *bak, "-o", w + out,
             w + "/" + name + "-dex/classes.dex")
 
@@ -128,12 +141,15 @@ def build(k):
                     assert not os.path.exists(to), to
                     os.makedirs(os.path.dirname(to), exist_ok=True)
                     shutil.copy(os.path.join(dp, f), to)
-        for out in ("native/porter", "files/porter"):
-            shutil.rmtree(os.path.join(d, out), ignore_errors=True)
-        run("java", "-Xmx3g", "-cp", CP, "porter.Main", "pack", u, d + "/native/porter", U + "/tgt/ev6_usa/system/app", app)
-        run("java", "-Xmx3g", "-cp", CP, "porter.Main", "convert", d + "/native/porter", d + "/files/porter", app)
+        run("java", "-Xmx3g", "-cp", CP, "porter.Main", "pack", u, w + "/native", U + "/tgt/ev6_usa/system/app", app)
+        run("java", "-Xmx3g", "-cp", CP, "porter.Main", "convert", w + "/native", w + "/files", app)
+        for out in ("native", "files"):  # only this app's part: a package can have two
+            to = os.path.join(d, out, "porter")
+            for x in [os.path.join(dp, n) for dp, dn, fn in os.walk(to) for n in dn + fn if n.split(".")[0].split("_smali")[0] == app]:
+                shutil.rmtree(x) if os.path.isdir(x) else os.remove(x) if os.path.exists(x) else None
+            shutil.copytree(os.path.join(w, out), to, dirs_exist_ok=True)
 
 
 if __name__ == "__main__":
-    for k in sys.argv[1:] or ["ev", "ultra"]:
+    for k in sys.argv[1:] or list(PACKS):
         build(k)

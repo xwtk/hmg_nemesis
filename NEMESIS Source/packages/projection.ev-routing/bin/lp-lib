@@ -6,6 +6,8 @@ rc=$?
 [ -n "$why" ] && echo "$why"
 [ "$rc" -eq 10 ] && exit 10
 if [ "$rc" -ne 0 ]; then
+    # Android Auto is the only part that needs this library: elsewhere it stays off (Aa.java looks for the patch)
+    [ "$kind" = aa ] && { echo "lp-lib: $in: not a build the Android Auto patch knows, left as it is"; exit 10; }
     # The installer shows only the last log line, so the checker's reason goes on it.
     last=
     while read -r l; do [ -n "$l" ] && last=$l; done <<EOF

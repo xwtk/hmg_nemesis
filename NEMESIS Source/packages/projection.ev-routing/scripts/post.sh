@@ -6,7 +6,7 @@ umask 022
 mkdir -p $D/switches || exit 1
 chmod 755 /data/nemesis $D $D/switches
 print -r -- "name=EV Routing
-summary=Battery level, range and charging stops in Apple Maps.
+summary=Battery level and charging stops in Apple Maps and Google Maps.
 default=1
 package=projection.ev-routing
 applies=restart

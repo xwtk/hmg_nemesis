@@ -14,5 +14,6 @@ native() {
 }
 native libiap2session.so session "Serializer Patch"
 native libiap2client.so client "File Transfer Patch"
+native libautoreceiver_infobank.so aa "Android Auto Patch"
 [ -f /system/lib/libcarplayev.so ] && echo "ok EV Library|In." || echo "warn EV Library|Not in yet. Restart the head unit."
 exit 0

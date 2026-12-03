@@ -26,6 +26,11 @@ session's mutex and the session handle's offsets, read from the stock code, in t
 check: what libcarplayev.so relies on is checked in the library, and a library without it is refused (`session` and
 `client`). `movetest.py` also re-encodes the code's calls into the PLT, so the session kind is tested on moved copies.
 
+A fourth kind, `aa` (libautoreceiver_infobank, for Android Auto), adds no cave: three places in stock functions are changed. It
+gives the same file before or after projection.turn-by-turn's `recv`. `build.py aa` builds HKMC_GPM's part of
+projection.ev-routing; `aatest/` tests its message (javac with the package's `native/{aa,ev,mod}`, `stubs/` and a JSON jar, then
+`java epp.ev.AaModelTest`).
+
 | File | Purpose |
 |------|---------|
 | `ultra.S`, `client.S`, `session.S`, `common.S`, `gate.c` | The caves. |

@@ -1,12 +1,12 @@
 [nemesis]
 version=1.3
 id=projection.ev-routing
-name=EV Routing for Apple Maps
+name=EV Routing
 type=application
 package-version=1.0.0
-short-desc="Battery, range and charging stops in Apple Maps."
-detailed-desc="EV Routing for Apple Maps:
-- The car's battery level and range in Apple Maps (CarPlay)
+short-desc="Battery and charging stops in Apple Maps and Google Maps."
+detailed-desc="EV Routing:
+- The car's battery level in Apple Maps (CarPlay) and Google Maps (Android Auto)
 - Charging stops planned on the route
 Turn it on or off in the EPP app. Made for the Ioniq 6."
 changelog="First version: EV Routing 0.4.3 on the projection packages."
@@ -51,6 +51,24 @@ engine=exec
 tool=bin/lp-lib
 args=client
 stop=com.tcc.iap2server
+
+; Android Auto (native/aa): the same data and learned consumption, sent as Google's energy model.
+; - GPM: SensorSource.init and shutdown, which no projection.* package edits.
+; - libautoreceiver_infobank: three places in stock functions, apart from projection.turn-by-turn's. A build the tool
+;   doesn't know is left as it is, and Android Auto isn't told about the car.
+[patch.4]
+target=/system/app/HKMC_GPM.odex
+engine=dex
+app=HKMC_GPM
+pack=files/porter
+stop=com.google.android.projection.sink
+
+[patch.5]
+target=/system/lib/libautoreceiver_infobank.so
+engine=exec
+tool=bin/lp-lib
+args=aa
+stop=com.google.android.projection.sink
 
 [file.1]
 target=/system/lib/libcarplayev.so
