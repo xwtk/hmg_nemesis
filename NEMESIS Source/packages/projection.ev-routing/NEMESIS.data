@@ -23,7 +23,7 @@ postuninstall=scripts/postun.sh
 ; - Iap2: ports on projection.carplay-aa's and projection.turn-by-turn's output and edits none of the methods they
 ;   edit: Iap2SvcManager.onCreate (boot), Iap2Service.onBind / onStartCommand (they run after onCreate) and
 ;   onDestroy, Iap2InitInformationMsg.writeToParcel / updateEaNativeScenario (they run after checkSupportsFeatures).
-; - libiap2session: a cave libcarplayev.so puts its packet builder in (stock until it does), and the vehicle status group.
+; - libiap2session: a cave that calls libcarplayev.so's packet builder and 0x4300 handler once it sets them (stock until then), and the vehicle status group.
 ; - libiap2client: file transfer session version 2 while EV Routing is loaded (state/egmp-carplay-ev-routing).
 ; - The CarPlay theme is named to the iPhone only while carplay_ultra=1 (CarPlay can stay black without Ultra).
 ; - Left out: the mod's iAP bridge experiment (off by default, and EPP has no setting for it).

@@ -36,13 +36,15 @@ final class ClimateMap {
     /** CarPlay's range: its ends show as LO and HI, as the car's do below 62 °F and above 90 °F */
     static final double LO = 16.0, HI = 32.5;
     static final int TEMP_NORMAL = 0xffff;
+    /** not Float.NaN: javac writes that as the literal 0x7fc00000, which the porter takes for a resource id */
+    static final float NAN = Float.parseFloat("NaN");
 
     /** one reading of the car */
     static final class Reading {
-        float on = Float.NaN, auto = Float.NaN, ac = Float.NaN, defrost = Float.NaN, intake = Float.NaN;
-        float fan = Float.NaN, mode = Float.NaN, driverF = Float.NaN, passengerRaw = Float.NaN, sync = Float.NaN;
+        float on = NAN, auto = NAN, ac = NAN, defrost = NAN, intake = NAN;
+        float fan = NAN, mode = NAN, driverF = NAN, passengerRaw = NAN, sync = NAN;
         /** from the temperature callback: °C, °F and the display state, or NaN before the first one */
-        float driverC = Float.NaN, passengerC = Float.NaN, passengerF = Float.NaN;
+        float driverC = NAN, passengerC = NAN, passengerF = NAN;
         int driverState = -1, passengerState = -1;
         int driverSeat = -1, passengerSeat = -1;
         /** the rear seats' heat states (the same numbers) and the steering wheel heater's indicator (1 on, 0 off); -1 not read */

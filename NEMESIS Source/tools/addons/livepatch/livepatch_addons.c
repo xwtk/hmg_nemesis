@@ -348,9 +348,29 @@ static const struct site session_sites[S_N] = {
 static const uint8_t GROUP13[26] = {0x20, 0x46, 0x13, 0x21, 0x01, 0x22, 0x01, 0x23, 0xff, 0xf7, 0xe3, 0xfc, 0x20,
                                     0x46, 0x0e, 0xf0, 0x8c, 0xfb, 0xc4, 0xf8, 0x14, 0x56, 0x38, 0xbd, 0x00, 0xbf};
 
+/* the message handlers {name, id, label, arg, notify, reply}: 33 is a second 0x5202 the dispatcher never reaches */
+#define HANDLERS "iAP2CtlHandleMsgFuncList"
+#define AVAILABILITY 0x4300
+#define SPARE 33
+
+/* n zeroed words after the writable LOAD's data, in its last page: its memsz grows, the file doesn't */
+static int add_words(struct image *im, uint32_t n, uint32_t *va)
+{
+    struct load L;
+    uint32_t end;
+    if (nth_load(im, 1, &L) != 0 || !(L.flags & PF_W))
+        return -1;
+    end = (L.va + L.memsz + 3) & ~3u;
+    if (end + 4 * n > page_up(L.va + L.memsz))
+        return -1;
+    w32(im->b + L.phdr_off + 20, end + 4 * n - L.va);
+    *va = end;
+    return 0;
+}
+
 static int patch_session(struct image *im, uint32_t *s)
 {
-    uint32_t at, w;
+    uint32_t at, w, h, sz, spare, slots;
     if (cave_there(im, "eppsession1", SESSION_TABLE + 4))
         return ST_ALREADY;
     if (!md5_is(im->b, (uint32_t)im->n, SESSION_MD5))
@@ -359,12 +379,21 @@ static int patch_session(struct image *im, uint32_t *s)
         return ST_REFUSE;
     if (!bytes_at(im, s[S_PACKET], "2de9f04f")) /* stmdb sp!, {r4-r11, lr} */
         return refuse("session", "not the stock instruction", s[S_PACKET]);
+    if (sym_by_name(im, HANDLERS, &h, &sz) != 0 || sz < (SPARE + 1) * 24 || va_ok(im, h + SPARE * 24, &spare) != 0 ||
+        r32(im->b + spare - 24 + 4) != 0x5202 || r32(im->b + spare + 4) != 0x5202 || r32(im->b + spare + 12) != 0 ||
+        r32(im->b + spare + 20) != 0)
+        return refuse("session", "not the stock message handlers", h);
+    if (add_words(im, 2, &slots) != 0)
+        return refuse("session", "no room for the slots", 0);
     if (add_cave(im, session_cave, sizeof session_cave, &at) != 0)
         return refuse("session", "no room for the cave", 0);
     w = at + SESSION_TABLE;
     w32(im->b + w, s[S_PACKET] + 5 - w);
+    w32(im->b + at + HEADER_AT + 12, slots - (at + HEADER_AT));
     if (branch_to(im, s[S_PACKET], at + SESSION_AT))
         return refuse("session", "branch out of range", at);
+    w32(im->b + spare + 4, AVAILABILITY);
+    w32(im->b + spare + 16, (at + AVAILABILITY_AT) | 1); /* R_ARM_RELATIVE: the load base is added */
     memcpy(im->b + s[S_GROUP13], GROUP13, sizeof GROUP13);
     return ST_STOCK;
 }

@@ -3515,7 +3515,7 @@ N Lioniq6/cpclimate/CarClimate$Body; ioniq6/cpclimate/CarClimate$Body.smali 156
     return p4
 .end method
 
-N Lioniq6/cpclimate/CarClimate$Temperatures; ioniq6/cpclimate/CarClimate$Temperatures.smali 147
+N Lioniq6/cpclimate/CarClimate$Temperatures; ioniq6/cpclimate/CarClimate$Temperatures.smali 151
 .class final Lioniq6/cpclimate/CarClimate$Temperatures;
 .super Landroid/os/Binder;
 .source "CarClimate.java"
@@ -3551,12 +3551,16 @@ N Lioniq6/cpclimate/CarClimate$Temperatures; ioniq6/cpclimate/CarClimate$Tempera
     .line 134
     invoke-direct {p0}, Landroid/os/Binder;-><init>()V
 
-    sget v0, Ljava/lang/Float;->NaN:F
-
     .line 135
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/CarClimate$Temperatures;->driverC:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/CarClimate$Temperatures;->passengerC:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/CarClimate$Temperatures;->passengerF:F
 
@@ -8171,7 +8175,7 @@ N Lioniq6/cpclimate/ClimateMap$1; ioniq6/cpclimate/ClimateMap$1.smali 37
 .method constructor <init>()V
     .registers 1
 
-    .line 268
+    .line 270
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -8182,7 +8186,7 @@ N Lioniq6/cpclimate/ClimateMap$1; ioniq6/cpclimate/ClimateMap$1.smali 37
 .method public toString()Ljava/lang/String;
     .registers 2
 
-    .line 271
+    .line 273
     const-string v0, "blank"
 
     return-object v0
@@ -8219,19 +8223,19 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
 .method constructor <init>(IIII)V
     .registers 5
 
-    .line 372
+    .line 374
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 373
+    .line 375
     iput p1, p0, Lioniq6/cpclimate/ClimateMap$Command;->kind:I
 
-    .line 374
+    .line 376
     iput p2, p0, Lioniq6/cpclimate/ClimateMap$Command;->a:I
 
-    .line 375
+    .line 377
     iput p3, p0, Lioniq6/cpclimate/ClimateMap$Command;->b:I
 
-    .line 376
+    .line 378
     iput p4, p0, Lioniq6/cpclimate/ClimateMap$Command;->c:I
 
     return-void
@@ -8242,7 +8246,7 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
 .method public toString()Ljava/lang/String;
     .registers 6
 
-    .line 381
+    .line 383
     iget v0, p0, Lioniq6/cpclimate/ClimateMap$Command;->kind:I
 
     const/4 v1, 0x3
@@ -8272,7 +8276,7 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
     :cond_1b
     const/4 v1, 0x4
 
-    .line 382
+    .line 384
     const-string v3, ", "
 
     if-ne v0, v1, :cond_44
@@ -8312,7 +8316,7 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
 
     if-ne v0, v1, :cond_5b
 
-    .line 383
+    .line 385
     new-instance v0, Ljava/lang/StringBuilder;
 
     const-string v1, "wheel("
@@ -8331,7 +8335,7 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
 
     return-object v0
 
-    .line 384
+    .line 386
     :cond_5b
     new-instance v0, Ljava/lang/StringBuilder;
 
@@ -8407,7 +8411,7 @@ N Lioniq6/cpclimate/ClimateMap$Command; ioniq6/cpclimate/ClimateMap$Command.smal
     return-object v0
 .end method
 
-N Lioniq6/cpclimate/ClimateMap$Reading; ioniq6/cpclimate/ClimateMap$Reading.smali 133
+N Lioniq6/cpclimate/ClimateMap$Reading; ioniq6/cpclimate/ClimateMap$Reading.smali 157
 .class final Lioniq6/cpclimate/ClimateMap$Reading;
 .super Ljava/lang/Object;
 .source "ClimateMap.java"
@@ -8476,72 +8480,96 @@ N Lioniq6/cpclimate/ClimateMap$Reading; ioniq6/cpclimate/ClimateMap$Reading.smal
 .method constructor <init>()V
     .registers 2
 
-    .line 41
+    .line 43
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    sget v0, Ljava/lang/Float;->NaN:F
+    .line 44
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
-    .line 42
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->auto:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->ac:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->defrost:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->intake:F
 
-    .line 43
+    .line 45
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->fan:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->mode:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->driverF:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerRaw:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->sync:F
 
-    .line 45
+    .line 47
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->driverC:F
 
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerC:F
+
+    sget v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerF:F
 
     const/4 v0, -0x1
 
-    .line 46
+    .line 48
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->driverState:I
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerState:I
 
-    .line 47
+    .line 49
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->driverSeat:I
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerSeat:I
 
-    .line 49
+    .line 51
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->rearLeftSeat:I
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->rearRightSeat:I
 
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->wheel:I
 
-    .line 51
+    .line 53
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->driverOnly:I
 
-    .line 53
+    .line 55
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->unit:I
 
-    .line 55
+    .line 57
     iput v0, p0, Lioniq6/cpclimate/ClimateMap$Reading;->rearDefog:I
 
     return-void
 .end method
 
-N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
+N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4098
 .class final Lioniq6/cpclimate/ClimateMap;
 .super Ljava/lang/Object;
 .source "ClimateMap.java"
@@ -8618,6 +8646,8 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .field static final MAX_F:I = 0x5a
 
 .field static final MIN_F:I = 0x3e
+
+.field static final NAN:F
 
 .field static final PASSENGER_ON:J = 0x215L
 
@@ -8702,7 +8732,16 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static constructor <clinit>()V
     .registers 1
 
-    .line 268
+    .line 40
+    const-string v0, "NaN"
+
+    invoke-static {v0}, Ljava/lang/Float;->parseFloat(Ljava/lang/String;)F
+
+    move-result v0
+
+    sput v0, Lioniq6/cpclimate/ClimateMap;->NAN:F
+
+    .line 270
     new-instance v0, Lioniq6/cpclimate/ClimateMap$1;
 
     invoke-direct {v0}, Lioniq6/cpclimate/ClimateMap$1;-><init>()V
@@ -8735,7 +8774,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v0, 0x208
 
-    .line 277
+    .line 279
     invoke-static {v0, v1}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v0
@@ -8746,22 +8785,6 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v2, 0x216
 
-    .line 278
-    invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
-
-    move-result-object v0
-
-    invoke-interface {p0, v0, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-
-    .line 279
-    invoke-static {}, Lioniq6/cpclimate/ClimateMap;->rearZone()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_30
-
-    const-wide/16 v2, 0x242
-
     .line 280
     invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -8770,6 +8793,22 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     invoke-interface {p0, v0, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
     .line 281
+    invoke-static {}, Lioniq6/cpclimate/ClimateMap;->rearZone()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_30
+
+    const-wide/16 v2, 0x242
+
+    .line 282
+    invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+
+    move-result-object v0
+
+    invoke-interface {p0, v0, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 283
     sget-boolean v0, Lioniq6/cpclimate/VehicleState;->twoRear:Z
 
     if-eqz v0, :cond_30
@@ -8793,7 +8832,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     mul-double p0, p0, v0
 
-    .line 539
+    .line 541
     invoke-static {p0, p1}, Ljava/lang/Math;->round(D)J
 
     move-result-wide p0
@@ -8855,13 +8894,13 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_a
     const/4 v3, 0x0
 
-    .line 395
+    .line 397
     :goto_b
     new-instance v4, Ljava/util/ArrayList;
 
     invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V
 
-    .line 397
+    .line 399
     invoke-interface/range {p0 .. p0}, Ljava/util/Map;->entrySet()Ljava/util/Set;
 
     move-result-object v5
@@ -8888,7 +8927,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     check-cast v7, Ljava/util/Map$Entry;
 
-    .line 398
+    .line 400
     invoke-interface {v7}, Ljava/util/Map$Entry;->getKey()Ljava/lang/Object;
 
     move-result-object v14
@@ -8899,7 +8938,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     move-result-wide v14
 
-    .line 399
+    .line 401
     invoke-interface {v7}, Ljava/util/Map$Entry;->getValue()Ljava/lang/Object;
 
     move-result-object v7
@@ -8935,12 +8974,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_4c
     const-wide/16 v26, 0x225
 
-    .line 400
+    .line 402
     instance-of v11, v7, Ljava/lang/Boolean;
 
     if-eqz v11, :cond_72
 
-    .line 402
+    .line 404
     check-cast v7, Ljava/lang/Boolean;
 
     invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
@@ -8982,12 +9021,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v28, :cond_9d
 
-    .line 403
+    .line 405
     instance-of v11, v7, Ljava/lang/Boolean;
 
     if-eqz v11, :cond_9d
 
-    .line 404
+    .line 406
     check-cast v7, Ljava/lang/Boolean;
 
     invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
@@ -9026,12 +9065,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v11, :cond_b4
 
-    .line 405
+    .line 407
     instance-of v11, v7, Ljava/lang/Long;
 
     if-eqz v11, :cond_b4
 
-    .line 406
+    .line 408
     check-cast v7, Ljava/lang/Long;
 
     invoke-virtual {v7}, Ljava/lang/Long;->longValue()J
@@ -9059,13 +9098,13 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v28, :cond_d6
 
-    .line 407
+    .line 409
     :cond_c0
     instance-of v11, v7, Ljava/lang/Boolean;
 
     if-eqz v11, :cond_d6
 
-    .line 408
+    .line 410
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Boolean;
@@ -9091,12 +9130,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v12, :cond_f2
 
-    .line 409
+    .line 411
     instance-of v12, v7, Ljava/lang/Boolean;
 
     if-eqz v12, :cond_f2
 
-    .line 410
+    .line 412
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Boolean;
@@ -9120,12 +9159,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v30, :cond_10e
 
-    .line 411
+    .line 413
     instance-of v13, v7, Ljava/lang/Boolean;
 
     if-eqz v13, :cond_10e
 
-    .line 412
+    .line 414
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Boolean;
@@ -9147,12 +9186,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v13, :cond_12f
 
-    .line 413
+    .line 415
     instance-of v13, v7, Ljava/lang/Long;
 
     if-eqz v13, :cond_12f
 
-    .line 415
+    .line 417
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Long;
@@ -9186,12 +9225,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v28, :cond_150
 
-    .line 416
+    .line 418
     instance-of v12, v7, Ljava/lang/Long;
 
     if-eqz v12, :cond_150
 
-    .line 417
+    .line 419
     new-instance v9, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Long;
@@ -9227,12 +9266,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v28, :cond_171
 
-    .line 418
+    .line 420
     instance-of v12, v7, Ljava/lang/Boolean;
 
     if-eqz v12, :cond_171
 
-    .line 419
+    .line 421
     new-instance v9, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Boolean;
@@ -9270,13 +9309,13 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v28, :cond_1d1
 
-    .line 420
+    .line 422
     :cond_17d
     instance-of v12, v7, Ljava/lang/Boolean;
 
     if-eqz v12, :cond_1d1
 
-    .line 423
+    .line 425
     check-cast v7, Ljava/lang/Boolean;
 
     invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
@@ -9317,7 +9356,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v8, :cond_1c0
 
-    .line 424
+    .line 426
     invoke-static/range {v20 .. v21}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v8
@@ -9340,7 +9379,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v4, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 425
+    .line 427
     :cond_1c0
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -9365,12 +9404,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v12, :cond_1f2
 
-    .line 426
+    .line 428
     instance-of v9, v7, Ljava/lang/Boolean;
 
     if-eqz v9, :cond_1f2
 
-    .line 427
+    .line 429
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Boolean;
@@ -9404,7 +9443,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v12, :cond_21b
 
-    .line 428
+    .line 430
     sget-object v9, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
 
     invoke-virtual {v9, v7}, Ljava/lang/Boolean;->equals(Ljava/lang/Object;)Z
@@ -9413,14 +9452,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v9, :cond_21b
 
-    .line 430
+    .line 432
     new-instance v7, Lioniq6/cpclimate/ClimateMap$Command;
 
     invoke-direct {v7, v1, v11, v2, v1}, Lioniq6/cpclimate/ClimateMap$Command;-><init>(IIII)V
 
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 431
+    .line 433
     new-instance v7, Lioniq6/cpclimate/ClimateMap$Command;
 
     invoke-direct {v7, v1, v8, v2, v1}, Lioniq6/cpclimate/ClimateMap$Command;-><init>(IIII)V
@@ -9429,7 +9468,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v7, 0x8
 
-    .line 432
+    .line 434
     invoke-static {v7, v8}, Lioniq6/cpclimate/ClimateMap;->fan(J)Lioniq6/cpclimate/ClimateMap$Command;
 
     move-result-object v7
@@ -9445,14 +9484,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v10, :cond_24e
 
-    .line 433
+    .line 435
     instance-of v8, v7, Ljava/lang/Double;
 
     if-eqz v8, :cond_24e
 
     if-eqz v3, :cond_239
 
-    .line 435
+    .line 437
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Double;
@@ -9471,7 +9510,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_249
 
-    .line 436
+    .line 438
     :cond_239
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -9489,7 +9528,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-direct {v8, v1, v9, v7, v9}, Lioniq6/cpclimate/ClimateMap$Command;-><init>(IIII)V
 
-    .line 435
+    .line 437
     :goto_249
     invoke-interface {v4, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
@@ -9502,14 +9541,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v10, :cond_284
 
-    .line 437
+    .line 439
     instance-of v8, v7, Ljava/lang/Double;
 
     if-eqz v8, :cond_284
 
     if-eqz v3, :cond_26c
 
-    .line 439
+    .line 441
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Double;
@@ -9528,7 +9567,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_27f
 
-    .line 440
+    .line 442
     :cond_26c
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -9548,7 +9587,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-direct {v8, v2, v9, v7, v1}, Lioniq6/cpclimate/ClimateMap$Command;-><init>(IIII)V
 
-    .line 439
+    .line 441
     :goto_27f
     invoke-interface {v4, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
@@ -9599,7 +9638,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto/16 :goto_3b1
 
-    .line 449
+    .line 451
     :cond_2ae
     sget-boolean v8, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
@@ -9631,7 +9670,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_2c6
     const/4 v13, 0x0
 
-    .line 450
+    .line 452
     :goto_2c7
     invoke-static {v8, v9}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -9655,12 +9694,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_19
 
-    .line 451
+    .line 453
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     goto/16 :goto_19
 
-    .line 452
+    .line 454
     :cond_2e2
     sget-boolean v8, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
@@ -9692,7 +9731,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_2fa
     const/4 v10, 0x0
 
-    .line 453
+    .line 455
     :goto_2fb
     invoke-static {v8, v9}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -9716,12 +9755,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_19
 
-    .line 454
+    .line 456
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     goto/16 :goto_19
 
-    .line 455
+    .line 457
     :cond_316
     sget-boolean v8, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
@@ -9756,7 +9795,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_32f
     const-wide/16 v9, 0x40a
 
-    .line 456
+    .line 458
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v9
@@ -9773,13 +9812,13 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_344
 
-    .line 457
+    .line 459
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     :cond_344
     if-eqz v7, :cond_19
 
-    .line 459
+    .line 461
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->rowRear()Z
 
     move-result v8
@@ -9800,7 +9839,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto/16 :goto_19
 
-    .line 460
+    .line 462
     :cond_35b
     sget-boolean v8, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
@@ -9835,7 +9874,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_374
     const-wide/16 v9, 0x40e
 
-    .line 461
+    .line 463
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v9
@@ -9852,12 +9891,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_19
 
-    .line 462
+    .line 464
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     goto/16 :goto_19
 
-    .line 463
+    .line 465
     :cond_38b
     sget-boolean v8, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
@@ -9873,7 +9912,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v8, :cond_19
 
-    .line 464
+    .line 466
     new-instance v8, Lioniq6/cpclimate/ClimateMap$Command;
 
     check-cast v7, Ljava/lang/Long;
@@ -9915,7 +9954,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_3b7
     const/4 v8, 0x0
 
-    .line 447
+    .line 449
     :goto_3b8
     invoke-static/range {v16 .. v17}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -9931,7 +9970,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_19
 
-    .line 448
+    .line 450
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     goto/16 :goto_19
@@ -9949,7 +9988,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_3d1
     const/4 v8, 0x0
 
-    .line 444
+    .line 446
     :goto_3d2
     invoke-static {v11, v12}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -9965,7 +10004,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v7, :cond_19
 
-    .line 445
+    .line 447
     invoke-interface {v4, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     goto/16 :goto_19
@@ -9985,7 +10024,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v6, :cond_422
 
-    .line 468
+    .line 470
     sget-object v3, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
 
     invoke-static/range {v26 .. v27}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
@@ -10018,7 +10057,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v0, :cond_422
 
-    .line 469
+    .line 471
     :cond_40f
     new-instance v5, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -10052,7 +10091,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static cooling()Z
     .registers 1
 
-    .line 228
+    .line 230
     sget-boolean v0, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
     if-eqz v0, :cond_a
@@ -10074,7 +10113,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static coolingLevel(I)J
     .registers 6
 
-    .line 216
+    .line 218
     sget-wide v0, Lioniq6/cpclimate/VehicleState;->coolingMin:J
 
     const-wide/16 v2, -0x4
@@ -10116,7 +10155,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static coolingState(J)I
     .registers 7
 
-    .line 222
+    .line 224
     sget-wide v0, Lioniq6/cpclimate/VehicleState;->coolingMin:J
 
     const-wide/16 v2, -0x4
@@ -10154,7 +10193,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     neg-long p0, p0
 
-    .line 223
+    .line 225
     invoke-static {v0, v1, p0, p1}, Ljava/lang/Math;->min(JJ)J
 
     move-result-wide p0
@@ -10182,7 +10221,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return p0
 
-    .line 338
+    .line 340
     :cond_8
     invoke-virtual {p0, p1}, Ljava/lang/Double;->equals(Ljava/lang/Object;)Z
 
@@ -10202,7 +10241,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     div-double/2addr p0, v0
 
-    .line 254
+    .line 256
     invoke-static {p0, p1}, Lioniq6/cpclimate/ClimateMap;->temperature(D)D
 
     move-result-wide p0
@@ -10215,7 +10254,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v0, 0x8
 
-    .line 478
+    .line 480
     invoke-static {v0, v1, p0, p1}, Ljava/lang/Math;->min(JJ)J
 
     move-result-wide p0
@@ -10226,7 +10265,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     move-result-wide p0
 
-    .line 479
+    .line 481
     new-instance v2, Lioniq6/cpclimate/ClimateMap$Command;
 
     const/4 v3, 0x0
@@ -10272,7 +10311,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     sub-long/2addr v0, v2
 
-    .line 169
+    .line 171
     invoke-static {v2, v3, v0, v1}, Ljava/lang/Math;->max(JJ)J
 
     move-result-wide v0
@@ -10283,7 +10322,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static known(F)Z
     .registers 2
 
-    .line 342
+    .line 344
     invoke-static {p0}, Ljava/lang/Float;->isNaN(F)Z
 
     move-result v0
@@ -10313,13 +10352,13 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     monitor-enter v0
 
-    .line 310
+    .line 312
     :try_start_3
     sput-object p0, Lioniq6/cpclimate/ClimateMap;->setpointFile:Ljava/io/File;
     :try_end_5
     .catchall {:try_start_3 .. :try_end_5} :catchall_49
 
-    .line 312
+    .line 314
     :try_start_5
     new-instance v1, Ljava/io/FileInputStream;
 
@@ -10327,12 +10366,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const/16 p0, 0x40
 
-    .line 313
+    .line 315
     new-array p0, p0, [B
     :try_end_e
     .catchall {:try_start_5 .. :try_end_e} :catchall_47
 
-    .line 316
+    .line 318
     :try_start_e
     invoke-virtual {v1, p0}, Ljava/io/FileInputStream;->read([B)I
 
@@ -10340,11 +10379,11 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :try_end_12
     .catchall {:try_start_e .. :try_end_12} :catchall_42
 
-    .line 318
+    .line 320
     :try_start_12
     invoke-virtual {v1}, Ljava/io/FileInputStream;->close()V
 
-    .line 320
+    .line 322
     new-instance v1, Ljava/lang/String;
 
     const/4 v3, 0x0
@@ -10367,7 +10406,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     move-result-object p0
 
-    .line 321
+    .line 323
     aget-object v1, p0, v3
 
     invoke-static {v1}, Lioniq6/cpclimate/ClimateMap;->parse(Ljava/lang/String;)Ljava/lang/Double;
@@ -10376,7 +10415,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     sput-object v1, Lioniq6/cpclimate/ClimateMap;->lastDriver:Ljava/lang/Double;
 
-    .line 322
+    .line 324
     array-length v1, p0
 
     const/4 v2, 0x1
@@ -10402,15 +10441,15 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :catchall_42
     move-exception p0
 
-    .line 318
+    .line 320
     invoke-virtual {v1}, Ljava/io/FileInputStream;->close()V
 
-    .line 319
+    .line 321
     throw p0
     :try_end_47
     .catchall {:try_start_12 .. :try_end_47} :catchall_47
 
-    .line 326
+    .line 328
     :catchall_47
     :goto_47
     monitor-exit v0
@@ -10431,7 +10470,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static number(Ljava/lang/Object;J)J
     .registers 4
 
-    .line 543
+    .line 545
     instance-of v0, p0, Ljava/lang/Long;
 
     if-eqz v0, :cond_b
@@ -10453,7 +10492,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const/4 v0, 0x0
 
-    .line 330
+    .line 332
     :try_start_1
     invoke-static {p0}, Ljava/lang/Double;->parseDouble(Ljava/lang/String;)D
 
@@ -10471,7 +10510,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-gtz p0, :cond_19
 
-    .line 331
+    .line 333
     invoke-static {v1, v2}, Ljava/lang/Double;->valueOf(D)Ljava/lang/Double;
 
     move-result-object p0
@@ -10496,14 +10535,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz p1, :cond_1f
 
-    .line 506
+    .line 508
     instance-of p1, p2, Ljava/lang/Boolean;
 
     if-nez p1, :cond_c
 
     return-object v0
 
-    .line 507
+    .line 509
     :cond_c
     check-cast p2, Ljava/lang/Boolean;
 
@@ -10528,7 +10567,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_34
 
-    .line 509
+    .line 511
     :cond_1f
     instance-of p1, p2, Ljava/lang/Long;
 
@@ -10536,7 +10575,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-object v0
 
-    .line 510
+    .line 512
     :cond_24
     check-cast p2, Ljava/lang/Long;
 
@@ -10554,7 +10593,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     move-result-wide p1
 
-    .line 512
+    .line 514
     :goto_34
     new-instance p3, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -10633,7 +10672,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_16
     move-wide v3, v1
 
-    .line 163
+    .line 165
     :goto_17
     invoke-static {p2, p3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -10645,7 +10684,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, p1, p2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 164
+    .line 166
     invoke-static {p4, p5}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -10674,7 +10713,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static rearZone()Z
     .registers 1
 
-    .line 237
+    .line 239
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->cooling()Z
 
     move-result v0
@@ -10702,7 +10741,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     monitor-enter v0
 
-    .line 291
+    .line 293
     :try_start_3
     sget-object v1, Lioniq6/cpclimate/ClimateMap;->lastDriver:Ljava/lang/Double;
 
@@ -10726,27 +10765,27 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-void
 
-    .line 292
+    .line 294
     :cond_15
     :try_start_15
     sput-object p0, Lioniq6/cpclimate/ClimateMap;->lastDriver:Ljava/lang/Double;
 
-    .line 293
+    .line 295
     sput-object p1, Lioniq6/cpclimate/ClimateMap;->lastPassenger:Ljava/lang/Double;
 
-    .line 294
+    .line 296
     sget-object v1, Lioniq6/cpclimate/ClimateMap;->setpointFile:Ljava/io/File;
     :try_end_1b
     .catchall {:try_start_15 .. :try_end_1b} :catchall_4c
 
     if-nez v1, :cond_1f
 
-    .line 295
+    .line 297
     monitor-exit v0
 
     return-void
 
-    .line 297
+    .line 299
     :cond_1f
     :try_start_1f
     new-instance v2, Ljava/io/FileOutputStream;
@@ -10755,7 +10794,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :try_end_24
     .catchall {:try_start_1f .. :try_end_24} :catchall_4a
 
-    .line 299
+    .line 301
     :try_start_24
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -10783,7 +10822,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :try_end_41
     .catchall {:try_start_24 .. :try_end_41} :catchall_45
 
-    .line 301
+    .line 303
     :try_start_41
     invoke-virtual {v2}, Ljava/io/FileOutputStream;->close()V
 
@@ -10794,12 +10833,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-virtual {v2}, Ljava/io/FileOutputStream;->close()V
 
-    .line 302
+    .line 304
     throw p0
     :try_end_4a
     .catchall {:try_start_41 .. :try_end_4a} :catchall_4a
 
-    .line 306
+    .line 308
     :catchall_4a
     :goto_4a
     monitor-exit v0
@@ -10820,7 +10859,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static rowRear()Z
     .registers 1
 
-    .line 242
+    .line 244
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->cooling()Z
 
     move-result v0
@@ -10844,7 +10883,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 .method static seat(IZLjava/lang/Object;Ljava/lang/Object;)Lioniq6/cpclimate/ClimateMap$Command;
     .registers 12
 
-    .line 488
+    .line 490
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->cooling()Z
 
     move-result v0
@@ -10855,7 +10894,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz p1, :cond_2a
 
-    .line 490
+    .line 492
     instance-of p1, p2, Ljava/lang/Boolean;
 
     if-nez p1, :cond_e
@@ -10865,12 +10904,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_e
     const-wide/16 v4, 0x1
 
-    .line 491
+    .line 493
     invoke-static {p3, v4, v5}, Lioniq6/cpclimate/ClimateMap;->number(Ljava/lang/Object;J)J
 
     move-result-wide v6
 
-    .line 492
+    .line 494
     check-cast p2, Ljava/lang/Boolean;
 
     invoke-virtual {p2}, Ljava/lang/Boolean;->booleanValue()Z
@@ -10899,7 +10938,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_35
 
-    .line 494
+    .line 496
     :cond_2a
     instance-of p1, p2, Ljava/lang/Long;
 
@@ -10907,7 +10946,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-object v1
 
-    .line 495
+    .line 497
     :cond_2f
     check-cast p2, Ljava/lang/Long;
 
@@ -10929,7 +10968,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_3b
     const-wide/16 v0, 0x3
 
-    .line 497
+    .line 499
     invoke-static {v0, v1, v4, v5}, Ljava/lang/Math;->min(JJ)J
 
     move-result-wide v0
@@ -10946,7 +10985,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-gez v1, :cond_55
 
-    .line 498
+    .line 500
     new-instance v1, Lioniq6/cpclimate/ClimateMap$Command;
 
     invoke-static {p1, p2}, Lioniq6/cpclimate/ClimateMap;->coolingState(J)I
@@ -10957,7 +10996,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-object v1
 
-    .line 499
+    .line 501
     :cond_55
     new-instance v1, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -11013,7 +11052,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_1b
 
-    .line 201
+    .line 203
     :pswitch_f
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->cooling()Z
 
@@ -11031,7 +11070,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :pswitch_1a
     move-wide v2, v0
 
-    .line 204
+    .line 206
     :goto_1b
     invoke-static {p2, p3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -11043,7 +11082,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, p1, p2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 205
+    .line 207
     invoke-static {p4, p5}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -11089,7 +11128,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     mul-double p0, p0, v0
 
-    .line 259
+    .line 261
     invoke-static {p0, p1}, Ljava/lang/Math;->round(D)J
 
     move-result-wide p0
@@ -11137,12 +11176,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     move-object/from16 v0, p0
 
-    .line 61
+    .line 63
     new-instance v1, Ljava/util/LinkedHashMap;
 
     invoke-direct {v1}, Ljava/util/LinkedHashMap;-><init>()V
 
-    .line 62
+    .line 64
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
     invoke-static {v2}, Lioniq6/cpclimate/ClimateMap;->known(F)Z
@@ -11157,7 +11196,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v2, :cond_77
 
-    .line 63
+    .line 65
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
     cmpl-float v2, v2, v3
@@ -11174,7 +11213,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_1d
     const-wide/16 v9, 0x202
 
-    .line 64
+    .line 66
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v6
@@ -11187,7 +11226,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v9, 0x207
 
-    .line 65
+    .line 67
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v6
@@ -11200,7 +11239,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v9, 0x234
 
-    .line 66
+    .line 68
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v6
@@ -11211,7 +11250,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v6, v9}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 67
+    .line 69
     iget v6, v0, Lioniq6/cpclimate/ClimateMap$Reading;->fan:F
 
     invoke-static {v6}, Lioniq6/cpclimate/ClimateMap;->known(F)Z
@@ -11222,7 +11261,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v2, :cond_55
 
-    .line 68
+    .line 70
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->fan:F
 
     invoke-static {v2}, Lioniq6/cpclimate/ClimateMap;->fanLevel(F)J
@@ -11237,7 +11276,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_56
     const-wide/16 v11, 0x20d
 
-    .line 69
+    .line 71
     invoke-static {v11, v12}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11250,7 +11289,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v11, 0x20c
 
-    .line 70
+    .line 72
     invoke-static {v11, v12}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11273,7 +11312,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 73
+    .line 75
     :cond_77
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->auto:F
 
@@ -11285,7 +11324,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v9, 0x212
 
-    .line 74
+    .line 76
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11312,7 +11351,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v9, 0x20e
 
-    .line 75
+    .line 77
     invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11337,7 +11376,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 77
+    .line 79
     :cond_ab
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->ac:F
 
@@ -11373,7 +11412,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 78
+    .line 80
     :cond_c9
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->defrost:F
 
@@ -11387,7 +11426,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v11, 0x205
 
-    .line 79
+    .line 81
     invoke-static {v11, v12}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11414,7 +11453,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v11, 0x21d
 
-    .line 80
+    .line 82
     invoke-static {v11, v12}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -11439,7 +11478,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 82
+    .line 84
     :cond_ff
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->rearDefog:I
 
@@ -11469,7 +11508,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 83
+    .line 85
     :cond_117
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->intake:F
 
@@ -11505,7 +11544,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v2, v6}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 84
+    .line 86
     :cond_135
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->mode:F
 
@@ -11521,7 +11560,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static {v1, v2}, Lioniq6/cpclimate/ClimateMap;->vents(Ljava/util/Map;I)V
 
-    .line 85
+    .line 87
     :cond_143
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->unit:I
 
@@ -11534,7 +11573,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_149
     const/4 v2, 0x0
 
-    .line 88
+    .line 90
     :goto_14a
     iget v6, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
@@ -11564,12 +11603,12 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v6, :cond_164
 
-    .line 89
+    .line 91
     sget-object v13, Lioniq6/cpclimate/ClimateMap;->lastDriver:Ljava/lang/Double;
 
     goto :goto_198
 
-    .line 90
+    .line 92
     :cond_164
     iget v13, v0, Lioniq6/cpclimate/ClimateMap$Reading;->driverF:F
 
@@ -11603,7 +11642,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_198
 
-    .line 91
+    .line 93
     :cond_17f
     iget v13, v0, Lioniq6/cpclimate/ClimateMap$Reading;->driverState:I
 
@@ -11639,7 +11678,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v13, :cond_1a1
 
-    .line 92
+    .line 94
     sget-object v14, Lioniq6/cpclimate/ClimateMap;->lastPassenger:Ljava/lang/Double;
 
     invoke-static {v13, v14}, Lioniq6/cpclimate/ClimateMap;->remember(Ljava/lang/Double;Ljava/lang/Double;)V
@@ -11649,14 +11688,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v14, 0x208
 
-    .line 93
+    .line 95
     invoke-static {v14, v15}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v14
 
     invoke-interface {v1, v14, v13}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 94
+    .line 96
     :cond_1ac
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->rearZone()Z
 
@@ -11668,14 +11707,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v14, 0x242
 
-    .line 96
+    .line 98
     invoke-static {v14, v15}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v14
 
     invoke-interface {v1, v14, v13}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 97
+    .line 99
     :cond_1bd
     iget v14, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
@@ -11711,7 +11750,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v14, v15}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 98
+    .line 100
     :cond_1db
     sget-boolean v14, Lioniq6/cpclimate/VehicleState;->twoRear:Z
 
@@ -11721,14 +11760,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v14, 0x247
 
-    .line 99
+    .line 101
     invoke-static {v14, v15}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v14
 
     invoke-interface {v1, v14, v13}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 100
+    .line 102
     :cond_1ea
     iget v14, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
@@ -11764,7 +11803,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v14, v15}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 103
+    .line 105
     :cond_208
     iget v14, v0, Lioniq6/cpclimate/ClimateMap$Reading;->sync:F
 
@@ -11782,7 +11821,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v14, :cond_2ef
 
-    .line 104
+    .line 106
     iget v14, v0, Lioniq6/cpclimate/ClimateMap$Reading;->sync:F
 
     cmpl-float v14, v14, v3
@@ -11796,7 +11835,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_220
     const/4 v14, 0x0
 
-    .line 105
+    .line 107
     :goto_221
     iget v15, v0, Lioniq6/cpclimate/ClimateMap$Reading;->driverOnly:I
 
@@ -11833,7 +11872,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const/high16 v18, 0x3f800000    # 1.0f
 
-    .line 106
+    .line 108
     invoke-static/range {v16 .. v17}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
@@ -11844,7 +11883,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {v1, v3, v4}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 107
+    .line 109
     iget v3, v0, Lioniq6/cpclimate/ClimateMap$Reading;->on:F
 
     invoke-static {v3}, Lioniq6/cpclimate/ClimateMap;->known(F)Z
@@ -11855,7 +11894,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v3, 0x215
 
-    .line 108
+    .line 110
     invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
@@ -11884,7 +11923,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v3, 0x237
 
-    .line 109
+    .line 111
     invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
@@ -11919,7 +11958,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_281
     if-eqz v6, :cond_28c
 
-    .line 112
+    .line 114
     sget-object v2, Lioniq6/cpclimate/ClimateMap;->lastPassenger:Ljava/lang/Double;
 
     if-eqz v2, :cond_28a
@@ -11939,7 +11978,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_2d7
 
-    .line 114
+    .line 116
     :cond_28f
     iget v3, v0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerState:I
 
@@ -11969,7 +12008,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_2d7
 
-    .line 115
+    .line 117
     :cond_2a9
     iget v3, v0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerState:I
 
@@ -11999,7 +12038,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_2d7
 
-    .line 116
+    .line 118
     :cond_2c3
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerRaw:F
 
@@ -12032,7 +12071,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v11, :cond_2e4
 
-    .line 117
+    .line 119
     sget-object v2, Lioniq6/cpclimate/ClimateMap;->lastDriver:Ljava/lang/Double;
 
     invoke-static {v2, v11}, Lioniq6/cpclimate/ClimateMap;->remember(Ljava/lang/Double;Ljava/lang/Double;)V
@@ -12042,7 +12081,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v2, 0x216
 
-    .line 118
+    .line 120
     invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v2
@@ -12052,14 +12091,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :cond_2ef
     if-eqz v6, :cond_2f8
 
-    .line 120
+    .line 122
     sget-boolean v2, Lioniq6/cpclimate/ClimateMap;->blankWhenOff:Z
 
     if-eqz v2, :cond_2f8
 
     invoke-static {v1}, Lioniq6/cpclimate/ClimateMap;->blankTargets(Ljava/util/Map;)V
 
-    .line 121
+    .line 123
     :cond_2f8
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->driverSeat:I
 
@@ -12069,7 +12108,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->seat(Ljava/util/Map;IJJ)V
 
-    .line 122
+    .line 124
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerSeat:I
 
     const-wide/16 v3, 0x406
@@ -12078,17 +12117,17 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->seat(Ljava/util/Map;IJJ)V
 
-    .line 123
+    .line 125
     sget-boolean v2, Lioniq6/cpclimate/ClimateMap;->extras:Z
 
     if-eqz v2, :cond_362
 
-    .line 124
+    .line 126
     sget-boolean v2, Lioniq6/cpclimate/VehicleState;->coolingLayout:Z
 
     if-nez v2, :cond_324
 
-    .line 125
+    .line 127
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->driverSeat:I
 
     const-wide/16 v3, 0x412
@@ -12097,7 +12136,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->ventSeat(Ljava/util/Map;IJJ)V
 
-    .line 126
+    .line 128
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->passengerSeat:I
 
     const-wide/16 v3, 0x416
@@ -12106,7 +12145,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->ventSeat(Ljava/util/Map;IJJ)V
 
-    .line 128
+    .line 130
     :cond_324
     invoke-static {}, Lioniq6/cpclimate/ClimateMap;->rowRear()Z
 
@@ -12114,7 +12153,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz v2, :cond_33a
 
-    .line 130
+    .line 132
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->rearLeftSeat:I
 
     iget v3, v0, Lioniq6/cpclimate/ClimateMap$Reading;->rearRightSeat:I
@@ -12131,7 +12170,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_34c
 
-    .line 132
+    .line 134
     :cond_33a
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->rearLeftSeat:I
 
@@ -12141,7 +12180,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->rearSeat(Ljava/util/Map;IJJ)V
 
-    .line 133
+    .line 135
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->rearRightSeat:I
 
     const-wide/16 v3, 0x40e
@@ -12150,7 +12189,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-static/range {v1 .. v6}, Lioniq6/cpclimate/ClimateMap;->rearSeat(Ljava/util/Map;IJJ)V
 
-    .line 135
+    .line 137
     :goto_34c
     iget v2, v0, Lioniq6/cpclimate/ClimateMap$Reading;->wheel:I
 
@@ -12190,7 +12229,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     add-double/2addr p0, v0
 
-    .line 534
+    .line 536
     invoke-static {p0, p1}, Ljava/lang/Math;->round(D)J
 
     move-result-wide p0
@@ -12221,14 +12260,14 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-eqz p1, :cond_1f
 
-    .line 522
+    .line 524
     instance-of p1, p2, Ljava/lang/Boolean;
 
     if-nez p1, :cond_a
 
     return-object v0
 
-    .line 523
+    .line 525
     :cond_a
     check-cast p2, Ljava/lang/Boolean;
 
@@ -12255,7 +12294,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     goto :goto_34
 
-    .line 525
+    .line 527
     :cond_1f
     instance-of p1, p2, Ljava/lang/Long;
 
@@ -12263,7 +12302,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-object v0
 
-    .line 526
+    .line 528
     :cond_24
     check-cast p2, Ljava/lang/Long;
 
@@ -12290,7 +12329,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     if-nez v4, :cond_49
 
-    .line 528
+    .line 530
     invoke-static {p4, v1, v2}, Lioniq6/cpclimate/ClimateMap;->number(Ljava/lang/Object;J)J
 
     move-result-wide p1
@@ -12308,7 +12347,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-object p1
 
-    .line 529
+    .line 531
     :cond_49
     new-instance p4, Lioniq6/cpclimate/ClimateMap$Command;
 
@@ -12357,7 +12396,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :pswitch_f
     move-wide v2, v0
 
-    .line 150
+    .line 152
     :goto_10
     invoke-static {p2, p3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -12369,7 +12408,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, p1, p2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 151
+    .line 153
     invoke-static {p4, p5}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -12472,7 +12511,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
     :goto_20
     const-wide/16 v6, 0x225
 
-    .line 187
+    .line 189
     invoke-static {v6, v7}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v6
@@ -12485,7 +12524,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     const-wide/16 v6, 0x22f
 
-    .line 188
+    .line 190
     invoke-static {v6, v7}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v4
@@ -12496,7 +12535,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, v4, p1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 189
+    .line 191
     invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -12507,7 +12546,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, p1, v2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 190
+    .line 192
     invoke-static {v0, v1}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -12520,7 +12559,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     return-void
 
-    .line 177
+    .line 179
     :cond_51
     invoke-static {v2, v3}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
@@ -12532,7 +12571,7 @@ N Lioniq6/cpclimate/ClimateMap; ioniq6/cpclimate/ClimateMap.smali 4087
 
     invoke-interface {p0, p1, v2}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 
-    .line 178
+    .line 180
     invoke-static {v0, v1}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object p1
@@ -13227,7 +13266,7 @@ N Lioniq6/cpclimate/CpClimate$1; ioniq6/cpclimate/CpClimate$1.smali 53
         }
     .end annotation
 
-    .line 50
+    .line 47
     iput-object p1, p0, Lioniq6/cpclimate/CpClimate$1;->val$m:Lepp/ultra/Mod;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -13240,7 +13279,7 @@ N Lioniq6/cpclimate/CpClimate$1; ioniq6/cpclimate/CpClimate$1.smali 53
 .method public log(Ljava/lang/String;)V
     .registers 3
 
-    .line 53
+    .line 50
     iget-object v0, p0, Lioniq6/cpclimate/CpClimate$1;->val$m:Lepp/ultra/Mod;
 
     invoke-virtual {v0, p1}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
@@ -13272,7 +13311,7 @@ N Lioniq6/cpclimate/CpClimate$2; ioniq6/cpclimate/CpClimate$2.smali 37
 .method constructor <init>()V
     .registers 1
 
-    .line 71
+    .line 68
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -13314,7 +13353,7 @@ N Lioniq6/cpclimate/CpClimate$3; ioniq6/cpclimate/CpClimate$3.smali 48
 .method constructor <init>(Lioniq6/cpclimate/CpClimate;)V
     .registers 2
 
-    .line 135
+    .line 130
     iput-object p1, p0, Lioniq6/cpclimate/CpClimate$3;->this$0:Lioniq6/cpclimate/CpClimate;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -13327,7 +13366,7 @@ N Lioniq6/cpclimate/CpClimate$3; ioniq6/cpclimate/CpClimate$3.smali 48
 .method public log(Ljava/lang/String;)V
     .registers 3
 
-    .line 138
+    .line 133
     sget-object v0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     invoke-virtual {v0, p1}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
@@ -13335,8 +13374,8 @@ N Lioniq6/cpclimate/CpClimate$3; ioniq6/cpclimate/CpClimate$3.smali 48
     return-void
 .end method
 
-N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
-.class Lioniq6/cpclimate/CpClimate$6;
+N Lioniq6/cpclimate/CpClimate$4; ioniq6/cpclimate/CpClimate$4.smali 204
+.class Lioniq6/cpclimate/CpClimate$4;
 .super Ljava/lang/Thread;
 .source "CpClimate.java"
 
@@ -13362,10 +13401,10 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
 .method constructor <init>(Ljava/lang/String;JZ)V
     .registers 5
 
-    .line 460
-    iput-wide p2, p0, Lioniq6/cpclimate/CpClimate$6;->val$delay:J
+    .line 453
+    iput-wide p2, p0, Lioniq6/cpclimate/CpClimate$4;->val$delay:J
 
-    iput-boolean p4, p0, Lioniq6/cpclimate/CpClimate$6;->val$healthy:Z
+    iput-boolean p4, p0, Lioniq6/cpclimate/CpClimate$4;->val$healthy:Z
 
     invoke-direct {p0, p1}, Ljava/lang/Thread;-><init>(Ljava/lang/String;)V
 
@@ -13381,17 +13420,17 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
 
     const/4 v1, 0x0
 
-    .line 464
+    .line 457
     :try_start_3
-    iget-wide v2, p0, Lioniq6/cpclimate/CpClimate$6;->val$delay:J
+    iget-wide v2, p0, Lioniq6/cpclimate/CpClimate$4;->val$delay:J
 
     invoke-static {v2, v3}, Ljava/lang/Thread;->sleep(J)V
 
-    .line 465
+    .line 458
     invoke-static {}, Lioniq6/cpclimate/CpClimate;->copy()V
 
-    .line 466
-    iget-boolean v2, p0, Lioniq6/cpclimate/CpClimate$6;->val$healthy:Z
+    .line 459
+    iget-boolean v2, p0, Lioniq6/cpclimate/CpClimate$4;->val$healthy:Z
 
     if-eqz v2, :cond_32
 
@@ -13409,7 +13448,7 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
 
     invoke-direct {v3, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    iget-wide v4, p0, Lioniq6/cpclimate/CpClimate$6;->val$delay:J
+    iget-wide v4, p0, Lioniq6/cpclimate/CpClimate$4;->val$delay:J
 
     const-wide/16 v6, 0x3e8
 
@@ -13429,22 +13468,22 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
     :try_end_32
     .catchall {:try_start_3 .. :try_end_32} :catchall_40
 
-    .line 470
+    .line 463
     :cond_32
-    iget-boolean v0, p0, Lioniq6/cpclimate/CpClimate$6;->val$healthy:Z
+    iget-boolean v0, p0, Lioniq6/cpclimate/CpClimate$4;->val$healthy:Z
 
     if-nez v0, :cond_56
 
-    .line 471
+    .line 464
     const-class v0, Lioniq6/cpclimate/CpClimate;
 
     monitor-enter v0
 
-    .line 472
+    .line 465
     :try_start_39
     sput-boolean v1, Lioniq6/cpclimate/CpClimate;->busy:Z
 
-    .line 473
+    .line 466
     monitor-exit v0
 
     return-void
@@ -13461,7 +13500,7 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
     :catchall_40
     move-exception v0
 
-    .line 468
+    .line 461
     :try_start_41
     sget-object v2, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
@@ -13471,21 +13510,21 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
     :try_end_48
     .catchall {:try_start_41 .. :try_end_48} :catchall_57
 
-    .line 470
-    iget-boolean v0, p0, Lioniq6/cpclimate/CpClimate$6;->val$healthy:Z
+    .line 463
+    iget-boolean v0, p0, Lioniq6/cpclimate/CpClimate$4;->val$healthy:Z
 
     if-nez v0, :cond_56
 
-    .line 471
+    .line 464
     const-class v0, Lioniq6/cpclimate/CpClimate;
 
     monitor-enter v0
 
-    .line 472
+    .line 465
     :try_start_4f
     sput-boolean v1, Lioniq6/cpclimate/CpClimate;->busy:Z
 
-    .line 473
+    .line 466
     monitor-exit v0
 
     goto :goto_56
@@ -13506,21 +13545,21 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
     :catchall_57
     move-exception v0
 
-    .line 470
-    iget-boolean v2, p0, Lioniq6/cpclimate/CpClimate$6;->val$healthy:Z
+    .line 463
+    iget-boolean v2, p0, Lioniq6/cpclimate/CpClimate$4;->val$healthy:Z
 
     if-nez v2, :cond_66
 
-    .line 471
+    .line 464
     const-class v2, Lioniq6/cpclimate/CpClimate;
 
     monitor-enter v2
 
-    .line 472
+    .line 465
     :try_start_5f
     sput-boolean v1, Lioniq6/cpclimate/CpClimate;->busy:Z
 
-    .line 473
+    .line 466
     monitor-exit v2
 
     goto :goto_66
@@ -13534,13 +13573,13 @@ N Lioniq6/cpclimate/CpClimate$6; ioniq6/cpclimate/CpClimate$6.smali 204
 
     throw v0
 
-    .line 475
+    .line 468
     :cond_66
     :goto_66
     throw v0
 .end method
 
-N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
+N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2863
 .class public final Lioniq6/cpclimate/CpClimate;
 .super Ljava/lang/Object;
 .source "CpClimate.java"
@@ -13592,7 +13631,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static constructor <clinit>()V
     .registers 8
 
-    .line 41
+    .line 38
     const-string v6, "ChangeModeUnborrow"
 
     const-string v7, "Modes changed"
@@ -13615,7 +13654,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     sput-object v0, Lioniq6/cpclimate/CpClimate;->MARKS:[Ljava/lang/String;
 
-    .line 64
+    .line 61
     new-instance v0, Ljava/util/HashSet;
 
     invoke-direct {v0}, Ljava/util/HashSet;-><init>()V
@@ -13628,7 +13667,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method public constructor <init>()V
     .registers 1
 
-    .line 31
+    .line 28
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -13646,7 +13685,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     monitor-enter v1
 
-    .line 482
+    .line 475
     :try_start_3
     invoke-static {}, Ljava/lang/Runtime;->getRuntime()Ljava/lang/Runtime;
 
@@ -13672,12 +13711,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move-result-object v2
 
-    .line 483
+    .line 476
     new-instance v0, Ljava/util/ArrayList;
 
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
-    .line 484
+    .line 477
     new-instance v3, Ljava/io/BufferedReader;
 
     new-instance v4, Ljava/io/InputStreamReader;
@@ -13692,7 +13731,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_2e
     .catchall {:try_start_3 .. :try_end_2e} :catchall_109
 
-    .line 487
+    .line 480
     :goto_2e
     :try_start_2e
     invoke-virtual {v3}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
@@ -13707,12 +13746,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_2e
 
-    .line 489
+    .line 482
     :cond_38
     :try_start_38
     invoke-virtual {v3}, Ljava/io/BufferedReader;->close()V
 
-    .line 490
+    .line 483
     invoke-virtual {v2}, Ljava/lang/Process;->destroy()V
 
     const/4 v2, 0x0
@@ -13723,7 +13762,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const/4 v5, 0x0
 
-    .line 494
+    .line 487
     :goto_42
     invoke-interface {v0}, Ljava/util/List;->size()I
 
@@ -13737,14 +13776,14 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-ge v3, v6, :cond_c1
 
-    .line 495
+    .line 488
     invoke-interface {v0, v2}, Ljava/util/List;->get(I)Ljava/lang/Object;
 
     move-result-object v8
 
     check-cast v8, Ljava/lang/String;
 
-    .line 496
+    .line 489
     invoke-static {v8}, Lioniq6/cpclimate/CpClimate;->marked(Ljava/lang/String;)Z
 
     move-result v9
@@ -13753,7 +13792,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_be
 
-    .line 497
+    .line 490
     :cond_5a
     invoke-static {v8}, Lioniq6/cpclimate/CpClimate;->header(Ljava/lang/String;)Ljava/lang/String;
 
@@ -13761,7 +13800,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-eqz v8, :cond_be
 
-    .line 498
+    .line 491
     sget-object v9, Lioniq6/cpclimate/CpClimate;->copied:Ljava/util/Set;
 
     invoke-interface {v9, v8}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
@@ -13777,7 +13816,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move v9, v2
 
-    .line 500
+    .line 493
     :goto_6c
     invoke-interface {v0}, Ljava/util/List;->size()I
 
@@ -13803,7 +13842,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-eqz v10, :cond_be
 
-    .line 501
+    .line 494
     invoke-interface {v0, v9}, Ljava/util/List;->get(I)Ljava/lang/Object;
 
     move-result-object v10
@@ -13818,7 +13857,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move-result-object v10
 
-    .line 502
+    .line 495
     const-string v11, "\"type\" : 130"
 
     invoke-virtual {v10, v11}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
@@ -13838,7 +13877,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :cond_a2
     const/4 v5, 0x1
 
-    .line 503
+    .line 496
     :cond_a3
     sget-object v11, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
@@ -13873,7 +13912,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :cond_c1
     if-lez v4, :cond_ff
 
-    .line 508
+    .line 501
     sget-object v0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -13914,7 +13953,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-eqz v5, :cond_f3
 
-    .line 509
+    .line 502
     const-string v3, "ASKED FOR"
 
     goto :goto_f5
@@ -13929,12 +13968,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move-result-object v2
 
-    .line 508
+    .line 501
     invoke-virtual {v0, v2}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
     :try_end_ff
     .catchall {:try_start_38 .. :try_end_ff} :catchall_109
 
-    .line 511
+    .line 504
     :cond_ff
     monitor-exit v1
 
@@ -13943,14 +13982,14 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_101
     move-exception v0
 
-    .line 489
+    .line 482
     :try_start_102
     invoke-virtual {v3}, Ljava/io/BufferedReader;->close()V
 
-    .line 490
+    .line 483
     invoke-virtual {v2}, Ljava/lang/Process;->destroy()V
 
-    .line 491
+    .line 484
     throw v0
 
     :catchall_109
@@ -13976,7 +14015,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     monitor-enter v0
 
-    .line 458
+    .line 451
     :try_start_3
     sget-boolean v1, Lioniq6/cpclimate/CpClimate;->busy:Z
     :try_end_5
@@ -13995,24 +14034,24 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const/4 v1, 0x1
 
-    .line 459
+    .line 452
     :try_start_e
     sput-boolean v1, Lioniq6/cpclimate/CpClimate;->busy:Z
 
-    .line 460
+    .line 453
     :cond_10
-    new-instance v1, Lioniq6/cpclimate/CpClimate$6;
+    new-instance v1, Lioniq6/cpclimate/CpClimate$4;
 
     const-string v2, "cp-climate"
 
-    invoke-direct {v1, v2, p0, p1, p2}, Lioniq6/cpclimate/CpClimate$6;-><init>(Ljava/lang/String;JZ)V
+    invoke-direct {v1, v2, p0, p1, p2}, Lioniq6/cpclimate/CpClimate$4;-><init>(Ljava/lang/String;JZ)V
 
-    .line 477
-    invoke-virtual {v1}, Lioniq6/cpclimate/CpClimate$6;->start()V
+    .line 470
+    invoke-virtual {v1}, Lioniq6/cpclimate/CpClimate$4;->start()V
     :try_end_1a
     .catchall {:try_start_e .. :try_end_1a} :catchall_1c
 
-    .line 478
+    .line 471
     monitor-exit v0
 
     return-void
@@ -14031,7 +14070,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static header(Ljava/lang/String;)Ljava/lang/String;
     .registers 8
 
-    .line 520
+    .line 513
     invoke-virtual {p0}, Ljava/lang/String;->length()I
 
     move-result v0
@@ -14074,7 +14113,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :goto_20
     if-ge v5, v0, :cond_47
 
-    .line 523
+    .line 516
     :goto_22
     invoke-virtual {p0}, Ljava/lang/String;->length()I
 
@@ -14092,7 +14131,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_22
 
-    .line 524
+    .line 517
     :cond_31
     :goto_31
     invoke-virtual {p0}, Ljava/lang/String;->length()I
@@ -14120,7 +14159,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_20
 
-    .line 526
+    .line 519
     :cond_47
     invoke-virtual {p0}, Ljava/lang/String;->length()I
 
@@ -14144,7 +14183,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
     .registers 2
 
-    .line 50
+    .line 47
     new-instance v0, Lioniq6/cpclimate/CpClimate$1;
 
     invoke-direct {v0, p0}, Lioniq6/cpclimate/CpClimate$1;-><init>(Lepp/ultra/Mod;)V
@@ -14155,7 +14194,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static marked(Ljava/lang/String;)Z
     .registers 6
 
-    .line 514
+    .line 507
     sget-object v0, Lioniq6/cpclimate/CpClimate;->MARKS:[Ljava/lang/String;
 
     array-length v1, v0
@@ -14199,17 +14238,17 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
         }
     .end annotation
 
-    .line 421
+    .line 414
     new-instance v0, Ljava/util/ArrayList;
 
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
-    .line 422
+    .line 415
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v1
 
-    .line 424
+    .line 417
     :try_start_9
     new-instance v3, Ljava/io/BufferedReader;
 
@@ -14223,7 +14262,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_15
     .catch Ljava/lang/Exception; {:try_start_9 .. :try_end_15} :catch_41
 
-    .line 427
+    .line 420
     :catch_15
     :cond_15
     :goto_15
@@ -14236,7 +14275,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-eqz v4, :cond_38
 
-    .line 429
+    .line 422
     :try_start_1b
     invoke-virtual {v4}, Ljava/lang/String;->trim()Ljava/lang/String;
 
@@ -14258,7 +14297,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-gtz v6, :cond_15
 
-    .line 430
+    .line 423
     invoke-static {v4, v5}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v4
@@ -14270,7 +14309,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_15
 
-    .line 436
+    .line 429
     :cond_38
     :try_start_38
     invoke-virtual {v3}, Ljava/io/BufferedReader;->close()V
@@ -14282,7 +14321,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     invoke-virtual {v3}, Ljava/io/BufferedReader;->close()V
 
-    .line 437
+    .line 430
     throw v1
     :try_end_41
     .catch Ljava/lang/Exception; {:try_start_38 .. :try_end_41} :catch_41
@@ -14303,7 +14342,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
         }
     .end annotation
 
-    .line 446
+    .line 439
     :try_start_0
     new-instance v0, Ljava/io/FileWriter;
 
@@ -14313,7 +14352,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_7
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_7} :catch_35
 
-    .line 448
+    .line 441
     :try_start_7
     invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
@@ -14352,7 +14391,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_b
 
-    .line 450
+    .line 443
     :cond_2c
     :try_start_2c
     invoke-virtual {v0}, Ljava/io/FileWriter;->close()V
@@ -14364,7 +14403,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     invoke-virtual {v0}, Ljava/io/FileWriter;->close()V
 
-    .line 451
+    .line 444
     throw p0
     :try_end_35
     .catch Ljava/lang/Exception; {:try_start_2c .. :try_end_35} :catch_35
@@ -14372,7 +14411,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catch_35
     move-exception p0
 
-    .line 453
+    .line 446
     sget-object v0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v1, Ljava/lang/StringBuilder;
@@ -14397,7 +14436,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static seatLayout(Lepp/ultra/Mod;)Ljava/lang/String;
     .registers 3
 
-    .line 60
+    .line 57
     const-string v0, "extras_layout"
 
     const-string v1, "d"
@@ -14406,7 +14445,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move-result-object p0
 
-    .line 61
+    .line 58
     const-string v0, "off"
 
     invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -14433,12 +14472,92 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     return-object p0
 .end method
 
+.method public static sessionFinalized()V
+    .registers 4
+
+    .line 207
+    invoke-static {}, Lioniq6/cpclimate/Peers;->sessionEnded()V
+
+    .line 208
+    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
+
+    if-eqz v0, :cond_14
+
+    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
+
+    sget-object v1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
+
+    invoke-static {v1}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
+
+    move-result-object v1
+
+    const-wide/16 v2, 0x2710
+
+    invoke-static {v0, v2, v3, v1}, Lioniq6/cpclimate/Secrets;->clear(Ljava/io/File;JLioniq6/cpclimate/VsChannel$Log;)V
+
+    .line 209
+    :cond_14
+    invoke-static {}, Lioniq6/cpclimate/VideoMessages;->sessionEnded()V
+
+    const-wide/16 v0, 0x1388
+
+    const/4 v2, 0x0
+
+    .line 210
+    invoke-static {v0, v1, v2}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
+
+    return-void
+.end method
+
+.method public static sessionStarted(Ljava/lang/Object;Ljava/lang/ClassLoader;)V
+    .registers 4
+
+    .line 197
+    sget-boolean v0, Lioniq6/cpclimate/CpClimate;->videoOn:Z
+
+    if-eqz v0, :cond_13
+
+    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
+
+    if-eqz v0, :cond_13
+
+    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
+
+    sget-object v1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
+
+    invoke-static {v1}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
+
+    move-result-object v1
+
+    invoke-static {v0, v1}, Lioniq6/cpclimate/VideoMessages;->newToken(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
+
+    .line 198
+    :cond_13
+    invoke-static {p0, p1}, Lioniq6/cpclimate/VideoUi;->install(Ljava/lang/Object;Ljava/lang/ClassLoader;)V
+
+    const-wide/16 p0, 0x1388
+
+    const/4 v0, 0x0
+
+    .line 199
+    invoke-static {p0, p1, v0}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
+
+    const-wide/32 p0, 0xea60
+
+    const/4 v0, 0x1
+
+    .line 200
+    invoke-static {p0, p1, v0}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
+
+    return-void
+.end method
+
 .method static writeCluster(Ljava/io/File;Ljava/lang/Object;)V
     .registers 6
 
     const-string v0, "instrument panel: "
 
-    .line 398
+    .line 391
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-nocluster"
@@ -14447,7 +14566,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-nez p1, :cond_e
 
-    .line 399
+    .line 392
     const-string p0, "full"
 
     goto :goto_12
@@ -14457,7 +14576,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     move-result-object p0
 
-    .line 401
+    .line 394
     :goto_12
     const-string p1, "off"
 
@@ -14503,7 +14622,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_4e
 
-    .line 402
+    .line 395
     :cond_37
     const-string p1, "plugin_main"
 
@@ -14542,12 +14661,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :goto_4e
     if-nez p1, :cond_54
 
-    .line 404
+    .line 397
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 408
+    .line 401
     :cond_54
     :try_start_54
     new-instance v2, Ljava/io/FileWriter;
@@ -14556,7 +14675,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_59
     .catch Ljava/lang/Exception; {:try_start_54 .. :try_end_59} :catch_8c
 
-    .line 410
+    .line 403
     :try_start_59
     new-instance v3, Ljava/lang/StringBuilder;
 
@@ -14576,11 +14695,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_6d
     .catchall {:try_start_59 .. :try_end_6d} :catchall_87
 
-    .line 412
+    .line 405
     :try_start_6d
     invoke-virtual {v2}, Ljava/io/FileWriter;->close()V
 
-    .line 414
+    .line 407
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -14604,15 +14723,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_87
     move-exception p0
 
-    .line 412
+    .line 405
     invoke-virtual {v2}, Ljava/io/FileWriter;->close()V
 
-    .line 413
+    .line 406
     throw p0
     :try_end_8c
     .catch Ljava/lang/Exception; {:try_start_6d .. :try_end_8c} :catch_8c
 
-    .line 416
+    .line 409
     :catch_8c
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
@@ -14624,14 +14743,14 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "CarPlay dock edge "
 
-    .line 241
+    .line 234
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-dock"
 
     invoke-direct {v1, p0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 243
+    .line 236
     :try_start_9
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
 
@@ -14650,7 +14769,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :cond_16
     const/4 p0, 0x1
 
-    .line 245
+    .line 238
     :cond_17
     new-instance p1, Ljava/io/FileWriter;
 
@@ -14658,7 +14777,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_1c
     .catch Ljava/lang/Exception; {:try_start_9 .. :try_end_1c} :catch_4a
 
-    .line 247
+    .line 240
     :try_start_1c
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -14678,11 +14797,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_30
     .catchall {:try_start_1c .. :try_end_30} :catchall_45
 
-    .line 249
+    .line 242
     :try_start_30
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 251
+    .line 244
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -14702,10 +14821,10 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_45
     move-exception p0
 
-    .line 249
+    .line 242
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 250
+    .line 243
     throw p0
     :try_end_4a
     .catch Ljava/lang/Exception; {:try_start_30 .. :try_end_4a} :catch_4a
@@ -14713,10 +14832,10 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catch_4a
     move-exception p0
 
-    .line 253
+    .line 246
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 254
+    .line 247
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v0, Ljava/lang/StringBuilder;
@@ -14745,19 +14864,19 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "/info feature bits 0x"
 
-    .line 305
+    .line 298
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-feat"
 
     invoke-direct {v1, p0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 306
+    .line 299
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p0
 
-    .line 308
+    .line 301
     const-string p1, "livi_nonaudio"
 
     invoke-virtual {p1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -14772,7 +14891,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_48
 
-    .line 309
+    .line 302
     :cond_1d
     const-string p1, "livi_all"
 
@@ -14786,7 +14905,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     goto :goto_48
 
-    .line 310
+    .line 303
     :cond_2b
     const-string p1, "bit_"
 
@@ -14798,7 +14917,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const/4 p1, 0x4
 
-    .line 312
+    .line 305
     :try_start_34
     invoke-virtual {p0, p1}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
@@ -14833,12 +14952,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-nez p1, :cond_50
 
-    .line 319
+    .line 312
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 323
+    .line 316
     :cond_50
     :try_start_50
     new-instance p1, Ljava/io/FileWriter;
@@ -14847,7 +14966,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_55
     .catch Ljava/lang/Exception; {:try_start_50 .. :try_end_55} :catch_98
 
-    .line 325
+    .line 318
     :try_start_55
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -14871,11 +14990,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_6d
     .catchall {:try_start_55 .. :try_end_6d} :catchall_93
 
-    .line 327
+    .line 320
     :try_start_6d
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 329
+    .line 322
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -14909,15 +15028,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_93
     move-exception p0
 
-    .line 327
+    .line 320
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 328
+    .line 321
     throw p0
     :try_end_98
     .catch Ljava/lang/Exception; {:try_start_6d .. :try_end_98} :catch_98
 
-    .line 331
+    .line 324
     :catch_98
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
@@ -14928,19 +15047,19 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
     .registers 5
 
-    .line 280
+    .line 273
     new-instance v0, Ljava/io/File;
 
     invoke-direct {v0, p0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
     if-nez p2, :cond_b
 
-    .line 282
+    .line 275
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 286
+    .line 279
     :cond_b
     :try_start_b
     new-instance p0, Ljava/io/FileWriter;
@@ -14949,7 +15068,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_10
     .catch Ljava/lang/Exception; {:try_start_b .. :try_end_10} :catch_34
 
-    .line 288
+    .line 281
     :try_start_10
     const-string p1, "1\n"
 
@@ -14957,11 +15076,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_15
     .catchall {:try_start_10 .. :try_end_15} :catchall_2f
 
-    .line 290
+    .line 283
     :try_start_15
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 292
+    .line 285
     sget-object p0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance p1, Ljava/lang/StringBuilder;
@@ -14985,15 +15104,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_2f
     move-exception p1
 
-    .line 290
+    .line 283
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 291
+    .line 284
     throw p1
     :try_end_34
     .catch Ljava/lang/Exception; {:try_start_15 .. :try_end_34} :catch_34
 
-    .line 294
+    .line 287
     :catch_34
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
@@ -15003,19 +15122,19 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static writeNumber(Ljava/io/File;Ljava/lang/String;ILjava/lang/String;)V
     .registers 5
 
-    .line 337
+    .line 330
     new-instance v0, Ljava/io/File;
 
     invoke-direct {v0, p0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
     if-nez p2, :cond_b
 
-    .line 339
+    .line 332
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 343
+    .line 336
     :cond_b
     :try_start_b
     new-instance p0, Ljava/io/FileWriter;
@@ -15024,7 +15143,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_10
     .catch Ljava/lang/Exception; {:try_start_b .. :try_end_10} :catch_43
 
-    .line 345
+    .line 338
     :try_start_10
     new-instance p1, Ljava/lang/StringBuilder;
 
@@ -15044,11 +15163,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_24
     .catchall {:try_start_10 .. :try_end_24} :catchall_3e
 
-    .line 347
+    .line 340
     :try_start_24
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 349
+    .line 342
     sget-object p0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance p1, Ljava/lang/StringBuilder;
@@ -15072,15 +15191,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_3e
     move-exception p1
 
-    .line 347
+    .line 340
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 348
+    .line 341
     throw p1
     :try_end_43
     .catch Ljava/lang/Exception; {:try_start_24 .. :try_end_43} :catch_43
 
-    .line 351
+    .line 344
     :catch_43
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
@@ -15092,14 +15211,14 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "CarPlay size "
 
-    .line 222
+    .line 215
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-size"
 
     invoke-direct {v1, p0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 224
+    .line 217
     :try_start_9
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
 
@@ -15120,7 +15239,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :cond_19
     const/16 p0, 0x64
 
-    .line 226
+    .line 219
     :cond_1b
     new-instance p1, Ljava/io/FileWriter;
 
@@ -15128,7 +15247,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_20
     .catch Ljava/lang/Exception; {:try_start_9 .. :try_end_20} :catch_53
 
-    .line 228
+    .line 221
     :try_start_20
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -15148,11 +15267,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_34
     .catchall {:try_start_20 .. :try_end_34} :catchall_4e
 
-    .line 230
+    .line 223
     :try_start_34
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 232
+    .line 225
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -15176,10 +15295,10 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_4e
     move-exception p0
 
-    .line 230
+    .line 223
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 231
+    .line 224
     throw p0
     :try_end_53
     .catch Ljava/lang/Exception; {:try_start_34 .. :try_end_53} :catch_53
@@ -15187,10 +15306,10 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catch_53
     move-exception p0
 
-    .line 234
+    .line 227
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 235
+    .line 228
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v0, Ljava/lang/StringBuilder;
@@ -15219,7 +15338,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "CarPlay Ultra virtual cluster on"
 
-    .line 357
+    .line 350
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-ultra"
@@ -15228,12 +15347,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-nez p1, :cond_f
 
-    .line 359
+    .line 352
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 363
+    .line 356
     :cond_f
     :try_start_f
     new-instance p0, Ljava/io/FileWriter;
@@ -15242,7 +15361,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_14
     .catch Ljava/lang/Exception; {:try_start_f .. :try_end_14} :catch_4f
 
-    .line 365
+    .line 358
     :try_start_14
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -15262,11 +15381,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_28
     .catchall {:try_start_14 .. :try_end_28} :catchall_4a
 
-    .line 367
+    .line 360
     :try_start_28
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 369
+    .line 362
     sget-object p0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -15302,15 +15421,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_4a
     move-exception p1
 
-    .line 367
+    .line 360
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 368
+    .line 361
     throw p1
     :try_end_4f
     .catch Ljava/lang/Exception; {:try_start_28 .. :try_end_4f} :catch_4f
 
-    .line 371
+    .line 364
     :catch_4f
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
@@ -15320,14 +15439,14 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method static writeVersion(Ljava/io/File;Ljava/lang/String;)V
     .registers 4
 
-    .line 260
+    .line 253
     new-instance v0, Ljava/io/File;
 
     const-string v1, "cpc-version"
 
     invoke-direct {v0, p0, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 261
+    .line 254
     const-string p0, "950"
 
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -15340,12 +15459,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-nez p0, :cond_17
 
-    .line 262
+    .line 255
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 266
+    .line 259
     :cond_17
     :try_start_17
     new-instance p0, Ljava/io/FileWriter;
@@ -15354,7 +15473,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_1c
     .catch Ljava/lang/Exception; {:try_start_17 .. :try_end_1c} :catch_31
 
-    .line 268
+    .line 261
     :try_start_1c
     const-string p1, "1\n"
 
@@ -15362,11 +15481,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_21
     .catchall {:try_start_1c .. :try_end_21} :catchall_2c
 
-    .line 270
+    .line 263
     :try_start_21
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 272
+    .line 265
     sget-object p0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     const-string p1, "CarPlay receiver version 950.7.1 in /info (experiment)"
@@ -15378,15 +15497,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_2c
     move-exception p1
 
-    .line 270
+    .line 263
     invoke-virtual {p0}, Ljava/io/FileWriter;->close()V
 
-    .line 271
+    .line 264
     throw p1
     :try_end_31
     .catch Ljava/lang/Exception; {:try_start_21 .. :try_end_31} :catch_31
 
-    .line 274
+    .line 267
     :catch_31
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
@@ -15398,7 +15517,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "vehicleStateProtocolInfo for /info written ("
 
-    .line 69
+    .line 66
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-vspi.bplist"
@@ -15411,7 +15530,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     invoke-direct {v2, p0, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 71
+    .line 68
     :try_start_10
     new-instance p0, Lioniq6/cpclimate/VehicleState;
 
@@ -15421,36 +15540,36 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     invoke-direct {p0, v3}, Lioniq6/cpclimate/VehicleState;-><init>(Lioniq6/cpclimate/VsChannel$Log;)V
 
-    .line 75
+    .line 72
     invoke-virtual {p0}, Lioniq6/cpclimate/VehicleState;->vspi()[B
 
     move-result-object p0
 
-    .line 76
+    .line 73
     new-instance v3, Ljava/io/FileOutputStream;
 
     invoke-direct {v3, v2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
     :try_end_23
     .catchall {:try_start_10 .. :try_end_23} :catchall_5c
 
-    .line 78
+    .line 75
     :try_start_23
     invoke-virtual {v3, p0}, Ljava/io/FileOutputStream;->write([B)V
     :try_end_26
     .catchall {:try_start_23 .. :try_end_26} :catchall_57
 
-    .line 80
+    .line 77
     :try_start_26
     invoke-virtual {v3}, Ljava/io/FileOutputStream;->close()V
 
-    .line 82
+    .line 79
     invoke-virtual {v2, v1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result v3
 
     if-eqz v3, :cond_4f
 
-    .line 83
+    .line 80
     new-instance v3, Ljava/lang/StringBuilder;
 
     invoke-direct {v3, v0}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -15479,7 +15598,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     return-void
 
-    .line 82
+    .line 79
     :cond_4f
     new-instance p0, Ljava/io/IOException;
 
@@ -15492,10 +15611,10 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_57
     move-exception p0
 
-    .line 80
+    .line 77
     invoke-virtual {v3}, Ljava/io/FileOutputStream;->close()V
 
-    .line 81
+    .line 78
     throw p0
     :try_end_5c
     .catchall {:try_start_26 .. :try_end_5c} :catchall_5c
@@ -15503,13 +15622,13 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_5c
     move-exception p0
 
-    .line 85
+    .line 82
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 86
+    .line 83
     invoke-virtual {v2}, Ljava/io/File;->delete()Z
 
-    .line 87
+    .line 84
     new-instance v0, Ljava/lang/StringBuilder;
 
     const-string v1, "vehicleStateProtocolInfo for /info not written, LIVI\'s is used: "
@@ -15532,19 +15651,19 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     const-string v0, "Apple widescreen view areas, start "
 
-    .line 377
+    .line 370
     new-instance v1, Ljava/io/File;
 
     const-string v2, "cpc-wide"
 
     invoke-direct {v1, p0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 378
+    .line 371
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p0
 
-    .line 379
+    .line 372
     const-string p1, "1"
 
     invoke-virtual {p1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -15561,12 +15680,12 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 
     if-nez p1, :cond_21
 
-    .line 380
+    .line 373
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
     return-void
 
-    .line 384
+    .line 377
     :cond_21
     :try_start_21
     new-instance p1, Ljava/io/FileWriter;
@@ -15575,7 +15694,7 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_26
     .catch Ljava/lang/Exception; {:try_start_21 .. :try_end_26} :catch_64
 
-    .line 386
+    .line 379
     :try_start_26
     new-instance v3, Ljava/lang/StringBuilder;
 
@@ -15595,11 +15714,11 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :try_end_3a
     .catchall {:try_start_26 .. :try_end_3a} :catchall_5f
 
-    .line 388
+    .line 381
     :try_start_3a
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 390
+    .line 383
     sget-object p1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
 
     new-instance v3, Ljava/lang/StringBuilder;
@@ -15637,15 +15756,15 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
     :catchall_5f
     move-exception p0
 
-    .line 388
+    .line 381
     invoke-virtual {p1}, Ljava/io/FileWriter;->close()V
 
-    .line 389
+    .line 382
     throw p0
     :try_end_64
     .catch Ljava/lang/Exception; {:try_start_3a .. :try_end_64} :catch_64
 
-    .line 392
+    .line 385
     :catch_64
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
@@ -15657,756 +15776,669 @@ N Lioniq6/cpclimate/CpClimate; ioniq6/cpclimate/CpClimate.smali 2870
 .method public appLoaded(Lepp/ultra/Mod;Lepp/ultra/Mod;)V
     .registers 19
 
-    move-object/from16 v0, p0
+    move-object/from16 v0, p1
 
-    move-object/from16 v1, p1
+    move-object/from16 v1, p2
 
-    move-object/from16 v2, p2
+    .line 89
+    const-string v2, "com.daudio.app.dipo"
 
-    .line 93
-    const-string v3, "com.daudio.app.dipo"
+    iget-object v3, v1, Lepp/ultra/Mod;->packageName:Ljava/lang/String;
 
-    iget-object v4, v2, Lepp/ultra/Mod;->packageName:Ljava/lang/String;
+    invoke-virtual {v2, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    invoke-virtual {v3, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v2
 
-    move-result v3
-
-    if-nez v3, :cond_11
+    if-nez v2, :cond_f
 
     return-void
 
+    .line 90
+    :cond_f
+    sput-object v0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
+
+    .line 91
+    iget-object v2, v1, Lepp/ultra/Mod;->context:Landroid/content/Context;
+
+    if-eqz v2, :cond_1c
+
+    iget-object v2, v1, Lepp/ultra/Mod;->context:Landroid/content/Context;
+
+    invoke-virtual {v2}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
+
+    move-result-object v2
+
+    goto :goto_23
+
+    :cond_1c
+    new-instance v2, Ljava/io/File;
+
+    const-string v3, "/data/data/com.daudio.app.dipo/files"
+
+    invoke-direct {v2, v3}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    :goto_23
+    move-object v6, v2
+
+    .line 92
+    new-instance v2, Ljava/io/File;
+
+    const-string v3, "cp-climate-guard"
+
+    invoke-direct {v2, v6, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    sput-object v2, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
+
+    .line 93
+    new-instance v2, Ljava/io/File;
+
+    const-string v3, "cpc-setpoints"
+
+    invoke-direct {v2, v6, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-static {v2}, Lioniq6/cpclimate/ClimateMap;->loadSetpoints(Ljava/io/File;)V
+
     .line 94
-    :cond_11
-    sput-object v1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
-
-    .line 95
-    iget-object v3, v2, Lepp/ultra/Mod;->context:Landroid/content/Context;
-
-    if-eqz v3, :cond_1e
-
-    iget-object v3, v2, Lepp/ultra/Mod;->context:Landroid/content/Context;
-
-    invoke-virtual {v3}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
-
-    move-result-object v3
-
-    goto :goto_25
-
-    :cond_1e
-    new-instance v3, Ljava/io/File;
-
-    const-string v4, "/data/data/com.daudio.app.dipo/files"
-
-    invoke-direct {v3, v4}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    :goto_25
-    move-object v7, v3
-
-    .line 96
-    new-instance v3, Ljava/io/File;
-
-    const-string v4, "cp-climate-guard"
-
-    invoke-direct {v3, v7, v4}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-    sput-object v3, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
-
-    .line 97
-    new-instance v3, Ljava/io/File;
-
-    const-string v4, "cpc-setpoints"
-
-    invoke-direct {v3, v7, v4}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-    invoke-static {v3}, Lioniq6/cpclimate/ClimateMap;->loadSetpoints(Ljava/io/File;)V
-
-    .line 98
     invoke-static {}, Lioniq6/cpclimate/CpClimate;->recentStarts()Ljava/util/List;
 
-    move-result-object v3
+    move-result-object v2
 
-    .line 99
-    invoke-interface {v3}, Ljava/util/List;->size()I
+    .line 95
+    invoke-interface {v2}, Ljava/util/List;->size()I
+
+    move-result v3
+
+    const/4 v10, 0x2
+
+    if-lt v3, v10, :cond_6b
+
+    .line 96
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    const-string v4, "crash guard: DiPO started "
+
+    invoke-direct {v3, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-interface {v2}, Ljava/util/List;->size()I
 
     move-result v4
 
-    const/4 v11, 0x2
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    if-lt v4, v11, :cond_6b
+    const-string v4, " times in 10 min with the patch on, so it stays off this time (delete "
 
-    .line 100
-    new-instance v4, Ljava/lang/StringBuilder;
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    const-string v5, "crash guard: DiPO started "
+    sget-object v4, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
 
-    invoke-direct {v4, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
 
-    invoke-interface {v3}, Ljava/util/List;->size()I
+    const-string v4, " to retry)"
 
-    move-result v5
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    const-string v5, " times in 10 min with the patch on, so it stays off this time (delete "
+    move-result-object v3
 
-    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const/4 v4, 0x0
 
-    sget-object v5, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
+    invoke-virtual {v0, v3, v4}, Lepp/ultra/Mod;->error(Ljava/lang/String;Ljava/lang/Throwable;)V
 
-    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+    move-object/from16 v15, p0
 
-    const-string v5, " to retry)"
+    goto/16 :goto_22e
 
-    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v4
-
-    const/4 v5, 0x0
-
-    invoke-virtual {v1, v4, v5}, Lepp/ultra/Mod;->error(Ljava/lang/String;Ljava/lang/Throwable;)V
-
-    goto/16 :goto_231
-
-    .line 103
+    .line 99
     :cond_6b
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
-    move-result-wide v4
+    move-result-wide v3
 
-    invoke-static {v4, v5}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+    invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
-    move-result-object v4
+    move-result-object v3
 
-    invoke-interface {v3, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {v2, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
-    .line 104
-    invoke-static {v3}, Lioniq6/cpclimate/CpClimate;->save(Ljava/util/List;)V
+    .line 100
+    invoke-static {v2}, Lioniq6/cpclimate/CpClimate;->save(Ljava/util/List;)V
 
-    const-wide/16 v4, 0x0
+    const-wide/16 v3, 0x0
+
+    .line 102
+    invoke-static {v0}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
+
+    move-result-object v5
+
+    invoke-static {v6, v3, v4, v5}, Lioniq6/cpclimate/Secrets;->clear(Ljava/io/File;JLioniq6/cpclimate/VsChannel$Log;)V
 
     .line 106
-    invoke-static {v1}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
+    const-string v3, "carplay_ultra"
 
-    move-result-object v6
+    const/4 v11, 0x1
 
-    invoke-static {v7, v4, v5, v6}, Lioniq6/cpclimate/Secrets;->clear(Ljava/io/File;JLioniq6/cpclimate/VsChannel$Log;)V
+    invoke-virtual {v0, v3, v11}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+
+    move-result v3
+
+    .line 107
+    const-string v4, "100"
+
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeSize(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 108
+    const-string v4, "1"
+
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeDock(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 109
+    const-string v4, "950"
+
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeVersion(Ljava/io/File;Ljava/lang/String;)V
 
     .line 110
-    const-string v4, "carplay_ultra"
+    const-string v4, "cpc-extras"
 
-    const/4 v12, 0x1
+    const-string v5, "LIVI display extras"
 
-    invoke-virtual {v1, v4, v12}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
-
-    move-result v4
+    invoke-static {v6, v4, v11, v5}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
 
     .line 111
-    const-string v5, "100"
+    const-string v4, "full"
 
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeSize(Ljava/io/File;Ljava/lang/String;)V
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeCluster(Ljava/io/File;Ljava/lang/Object;)V
 
     .line 112
-    const-string v5, "1"
+    const-string v4, "0"
 
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeDock(Ljava/io/File;Ljava/lang/String;)V
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeWide(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 113
-    const-string v5, "950"
+    const/4 v12, 0x0
 
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeVersion(Ljava/io/File;Ljava/lang/String;)V
+    if-eqz v3, :cond_ae
 
-    .line 114
-    const-string v5, "cpc-extras"
-
-    const-string v6, "LIVI display extras"
-
-    invoke-static {v7, v5, v12, v6}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
-
-    .line 115
-    const-string v5, "full"
-
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeCluster(Ljava/io/File;Ljava/lang/Object;)V
-
-    .line 116
-    const-string v5, "0"
-
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeWide(Ljava/io/File;Ljava/lang/String;)V
-
-    const/4 v13, 0x0
-
-    if-eqz v4, :cond_ae
-
-    const/4 v5, 0x2
+    const/4 v4, 0x2
 
     goto :goto_af
 
     :cond_ae
-    const/4 v5, 0x0
+    const/4 v4, 0x0
+
+    .line 113
+    :goto_af
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeUltra(Ljava/io/File;I)V
+
+    .line 114
+    const-string v4, "cpc-iap"
+
+    const-string v5, "iAPChannel"
+
+    invoke-static {v6, v4, v12, v5}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
+
+    if-eqz v3, :cond_be
 
     .line 117
-    :goto_af
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeUltra(Ljava/io/File;I)V
-
-    .line 118
-    const-string v5, "cpc-iap"
-
-    const-string v6, "iAPChannel"
-
-    invoke-static {v7, v5, v13, v6}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
-
-    if-eqz v4, :cond_be
-
-    .line 121
-    const-string v5, "DBX"
+    const-string v4, "DBX"
 
     goto :goto_c0
 
     :cond_be
-    const-string v5, ""
+    const-string v4, ""
 
     :goto_c0
-    sput-object v5, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
+    sput-object v4, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
 
-    .line 122
-    new-instance v5, Ljava/lang/StringBuilder;
+    .line 118
+    new-instance v4, Ljava/lang/StringBuilder;
 
-    const-string v6, "vehicle variant "
+    const-string v5, "vehicle variant "
 
-    invoke-direct {v5, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-direct {v4, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    sget-object v6, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
+    sget-object v5, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
 
-    invoke-virtual {v6}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v6
+    move-result v5
 
-    if-eqz v6, :cond_d4
+    if-eqz v5, :cond_d4
 
-    const-string v6, "none"
+    const-string v5, "none"
 
     goto :goto_d6
 
     :cond_d4
-    sget-object v6, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
+    sget-object v5, Lioniq6/cpclimate/VehicleState;->variant:Ljava/lang/String;
 
     :goto_d6
-    invoke-virtual {v5, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v4, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    move-result-object v5
+    move-result-object v4
 
-    invoke-virtual {v1, v5}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
+    invoke-virtual {v0, v4}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
 
-    .line 124
-    const-string v5, "cpc-uisync"
+    .line 120
+    const-string v4, "cpc-uisync"
 
-    const-string v6, "uiSync (CarPlay theme layouts and palettes)"
+    const-string v5, "uiSync (CarPlay theme layouts and palettes)"
 
-    invoke-static {v7, v5, v4, v6}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
+    invoke-static {v6, v4, v3, v5}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
 
-    .line 125
-    const-string v14, "off"
+    .line 121
+    const-string v13, "off"
 
-    if-eqz v4, :cond_ee
+    if-eqz v3, :cond_ee
 
-    const-string v5, "livi_all"
+    const-string v4, "livi_all"
 
     goto :goto_ef
 
     :cond_ee
-    move-object v5, v14
+    move-object v4, v13
 
     :goto_ef
-    invoke-static {v7, v5}, Lioniq6/cpclimate/CpClimate;->writeFeatures(Ljava/io/File;Ljava/lang/String;)V
+    invoke-static {v6, v4}, Lioniq6/cpclimate/CpClimate;->writeFeatures(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 122
+    const-string v4, "cpc-xfeat"
+
+    const-string v5, "/info enhancedRequestCarUI"
+
+    invoke-static {v6, v4, v3, v5}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
+
+    .line 125
+    const-string v4, "video_playback"
+
+    invoke-virtual {v0, v4, v12}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+
+    move-result v14
+
+    if-eqz v14, :cond_104
 
     .line 126
-    const-string v5, "cpc-xfeat"
-
-    const-string v6, "/info enhancedRequestCarUI"
-
-    invoke-static {v7, v5, v4, v6}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
-
-    .line 129
-    const-string v5, "video_playback"
-
-    invoke-virtual {v1, v5, v13}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
-
-    move-result v15
-
-    if-eqz v15, :cond_104
-
-    .line 130
-    const-string v5, "SETUP extra features: videoPlayback"
+    const-string v4, "SETUP extra features: videoPlayback"
 
     goto :goto_106
 
     :cond_104
-    const-string v5, "SETUP extra features off"
+    const-string v4, "SETUP extra features off"
 
     :goto_106
-    const-string v6, "cpc-xenable"
+    const-string v5, "cpc-xenable"
 
-    invoke-static {v7, v6, v15, v5}, Lioniq6/cpclimate/CpClimate;->writeNumber(Ljava/io/File;Ljava/lang/String;ILjava/lang/String;)V
+    invoke-static {v6, v5, v14, v4}, Lioniq6/cpclimate/CpClimate;->writeNumber(Ljava/io/File;Ljava/lang/String;ILjava/lang/String;)V
 
-    .line 131
-    const-string v5, "cpc-hid"
+    .line 127
+    const-string v4, "cpc-hid"
 
-    const-string v6, "LIVI input devices in /info"
+    const-string v5, "LIVI input devices in /info"
 
-    invoke-static {v7, v5, v13, v6}, Lioniq6/cpclimate/CpClimate;->writeNumber(Ljava/io/File;Ljava/lang/String;ILjava/lang/String;)V
+    invoke-static {v6, v4, v12, v5}, Lioniq6/cpclimate/CpClimate;->writeNumber(Ljava/io/File;Ljava/lang/String;ILjava/lang/String;)V
 
-    .line 132
-    const-string v5, "libCarPlayCore.so"
+    .line 130
+    new-instance v7, Lioniq6/cpclimate/CpClimate$3;
 
+    move-object/from16 v15, p0
 
-    .line 135
-    new-instance v8, Lioniq6/cpclimate/CpClimate$3;
+    invoke-direct {v7, v15}, Lioniq6/cpclimate/CpClimate$3;-><init>(Lioniq6/cpclimate/CpClimate;)V
 
-    invoke-direct {v8, v0}, Lioniq6/cpclimate/CpClimate$3;-><init>(Lioniq6/cpclimate/CpClimate;)V
+    .line 136
+    new-array v8, v11, [Lioniq6/cpclimate/VehicleState;
 
-    .line 141
-    new-array v9, v12, [Lioniq6/cpclimate/VehicleState;
+    .line 137
+    new-array v9, v10, [Lioniq6/cpclimate/VsChannel;
 
-    .line 142
-    new-array v10, v11, [Lioniq6/cpclimate/VsChannel;
-
-    const/4 v6, 0x0
-
-    :goto_121
-    if-ge v6, v11, :cond_12d
-
-    .line 143
-    new-instance v5, Lioniq6/cpclimate/VsChannel;
-
-    invoke-direct/range {v5 .. v10}, Lioniq6/cpclimate/VsChannel;-><init>(ILjava/io/File;Lioniq6/cpclimate/VsChannel$Log;[Lioniq6/cpclimate/VehicleState;[Lioniq6/cpclimate/VsChannel;)V
-
-    aput-object v5, v10, v6
-
-    add-int/lit8 v6, v6, 0x1
-
-    goto :goto_121
-
-    :cond_12d
     const/4 v5, 0x0
 
-    :goto_12e
-    if-ge v5, v11, :cond_138
+    :goto_11e
+    if-ge v5, v10, :cond_12a
 
-    .line 144
-    aget-object v6, v10, v5
+    .line 138
+    new-instance v4, Lioniq6/cpclimate/VsChannel;
 
-    invoke-virtual {v6}, Lioniq6/cpclimate/VsChannel;->start()V
+    invoke-direct/range {v4 .. v9}, Lioniq6/cpclimate/VsChannel;-><init>(ILjava/io/File;Lioniq6/cpclimate/VsChannel$Log;[Lioniq6/cpclimate/VehicleState;[Lioniq6/cpclimate/VsChannel;)V
+
+    aput-object v4, v9, v5
 
     add-int/lit8 v5, v5, 0x1
 
-    goto :goto_12e
+    goto :goto_11e
+
+    :cond_12a
+    const/4 v4, 0x0
+
+    :goto_12b
+    if-ge v4, v10, :cond_135
+
+    .line 139
+    aget-object v5, v9, v4
+
+    invoke-virtual {v5}, Lioniq6/cpclimate/VsChannel;->start()V
+
+    add-int/lit8 v4, v4, 0x1
+
+    goto :goto_12b
+
+    .line 141
+    :cond_135
+    const-string v4, "rear_defrost"
+
+    invoke-virtual {v0, v4, v11}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+
+    move-result v4
+
+    sput-boolean v4, Lioniq6/cpclimate/CarClimate;->rearDefrost:Z
+
+    .line 144
+    sput-boolean v12, Lioniq6/cpclimate/CarClimate;->ambientTest:Z
+
+    sput-boolean v12, Lioniq6/cpclimate/VehicleState;->ambientTest:Z
+
+    .line 145
+    sput-boolean v12, Lioniq6/cpclimate/VehicleState;->zonePower:Z
 
     .line 146
-    :cond_138
-    const-string v5, "rear_defrost"
+    sput-boolean v12, Lioniq6/cpclimate/ClimateMap;->blankWhenOff:Z
 
-    invoke-virtual {v1, v5, v12}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+    const-wide/16 v4, -0x4
 
-    move-result v5
+    .line 147
+    sput-wide v4, Lioniq6/cpclimate/VehicleState;->coolingMin:J
 
-    sput-boolean v5, Lioniq6/cpclimate/CarClimate;->rearDefrost:Z
-
-    .line 149
-    sput-boolean v13, Lioniq6/cpclimate/CarClimate;->ambientTest:Z
-
-    sput-boolean v13, Lioniq6/cpclimate/VehicleState;->ambientTest:Z
-
-    .line 150
-    sput-boolean v13, Lioniq6/cpclimate/VehicleState;->zonePower:Z
+    .line 148
+    sput-boolean v11, Lioniq6/cpclimate/VehicleState;->rearZone:Z
 
     .line 151
-    sput-boolean v13, Lioniq6/cpclimate/ClimateMap;->blankWhenOff:Z
+    invoke-static {v0}, Lioniq6/cpclimate/CpClimate;->seatLayout(Lepp/ultra/Mod;)Ljava/lang/String;
 
-    const-wide/16 v5, -0x4
+    move-result-object v4
 
     .line 152
-    sput-wide v5, Lioniq6/cpclimate/VehicleState;->coolingMin:J
+    invoke-virtual {v13, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v5
+
+    xor-int/2addr v5, v11
+
+    sput-boolean v5, Lioniq6/cpclimate/ClimateMap;->extras:Z
+
+    sput-boolean v5, Lioniq6/cpclimate/VehicleState;->extras:Z
 
     .line 153
-    sput-boolean v12, Lioniq6/cpclimate/VehicleState;->rearZone:Z
+    sget-boolean v5, Lioniq6/cpclimate/VehicleState;->extras:Z
+
+    sput-boolean v5, Lioniq6/cpclimate/VehicleState;->coolingLayout:Z
+
+    .line 154
+    const-string v5, "c"
+
+    invoke-virtual {v5, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    sput-boolean v10, Lioniq6/cpclimate/VehicleState;->rowRear:Z
+
+    .line 155
+    const-string v10, "d"
+
+    invoke-virtual {v10, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    sput-boolean v10, Lioniq6/cpclimate/VehicleState;->twoRear:Z
 
     .line 156
-    invoke-static {v1}, Lioniq6/cpclimate/CpClimate;->seatLayout(Lepp/ultra/Mod;)Ljava/lang/String;
+    new-instance v10, Ljava/lang/StringBuilder;
 
-    move-result-object v5
+    const-string v12, "seat controls: "
 
-    .line 157
-    invoke-virtual {v14, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-direct {v10, v12}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    move-result v6
+    invoke-virtual {v13, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    xor-int/2addr v6, v12
+    move-result v12
 
-    sput-boolean v6, Lioniq6/cpclimate/ClimateMap;->extras:Z
+    if-eqz v12, :cond_17b
 
-    sput-boolean v6, Lioniq6/cpclimate/VehicleState;->extras:Z
+    move-object v4, v13
+
+    goto :goto_186
+
+    :cond_17b
+    invoke-virtual {v5, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_184
+
+    const-string v4, "rear row as one seat"
+
+    goto :goto_186
+
+    :cond_184
+    const-string v4, "rear left and right"
+
+    :goto_186
+    invoke-virtual {v10, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v10}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-virtual {v0, v4}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
 
     .line 158
-    sget-boolean v6, Lioniq6/cpclimate/VehicleState;->extras:Z
+    const-string v4, "wheel_heater"
 
-    sput-boolean v6, Lioniq6/cpclimate/VehicleState;->coolingLayout:Z
+    invoke-virtual {v0, v4, v11}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+
+    move-result v4
+
+    sput-boolean v4, Lioniq6/cpclimate/VehicleState;->wheelHeater:Z
 
     .line 159
-    const-string v6, "c"
+    const-string v4, "vent_card"
 
-    invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    const-string v5, "passenger"
 
-    move-result v11
+    invoke-virtual {v0, v4, v5}, Lepp/ultra/Mod;->settingString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
-    sput-boolean v11, Lioniq6/cpclimate/VehicleState;->rowRear:Z
+    move-result-object v4
 
-    .line 160
-    const-string v11, "d"
+    const-string v10, "driver"
 
-    invoke-virtual {v11, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v10, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v11
+    move-result v4
 
-    sput-boolean v11, Lioniq6/cpclimate/VehicleState;->twoRear:Z
+    if-eqz v4, :cond_1a9
+
+    move-object v5, v10
+
+    :cond_1a9
+    sput-object v5, Lioniq6/cpclimate/VehicleState;->ventCard:Ljava/lang/String;
 
     .line 161
-    new-instance v11, Ljava/lang/StringBuilder;
+    invoke-static {v6, v7}, Lioniq6/cpclimate/CpClimate;->writeVspi(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
 
-    const-string v13, "seat controls: "
+    .line 162
+    new-instance v4, Lioniq6/cpclimate/CarClimate;
 
-    invoke-direct {v11, v13}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v14, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v13
-
-    if-eqz v13, :cond_17e
-
-    move-object v5, v14
-
-    goto :goto_189
-
-    :cond_17e
-    invoke-virtual {v6, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v5
-
-    if-eqz v5, :cond_187
-
-    const-string v5, "rear row as one seat"
-
-    goto :goto_189
-
-    :cond_187
-    const-string v5, "rear left and right"
-
-    :goto_189
-    invoke-virtual {v11, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v5
-
-    invoke-virtual {v1, v5}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
+    invoke-direct {v4, v8, v9, v7}, Lioniq6/cpclimate/CarClimate;-><init>([Lioniq6/cpclimate/VehicleState;[Lioniq6/cpclimate/VsChannel;Lioniq6/cpclimate/VsChannel$Log;)V
 
     .line 163
-    const-string v5, "wheel_heater"
-
-    invoke-virtual {v1, v5, v12}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
-
-    move-result v5
-
-    sput-boolean v5, Lioniq6/cpclimate/VehicleState;->wheelHeater:Z
+    sput-object v4, Lioniq6/cpclimate/VsChannel;->car:Lioniq6/cpclimate/VehicleState$Car;
 
     .line 164
-    const-string v5, "vent_card"
+    invoke-virtual {v4}, Lioniq6/cpclimate/CarClimate;->start()V
 
-    const-string v6, "passenger"
-
-    invoke-virtual {v1, v5, v6}, Lepp/ultra/Mod;->settingString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-
-    move-result-object v5
-
-    const-string v11, "driver"
-
-    invoke-virtual {v11, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v5
-
-    if-eqz v5, :cond_1ac
-
-    move-object v6, v11
-
-    :cond_1ac
-    sput-object v6, Lioniq6/cpclimate/VehicleState;->ventCard:Ljava/lang/String;
+    if-eqz v3, :cond_1c2
 
     .line 166
-    invoke-static {v7, v8}, Lioniq6/cpclimate/CpClimate;->writeVspi(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
+    new-instance v4, Lioniq6/cpclimate/ClusterSink;
+
+    invoke-direct {v4, v7}, Lioniq6/cpclimate/ClusterSink;-><init>(Lioniq6/cpclimate/VsChannel$Log;)V
+
+    invoke-virtual {v4}, Lioniq6/cpclimate/ClusterSink;->start()V
+
+    :cond_1c2
+    if-eqz v14, :cond_1d0
 
     .line 167
-    new-instance v5, Lioniq6/cpclimate/CarClimate;
+    new-instance v4, Lioniq6/cpclimate/ClusterSink;
 
-    invoke-direct {v5, v9, v10, v8}, Lioniq6/cpclimate/CarClimate;-><init>([Lioniq6/cpclimate/VehicleState;[Lioniq6/cpclimate/VsChannel;Lioniq6/cpclimate/VsChannel$Log;)V
+    const/16 v5, 0x1bde
 
-    .line 168
-    sput-object v5, Lioniq6/cpclimate/VsChannel;->car:Lioniq6/cpclimate/VehicleState$Car;
+    const-string v8, "videoPlayback"
+
+    invoke-direct {v4, v7, v5, v8}, Lioniq6/cpclimate/ClusterSink;-><init>(Lioniq6/cpclimate/VsChannel$Log;ILjava/lang/String;)V
+
+    invoke-virtual {v4}, Lioniq6/cpclimate/ClusterSink;->start()V
 
     .line 169
-    invoke-virtual {v5}, Lioniq6/cpclimate/CarClimate;->start()V
+    :cond_1d0
+    new-instance v4, Ljava/io/File;
 
-    if-eqz v4, :cond_1c5
+    const-string v5, "cpc-video-nopicture"
 
-    .line 171
-    new-instance v5, Lioniq6/cpclimate/ClusterSink;
+    invoke-direct {v4, v6, v5}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    invoke-direct {v5, v8}, Lioniq6/cpclimate/ClusterSink;-><init>(Lioniq6/cpclimate/VsChannel$Log;)V
+    invoke-virtual {v4}, Ljava/io/File;->delete()Z
 
-    invoke-virtual {v5}, Lioniq6/cpclimate/ClusterSink;->start()V
+    .line 170
+    new-instance v4, Ljava/io/File;
 
-    :cond_1c5
-    if-eqz v15, :cond_1d3
+    const-string v5, "cpc-video-nosound"
 
-    .line 172
-    new-instance v5, Lioniq6/cpclimate/ClusterSink;
+    invoke-direct {v4, v6, v5}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    const/16 v6, 0x1bde
+    invoke-virtual {v4}, Ljava/io/File;->delete()Z
 
-    const-string v9, "videoPlayback"
-
-    invoke-direct {v5, v8, v6, v9}, Lioniq6/cpclimate/ClusterSink;-><init>(Lioniq6/cpclimate/VsChannel$Log;ILjava/lang/String;)V
-
-    invoke-virtual {v5}, Lioniq6/cpclimate/ClusterSink;->start()V
+    if-eqz v14, :cond_218
 
     .line 174
-    :cond_1d3
-    new-instance v5, Ljava/io/File;
+    const-string v4, "video_debug_log"
 
-    const-string v6, "cpc-video-nopicture"
+    const/4 v5, 0x0
 
-    invoke-direct {v5, v7, v6}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-virtual {v0, v4, v5}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
 
-    invoke-virtual {v5}, Ljava/io/File;->delete()Z
+    move-result v4
 
-    .line 175
-    new-instance v5, Ljava/io/File;
+    const-string v5, "video: detailed log"
 
-    const-string v6, "cpc-video-nosound"
+    const-string v8, "cpc-video-debug"
 
-    invoke-direct {v5, v7, v6}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-static {v6, v8, v4, v5}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
 
-    invoke-virtual {v5}, Ljava/io/File;->delete()Z
+    .line 176
+    invoke-static {v6, v7}, Lioniq6/cpclimate/VideoMessages;->newToken(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
 
-    if-eqz v15, :cond_21b
+    .line 177
+    iget-object v4, v1, Lepp/ultra/Mod;->context:Landroid/content/Context;
 
-    .line 179
-    const-string v5, "video_debug_log"
+    invoke-static {v4, v7}, Lioniq6/cpclimate/ParkGuard;->start(Landroid/content/Context;Lioniq6/cpclimate/VsChannel$Log;)V
 
-    const/4 v6, 0x0
+    .line 178
+    new-instance v4, Lioniq6/cpclimate/VideoMessages;
 
-    invoke-virtual {v1, v5, v6}, Lepp/ultra/Mod;->settingBoolean(Ljava/lang/String;Z)Z
+    invoke-direct {v4, v7}, Lioniq6/cpclimate/VideoMessages;-><init>(Lioniq6/cpclimate/VsChannel$Log;)V
 
-    move-result v5
+    invoke-virtual {v4}, Lioniq6/cpclimate/VideoMessages;->start()V
 
-    const-string v6, "video: detailed log"
+    .line 180
+    iget-object v4, v1, Lepp/ultra/Mod;->context:Landroid/content/Context;
 
-    const-string v9, "cpc-video-debug"
+    if-eqz v4, :cond_213
 
-    invoke-static {v7, v9, v5, v6}, Lioniq6/cpclimate/CpClimate;->writeFlag(Ljava/io/File;Ljava/lang/String;ZLjava/lang/String;)V
+    iget-object v4, v1, Lepp/ultra/Mod;->context:Landroid/content/Context;
+
+    invoke-static {v4}, Lioniq6/cpclimate/VideoMessages;->startEngine(Ljava/lang/Object;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_213
 
     .line 181
-    invoke-static {v7, v8}, Lioniq6/cpclimate/VideoMessages;->newToken(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
+    const-string v4, "video: engine loaded"
 
-    .line 182
-    iget-object v5, v2, Lepp/ultra/Mod;->context:Landroid/content/Context;
+    goto :goto_215
 
-    invoke-static {v5, v8}, Lioniq6/cpclimate/ParkGuard;->start(Landroid/content/Context;Lioniq6/cpclimate/VsChannel$Log;)V
+    :cond_213
+    const-string v4, "video: no engine in this build (answers only)"
 
-    .line 183
-    new-instance v5, Lioniq6/cpclimate/VideoMessages;
+    :goto_215
+    invoke-interface {v7, v4}, Lioniq6/cpclimate/VsChannel$Log;->log(Ljava/lang/String;)V
 
-    invoke-direct {v5, v8}, Lioniq6/cpclimate/VideoMessages;-><init>(Lioniq6/cpclimate/VsChannel$Log;)V
-
-    invoke-virtual {v5}, Lioniq6/cpclimate/VideoMessages;->start()V
+    .line 184
+    :cond_218
+    sput-object v7, Lioniq6/cpclimate/VideoUi;->out:Lioniq6/cpclimate/VsChannel$Log;
 
     .line 185
-    iget-object v5, v2, Lepp/ultra/Mod;->context:Landroid/content/Context;
-
-    if-eqz v5, :cond_216
-
-    iget-object v5, v2, Lepp/ultra/Mod;->context:Landroid/content/Context;
-
-    invoke-static {v5}, Lioniq6/cpclimate/VideoMessages;->startEngine(Ljava/lang/Object;)Z
-
-    move-result v5
-
-    if-eqz v5, :cond_216
+    sput-boolean v14, Lioniq6/cpclimate/VideoUi;->enabled:Z
 
     .line 186
-    const-string v5, "video: engine loaded"
+    sput-object v6, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
 
-    goto :goto_218
+    .line 187
+    sput-boolean v14, Lioniq6/cpclimate/CpClimate;->videoOn:Z
 
-    :cond_216
-    const-string v5, "video: no engine in this build (answers only)"
-
-    :goto_218
-    invoke-interface {v8, v5}, Lioniq6/cpclimate/VsChannel$Log;->log(Ljava/lang/String;)V
-
-    .line 189
-    :cond_21b
-    sput-object v8, Lioniq6/cpclimate/VideoUi;->out:Lioniq6/cpclimate/VsChannel$Log;
+    if-eqz v3, :cond_22e
 
     .line 190
-    sput-boolean v15, Lioniq6/cpclimate/VideoUi;->enabled:Z
+    new-instance v3, Lioniq6/cpclimate/UiSyncChannel;
 
-    .line 191
-    sput-object v7, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
+    invoke-static {v13}, Lioniq6/cpclimate/UiSync;->layout(Ljava/lang/String;)Lioniq6/cpclimate/UiSync$Layout;
+
+    move-result-object v4
+
+    invoke-direct {v3, v6, v7, v4}, Lioniq6/cpclimate/UiSyncChannel;-><init>(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;Lioniq6/cpclimate/UiSync$Layout;)V
+
+    invoke-virtual {v3}, Lioniq6/cpclimate/UiSyncChannel;->start()V
 
     .line 192
-    sput-boolean v15, Lioniq6/cpclimate/CpClimate;->videoOn:Z
+    :cond_22e
+    :goto_22e
+    new-instance v3, Ljava/lang/StringBuilder;
 
-    if-eqz v4, :cond_231
+    const-string v4, "M4 in "
 
-    .line 195
-    new-instance v4, Lioniq6/cpclimate/UiSyncChannel;
+    invoke-direct {v3, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    invoke-static {v14}, Lioniq6/cpclimate/UiSync;->layout(Ljava/lang/String;)Lioniq6/cpclimate/UiSync$Layout;
+    iget-object v1, v1, Lepp/ultra/Mod;->processName:Ljava/lang/String;
 
-    move-result-object v5
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-direct {v4, v7, v8, v5}, Lioniq6/cpclimate/UiSyncChannel;-><init>(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;Lioniq6/cpclimate/UiSync$Layout;)V
+    const-string v1, " (guard "
 
-    invoke-virtual {v4}, Lioniq6/cpclimate/UiSyncChannel;->start()V
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    .line 197
-    :cond_231
-    :goto_231
+    sget-object v1, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
 
-    .line 217
-    new-instance v4, Ljava/lang/StringBuilder;
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
 
-    const-string v5, "M4 in "
+    const-string v1, ", "
 
-    invoke-direct {v4, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    iget-object v2, v2, Lepp/ultra/Mod;->processName:Ljava/lang/String;
+    invoke-interface {v2}, Ljava/util/List;->size()I
 
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result v1
 
-    const-string v2, " (guard "
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-string v1, " recent start(s))"
 
-    sget-object v2, Lioniq6/cpclimate/CpClimate;->guard:Ljava/io/File;
+    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
-
-    const-string v2, ", "
-
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-interface {v3}, Ljava/util/List;->size()I
-
-    move-result v2
-
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    const-string v2, " recent start(s))"
-
-    invoke-virtual {v4, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v2
-
-    invoke-virtual {v1, v2}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
-
-    return-void
-.end method
-
-.method public static sessionStarted(Ljava/lang/Object;Ljava/lang/ClassLoader;)V
-    .registers 4
-
-    .line 200
-    sget-boolean v0, Lioniq6/cpclimate/CpClimate;->videoOn:Z
-
-    if-eqz v0, :cond_13
-
-    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
-
-    if-eqz v0, :cond_13
-
-    sget-object v0, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
-
-    sget-object v1, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
-
-    invoke-static {v1}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v1
 
-    invoke-static {v0, v1}, Lioniq6/cpclimate/VideoMessages;->newToken(Ljava/io/File;Lioniq6/cpclimate/VsChannel$Log;)V
-
-    .line 201
-    :cond_13
-
-
-
-    invoke-static {p0, p1}, Lioniq6/cpclimate/VideoUi;->install(Ljava/lang/Object;Ljava/lang/ClassLoader;)V
-
-    const-wide/16 v0, 0x1388
-
-    const/4 p0, 0x0
-
-    .line 202
-    invoke-static {v0, v1, p0}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
-
-    const-wide/32 v0, 0xea60
-
-    const/4 p0, 0x1
-
-    .line 203
-    invoke-static {v0, v1, p0}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
-
-    return-void
-.end method
-
-.method public static sessionFinalized()V
-    .registers 4
-
-    .line 211
-    invoke-static {}, Lioniq6/cpclimate/Peers;->sessionEnded()V
-
-    .line 212
-    sget-object v3, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
-
-    if-eqz v3, :cond_14
-
-    sget-object v3, Lioniq6/cpclimate/CpClimate;->filesDir:Ljava/io/File;
-
-    sget-object v0, Lioniq6/cpclimate/CpClimate;->mod:Lepp/ultra/Mod;
-
-    invoke-static {v0}, Lioniq6/cpclimate/CpClimate;->log(Lepp/ultra/Mod;)Lioniq6/cpclimate/VsChannel$Log;
-
-    move-result-object v0
-
-    const-wide/16 v1, 0x2710
-
-    invoke-static {v3, v1, v2, v0}, Lioniq6/cpclimate/Secrets;->clear(Ljava/io/File;JLioniq6/cpclimate/VsChannel$Log;)V
-
-    .line 213
-    :cond_14
-    invoke-static {}, Lioniq6/cpclimate/VideoMessages;->sessionEnded()V
-
-    const-wide/16 v0, 0x1388
-
-    const/4 v3, 0x0
-
-    .line 214
-    invoke-static {v0, v1, v3}, Lioniq6/cpclimate/CpClimate;->copyLater(JZ)V
+    invoke-virtual {v0, v1}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
 
     return-void
 .end method
@@ -39269,6 +39301,7 @@ R Lioniq6/cpclimate/ClimateMap$Reading; sync:F
 R Lioniq6/cpclimate/ClimateMap$Reading; unit:I
 R Lioniq6/cpclimate/ClimateMap$Reading; wheel:I
 R Lioniq6/cpclimate/ClimateMap; BLANK:Ljava/lang/Object;
+R Lioniq6/cpclimate/ClimateMap; NAN:F
 R Lioniq6/cpclimate/ClimateMap; blankTargets(Ljava/util/Map;)V
 R Lioniq6/cpclimate/ClimateMap; blankWhenOff:Z
 R Lioniq6/cpclimate/ClimateMap; celsiusRaw(D)I
@@ -39320,10 +39353,10 @@ R Lioniq6/cpclimate/CpClimate$1; val$m:Lepp/ultra/Mod;
 R Lioniq6/cpclimate/CpClimate$2; <init>()V
 R Lioniq6/cpclimate/CpClimate$3; <init>(Lioniq6/cpclimate/CpClimate;)V
 R Lioniq6/cpclimate/CpClimate$3; this$0:Lioniq6/cpclimate/CpClimate;
-R Lioniq6/cpclimate/CpClimate$6; <init>(Ljava/lang/String;JZ)V
-R Lioniq6/cpclimate/CpClimate$6; start()V
-R Lioniq6/cpclimate/CpClimate$6; val$delay:J
-R Lioniq6/cpclimate/CpClimate$6; val$healthy:Z
+R Lioniq6/cpclimate/CpClimate$4; <init>(Ljava/lang/String;JZ)V
+R Lioniq6/cpclimate/CpClimate$4; start()V
+R Lioniq6/cpclimate/CpClimate$4; val$delay:J
+R Lioniq6/cpclimate/CpClimate$4; val$healthy:Z
 R Lioniq6/cpclimate/CpClimate; <init>()V
 R Lioniq6/cpclimate/CpClimate; MARKS:[Ljava/lang/String;
 R Lioniq6/cpclimate/CpClimate; appLoaded(Lepp/ultra/Mod;Lepp/ultra/Mod;)V
@@ -39711,10 +39744,10 @@ R Ljava/lang/Double; longBitsToDouble(J)D
 R Ljava/lang/Double; parseDouble(Ljava/lang/String;)D
 R Ljava/lang/Double; valueOf(D)Ljava/lang/Double;
 R Ljava/lang/Enum; valueOf(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
-R Ljava/lang/Float; NaN:F
 R Ljava/lang/Float; TYPE:Ljava/lang/Class;
 R Ljava/lang/Float; intBitsToFloat(I)F
 R Ljava/lang/Float; isNaN(F)Z
+R Ljava/lang/Float; parseFloat(Ljava/lang/String;)F
 R Ljava/lang/IllegalArgumentException; <init>(Ljava/lang/String;)V
 R Ljava/lang/IllegalArgumentException; getMessage()Ljava/lang/String;
 R Ljava/lang/IllegalStateException; <init>(Ljava/lang/String;)V

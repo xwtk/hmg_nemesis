@@ -5,7 +5,8 @@ Builds an add-on's native code from its source and checks it against the file th
          fills it on the unit). After replacing livepatch/ultra.bin: gen_caves.py, then bin/livepatch (README.md).
   ev     packages/projection.ev-routing/native/lib -> libcarplayev.so: the exported functions of files/libcarplayev.so
          and as many in all.
-The shipped files were built with other compilers, so the bytes differ; the code is the same (README.md).
+ultra.bin was built with another compiler, so its bytes differ; the code is the same (README.md). libcarplayev.so: NDK r21e's
+clang and LLD give files/libcarplayev.so byte for byte.
   CLANG  an LLVM clang that targets ARM (default: clang), LLD (default: ld.lld), OBJCOPY, NM (default: llvm-objcopy, llvm-nm)
   JAVA_HOME  for jni.h
 """

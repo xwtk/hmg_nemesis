@@ -132,7 +132,7 @@ final class CarClimate extends Thread implements VehicleState.Car {
 
     /** DATCService's temperature callback (synchronous: every call is answered at once) */
     static final class Temperatures extends Binder {
-        volatile float driverC = Float.NaN, passengerC = Float.NaN, passengerF = Float.NaN;
+        volatile float driverC = ClimateMap.NAN, passengerC = ClimateMap.NAN, passengerF = ClimateMap.NAN;
         volatile int driverState = -1, passengerState = -1;
 
         @Override

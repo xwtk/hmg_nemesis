@@ -180,19 +180,37 @@ def core(path):
 
 
 def session(path):
-    """libcarplayev.so's slot: empty, the stock prologue and on; filled, straight to what it says"""
+    """libcarplayev.so's slots: empty, the stock prologue and on / 0x4300 ignored; filled, straight to what they say"""
     print("libiap2session cave:", path)
     uc, c = load(path), cave(path)
     f = ELFFile(open(path, "rb")).get_section_by_name(".dynsym")
-    site = [s["st_value"] & ~1 for s in f.iter_symbols() if s.name == "iAP2SessionPacketMakePacketUsingParamListNew"][0]
-    # as libcarplayev.so's NativeBridge.open does: follow the branch, read the header at +16
+    sym = {s.name: s for s in f.iter_symbols()}
+    site = sym["iAP2SessionPacketMakePacketUsingParamListNew"]["st_value"] & ~1
+    # as libcarplayev.so's NativeBridge.open does: follow the branch, read the header 16 bytes before
     hw1, hw2 = struct.unpack("<HH", bytes(uc.mem_read(BASE + site, 4)))
     s, j1, j2 = (hw1 >> 10) & 1, (hw2 >> 13) & 1, (hw2 >> 11) & 1
     off = (s << 24) | ((1 - (j1 ^ s)) << 23) | ((1 - (j2 ^ s)) << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
     entry = site + 4 + off - (s << 25)
-    magic, version, stock, slot = struct.unpack("<4I", bytes(uc.mem_read(BASE + entry + 16, 16)))
-    check("session", (entry, magic, version, slot) == (c, 0x56454731, 1, 0) and 32 <= stock - 1 <= 128 and stock & 1,
-          "header %#x: %#x %d %#x %#x" % (entry, magic, version, stock, slot))
+    magic, version, stock, at = struct.unpack("<3Ii", bytes(uc.mem_read(BASE + entry - 16, 16)))
+    slots = entry - 16 + at
+    rw = [g for g in ELFFile(open(path, "rb")).iter_segments() if g["p_type"] == "PT_LOAD" and g["p_flags"] & 2][0]
+    check("session", (entry - 16, magic, version) == (c, 0x45564731, 2) and 16 <= stock - 1 <= 128 and stock & 1,
+          "header %#x: %#x %d %#x" % (entry - 16, magic, version, stock))
+    check("slots", rw["p_vaddr"] + rw["p_filesz"] <= slots and slots + 8 <= rw["p_vaddr"] + rw["p_memsz"] and slots % 4 == 0,
+          "slots %#x not in the writable LOAD's zeroed data" % slots)
+    # the spare handler: id 0x4300, notify = the cave's availability (+ the load base, R_ARM_RELATIVE)
+    h = sym["iAP2CtlHandleMsgFuncList"]["st_value"] + 33 * 24
+    hid, notify = u32(uc, BASE + h + 4), u32(uc, BASE + h + 16)
+    check("0x4300 entry", hid == 0x4300 and notify & 1 and c < notify < c + 0x200 and u32(uc, BASE + h - 24 + 4) == 0x5202,
+          "id %#x notify %#x" % (hid, notify))
+    uc.mem_map(0xDEAD0000, 0x1000, UC_PROT_ALL)
+    hit, init, regs, sp, cpsr, _ = run(uc, notify & ~1, {0xDEAD0000}, {})
+    check("0x4300 empty slot", hit.get("at") == 0xDEAD0000 and regs[0] == 0, "%s r0 %#x" % (hit, regs[0]))
+    same("0x4300 empty slot", init, regs, sp, cpsr, ("r0", "r12"))
+    uc.mem_write(BASE + slots + 4, struct.pack("<I", (BASE + 0x200) | 1))
+    hit, init, regs, sp, cpsr, _ = run(uc, notify & ~1, {BASE + 0x200}, {})
+    check("0x4300 filled slot", hit.get("at") == BASE + 0x200, "%s" % hit)
+    same("0x4300 filled slot", init, regs, sp, cpsr, ("r12",))
     hit, init, regs, sp, cpsr, _ = run(uc, site, {BASE + site + 4}, {})
     check("empty slot", hit.get("at") == BASE + site + 4 and sp == SP0 - 36, "%s sp %#x" % (hit, sp))
     pushed = struct.unpack("<9I", bytes(uc.mem_read(SP0 - 36, 36)))
@@ -201,11 +219,11 @@ def session(path):
     hit, init, regs, sp, cpsr, _ = run(uc, entry + stock - 1, {BASE + site + 4}, {})
     check("stock entry", hit.get("at") == BASE + site + 4 and sp == SP0 - 36, "libcarplayev.so's way to the stock code: %s" % hit)
     target = BASE + 0x100
-    uc.mem_write(BASE + entry + 28, struct.pack("<I", target | 1))
+    uc.mem_write(BASE + slots, struct.pack("<I", target | 1))
     hit, init, regs, sp, cpsr, _ = run(uc, site, {target}, {})
     check("filled slot", hit.get("at") == target, "%s" % hit)
     same("filled slot", init, regs, sp, cpsr, ("r12",))
-    print("  ok   header, empty slot, filled slot" if not failures else "  (failures)")
+    print("  ok   header, slots, empty slot, filled slot, 0x4300 entry" if not failures else "  (failures)")
 
 
 def client(path):

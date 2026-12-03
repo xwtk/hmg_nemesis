@@ -14,8 +14,11 @@ Changes to the mod: `ev/Ev.java` replaces its entry class (the patched methods c
 context (`AppProvider` and `StartSession` take an `epp.ev.Mod`); the iAP bridge (`IapBridge`, `SynSessions`) is left out;
 the CarPlay theme is only named while `carplay_ultra=1`.
 `bin/livepatch` patches libiap2session (kind `session`) and libiap2client (kind `client`); its source is
-`tools/addons/livepatch`. `files/libcarplayev.so` is as released: it finds the cave in libiap2session by the patched function's
-branch and puts its packet builder in the cave's slot when it loads. `lib/` is its source, built then with Apple clang 14
-and LLD 9; `tools/addons/native.py ev` builds it with today's LLVM and checks it has the same functions.
+`tools/addons/livepatch`. Besides the cave it adds two zeroed data words to libiap2session (the slots) and makes the dead
+second 0x5202 entry of `iAP2CtlHandleMsgFuncList` the 0x4300 (CarPlayAvailability) entry, which calls slot 1.
+`files/libcarplayev.so` finds the cave by the patched function's branch and its header (16 bytes before it, version 2), and
+sets the slots: 0 its packet builder (`configure`), 1 its 0x4300 handler (`startSession`); `shutdown` clears both. It
+changes nothing else in libiap2session (no `mprotect`). `lib/` is its source: `tools/addons/native.py ev` with NDK r21e's
+clang and LLD rebuilds `files/libcarplayev.so` byte for byte.
 
 Build: `tools/addons/build.py ev`. `tools/addons/srccheck.py ev` checks `files/porter` against the Java.

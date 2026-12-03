@@ -24,7 +24,7 @@ JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_open(JNIEnv *en
     a.table=dlsym(lib,"iAP2VehicleStatusSendList");
     a.lookup=dlsym(lib,"iAP2ControlVehicleStatusGetUpdatesPointer");
     Builder entry=dlsym(lib,"iAP2SessionPacketMakePacketUsingParamListNew");
-    int identity=identity_bind(lib,c,entry);if(identity)return identity;
+    int identity=identity_bind(lib,entry);if(identity)return identity;
     a.build=raw_builder;
     a.context=dlsym(lib,"iAP2SessionGetControlContext");
     a.send=dlsym(lib,"iAP2ControlSessionSendCmd");
@@ -100,7 +100,7 @@ JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_startSessionSta
 JNIEXPORT void JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_shutdown(JNIEnv *env,jclass cls){
     Java_org_egmp_carplay_ev_app_NativeBridge_reset(env,cls);
     __atomic_store_n(&configured,0,__ATOMIC_RELEASE);
-    if(hook_mailbox)set_handler(0);
+    if(slots){set_slot(0,0);set_slot(1,0);}
 }
 /* ARM EABI helper emitted for zeroed table entries; no host libc dependency. */
 void __aeabi_memclr(void *dest,u32 n){volatile unsigned char *p=dest;while(n--)*p++=0;}

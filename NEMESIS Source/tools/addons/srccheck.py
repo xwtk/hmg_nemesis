@@ -18,14 +18,6 @@ KNOWN = {
         ("org/egmp/carplay/ev/app/AppProvider", "start(Lepp/ev/Mod;Lepp/ev/Mod;Ljava/lang/Object;Ljava/lang/String;)V"):
             "its try block in two parts, around where the iAP bridge call was taken out",
     },
-    "ultra": {
-        ("ioniq6/cpclimate/CarClimate$Temperatures", "<init>()V"): "NaN as a constant instead of Float.NaN",
-        ("ioniq6/cpclimate/ClimateMap$Reading", "<init>()V"): "NaN as a constant instead of Float.NaN",
-        ("ioniq6/cpclimate/CpClimate", "appLoaded(Lepp/ultra/Mod;Lepp/ultra/Mod;)V"): "an unused string left in a register",
-        ("ioniq6/cpclimate/CpClimate", "copyLater(JZ)V"): "the copy thread is CpClimate$6 there, $4 here",
-        ("ioniq6/cpclimate/CpClimate$6", "*"): "the copy thread is CpClimate$6 there, $4 here",
-        ("ioniq6/cpclimate/CpClimate$4", "*"): "the copy thread is CpClimate$6 there, $4 here",
-    },
 }
 SKIP = (".line", ".local", ".end local", ".restart", ".param", ".end param", ".prologue", ".registers", ".locals",
         ".source", "#")

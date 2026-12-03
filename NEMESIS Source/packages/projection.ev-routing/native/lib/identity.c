@@ -6,22 +6,10 @@ typedef const Param *(*Children)(u16,u16,u16 *,void *,int *);
 static const Param *root_table,*info_table,*status_table;
 static Lookup root_lookup,info_lookup,status_lookup;
 static Builder raw_builder;
-static u32 *hook_mailbox;
-static int (*protect_page)(void *,u32,int);
-/* The patch loader restores code pages to RX. Only the data word is changed;
- * retain execute permission during the write, then restore RX before returning. */
-static int set_handler(u32 value){
-    if(!hook_mailbox || !protect_page)return -18;
-    void *page=(void*)((u32)hook_mailbox&~4095U);
-    if(protect_page(page,4096,7))return -19;
-    __atomic_store_n(hook_mailbox,value,__ATOMIC_RELEASE);
-    if(protect_page(page,4096,5)){
-        __atomic_store_n(hook_mailbox,0,__ATOMIC_RELEASE);
-        protect_page(page,4096,5);
-        return -19;
-    }
-    return 0;
-}
+/* bin/livepatch (kind session) gives libiap2session two zeroed data words its cave calls through:
+ * [0] the packet builder, [1] the 0x4300 handler. 0 = the stock builder / the message ignored. */
+static u32 *slots;
+static void set_slot(u32 i,u32 value){__atomic_store_n(&slots[i],value,__ATOMIC_RELEASE);}
 static u32 identity_mutex;
 static int configured;
 static char display_name[321];
@@ -47,9 +35,9 @@ static void *wireless_value(u16 id,u16 type,u16 *n,void *key,int *more){
 /* Optional CarPlayStartSession (setting carplay_start_session; LIVI livi-runtime bringup.rs): the
  * identification also lists 0x4301 sent and 0x4300 (CarPlayAvailability) received, and when the phone
  * sends 0x4300 the car answers with the 0x4301 message Java encoded (Wi-Fi, AirPlay identity, theme
- * asset). The stock stack knows neither message: the 0x4300 handler takes over the dead duplicate
- * 0x5202 entry of iAP2CtlHandleMsgFuncList (the dispatcher stops at the first 0x5202), and the reply
- * goes out below SendCmd, whose supported-message check would refuse 0x4301. */
+ * asset). The stock stack knows neither message: bin/livepatch made the dead duplicate 0x5202 entry
+ * of iAP2CtlHandleMsgFuncList (the dispatcher stops at the first 0x5202) the 0x4300 entry, which
+ * calls slot 1, and the reply goes out below SendCmd, whose supported-message check would refuse 0x4301. */
 #define START_MAX 512
 #define AVAILABILITY 0x4300
 typedef struct {u32 name,id,label,arg,notify,reply;} Handler;
@@ -100,18 +88,12 @@ static int start_bind(void *lib){
 static int identity_start_session(const unsigned char *msg,u32 len){
     if(len>START_MAX || (len && (len<6 || msg[0]!=0x40 || msg[1]!=0x40 || ((u32)msg[2]<<8|msg[3])!=len || msg[4]!=0x43 || msg[5]!=0x01)))return -12;
     if(!len){__atomic_store_n(&start_len,0,__ATOMIC_RELEASE);return 0;}
-    if(!handlers)return -18;
-    Handler *h=&handlers[33];
-    if(handlers[32].id!=0x5202 || (h->id!=0x5202 && h->id!=AVAILABILITY))return -20;
+    if(!handlers || !slots)return -18;
+    if(handlers[32].id!=0x5202 || handlers[33].id!=AVAILABILITY)return -20;
     if(api.lock(&identity_mutex))return -15;
     for(u32 i=0;i<len;i++)start_msg[i]=msg[i];
     __atomic_store_n(&start_len,len,__ATOMIC_RELEASE);
-    if(h->id!=AVAILABILITY){
-        void *page=(void*)((u32)h&~4095U);u32 span=((u32)(h+1)-(u32)page+4095U)&~4095U;
-        if(protect_page(page,span,3)){__atomic_store_n(&start_len,0,__ATOMIC_RELEASE);api.unlock(&identity_mutex);return -19;}
-        h->notify=(u32)start_notify;h->reply=0;h->arg=0;
-        __atomic_store_n(&h->id,AVAILABILITY,__ATOMIC_RELEASE);
-    }
+    set_slot(1,(u32)start_notify);
     api.unlock(&identity_mutex);return 0;
 }
 static int identity_start_status(int which){
@@ -175,8 +157,8 @@ static u32 identity_builder(u32 handle,u32 session,u32 a,u32 b,u32 command,void 
     u32 result=raw_builder(handle,session,a,b,command,root,24,name,identity_value);
     api.unlock(&identity_mutex);return result;
 }
-/* The patched entry's gate first falls through the original entry instruction. Arming
- * this aligned data word redirects it only after all bindings are ready. */
+/* The patched entry branches to the cave, which goes on to the stock code while slot 0 is 0.
+ * Its header, 16 bytes before it, gives the stock code and where the slots are. */
 static Builder gate_original(Builder entry){
     if(!entry)return 0;
     u16 *p=(u16*)((u32)entry&~1U);
@@ -184,12 +166,12 @@ static Builder gate_original(Builder entry){
     u32 s=(p[0]>>10)&1,j1=(p[1]>>13)&1,j2=(p[1]>>11)&1;
     u32 bits=(s<<24)|((!(j1^s))<<23)|((!(j2^s))<<22)|((p[0]&1023)<<12)|((p[1]&2047)<<1);
     int delta=(int)(bits<<7)>>7;
-    char *gate=(char*)p+4+delta;u32 *header=(u32*)(gate+16);
-    if(header[0]!=0x45564731 || header[1]!=1 || header[2]<32 || header[2]>128 || header[3]!=0)return 0;
-    hook_mailbox=&header[3];return (Builder)((u32)(gate+header[2])|1);
+    char *gate=(char*)p+4+delta;u32 *header=(u32*)(gate-16);
+    int at=(int)header[3];
+    if(header[0]!=0x45564731 || header[1]!=2 || header[2]<16 || header[2]>128 || at>=0 || at<-0x10000)return 0;
+    slots=(u32*)((char*)header+at);return (Builder)((u32)(gate+header[2])|1);
 }
-static int identity_bind(void *lib,void *libc,Builder entry){
-    protect_page=dlsym(libc,"mprotect");if(!protect_page)return -18;
+static int identity_bind(void *lib,Builder entry){
     raw_builder=gate_original(entry);if(!raw_builder)return -18;
     root_table=dlsym(lib,"iAP2IdenInfoMsgList");
     root_lookup=dlsym(lib,"_Z26iAP2ControlIden_GetPointerttPtPvPi");
@@ -219,7 +201,7 @@ static int identity_engine(int type){
     return 0;
 }
 static int identity_configure(const char *name,u32 len,u32 dc,u32 ac){
-    if(!hook_mailbox || !string_ok(name,len) || len>320 || !dc || dc>1000000 || !ac || ac>1000000)return -12;
+    if(!slots || !string_ok(name,len) || len>320 || !dc || dc>1000000 || !ac || ac>1000000)return -12;
     if(api.lock(&identity_mutex))return -15;
     copy(display_name,name,len);display_name[len]=0;dc_w=dc;ac_w=ac;
     for(u32 i=0;i<5;i++){
@@ -233,7 +215,6 @@ static int identity_configure(const char *name,u32 len,u32 dc,u32 ac){
     for(u32 i=0;i<13;i++){status_copy[i]=status_table[i];u16 id=status_copy[i].id;if(id==3 || id==6 || id==11 || id==15)status_copy[i].used=1;}
     status_copy[13]=parameter(21,12);status_copy[14]=parameter(30,12);
     __atomic_store_n(&configured,1,__ATOMIC_RELEASE);
-    int result=set_handler((u32)identity_builder);
-    if(result)__atomic_store_n(&configured,0,__ATOMIC_RELEASE);
-    api.unlock(&identity_mutex);return result;
+    set_slot(0,(u32)identity_builder);
+    api.unlock(&identity_mutex);return 0;
 }

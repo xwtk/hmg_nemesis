@@ -19,6 +19,8 @@ Sources and tools behind `packages/projection.ev-routing` and `packages/projecti
 `livepatch_addons.c` is projection.carplay-aa's `livepatch.c` with the kinds `ultra` (libCarPlayCore), `session` (libiap2session)
 and `client` (libiap2client), patched as its `recv` kind is: each site by a byte window that matches once (and its exported
 function where it has one), the stock instructions checked, the code in a cave in a new LOAD, its table filled on the unit.
+`session` also adds two zeroed words to the library's writable LOAD (the slots libcarplayev.so sets) and makes entry 33 of
+`iAP2CtlHandleMsgFuncList` (a dead second 0x5202) the 0x4300 entry, whose handler is in the cave.
 
 | File | Purpose |
 |------|---------|
