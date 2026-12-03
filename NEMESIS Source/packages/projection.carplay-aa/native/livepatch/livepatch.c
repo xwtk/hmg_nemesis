@@ -775,7 +775,9 @@ static int build_cave(const struct audio_hit *h, struct asmbuf *a, uint32_t *aac
     ab_init(a, h->gap_va);
 
     *aac = ab_here(a);
-    if (ab_movw(a, 2, 0, 0) || ab_movw(a, 2, 0x0080, 1) || ab_hw(a, 0x2100))
+    /* wireless compressed formats: AAC-LC 44.1 kHz (bit 22) and 48 kHz (bit 23) stereo, so 44.1 kHz
+     * sources are not resampled on the phone */
+    if (ab_movw(a, 2, 0, 0) || ab_movw(a, 2, 0x00C0, 1) || ab_hw(a, 0x2100))
         return -1;
     if (ab_bw(a, h->mask_ret, 0))
         return -1;
