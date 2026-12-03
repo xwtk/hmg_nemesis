@@ -806,7 +806,8 @@ static int build_cave(const struct audio_hit *h, struct asmbuf *a, uint32_t *aac
             return -1;
         if (ab_hw(a, 0x2850) || ab_bcond(a, 0, LAB_OR24))
             return -1;
-        if (ab_hw(a, 0x2854) || ab_bcond(a, 0, LAB_OR48))
+        /* telephony (PCM 8/16/24 kHz): Opus 24 kHz, the top of the factory's call rates (#149) */
+        if (ab_hw(a, 0x2854) || ab_bcond(a, 0, LAB_OR24))
             return -1;
         if (ab_movw(a, 3, 0x400, 0) || ab_hw(a, 0x4298) || ab_bcond(a, 1, LAB_RET))
             return -1;
