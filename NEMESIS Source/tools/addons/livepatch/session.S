@@ -2,9 +2,8 @@
 @ iAP2CtlHandleMsgFuncList (a second 0x5202, which the dispatcher never reaches) is CarPlayAvailability (0x4300) with
 @ notify = availability. Both go on to EV Routing's libcarplayev.so through two words livepatch adds to the library's
 @ zeroed data (slots): the packet builder and the 0x4300 handler. libcarplayev.so sets them; 0 = the stock code / ignored.
-    .syntax unified
-    .thumb
-    .section .text.cave, "ax"
+@ group13: iAP2ControlIden_InitBeforeCreatePacket also enables the vehicle status group (0x13).
+#include "common.S"
 
     .macro SLOT i             @ ip = slots[i]; the other registers and the flags are kept
     push {r4}
@@ -16,11 +15,13 @@
     .endm
 
     .p2align 2
-header:                       @ libcarplayev.so finds it 16 bytes before session
+header:                       @ libcarplayev.so finds it 24 bytes before session; livepatch fills the last three words
     .word 0x45564731              @ "1GVE"
-    .word 2
+    .word 3
     .word stock - session + 1
-    .word 0                   @ slots - header, filled by livepatch
+    .word 0                   @ slots - header
+    .word 0                   @ the control session's mutex (iAP2ControlSessionDestroy)
+    .word 0                   @ the session handle in a session (iAP2SessCtrlSendPowerSourceUpdate)
     .global session
 session:
     SLOT 0
@@ -43,9 +44,23 @@ availability:                 @ notify(link, session, params, length)
 1:  movs r0, #0
     bx lr
 
+    .global group13
+group13:                      @ r4 = the control session; lr is saved by the function, the flags aren't used after
+    str r5, [r2, #12]         @ the site's first stock instruction
+    push {r1, r2, r3, r4}
+    LADR ip, 1
+    mov r0, r4
+    movs r1, #0x13
+    movs r2, #1
+    movs r3, #1
+    blx ip                    @ iAP2ControlIden_SetSupportFlagCtrlSessMsg(session, 0x13, 1, 1)
+    pop {r1, r2, r3, r4}
+    mov r0, r4                @ the second
+    JUMP 2
+
     .p2align 2
     .global table
 table:
-    .space 4                  @ the function + 4
+    .space 12                 @ the function + 4, iAP2ControlIden_SetSupportFlagCtrlSessMsg, back after group13's site
     .asciz "eppsession1"
     .p2align 2

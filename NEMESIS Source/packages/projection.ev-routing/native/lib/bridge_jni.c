@@ -5,14 +5,14 @@ extern void *dlopen(const char *,int);
 extern void *dlsym(void *,const char *);
 
 #include "identity.c"
-/* No implicit NativeClient layout guessing on unknown builds: Java gates both
- * native files by exact hash before calling open. These offsets are ARM32-only. */
+/* The client's session at +0x14 (bin/livepatch, kind client, refuses a libiap2client that doesn't
+ * keep it there), the handle in it at handle_offset (from the session cave's header). ARM32 only. */
 static u32 session_from_client(jlong client){
     u32 pointer=(u32)client;
     if(!pointer || (pointer&3) || (client!=(jlong)pointer && client!=(jlong)(int)pointer))return 0;
     u32 native_session=*(u32*)(pointer+0x14);
     if(!native_session || (native_session&3))return 0;
-    return *(u32*)(native_session+0x0c);
+    return *(u32*)(native_session+handle_offset);
 }
 JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_open(JNIEnv *env,jclass cls){
     (void)env;(void)cls;

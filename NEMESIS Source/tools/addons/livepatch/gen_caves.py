@@ -9,7 +9,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 GCC, NM, OBJCOPY, READELF = ("arm-linux-gnueabihf-" + x for x in ("gcc", "nm", "objcopy", "readelf"))
 CAVES = (("ultra", ["ultra.S", "gate.c"], ["-DULTRA"], ["gate_info", "gate_setup", "gate_stream", "gate_command"], b"eppultra1\0", 8),
-         ("session", ["session.S"], [], ["header", "session", "availability"], b"eppsession1\0", 1),
+         ("session", ["session.S"], [], ["header", "session", "availability", "group13"], b"eppsession1\0", 3),
          ("client", ["client.S", "gate.c"], [], ["gate_ft"], b"eppclient1\0", 1))
 
 
@@ -36,7 +36,7 @@ for name, src, flags, entries, marker, words in CAVES:
     with tempfile.TemporaryDirectory() as d:
         blob, sym = link(src, flags, 0x30120, d)
         assert (blob, sym) == link(src, flags, 0x7000120, d), name + " is not position independent"
-    assert "header" not in sym or sym["header"] == sym["session"] - 16, "libcarplayev.so looks for the header at -16"
+    assert "header" not in sym or sym["header"] == sym["session"] - 24, "libcarplayev.so looks for the header at -24"
     t = sym["table"]
     assert blob[t:t + 4 * words] == bytes(4 * words) and blob[t + 4 * words:].startswith(marker), name
     out.append("#define %s_TABLE 0x%x\n" % (name.upper(), t))

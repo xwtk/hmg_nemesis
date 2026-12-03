@@ -186,16 +186,19 @@ def session(path):
     f = ELFFile(open(path, "rb")).get_section_by_name(".dynsym")
     sym = {s.name: s for s in f.iter_symbols()}
     site = sym["iAP2SessionPacketMakePacketUsingParamListNew"]["st_value"] & ~1
-    # as libcarplayev.so's NativeBridge.open does: follow the branch, read the header 16 bytes before
+    # as libcarplayev.so's NativeBridge.open does: follow the branch, read the header 24 bytes before
     hw1, hw2 = struct.unpack("<HH", bytes(uc.mem_read(BASE + site, 4)))
     s, j1, j2 = (hw1 >> 10) & 1, (hw2 >> 13) & 1, (hw2 >> 11) & 1
     off = (s << 24) | ((1 - (j1 ^ s)) << 23) | ((1 - (j2 ^ s)) << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
     entry = site + 4 + off - (s << 25)
-    magic, version, stock, at = struct.unpack("<3Ii", bytes(uc.mem_read(BASE + entry - 16, 16)))
-    slots = entry - 16 + at
+    magic, version, stock, at, mutex, handle = struct.unpack("<3Ii2I", bytes(uc.mem_read(BASE + entry - 24, 24)))
+    slots = entry - 24 + at
     rw = [g for g in ELFFile(open(path, "rb")).iter_segments() if g["p_type"] == "PT_LOAD" and g["p_flags"] & 2][0]
-    check("session", (entry - 16, magic, version) == (c, 0x45564731, 2) and 16 <= stock - 1 <= 128 and stock & 1,
-          "header %#x: %#x %d %#x" % (entry - 16, magic, version, stock))
+    check("session", (entry - 24, magic, version) == (c, 0x45564731, 3) and 16 <= stock - 1 <= 128 and stock & 1,
+          "header %#x: %#x %d %#x" % (entry - 24, magic, version, stock))
+    # what livepatch found in the stock code (MUTEX, HANDLE: the expected values, default 260507's)
+    want = (int(os.environ.get("MUTEX", "0x45580"), 0), int(os.environ.get("HANDLE", "0xc"), 0))
+    check("offsets", (mutex, handle) == want, "mutex %#x handle %#x, want %#x %#x" % (mutex, handle, *want))
     check("slots", rw["p_vaddr"] + rw["p_filesz"] <= slots and slots + 8 <= rw["p_vaddr"] + rw["p_memsz"] and slots % 4 == 0,
           "slots %#x not in the writable LOAD's zeroed data" % slots)
     # the spare handler: id 0x4300, notify = the cave's availability (+ the load base, R_ARM_RELATIVE)
@@ -223,7 +226,31 @@ def session(path):
     hit, init, regs, sp, cpsr, _ = run(uc, site, {target}, {})
     check("filled slot", hit.get("at") == target, "%s" % hit)
     same("filled slot", init, regs, sp, cpsr, ("r12",))
-    print("  ok   header, slots, empty slot, filled slot, 0x4300 entry" if not failures else "  (failures)")
+    group13(uc, sym, c)
+    print("  ok   header, offsets, slots, empty slot, filled slot, 0x4300 entry, group 0x13" if not failures else "  (failures)")
+
+
+def group13(uc, sym, c):
+    """InitBeforeCreatePacket: its two stock instructions, iAP2ControlIden_SetSupportFlagCtrlSessMsg(r4, 0x13, 1, 1), back"""
+    fn = sym["_Z38iAP2ControlIden_InitBeforeCreatePacketP20iAP2ControlSession_t"]["st_value"] & ~1
+    site = fn + 0x1E
+    support = sym["iAP2ControlIden_SetSupportFlagCtrlSessMsg"]["st_value"] & ~1
+    calls = []
+
+    def setter(uc, a, s, _):  # stands in for the setter: records its arguments and returns
+        calls.append([uc.reg_read(UC_ARM_REG_R0 + i) for i in range(5)])
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))  # odd: stays Thumb
+
+    h = uc.hook_add(UC_HOOK_CODE, setter, begin=BASE + support, end=BASE + support)
+    uc.mem_map(0x1000, 0x1000, UC_PROT_ALL)  # r2 (0x1222 in run()): where str r5, [r2, #12] goes
+    uc.mem_write(0x1222 + 12, b"\xff" * 4)
+    hit, init, regs, sp, cpsr, _ = run(uc, site, {BASE + site + 4}, {})
+    uc.hook_del(h)
+    check("group 0x13", hit.get("at") == BASE + site + 4, "didn't come back to %#x (%s)" % (site + 4, hit))
+    check("group 0x13", calls == [[init[4], 0x13, 1, 1, init[4]]], "calls %s" % calls)
+    check("group 0x13", u32(uc, init[2] + 12) == init[5], "str r5, [r2, #12] not done")
+    check("group 0x13", regs[0] == init[4], "r0 %#x, want r4" % regs[0])
+    same("group 0x13", init, regs, sp, cpsr, ("r0", "r12", "lr"))
 
 
 def client(path):

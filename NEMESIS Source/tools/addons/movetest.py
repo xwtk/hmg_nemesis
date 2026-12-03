@@ -45,13 +45,32 @@ def moved(src, dst, shift):
                 struct.pack_into("<I", b, o, mv(v))
     # the PLT stays (it's before .text) but its GOT slots move: re-encode each entry's offset, as a linker would
     plt = [s for s in secs if sname(s) == ".plt"][0]
+    entries = set()
     for o in range(plt[4], plt[4] + plt[5] - 11, 4):
         i1, i2, i3 = struct.unpack_from("<3I", b, o)
         if i1 & 0xFFFFF000 == 0xE28FC000 and i2 & 0xFFFFF000 == 0xE28CC000 and i3 & 0xFFFFF000 == 0xE5BCF000:
+            entries.add(o)
             slot = o + 8 + arm_imm(i1) + arm_imm(i2) + (i3 & 0xFFF)
             t = mv(slot) - (o + 8)
             struct.pack_into("<3I", b, o, 0xE28FC600 | ((t >> 20) & 0xFF), 0xE28CCA00 | ((t >> 12) & 0xFF),
                              0xE5BCF000 | (t & 0xFFF))
+    # and the code's Thumb bl / blx to a PLT entry: the code moves, the PLT doesn't
+    for o in range(text[4], text[4] + text[5] - 3, 2):
+        h1, h2 = struct.unpack_from("<HH", b, o)
+        if h1 & 0xF800 != 0xF000 or h2 & 0xC000 != 0xC000:
+            continue
+        x = h2 & 0x1000  # 0: blx (to ARM), else bl
+        s_, j1, j2 = h1 >> 10 & 1, h2 >> 13 & 1, h2 >> 11 & 1
+        off = s_ << 24 | (1 - (j1 ^ s_)) << 23 | (1 - (j2 ^ s_)) << 22 | (h1 & 0x3FF) << 12 | (h2 & 0x7FF) << 1
+        off -= s_ << 25
+        pc = o + 4 if x else (o + 4) & ~3
+        if pc + off not in entries:
+            continue
+        off = pc + off - ((o + shift + 4) if x else ((o + shift + 4) & ~3))
+        s_ = off < 0 and 1 or 0
+        j1, j2 = (1 - (off >> 23 & 1)) ^ s_, (1 - (off >> 22 & 1)) ^ s_
+        low = (off >> 1 & 0x7FF) if x else (off >> 2 & 0x3FF) << 1
+        struct.pack_into("<HH", b, o, 0xF000 | s_ << 10 | (off >> 12 & 0x3FF), 0xC000 | x | j1 << 13 | j2 << 11 | low)
     for i in range(e_phnum):
         o = e_phoff + i * e_phentsize
         p = list(struct.unpack_from("<8I", b, o))

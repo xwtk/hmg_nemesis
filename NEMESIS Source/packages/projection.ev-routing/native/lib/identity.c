@@ -157,8 +157,9 @@ static u32 identity_builder(u32 handle,u32 session,u32 a,u32 b,u32 command,void 
     u32 result=raw_builder(handle,session,a,b,command,root,24,name,identity_value);
     api.unlock(&identity_mutex);return result;
 }
-/* The patched entry branches to the cave, which goes on to the stock code while slot 0 is 0.
- * Its header, 16 bytes before it, gives the stock code and where the slots are. */
+/* The patched entry branches to the cave, which goes on to the stock code while slot 0 is 0. Its header,
+ * 24 bytes before it, gives the stock code, where the slots are, and what bin/livepatch found in this
+ * build: the control session's mutex and the session handle's offsets. */
 static Builder gate_original(Builder entry){
     if(!entry)return 0;
     u16 *p=(u16*)((u32)entry&~1U);
@@ -166,9 +167,11 @@ static Builder gate_original(Builder entry){
     u32 s=(p[0]>>10)&1,j1=(p[1]>>13)&1,j2=(p[1]>>11)&1;
     u32 bits=(s<<24)|((!(j1^s))<<23)|((!(j2^s))<<22)|((p[0]&1023)<<12)|((p[1]&2047)<<1);
     int delta=(int)(bits<<7)>>7;
-    char *gate=(char*)p+4+delta;u32 *header=(u32*)(gate-16);
+    char *gate=(char*)p+4+delta;u32 *header=(u32*)(gate-24);
     int at=(int)header[3];
-    if(header[0]!=0x45564731 || header[1]!=2 || header[2]<16 || header[2]>128 || at>=0 || at<-0x10000)return 0;
+    if(header[0]!=0x45564731 || header[1]!=3 || header[2]<16 || header[2]>128 || at>=0 || at<-0x10000)return 0;
+    if(!header[4] || (header[4]&3) || header[4]>=0x1000000 || (header[5]&3) || header[5]>=0x100)return 0;
+    mutex_offset=header[4];handle_offset=header[5];
     slots=(u32*)((char*)header+at);return (Builder)((u32)(gate+header[2])|1);
 }
 static int identity_bind(void *lib,Builder entry){

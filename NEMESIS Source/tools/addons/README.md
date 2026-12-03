@@ -19,8 +19,12 @@ Sources and tools behind `packages/projection.ev-routing` and `packages/projecti
 `livepatch_addons.c` is projection.carplay-aa's `livepatch.c` with the kinds `ultra` (libCarPlayCore), `session` (libiap2session)
 and `client` (libiap2client), patched as its `recv` kind is: each site by a byte window that matches once (and its exported
 function where it has one), the stock instructions checked, the code in a cave in a new LOAD, its table filled on the unit.
-`session` also adds two zeroed words to the library's writable LOAD (the slots libcarplayev.so sets) and makes entry 33 of
-`iAP2CtlHandleMsgFuncList` (a dead second 0x5202) the 0x4300 entry, whose handler is in the cave.
+`session` also adds two zeroed words to the library's writable LOAD (the slots libcarplayev.so sets), makes entry 33 of
+`iAP2CtlHandleMsgFuncList` (a dead second 0x5202) the 0x4300 entry, whose handler is in the cave, has
+`iAP2ControlIden_InitBeforeCreatePacket` enable the vehicle status group (0x13) through the cave, and puts the control
+session's mutex and the session handle's offsets, read from the stock code, in the cave's header. There is no version
+check: what libcarplayev.so relies on is checked in the library, and a library without it is refused (`session` and
+`client`). `movetest.py` also re-encodes the code's calls into the PLT, so the session kind is tested on moved copies.
 
 | File | Purpose |
 |------|---------|

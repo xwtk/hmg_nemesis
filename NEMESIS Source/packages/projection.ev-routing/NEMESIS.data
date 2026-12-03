@@ -28,8 +28,8 @@ postuninstall=scripts/postun.sh
 ; - The CarPlay theme is named to the iPhone only while carplay_ultra=1 (CarPlay can stay black without Ultra).
 ; - Left out: the mod's iAP bridge experiment (off by default, and EPP has no setting for it).
 ; bin/lp-lib (bin/livepatch, kinds session and client) finds every site in this unit's own library, checks the stock
-; instructions and refuses a library it can't patch, as in projection.carplay-aa. Both libraries must be the exact stock
-; versions EV Routing is made for.
+; instructions and refuses a library it can't patch, as in projection.carplay-aa. What libcarplayev.so needs from them
+; (the control session's mutex, the session handle, the client's session) is checked or found there too.
 ; Native sources: native/; tools/addons (build.py, livepatch/).
 [patch.1]
 target=/system/app/Iap2ServerApp.odex

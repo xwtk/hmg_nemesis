@@ -11,9 +11,11 @@ typedef struct {const Param *table;Lookup lookup;Builder build;Context context;M
 static Api api;
 static void *keys[CONTEXTS];
 static u32 handles[CONTEXTS];
-/* This offset is ABI-specific, independently visible in the stock ARM builder.
- * A verified per-firmware library hash is mandatory before binding this API. */
-#define STOCK_MUTEX_OFFSET 0x45580
+/* From the session cave's header (identity.c): bin/livepatch reads them from the library it patches,
+ * the control session's mutex (iAP2ControlVehicleStatusUpdatesAfterStart) and the handle in a session
+ * (iAP2SessCtrlSendPowerSourceUpdate). */
+static u32 mutex_offset,handle_offset;
+#define STOCK_MUTEX_OFFSET mutex_offset
 int bridge_bind(const Api *a){
     if(!a || !a->table || !a->lookup || !a->build || !a->context || !a->lock || !a->unlock || !a->send)return -10;
     for(u32 i=0;i<CONTEXTS;i++)if(keys[i])return -17;

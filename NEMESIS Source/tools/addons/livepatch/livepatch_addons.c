@@ -283,70 +283,121 @@ static int patch_ultra(struct image *im, uint32_t *s)
 
 /* ---------- session, client: libiap2session, libiap2client ---------- */
 
-/* EV Routing's libcarplayev.so is made for one version of each library, and no reference copy of them is at hand, so
- * the whole stock file must have its md5 (RFC 1321). */
-static int md5_is(const uint8_t *p, uint32_t n, const char *want)
+/* What EV Routing's libcarplayev.so takes from these libraries is checked here, or found and put in the session cave's
+ * header: a library where any of it can't be found is refused, whatever its build. */
+
+/* ThumbExpandImm */
+static uint32_t t32_imm(uint16_t h1, uint16_t h2)
 {
-    static const uint8_t R[16] = {7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21};
-    static const uint32_t K[64] = {
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
-        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
-        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
-        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
-        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
-        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
-        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
-    uint32_t h[4] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476}, pos, i, total = ((n + 8) / 64 + 1) * 64;
-    char s[33];
-    for (pos = 0; pos < total; pos += 64) {
-        uint8_t t[64];
-        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], f, g;
-        for (i = 0; i < 64; i++)
-            t[i] = pos + i < n ? p[pos + i] : pos + i == n ? 0x80 : 0;
-        if (pos + 64 == total) {
-            w32(t + 56, n << 3);
-            w32(t + 60, n >> 29);
-        }
-        for (i = 0; i < 64; i++) {
-            uint32_t r = R[(i / 16) * 4 + (i & 3)];
-            if (i < 16)
-                f = (b & c) | (~b & d), g = i;
-            else if (i < 32)
-                f = (d & b) | (~d & c), g = (5 * i + 1) & 15;
-            else if (i < 48)
-                f = b ^ c ^ d, g = (3 * i + 5) & 15;
-            else
-                f = c ^ (b | ~d), g = (7 * i) & 15;
-            f += a + K[i] + r32(t + 4 * g);
-            a = d;
-            d = c;
-            c = b;
-            b += (f << r) | (f >> (32 - r));
-        }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
+    uint32_t v = ((uint32_t)(h1 >> 10 & 1) << 11) | ((uint32_t)(h2 >> 12 & 7) << 8) | (h2 & 0xff), x, r;
+    if (v >> 10 == 0) {
+        x = v & 0xff;
+        return (v >> 8 & 3) == 0 ? x : (v >> 8 & 3) == 1 ? x * 0x10001u : (v >> 8 & 3) == 2 ? x * 0x1000100u : x * 0x1010101u;
     }
-    for (i = 0; i < 16; i++)
-        snprintf(s + 2 * i, 3, "%02x", (h[i / 4] >> (8 * (i & 3))) & 0xff);
-    return strcmp(s, want) == 0;
+    x = 0x80 | (v & 0x7f);
+    r = v >> 7;
+    return (x >> r) | (x << (32 - r));
 }
 
-#ifndef SESSION_MD5 /* a test build sets its own */
-#define SESSION_MD5 "fc7cb675b46a44bd893a1edc054c5e71"
-#define CLIENT_MD5 "153a97fd6d2c62dc58286aa47c35feb3"
-#endif
+/* add.w rd, rn, #imm (T3, flags not set) */
+static int add_w(const struct image *im, uint32_t at, uint32_t *rd, uint32_t *rn, uint32_t *imm)
+{
+    uint16_t h1 = r16(im->b + at), h2 = r16(im->b + at + 2);
+    if ((h1 & 0xFBF0) != 0xF100 || (h2 & 0x8000))
+        return -1;
+    *rd = h2 >> 8 & 15;
+    *rn = h1 & 15;
+    *imm = t32_imm(h1, h2);
+    return 0;
+}
+
+/* an exported function's code: its address (Thumb bit clear) and size, inside the image */
+static int fn_code(const struct image *im, const char *name, uint32_t *at, uint32_t *size)
+{
+    if (sym_by_name(im, name, at, size) != 0 || !(*at & 1) || *size < 8)
+        return -1;
+    *at &= ~1u;
+    return *at + *size <= im->n ? 0 : -1;
+}
+
+/* the control session's mutex: iAP2ControlVehicleStatusUpdatesAfterStart takes the control session from
+ * iAP2SessionGetControlContext (mov rC, r0), builds rM = rC + a (+ b) with add.w, and pthread_mutex_lock(rM) */
+static int find_mutex(const struct image *im, uint32_t *off)
+{
+    uint32_t fn, sz, ctx, csz, lock, at, t, rc = 16, rm, d, n, imm, adds = 0, ctx_at = 0, lock_at = 0;
+    if (fn_code(im, "iAP2ControlVehicleStatusUpdatesAfterStart", &fn, &sz) != 0 ||
+        fn_code(im, "iAP2SessionGetControlContext", &ctx, &csz) != 0 || find_plt(im, "pthread_mutex_lock", &lock) != 0)
+        return -1;
+    for (at = fn; at + 4 <= fn + sz && !lock_at; at += 2) {
+        uint16_t h1 = r16(im->b + at), h2 = r16(im->b + at + 2);
+        if (!ctx_at && dec_bl(at, h1, h2, 1, &t) == 0 && t == ctx) { /* bl iAP2SessionGetControlContext; mov rC, r0 */
+            uint32_t k;
+            for (k = at + 4; k < at + 12 && k + 2 <= fn + sz && rc == 16; k += 2)
+                if ((r16(im->b + k) & 0xFFF8) == 0x4600)
+                    rc = r16(im->b + k) & 7, ctx_at = k - 4;
+            if (rc == 16)
+                return -1;
+        } else if (ctx_at && dec_bl(at, h1, h2, 2, &t) == 0 && t == lock)
+            lock_at = at;
+    }
+    if (!ctx_at || !lock_at || (r16(im->b + lock_at - 2) & 0xFFC7) != 0x4600) /* mov r0, rM */
+        return -1;
+    rm = r16(im->b + lock_at - 2) >> 3 & 15;
+    *off = 0;
+    for (at = ctx_at + 4; at + 4 <= lock_at; at += 2)
+        if (add_w(im, at, &d, &n, &imm) == 0 && d == rm) {
+            if (n != (adds ? rm : rc))
+                return -1;
+            *off += imm;
+            adds++;
+        }
+    return adds < 1 || adds > 2 || *off & 3 || *off >= 0x1000000 ? -1 : 0;
+}
+
+/* the session handle in a session: iAP2SessCtrlSendPowerSourceUpdate's iAP2SessionGetControlContext(session->handle) */
+static int find_handle(const struct image *im, uint32_t *off)
+{
+    uint32_t fn, sz, ctx, csz, at, t, k;
+    if (fn_code(im, "iAP2SessCtrlSendPowerSourceUpdate", &fn, &sz) != 0 ||
+        fn_code(im, "iAP2SessionGetControlContext", &ctx, &csz) != 0)
+        return -1;
+    for (at = fn; at + 2 <= fn + 16 && at + 2 <= fn + sz; at += 2) {
+        uint16_t h = r16(im->b + at);
+        if ((h & 0xF83F) != 0x6800) /* ldr r0, [r0, #imm] */
+            continue;
+        for (k = at + 2; k <= at + 4 && k + 4 <= fn + sz; k += 2)
+            if (dec_bl(k, r16(im->b + k), r16(im->b + k + 2), 1, &t) == 0 && t == ctx) {
+                *off = (h >> 6 & 31) * 4;
+                return 0;
+            }
+        return -1;
+    }
+    return -1;
+}
+
+/* the relocation type at va (DT_REL), 0 if none */
+static int rel_type(const struct image *im, uint32_t va)
+{
+    uint32_t rel, sz, ro, i;
+    if (dyn_find(im, DT_REL, &rel) || dyn_find(im, DT_RELSZ, &sz) || va_ok(im, rel, &ro) || sz > im->n - ro)
+        return -1;
+    for (i = 0; i + 8 <= sz; i += 8)
+        if (r32(im->b + ro + i) == va)
+            return (int)(r32(im->b + ro + i + 4) & 0xff);
+    return 0;
+}
+
+#define R_ARM_RELATIVE 23
+#define PARAM 24 /* libcarplayev.so's parameter entry */
+#define INIT_FN "_Z38iAP2ControlIden_InitBeforeCreatePacketP20iAP2ControlSession_t"
+#define SUPPORT_FN "iAP2ControlIden_SetSupportFlagCtrlSessMsg"
 
 enum { S_PACKET, S_GROUP13, S_N };
 static const struct site session_sites[S_N] = {
     {"PACKET", -4, "85b00d460646119fddf83c90", "iAP2SessionPacketMakePacketUsingParamListNew", 0},
-    {"GROUP13", 0, "04f58a2000f5ac52d560204604f59224", NULL, 0},
+    /* add.w r0, r4; add.w r2, r0; [str r5, [r2, #12]; mov r0, r4]; add.w r4, r4 */
+    {"GROUP13", 8, "04f5????00f5????d560204604f5????", INIT_FN, 0x1e},
 };
-/* the identification's group 13 (vehicle status) enabled: mov r0, r4; movs r1, #19; movs r2, #1; movs r3, #1; bl ... */
-static const uint8_t GROUP13[26] = {0x20, 0x46, 0x13, 0x21, 0x01, 0x22, 0x01, 0x23, 0xff, 0xf7, 0xe3, 0xfc, 0x20,
-                                    0x46, 0x0e, 0xf0, 0x8c, 0xfb, 0xc4, 0xf8, 0x14, 0x56, 0x38, 0xbd, 0x00, 0xbf};
 
 /* the message handlers {name, id, label, arg, notify, reply}: 33 is a second 0x5202 the dispatcher never reaches */
 #define HANDLERS "iAP2CtlHandleMsgFuncList"
@@ -370,18 +421,27 @@ static int add_words(struct image *im, uint32_t n, uint32_t *va)
 
 static int patch_session(struct image *im, uint32_t *s)
 {
-    uint32_t at, w, h, sz, spare, slots;
-    if (cave_there(im, "eppsession1", SESSION_TABLE + 4))
+    uint32_t at, w, h, sz, spare, slots, mutex, handle, support, v;
+    if (cave_there(im, "eppsession1", SESSION_TABLE + 12))
         return ST_ALREADY;
-    if (!md5_is(im->b, (uint32_t)im->n, SESSION_MD5))
-        return refuse("session", "not the libiap2session it is made for", 0);
     if (locate_sites(im, "session", session_sites, S_N, s) != ST_STOCK)
         return ST_REFUSE;
     if (!bytes_at(im, s[S_PACKET], "2de9f04f")) /* stmdb sp!, {r4-r11, lr} */
         return refuse("session", "not the stock instruction", s[S_PACKET]);
-    if (sym_by_name(im, HANDLERS, &h, &sz) != 0 || sz < (SPARE + 1) * 24 || va_ok(im, h + SPARE * 24, &spare) != 0 ||
+    if (!bytes_at(im, s[S_GROUP13], "d5602046")) /* str r5, [r2, #12]; mov r0, r4 */
+        return refuse("session", "not the stock instructions", s[S_GROUP13]);
+    if (sym_by_name(im, SUPPORT_FN, &support, &sz) != 0 || !(support & 1))
+        return refuse("session", SUPPORT_FN, 0);
+    if (find_mutex(im, &mutex) != 0)
+        return refuse("session", "no control session mutex in iAP2ControlVehicleStatusUpdatesAfterStart", 0);
+    if (find_handle(im, &handle) != 0)
+        return refuse("session", "no session handle in iAP2SessCtrlSendPowerSourceUpdate", 0);
+    if (sym_by_name(im, "iAP2IdenInfoMsgList", &v, &sz) != 0 || sz != 24 * PARAM ||
+        sym_by_name(im, "iAP2VehicleStatusSendList", &v, &sz) != 0 || sz != 12 * PARAM)
+        return refuse("session", "not the parameter lists libcarplayev.so knows", 0);
+    if (sym_by_name(im, HANDLERS, &h, &sz) != 0 || sz % 24 || sz < (SPARE + 1) * 24 || va_ok(im, h + SPARE * 24, &spare) != 0 ||
         r32(im->b + spare - 24 + 4) != 0x5202 || r32(im->b + spare + 4) != 0x5202 || r32(im->b + spare + 12) != 0 ||
-        r32(im->b + spare + 20) != 0)
+        r32(im->b + spare + 20) != 0 || rel_type(im, h + SPARE * 24 + 16) != R_ARM_RELATIVE)
         return refuse("session", "not the stock message handlers", h);
     if (add_words(im, 2, &slots) != 0)
         return refuse("session", "no room for the slots", 0);
@@ -389,12 +449,16 @@ static int patch_session(struct image *im, uint32_t *s)
         return refuse("session", "no room for the cave", 0);
     w = at + SESSION_TABLE;
     w32(im->b + w, s[S_PACKET] + 5 - w);
-    w32(im->b + at + HEADER_AT + 12, slots - (at + HEADER_AT));
-    if (branch_to(im, s[S_PACKET], at + SESSION_AT))
+    w32(im->b + w + 4, support - w);
+    w32(im->b + w + 8, s[S_GROUP13] + 5 - w);
+    w = at + HEADER_AT;
+    w32(im->b + w + 12, slots - w);
+    w32(im->b + w + 16, mutex);
+    w32(im->b + w + 20, handle);
+    if (branch_to(im, s[S_PACKET], at + SESSION_AT) || branch_to(im, s[S_GROUP13], at + GROUP13_AT))
         return refuse("session", "branch out of range", at);
     w32(im->b + spare + 4, AVAILABILITY);
     w32(im->b + spare + 16, (at + AVAILABILITY_AT) | 1); /* R_ARM_RELATIVE: the load base is added */
-    memcpy(im->b + s[S_GROUP13], GROUP13, sizeof GROUP13);
     return ST_STOCK;
 }
 
@@ -402,15 +466,29 @@ static const struct site client_sites[1] = {
     {"FT_VERSION", 0, "8df865604e464ff00309ffe73846????", NULL, 0}, /* strb.w r6, [sp, #0x65] */
 };
 
+/* libcarplayev.so finds a client's session at +0x14: iAP2ClientSendPowerSourceUpdate passes it on from there */
+static int client_session_ok(const struct image *im)
+{
+    uint32_t fn, sz, at, n = 0, imm = 0;
+    if (fn_code(im, "iAP2ClientSendPowerSourceUpdate", &fn, &sz) != 0)
+        return 0;
+    for (at = fn; at + 2 <= fn + sz; at += 2)
+        if ((r16(im->b + at) & 0xF807) == 0x6800) { /* ldr r0, [rN, #imm] */
+            n++;
+            imm = (r16(im->b + at) >> 6 & 31) * 4;
+        }
+    return n == 1 && imm == 0x14;
+}
+
 static int patch_client(struct image *im, uint32_t *s)
 {
     uint32_t at, w;
     if (cave_there(im, "eppclient1", CLIENT_TABLE + 4))
         return ST_ALREADY;
-    if (!md5_is(im->b, (uint32_t)im->n, CLIENT_MD5))
-        return refuse("client", "not the libiap2client it is made for", 0);
     if (locate_sites(im, "client", client_sites, 1, s) != ST_STOCK)
         return ST_REFUSE;
+    if (!client_session_ok(im))
+        return refuse("client", "no session at +0x14 in iAP2ClientSendPowerSourceUpdate", 0);
     if (add_cave(im, client_cave, sizeof client_cave, &at) != 0)
         return refuse("client", "no room for the cave", 0);
     w = at + CLIENT_TABLE;
