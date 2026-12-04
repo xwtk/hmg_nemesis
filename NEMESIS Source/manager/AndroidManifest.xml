@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- HMG's ActivityManager checks GET_TASKS in finishActivity(). -->
     <uses-permission android:name="android.permission.GET_TASKS" />
+    <!-- The shortcut drawer's windows over other apps. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application
         android:label="@string/app_name"
         android:icon="@drawable/ic_launcher"
@@ -64,6 +66,14 @@
         <activity
             android:name=".AdbActivity"
             android:theme="@style/Hkmc" />
+        <activity
+            android:name=".DrawerActivity"
+            android:theme="@style/Hkmc" />
+        <!-- Shortcut drawer: its own process, so a fault there never takes the Manager down. -->
+        <service
+            android:name=".DrawerService"
+            android:process=":drawer"
+            android:exported="false" />
         <service
             android:name=".UpdateService"
             android:exported="false" />

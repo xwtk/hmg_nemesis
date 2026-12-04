@@ -78,6 +78,8 @@ public class SettingsActivity extends Activity {
                 rows.add(new TwoLineAdapter.Row(getString(R.string.disable_selinux),
                         getString(R.string.disable_selinux_sum), "selinux", false));
             }
+            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer),
+                    getString(R.string.drawer_sum), "drawer", false));
             rows.add(new TwoLineAdapter.Row(getString(R.string.check_updates),
                     getString(R.string.title) + " " + Ui.versionName(this), "update", false));
             rows.add(new TwoLineAdapter.Row(getString(R.string.reboot),
@@ -99,9 +101,15 @@ public class SettingsActivity extends Activity {
             if (Portal.useTelematics(this)) checked.add("telematics");
             if (otaBlocked) checked.add("ota");
             if (selinuxOff) checked.add("selinux");
+            if (DrawerService.load(this).on) checked.add("drawer");
             CheckAdapter a = new CheckAdapter(this, rows, checked,
-                    java.util.Arrays.asList("telematics", "ota", "selinux"));
-            a.menus = java.util.Arrays.asList("trigger", "auto");
+                    java.util.Arrays.asList("telematics", "ota", "selinux", "drawer"));
+            a.menus = java.util.Arrays.asList("trigger", "auto", "drawer");
+            a.onBox = new CheckAdapter.OnBox() {
+                public void box(String key) {
+                    toggleDrawer();
+                }
+            };
             lv.setAdapter(a);
         }
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -148,6 +156,8 @@ public class SettingsActivity extends Activity {
                 FirstRun.answer(this, "selinux", "no");
                 runToggle("selinux", "on");
             } else startConfirm("confirm_selinux_off");
+        } else if ("drawer".equals(key)) {
+            startActivity(new Intent(this, DrawerActivity.class));
         } else if ("update".equals(key)) {
             Intent i = new Intent(this, DialogActivity.class);
             i.putExtra("nemesis_mode", "update_check");
@@ -161,6 +171,13 @@ public class SettingsActivity extends Activity {
             i.putExtra("nemesis_mode", "wipe");
             startActivity(i);
         }
+    }
+
+    private void toggleDrawer() {
+        DrawerConfig c = DrawerService.load(this);
+        c.on = !c.on;
+        DrawerService.save(this, c);
+        bindList();
     }
 
     private void startConfirm(String mode) {

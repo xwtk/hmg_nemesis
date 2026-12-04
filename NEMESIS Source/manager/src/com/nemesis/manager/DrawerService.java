@@ -1,0 +1,379 @@
+package com.nemesis.manager;
+
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.PixelFormat;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.Looper;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Shortcut drawer: a pull area along a screen edge (DrawerStrip) and the card it pulls out (DrawerShade). */
+public class DrawerService extends Service implements DrawerShade.Host, DrawerStrip.Puller {
+    private static final String PREFS = "drawer", KEY = "config";
+    private static final int TYPE = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
+    private static final int AREA_DP = 16;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private HandlerThread ioThread;
+    private Handler io;
+    private WindowManager wm;
+    private DrawerStrip strip;
+    private WindowManager.LayoutParams stripLp;
+    private boolean stripAdded, stripBlocked;
+    private DrawerShade shade;
+    private WindowManager.LayoutParams shadeLp;
+    private boolean shadeAdded, shadeShown, primed;
+    private DrawerConfig config;
+    /** id to {id, name, favicon, desc}; null until pkg-list has answered. */
+    private Map<String, String[]> pkgs;
+    private String applied;
+    private boolean running, listing;
+
+    private final Runnable idle = new Runnable() {
+        public void run() {
+            shade.closeNow();
+        }
+    };
+
+    private final BroadcastReceiver sys = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (shadeShown) shade.snapClosed();
+        }
+    };
+
+    static DrawerConfig load(Context c) {
+        return DrawerConfig.parse(prefs(c).getString(KEY, null));
+    }
+
+    static void save(Context c, DrawerConfig cfg) {
+        prefs(c).edit().putString(KEY, cfg.format()).commit();
+        sync(c);
+    }
+
+    /** Starts or stops the service to match the settings, which go in the intent:
+     *  KitKat's MODE_MULTI_PROCESS can miss a second save within the same second. */
+    static void sync(Context c) {
+        try {
+            DrawerConfig cfg = load(c);
+            Intent i = new Intent(c, DrawerService.class);
+            if (cfg.on) c.startService(i.putExtra(KEY, cfg.format()));
+            else c.stopService(i);
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "sync: " + t);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS);
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        CrashLog.install(this);
+        running = true;
+        ioThread = new HandlerThread("drawer-io", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        ioThread.start();
+        io = new Handler(ioThread.getLooper());
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        shade = new DrawerShade(this, this);
+        strip = new DrawerStrip(this, this);
+        IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(AutoLaunch.ACTION_SCREEN_OFF);
+        registerReceiver(sys, f);
+        config = load(this);
+        CrashLog.note("drawer.log", "started");
+        apply();
+        listPackages();
+    }
+
+    @Override
+    public int onStartCommand(Intent i, int flags, int id) {
+        String text = i == null ? null : i.getStringExtra(KEY);
+        if (text != null) config = DrawerConfig.parse(text);
+        if (!config.on) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        // Also when a window was refused: each start (screen on, ANDROID_UP) tries again.
+        if (!config.format().equals(applied) || !shadeAdded || !stripAdded) apply();
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        try {
+            unregisterReceiver(sys);
+        } catch (Throwable ignored) {
+        }
+        main.removeCallbacks(idle);
+        removeStrip();
+        removeShade();
+        ioThread.quit();
+        CrashLog.note("drawer.log", "stopped");
+        super.onDestroy();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        apply();
+    }
+
+    @Override
+    public IBinder onBind(Intent i) {
+        return null;
+    }
+
+    private void listPackages() {
+        if (listing) return;
+        listing = true;
+        io.post(new Runnable() {
+            public void run() {
+                final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
+                try {
+                    for (String[] p : Stubs.packages(null)) next.put(p[0], p);
+                } catch (Throwable t) {
+                    CrashLog.note("drawer.log", "pkg-list: " + t);
+                }
+                main.post(new Runnable() {
+                    public void run() {
+                        listing = false;
+                        // An empty answer while NEMESIS starts up keeps the tiles; the next pull asks again.
+                        if (!running || pkgs != null && (next.isEmpty() || same(pkgs, next))) return;
+                        pkgs = next;
+                        apply();
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean same(Map<String, String[]> a, Map<String, String[]> b) {
+        for (String id : config.shortcuts) {
+            if (!Arrays.equals(a.get(id), b.get(id))) return false;
+        }
+        return true;
+    }
+
+    private void apply() {
+        if (!running) return;
+        applied = config.format();
+        if (!config.on) {
+            removeStrip();
+            removeShade();
+            return;
+        }
+        List<String[]> shown = new ArrayList<String[]>();
+        if (pkgs != null) for (String id : config.shortcuts) if (pkgs.containsKey(id)) shown.add(pkgs.get(id));
+        if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
+        boolean listed = pkgs != null && !pkgs.isEmpty();
+        shade.fill(shown, listed || config.shortcuts.isEmpty() ? R.string.drawer_empty : R.string.loading,
+                config.area, config.bottom());
+        addShade();
+        placeStrip();
+    }
+
+    private void addShade() {
+        if (shadeAdded || !running || !config.on) return;
+        shadeLp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, TYPE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        shadeLp.gravity = Gravity.TOP | Gravity.LEFT;
+        shadeLp.setTitle("NemesisDrawer");
+        shade.setVisibility(View.GONE);
+        try {
+            wm.addView(shade, shadeLp);
+            shadeAdded = true;
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "window refused: " + t);
+        }
+    }
+
+    /** GONE frees the window's surface; VISIBLE at the finger's down gets one ready before the pull. */
+    private void showShade(boolean touchable) {
+        if (!shadeAdded) return;
+        if (!shadeShown) {
+            shadeShown = true;
+            shade.setVisibility(View.VISIBLE);
+        }
+        if (!touchable || (shadeLp.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0) return;
+        shadeLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        update(shade, shadeLp);
+    }
+
+    private void hideShade() {
+        primed = false;
+        if (!shadeAdded || !shadeShown) return;
+        shadeShown = false;
+        shade.setVisibility(View.GONE);
+        if ((shadeLp.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) return;
+        shadeLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        update(shade, shadeLp);
+    }
+
+    private void removeShade() {
+        if (!shadeAdded) return;
+        shadeShown = false;
+        shade.setVisibility(View.GONE);
+        try {
+            wm.removeViewImmediate(shade);
+        } catch (Throwable ignored) {
+        }
+        shadeAdded = false;
+    }
+
+    /** The pull area lies over the open card, so it lets touches through until the card closes. */
+    private void stripTouchable(boolean yes) {
+        stripBlocked = !yes;
+        if (stripLp == null || !stripAdded) return;
+        if (yes) stripLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else stripLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        update(strip, stripLp);
+    }
+
+    private void update(View v, WindowManager.LayoutParams lp) {
+        try {
+            wm.updateViewLayout(v, lp);
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "window update: " + t);
+        }
+    }
+
+    private void placeStrip() {
+        if (!running || !shadeAdded) {
+            removeStrip();
+            return;
+        }
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int w = "full".equals(config.area) ? WindowManager.LayoutParams.MATCH_PARENT : Math.round(dm.widthPixels / 3f);
+        if (stripLp == null) {
+            stripLp = new WindowManager.LayoutParams(w, 0, TYPE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            stripLp.setTitle("NemesisDrawerPullArea");
+        }
+        stripLp.width = w;
+        stripLp.height = Ui.dp(this, AREA_DP);
+        stripLp.gravity = (config.bottom() ? Gravity.BOTTOM : Gravity.TOP)
+                | ("left".equals(config.area) ? Gravity.LEFT : "right".equals(config.area) ? Gravity.RIGHT : Gravity.CENTER_HORIZONTAL);
+        if (stripBlocked) stripLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else stripLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        strip.setHandle(config.handle);
+        strip.setEdge(config.bottom());
+        try {
+            if (stripAdded) {
+                wm.updateViewLayout(strip, stripLp);
+            } else {
+                wm.addView(strip, stripLp);
+                stripAdded = true;
+            }
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "window refused: " + t);
+        }
+    }
+
+    private void removeStrip() {
+        if (!stripAdded) return;
+        try {
+            wm.removeViewImmediate(strip);
+        } catch (Throwable ignored) {
+        }
+        stripAdded = false;
+    }
+
+    public void down() {
+        if (shadeShown) return;
+        showShade(false);
+        primed = shadeShown;
+    }
+
+    /** Hides only what down() showed: not a card still settling from the last pull. */
+    public void up() {
+        if (primed) hideShade();
+    }
+
+    public void begin() {
+        primed = false;
+        main.removeCallbacks(idle);
+        showShade(true);
+        listPackages();
+    }
+
+    public void drag(float y) {
+        if (shadeShown) shade.dragTo(y);
+    }
+
+    public void end(float vy) {
+        if (shadeShown) shade.release(vy);
+    }
+
+    public void open(String id) {
+        shade.closeNow();
+        launch(getApplicationContext(), id);
+    }
+
+    /** A tile: the package's launch entry, as Launch in the Manager does. A message from pkg-launch is shown. */
+    static void launch(final Context app, final String id) {
+        new Thread(new Runnable() {
+            public void run() {
+                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
+                if (text.length() == 0) return;
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    public void run() {
+                        android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    public void settings() {
+        shade.closeNow();
+        try {
+            startActivity(new Intent(this, DrawerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "settings: " + t);
+        }
+    }
+
+    public void opened() {
+        stripTouchable(false);
+        touched();
+    }
+
+    public void touched() {
+        main.removeCallbacks(idle);
+        if (shadeShown && config.close > 0) main.postDelayed(idle, config.close * 1000L);
+    }
+
+    public void closed() {
+        main.removeCallbacks(idle);
+        hideShade();
+        stripTouchable(true);
+    }
+}

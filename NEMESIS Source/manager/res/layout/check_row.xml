@@ -8,8 +8,16 @@
     android:paddingRight="22dp"
     android:paddingTop="8dp"
     android:paddingBottom="8dp"
+    android:clipToPadding="false"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
+    <ImageView
+        android:id="@+id/row_icon"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
+        android:layout_marginRight="14dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp" />
     <LinearLayout
         android:orientation="vertical"
         android:layout_width="0dp"
@@ -29,6 +37,47 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp" />
     </LinearLayout>
+    <!-- Move up and down (CheckAdapter.onMove): the › of menu rows, turned. Side by side and the
+         row's full height, padding included, so a tap that just misses one does not untick the row. -->
+    <FrameLayout
+        android:id="@+id/row_up"
+        android:background="@drawable/co_list_selector"
+        android:contentDescription="@string/move_up"
+        android:visibility="gone"
+        android:layout_marginTop="-8dp"
+        android:layout_marginBottom="-8dp"
+        android:layout_width="64dp"
+        android:layout_height="match_parent">
+        <TextView
+            android:text="›"
+            android:textSize="40sp"
+            android:textColor="@color/list_title"
+            android:includeFontPadding="false"
+            android:rotation="-90"
+            android:layout_gravity="center"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/row_down"
+        android:background="@drawable/co_list_selector"
+        android:contentDescription="@string/move_down"
+        android:visibility="gone"
+        android:layout_marginTop="-8dp"
+        android:layout_marginBottom="-8dp"
+        android:layout_marginRight="8dp"
+        android:layout_width="64dp"
+        android:layout_height="match_parent">
+        <TextView
+            android:text="›"
+            android:textSize="40sp"
+            android:textColor="@color/list_title"
+            android:includeFontPadding="false"
+            android:rotation="90"
+            android:layout_gravity="center"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </FrameLayout>
     <ImageView
         android:id="@+id/row_check"
         android:src="@drawable/ic_checkbox_off"
