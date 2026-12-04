@@ -30,6 +30,7 @@ public class UpdateService extends IntentService {
         try {
             if (ACTION_ANDROID_UP.equals(intent.getAction())) {
                 AutoLaunch.run(this);
+                Stubs.removeAll(this);
                 // Interrupted work comes first; the questions then wait for this version's next boot.
                 if (!askResume() && openFirstRun()) {
                     // The update popup would take the question's place; the next tick checks.

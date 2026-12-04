@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
-/** The one-time questions (block OTA, disable SELinux, show in launcher): asked one after another, each until
+/** The one-time questions (block OTA, disable SELinux): asked one after another, each until
  *  it is answered once, here or in Settings. Every answer ends on the same note that Settings
  *  can change it, then the next question follows. The first Android-up on a new install or version
  *  opens the Manager with them (UpdateService); otherwise they wait until the Manager is opened. */
@@ -23,7 +23,6 @@ final class FirstRun {
     private static final String[][] ASKS = {
             {"ota", "confirm_ota_block"},
             {"selinux", "confirm_selinux_off"},
-            {"launcher", "confirm_launcher"},
     };
 
     private static volatile boolean busy;
@@ -51,10 +50,6 @@ final class FirstRun {
             // Settings shows the toggle only on a unit that boots enforcing.
             if (!"enforcing".equals(Cli.run("selinux", "cmdline").trim())) return false;
             if (!"off".equals(Cli.run("selinux", "status").trim())) return true;
-        } else if ("launcher".equals(key)) {
-            // Settings shows the option only on a unit with the stock launcher and no real market app.
-            if (!Stubs.supported(c)) return false;
-            if (!Stubs.on(c)) return true;
         } else {
             return false;
         }

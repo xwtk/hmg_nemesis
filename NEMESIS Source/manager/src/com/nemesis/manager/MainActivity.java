@@ -226,8 +226,8 @@ public class MainActivity extends Activity {
                         lv.setAdapter(new TwoLineAdapter(MainActivity.this, packages, true));
                     }
                 });
-                // After the list shows: new packages get a launcher stub unless hidden, removed ones lose it.
-                Stubs.sync(getApplicationContext(), out);
+                // After the list shows: launcher stubs from a 1.17.3 test build go.
+                Stubs.removeAll(getApplicationContext());
             }
         }).start();
     }
