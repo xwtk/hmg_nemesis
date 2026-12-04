@@ -151,22 +151,37 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         io.post(new Runnable() {
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
+                boolean ok = false;
                 try {
-                    for (String[] p : Stubs.packages(null)) next.put(p[0], p);
+                    String out = Cli.run("pkg-list");
+                    ok = answered(out);
+                    for (String[] p : Stubs.packages(out == null ? "" : out)) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
+                final boolean read = ok;
                 main.post(new Runnable() {
                     public void run() {
                         listing = false;
-                        // An empty answer while NEMESIS starts up keeps the tiles; the next pull asks again.
-                        if (!running || pkgs != null && (next.isEmpty() || same(pkgs, next))) return;
+                        // A failed read (NEMESIS still starting) keeps what is shown; the next pull asks again.
+                        // An answer with nothing to open is applied: the last package went.
+                        if (!running || !read || pkgs != null && same(pkgs, next)) return;
                         pkgs = next;
                         apply();
                     }
                 });
             }
         });
+    }
+
+    /** pkg-list always lists NEMESIS's locked core packages, so no row at all is a failed read, not a
+     *  unit with nothing to open (as PackageActivity.parseList). */
+    static boolean answered(String pkgList) {
+        if (pkgList != null) for (String l : pkgList.split("\n")) {
+            l = l.trim();
+            if (!l.startsWith("nemesis:") && l.split("\\|", -1).length >= 3) return true;
+        }
+        return false;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {
@@ -187,7 +202,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         List<String[]> shown = new ArrayList<String[]>();
         if (pkgs != null) for (String id : config.shortcuts) if (pkgs.containsKey(id)) shown.add(pkgs.get(id));
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
-        boolean listed = pkgs != null && !pkgs.isEmpty();
+        boolean listed = pkgs != null;
         shade.fill(shown, listed || config.shortcuts.isEmpty() ? R.string.drawer_empty : R.string.loading,
                 config.area, config.bottom());
         addShade();

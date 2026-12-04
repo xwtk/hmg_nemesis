@@ -52,6 +52,14 @@ public class DrawerActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        // The drawer's gear (no page) found a subpage left open on top (CLEAR_TOP | SINGLE_TOP): close
+        // it, so the drawer's own page under it shows, and Back still leads where it did.
+        if (page != null && i.getStringExtra(PAGE) == null) finish();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         bind();
