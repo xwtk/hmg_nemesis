@@ -150,9 +150,9 @@
     <string name="drawer_part_left">left third</string>
     <string name="drawer_part_right">right third</string>
     <string name="drawer_part_full">whole edge</string>
-    <string name="drawer_handle">Show where to pull</string>
-    <string name="drawer_handle_sum">A faint bar marks the pull area.</string>
-    <string name="drawer_close">Close by itself</string>
+    <string name="drawer_handle">Pull Indicator</string>
+    <string name="drawer_handle_sum">When enabled, a faint indicator will appear in the selected region.</string>
+    <string name="drawer_close">Auto-Dismiss</string>
     <string name="drawer_close_after">After %d seconds</string>
     <string name="drawer_close_never">Never</string>
     <string name="adb">ADB</string>

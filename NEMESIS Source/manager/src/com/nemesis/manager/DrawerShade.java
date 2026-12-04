@@ -6,6 +6,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -36,8 +37,9 @@ final class DrawerShade extends FrameLayout {
     }
 
     private static final int CARD = 0xF51A1D1E, LINE = 0xFF3A4347, MUTED = 0xFF62797F;
-    /** MainActivity.iconCell at three quarters. */
-    static final int TILE_W = 153, TILE_H = 125;
+    /** MainActivity.iconCell at three quarters (153x125 dp, PLATE_H), and 13 dp more below the plate
+     *  behind the icon, so the label clears it. */
+    static final int TILE_W = 153, PLATE_H = 125, TILE_H = 138;
     private static final int CARD_MIN_DP = 560, CARD_MAX_DP = 1000;
     private static final float FLING_DP = 500;
     private static final float SCRIM = 0.55f;
@@ -183,7 +185,11 @@ final class DrawerShade extends FrameLayout {
     private View tile(final String[] p) {
         Context c = getContext();
         FrameLayout t = new FrameLayout(c);
-        t.setBackgroundResource(R.drawable.home_tile);
+        // The home tile's image (its plate ends 79 dp down) only in the top PLATE_H, so the plate stays
+        // square; pressed still lights it. The inset is not padding: that would clip the label's foot.
+        t.setBackgroundDrawable(new InsetDrawable(c.getResources().getDrawable(R.drawable.home_tile),
+                0, 0, 0, Ui.dp(c, TILE_H - PLATE_H)));
+        t.setPadding(0, 0, 0, 0);
         t.setClickable(true);
         t.setContentDescription(p[1]);
         ImageView icon = new ImageView(c);
@@ -202,8 +208,9 @@ final class DrawerShade extends FrameLayout {
         label.setIncludeFontPadding(false);
         label.setLineSpacing(-Ui.dp(c, 2), 1);
         label.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
-        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, 51), Gravity.TOP);
-        lp.topMargin = Ui.dp(c, 73);
+        // 8 dp below the plate, with the home label's room for two lines (51 dp) to the tile's foot.
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, TILE_H - 87), Gravity.TOP);
+        lp.topMargin = Ui.dp(c, 87);
         t.addView(label, lp);
         t.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
