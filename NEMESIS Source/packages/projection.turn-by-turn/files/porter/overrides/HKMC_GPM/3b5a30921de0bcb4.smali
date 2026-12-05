@@ -1,6 +1,10 @@
-# Lcom/google/android/projection/service/GalConnectionSession$4;->onNextTurnDistance(IIII)V (from ceev_can_250818); TBT gate
+# Lcom/google/android/projection/service/GalConnectionSession$4;->onNextTurnDistance(IIII)V (from ceev_can_250818); Nav.trip, TBT gate
 .method public onNextTurnDistance(IIII)V
 .registers 8
+    and-int/lit16 v0, p4, 0x100
+    if-eqz v0, :epp_nav_done
+    invoke-static {p1, p2, p4}, Lepp/Nav;->trip(III)V
+    :epp_nav_done
     invoke-static {}, Lepp/Gate;->tbt()Z
     move-result v0
     if-nez v0, :epp_tbt_on

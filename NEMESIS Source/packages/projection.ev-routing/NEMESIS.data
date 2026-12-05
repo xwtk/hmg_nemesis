@@ -3,13 +3,14 @@ version=1.3
 id=projection.ev-routing
 name=EV Routing
 type=application
-package-version=1.0.0
+package-version=1.1.0
 short-desc="Battery and charging stops in Apple Maps and Google Maps."
 detailed-desc="EV Routing:
 - The car's battery level in Apple Maps (CarPlay) and Google Maps (Android Auto)
 - Charging stops planned on the route
+- The battery warms up on the way to a fast charger (Apple Maps; Google Maps needs Turn-by-Turn too)
 Turn it on or off in the EPP app. Made for the Ioniq 6."
-changelog="First version: EV Routing 0.4.3 on the projection packages."
+changelog="Warms the battery for a fast charger (Apple Maps, Google Maps)."
 os=any
 models=any
 depends=usb-handler@>=1.17.3,enhanced.projection@>=4.0.0,projection.carplay-aa@>=1.0.0
@@ -22,8 +23,25 @@ postuninstall=scripts/postun.sh
 ; /data/nemesis/epp/settings once, when Iap2ServerApp starts; off, every call returns at once.
 ; - Iap2: ports on projection.carplay-aa's and projection.turn-by-turn's output and edits none of the methods they
 ;   edit: Iap2SvcManager.onCreate (boot), Iap2Service.onBind / onStartCommand (they run after onCreate) and
-;   onDestroy, Iap2InitInformationMsg.writeToParcel / updateEaNativeScenario (they run after checkSupportsFeatures).
+;   onDestroy, Iap2InitInformationMsg.writeToParcel / updateEaNativeScenario (they run after checkSupportsFeatures),
+;   Iap2Service$2.Iap2SvcStartRouteGuidanceUpdate (the count before it is written, and the two items per component) and
+;   Iap2SvcStopRouteGuidanceUpdate, Iap2HandleNoti.sendEventToNotiHandler (the RouteGuidanceUpdate).
 ; - libiap2session: a cave that calls libcarplayev.so's packet builder and 0x4300 handler once it sets them (stock until then), and the vehicle status group.
+;   Automatic battery preconditioning (setting ev_precondition, default on, read once with ev_routing; it has no switch in the
+;   EPP app yet): the StartRouteGuidanceUpdate the app sends carries void parameters 4 and 5 (Ev.rgCount / rgParams), so a
+;   6-entry copy of iAP2StartSetRouteGuidanceControl takes them (the cave makes the copy in the slots' data; its three literals
+;   and counts are changed), and the parameters 22-26 the RouteGuidanceUpdate parser skips go to libcarplayev.so (slot 2, set by
+;   Ev.created only when it is on; the cave runs the stock log line alone while it is 0). Ev.noti reads the RouteGuidanceUpdate
+;   (what 0x78) for the state, time and distance, and epp.ev.Precondition (shared with Android Auto) tells the car "routed to a
+;   charging station" when the next stop is a DC charger. Stops: guidance ends, StopRouteGuidanceUpdate, the phone leaves, the
+;   service ends, ev_precondition off. With either setting off the app adds no parameter and slot 2 stays 0.
+;   Android Auto (Google Maps), the same Precondition: projection.carplay-aa's receiver patch marks a trip call (units bit 0x10000) while
+;   Google Maps' next stop is a DC charger above 50 kW (its NavigationState destinations[0] field 2, power in W);
+;   projection.turn-by-turn's GPM overrides keep the trip and the status in epp.Nav; epp.ev.Aa (HKMC_GPM) reads epp.Nav by
+;   reflection every 3 s and calls Precondition.update(..., "aa"), or stop when the status is inactive or the last trip is over 60 s
+;   old, and when the session ends. It needs Turn-by-Turn installed and on: with no epp.Nav in the app it is unavailable (one log
+;   line). Only a soft link: projection.turn-by-turn isn't in depends. Needs ev_routing and ev_precondition on, not the energy model's
+;   library patch below.
 ; - libiap2client: file transfer session version 2 while EV Routing is loaded (state/egmp-carplay-ev-routing).
 ; - The CarPlay theme is named to the iPhone only while carplay_ultra=1 (CarPlay can stay black without Ultra).
 ; - Left out: the mod's iAP bridge experiment (off by default, and EPP has no setting for it).

@@ -1,6 +1,7 @@
-# Lcom/google/android/projection/service/GalConnectionSession$4;->onStatus(I)V (from ceev_can_250818; TBT gate)
+# Lcom/google/android/projection/service/GalConnectionSession$4;->onStatus(I)V (from ceev_can_250818; Nav.status, TBT gate)
 .method public onStatus(I)V
     .registers 5
+    invoke-static {p1}, Lepp/Nav;->status(I)V
     invoke-static {}, Lepp/Gate;->tbt()Z
     move-result v0
     if-nez v0, :epp_tbt_on

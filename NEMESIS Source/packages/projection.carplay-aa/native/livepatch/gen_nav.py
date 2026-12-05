@@ -2,6 +2,8 @@
 the reference windows locate.py matches in the 260507 EV6 libautoreceiver.
 
 usage: python3 -I gen_nav.py <ref.so> <out.h>
+       python3 -I gen_nav.py --cave-only <nav_gen.h>   (relink the cave into an existing header; the reference
+                                                         windows are kept, so no stock library is needed)
 The cave is position independent: linking it at two addresses gives the same bytes, and only the
 20-byte table (target - table) depends on the build, so livepatch fills it on the unit.
 """
@@ -11,9 +13,13 @@ sys.path.insert(0, HERE)
 import locate
 import patch_nav_bridge as P
 
-ref_path, out_path = sys.argv[1:3]
-ref = open(ref_path, "rb").read()
-rs = locate.syms(ref_path)
+CAVE_ONLY = sys.argv[1] == "--cave-only"
+if CAVE_ONLY:
+    out_path = sys.argv[2]
+else:
+    ref_path, out_path = sys.argv[1:3]
+    ref = open(ref_path, "rb").read()
+    rs = locate.syms(ref_path)
 
 blob, sh_addr, _, syms = P.link_cave(0x1C4120)
 blob2, sh_addr2, _, _ = P.link_cave(0x2C4120)
@@ -21,12 +27,26 @@ assert blob == blob2, "cave is not position independent"
 assert syms["cave_entry"] == sh_addr
 table = syms["table"] - sh_addr
 assert blob[table + 20:table + 31] == b"navbridge1\0" and blob[table:table + 20] == bytes(20)
+assert blob[table + 31:table + 36] == bytes(5), "state word at table + 32"
 nav_fn = (syms["nav_bridge"] & ~1) - sh_addr
 
 
 def arr(name, b):
     rows = [", ".join(f"0x{x:02x}" for x in b[i:i + 16]) for i in range(0, len(b), 16)]
     return f"static const uint8_t {name}[{len(b)}] = {{\n    " + ",\n    ".join(rows) + "\n};\n"
+
+
+if CAVE_ONLY:
+    import re
+    h = open(out_path).read()
+    h, n1 = re.subn(r"#define NAV_TABLE_OFF \d+\n#define NAV_FN_OFF \d+\n",
+                    "#define NAV_TABLE_OFF %d\n#define NAV_FN_OFF %d\n" % (table, nav_fn), h)
+    h, n2 = re.subn(r"static const uint8_t nav_cave\[\d+\] = \{.*?\n\};\n", lambda m: arr("nav_cave", blob), h,
+                    flags=re.S)
+    assert n1 == 1 and n2 == 1
+    open(out_path, "w").write(h)
+    print(out_path, "cave", len(blob), "table", table, "nav_bridge", nav_fn)
+    sys.exit(0)
 
 
 def count(pat):

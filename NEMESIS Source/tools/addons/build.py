@@ -27,7 +27,10 @@ EV, AA, UL = "Lepp/ev/Ev;->", "Lepp/ev/Aa;->", "Lepp/ultra/Ultra;->"
 THIS = "    invoke-static/range {p0 .. p0}, "   # reaches p0 in any method without a free register
 NONE = "    invoke-static {}, "
 I2, DP = "com/tcc/iap2server/", "com/daudio/app/dipo/telechips/CarPlayService"
-# class, method, call, "first" or "return" (before each return-void). None is a method the projection.* packages edit.
+# class, method, call, "first", "return" (before each return-void) or "at:<label>" (before the first instruction after that
+# label, as ":cond_7a": the call may be several lines, and may rewrite a register). None is a method the projection.* packages edit.
+START = I2 + "Iap2Service$2"
+STARTRG = "Iap2SvcStartRouteGuidanceUpdate([Ljava/lang/String;ZZ)Z"
 PACKS = {
     "ev": ("projection.ev-routing", "Iap2ServerApp", [
         (I2 + "Iap2SvcManager", "onCreate()V", THIS + EV + "boot(Landroid/content/Context;)V", "first"),
@@ -36,6 +39,13 @@ PACKS = {
         (I2 + "Iap2Service", "onDestroy()V", NONE + EV + "destroyed()V", "first"),
         (I2 + "Iap2InitInformationMsg", "writeToParcel(Landroid/os/Parcel;I)V", NONE + EV + "groups()V", "first"),
         (I2 + "Iap2InitInformationMsg", "updateEaNativeScenario()V", NONE + EV + "groups()V", "first"),
+        # automatic battery preconditioning (CarPlay): StartRouteGuidanceUpdate gets void parameters 4 and 5 for each component
+        # (v4 is the item count, v0 the parcel, p2 and p3 the flags of parameters 1 and 2), the RouteGuidanceUpdate (0x78) is read,
+        # and StopRouteGuidanceUpdate ends it
+        (START, STARTRG, "    invoke-static {v4, p2, p3}, " + EV + "rgCount(IZZ)I\n\n    move-result v4", "at::cond_7a"),
+        (START, STARTRG, "    invoke-static {v0}, " + EV + "rgParams(Landroid/os/Parcel;)V", "at::cond_ae"),
+        (START, "Iap2SvcStopRouteGuidanceUpdate([Ljava/lang/String;)Z", NONE + EV + "rgStopped()V", "first"),
+        (I2 + "Iap2HandleNoti", "sendEventToNotiHandler(IIILjava/lang/Object;)V", "    invoke-static/range {p1 .. p4}, " + EV + "noti(IIILjava/lang/Object;)V", "first"),
     ]),
     # p4 sensors, p6 fuel types, p7 EV connectors
     "aa": ("projection.ev-routing", "HKMC_GPM", [
@@ -54,7 +64,7 @@ PACKS = {
 # classes in files/porter; the glue (native/ev, native/ultra) is built with BUILD_TOOLS, --release, API 17
 MOD = {"ev": ("7", "34.0.0", "--debug", "18"), "aa": ("7", "34.0.0", "--debug", "18"), "ultra": ("8", "36.0.0", "--release", "19")}
 # aa shares ev's sources: the classes that go in HKMC_GPM (with their inner classes)
-ONLY = {"aa": ("epp/ev/Aa", "epp/ev/AaModel", "epp/ev/Mod", "epp/ev/Profile", "org/egmp/carplay/ev/app/VehicleSource",
+ONLY = {"aa": ("epp/ev/Aa", "epp/ev/AaModel", "epp/ev/Mod", "epp/ev/Precondition", "epp/ev/Profile", "org/egmp/carplay/ev/app/VehicleSource",
                "org/egmp/carplay/ev/app/Calibration", "org/egmp/carplay/ev/app/RoadModel")}
 # compile-only signatures of the head unit's classes the mods call (not packaged)
 STUBS = os.path.join(HERE, "stubs")
@@ -70,7 +80,17 @@ def edit(path, key, call, where):
     assert m, key
     body = m.group(2)
     assert call not in body, key + ": already there"
-    if where == "return":
+    if where.startswith("at:"):
+        lines = body.split("\n")
+        at = [i for i, l in enumerate(lines) if l.strip() == where[3:]]
+        assert len(at) == 1, key + ": " + where[3:]
+        i = at[0] + 1
+        while not lines[i].strip() or lines[i].strip().startswith((":", ".line")):
+            i += 1
+        assert not lines[i].strip().startswith("."), key + ": " + lines[i]
+        lines[i:i] = call.split("\n") + [""]
+        body = "\n".join(lines)
+    elif where == "return":
         for l in body.split("\n"):  # the call passes p0: nothing may have written it
             w = l.split()
             assert not (len(w) > 1 and w[1].rstrip(",") == "p0" and re.match(r"(move|const|new-|iget|sget|aget|.*-to-|.*/2addr|add|sub|mul|div)", w[0])), key + ": " + l

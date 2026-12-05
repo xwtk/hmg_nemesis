@@ -1,11 +1,13 @@
 package epp.ev;
 
 import android.content.Context;
+import android.os.SystemClock;
 
 import com.google.android.projection.protocol.SensorSource;
 
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 
 import org.egmp.carplay.ev.app.VehicleSource;
@@ -15,6 +17,11 @@ import org.egmp.carplay.ev.app.VehicleSource;
  * VehicleSource, profile and learning as CarPlay's; the message differs (AaModel), and the scale is the faster roads' one. The head unit says it is
  * electric, offers the energy model sensor and sends the model while the phone is connected. All of it needs
  * bin/livepatch's kind aa in libautoreceiver_infobank: without its marker nothing is announced.
+ *
+ * Automatic battery preconditioning (Precondition, shared with CarPlay) reads what projection.turn-by-turn's epp.Nav holds,
+ * by reflection: the trip to the next stop, whether that stop is a DC fast charger (the receiver sets a units bit from Google
+ * Maps' NavigationState), and the navigation status. Without Turn-by-Turn (no epp.Nav in this app) it is simply unavailable.
+ * It needs ev_routing and ev_precondition on; not the energy model's library patch.
  */
 public final class Aa {
     static final int SENSOR_ENERGY_MODEL = 23, FUEL_ELECTRIC = 10, CONNECTOR_J1772 = 1, CONNECTOR_CCS1 = 4;
@@ -22,8 +29,13 @@ public final class Aa {
     /** what livepatch leaves in the library (livepatch_addons.c AA_MARKER) */
     static final byte[] MARKER = {'e', 'p', 'p', 'a', 'a', 'e', 'v', '1'};
     static final long FIRST_MS = 10000, POLL_MS = 5000, REPEAT_MS = 60000;
+    /** the nav watcher's period, and how long a trip stays good: Google Maps sends one about every second */
+    static final long NAV_MS = 3000, TRIP_STALE_MS = 60000;
+    static final int STATUS_INACTIVE = 2;
     private static Boolean ready;
     private static Sender sender;
+    private static Watcher watcher;
+    private static Precondition precondition;
 
     private Aa() {}
 
@@ -45,6 +57,7 @@ public final class Aa {
 
     /** SensorSource.init */
     public static synchronized void started(Object source) {
+        startWatcher(source);
         if (!ready()) return;
         if (sender != null) sender.end();
         sender = new Sender((SensorSource) source);
@@ -53,9 +66,41 @@ public final class Aa {
 
     /** SensorSource.shutdown: returns once no send is running, as the native object goes next */
     public static synchronized void stopped(Object source) {
+        if (watcher != null && watcher.source == source) {
+            watcher.end();
+            watcher = null;
+            if (precondition != null) {
+                precondition.stop("Android Auto ended");
+                precondition.close();
+            }
+        }
         if (sender == null || sender.source != source) return;
         sender.end();
         sender = null;
+    }
+
+    private static void startWatcher(Object source) {
+        if (watcher != null) {
+            watcher.end();
+            watcher = null;
+        }
+        try {
+            Mod m = new Mod(app());
+            if (!Mod.on("ev_routing", true) || !Mod.precondition()) return;
+            Class<?> nav = null;
+            try {
+                nav = Class.forName("epp.Nav");
+            } catch (ClassNotFoundException e) {
+                m.log("Android Auto: battery preconditioning isn't available (it needs Turn-by-Turn)");
+                return;
+            }
+            if (precondition == null) precondition = Precondition.create(m);
+            watcher = new Watcher(source, nav, precondition, m);
+            watcher.start();
+            m.log("Android Auto: battery preconditioning is on");
+        } catch (Throwable t) {
+            android.util.Log.e("EPP", "[EV Routing] Android Auto: preconditioning is off", t);
+        }
     }
 
     /** read once per process: the switch, and the patch in the library */
@@ -94,6 +139,64 @@ public final class Aa {
 
     static Context app() throws Exception {
         return (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+    }
+
+    /** every NAV_MS: the phone's trip into Precondition, or a stop when guidance is over or the trip is old */
+    static final class Watcher extends Thread {
+        final Object source;
+        private final Field meters, seconds, charger, status, at;
+        private final Precondition pre;
+        private final Mod mod;
+        private volatile boolean ended;
+
+        Watcher(Object source, Class<?> nav, Precondition pre, Mod mod) throws NoSuchFieldException {
+            super("AndroidAutoEVPrecondition");
+            this.source = source;
+            this.pre = pre;
+            this.mod = mod;
+            meters = nav.getField("meters");
+            seconds = nav.getField("seconds");
+            charger = nav.getField("charger");
+            status = nav.getField("status");
+            at = nav.getField("at");
+            setDaemon(true);
+        }
+
+        void end() {
+            ended = true;
+            interrupt();
+        }
+
+        @Override
+        public void run() {
+            try {
+                while (!ended) {
+                    try {
+                        step();
+                    } catch (Exception e) {
+                        if (e instanceof InterruptedException) throw (InterruptedException) e;
+                        mod.error("Android Auto: preconditioning (will retry)", e);
+                    }
+                    Thread.sleep(NAV_MS);
+                }
+            } catch (InterruptedException e) {
+                // the session ended
+            } catch (Throwable t) {
+                android.util.Log.e("EPP", "[EV Routing] Android Auto: preconditioning stopped", t);
+            }
+        }
+
+        void step() throws Exception {
+            long last = at.getLong(null);
+            if (status.getInt(null) == STATUS_INACTIVE) {
+                pre.stop("Android Auto navigation is not guiding");
+            } else if (last == 0 || SystemClock.uptimeMillis() - last > TRIP_STALE_MS) {
+                pre.stop("no trip from Android Auto for " + TRIP_STALE_MS / 1000 + " s");
+            } else {
+                pre.update(charger.getBoolean(null), meters.getInt(null), seconds.getInt(null), "aa");
+                pre.tick();
+            }
+        }
     }
 
     static final class Sender extends Thread {

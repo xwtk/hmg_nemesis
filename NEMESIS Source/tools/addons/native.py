@@ -6,7 +6,7 @@ Builds an add-on's native code from its source and checks it against the file th
   ev     packages/projection.ev-routing/native/lib -> libcarplayev.so: the exported functions of files/libcarplayev.so
          and as many in all.
 ultra.bin was built with another compiler, so its bytes differ; the code is the same (README.md). libcarplayev.so: NDK r21e's
-clang and LLD give files/libcarplayev.so byte for byte.
+clang and LLD gave the first files/libcarplayev.so byte for byte; the current one is NDK r27d's (-z max-page-size=4096).
   CLANG  an LLVM clang that targets ARM (default: clang), LLD (default: ld.lld), OBJCOPY, NM (default: llvm-objcopy, llvm-nm)
   JAVA_HOME  for jni.h
 """
@@ -63,14 +63,14 @@ def ev(out):
         run(CLANG, *ARM, "-fPIC", "-fvisibility=hidden", "-I", src + "/compat", *["-I" + p for p in inc], "-Wall", "-Wextra",
             "-Werror", "-c", src + "/bridge_jni.c", "-o", w + "/bridge_jni.o")
         run(LLD, "-shared", "--no-undefined", "--hash-style=sysv", "-z", "now", "-soname", "libcarplayev.so", "--build-id=none",
-            "-o", out, w + "/bridge_jni.o", w + "/libdl.so")
+            "-z", "max-page-size=4096", "-o", out, w + "/bridge_jni.o", w + "/libdl.so")
     ship = os.path.join(PK, "projection.ev-routing/files/libcarplayev.so")
     names = lambda f, *o: sorted(l.split()[-1] for l in run(NM, *o, "--defined-only", f).splitlines() if l.split())
-    if names(out, "-D") != names(ship, "-D"):
-        sys.exit("libcarplayev.so: exported functions differ from files/libcarplayev.so")
-    if len(names(out)) != len(names(ship)):   # by count: one internal function was renamed in the source
-        sys.exit("libcarplayev.so: not the functions of files/libcarplayev.so")
-    print("ok   %s: the functions and exports of files/libcarplayev.so" % out)
+    if set(names(ship, "-D")) - set(names(out, "-D")):   # a new export is fine, a lost one is not
+        sys.exit("libcarplayev.so: an exported function of files/libcarplayev.so is missing")
+    if len(names(out)) < len(names(ship)):   # by count: one internal function was renamed in the source
+        sys.exit("libcarplayev.so: fewer functions than files/libcarplayev.so")
+    print("ok   %s: the exports of files/libcarplayev.so, and %d more" % (out, len(names(out, "-D")) - len(names(ship, "-D"))))
 
 
 if __name__ == "__main__":

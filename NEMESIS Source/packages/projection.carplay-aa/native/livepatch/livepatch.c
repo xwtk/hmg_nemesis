@@ -1498,6 +1498,7 @@ static int patch_recv(struct image *im, char *err, size_t errn)
 {
     uint32_t sites[NAV_N_SITES];
     uint32_t max_end = 0, shend, base, code_vma, table_vma, filesz, i;
+    uint32_t cell_vma, rw_phdr;
     uint8_t *b, *out, phdrs[8 * 32], branch[4];
     uint32_t tgt[5], decoded;
     struct load L;
@@ -1505,11 +1506,22 @@ static int patch_recv(struct image *im, char *err, size_t errn)
     if (st != ST_STOCK)
         return st;
 
+    /* The cave keeps one word between calls. It goes in a zero page appended to the writable
+     * LOAD's memsz (the loader maps it as bss); the cave segment follows it. */
+    if (nth_load(im, 1, &L) != 0 || (L.flags & PF_W) == 0) {
+        snprintf(err, errn, "second LOAD is not writable");
+        return ST_REFUSE;
+    }
+    cell_vma = page_up(L.va + L.memsz);
+    rw_phdr = L.phdr_off - im->phoff;
+
     for (i = 0; nth_load(im, (int)i, &L) == 0; i++) {
         uint32_t e = L.va + L.memsz;
         if (e > max_end)
             max_end = e;
     }
+    if (cell_vma + 4 > max_end)
+        max_end = cell_vma + 4;
     shend = r32(im->b + 32) + (uint32_t)r16(im->b + 46) * r16(im->b + 48);
     base = page_up((uint32_t)im->n);
     if (page_up(max_end) > base)
@@ -1542,6 +1554,7 @@ static int patch_recv(struct image *im, char *err, size_t errn)
     w32(phdrs + 20, 9 * 32);
     w32(phdrs + 24, PF_R);
     w32(phdrs + 28, 4);
+    w32(phdrs + rw_phdr + 20, cell_vma + 4 - r32(phdrs + rw_phdr + 8));
 
     out = (uint8_t *)realloc(im->b, base + filesz);
     if (!out) {
@@ -1583,6 +1596,7 @@ static int patch_recv(struct image *im, char *err, size_t errn)
     tgt[4] = (sites[RB_BRANCH] + 4) | 1u;
     for (i = 0; i < 5; i++)
         w32(b + table_vma + 4 * i, tgt[i] - table_vma);
+    w32(b + table_vma + 32, cell_vma - table_vma);
     if (memcmp(b + table_vma + 20, "navbridge1", 10) != 0) {
         snprintf(err, errn, "cave marker missing");
         return ST_REFUSE;

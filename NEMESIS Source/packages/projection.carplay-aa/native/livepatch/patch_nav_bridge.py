@@ -11,6 +11,8 @@ The new program headers sit at the same file offset and virtual address so
 e_phoff still locates them from the ELF header.
 """
 
+import os
+import shlex
 import struct
 import subprocess
 import sys
@@ -20,10 +22,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SRC_C = HERE / "nav_bridge.c"
 SRC_S = HERE / "nav_bridge.S"
-GCC = "arm-linux-gnueabihf-gcc"
-OBJDUMP = "arm-linux-gnueabihf-objdump"
-NM = "arm-linux-gnueabihf-nm"
-READELF = "arm-linux-gnueabihf-readelf"
+# NAV_CC="<clang> --target=armv7a-linux-androideabi21 -fuse-ld=lld" NAV_BINUTILS=<dir>/llvm- builds the
+# cave with an NDK instead of GNU binutils (the unit's livepatch ships the bytes either way).
+GCC = shlex.split(os.environ.get("NAV_CC", "arm-linux-gnueabihf-gcc"))
+_BU = os.environ.get("NAV_BINUTILS", "arm-linux-gnueabihf-")
+OBJDUMP = _BU + "objdump"
+NM = _BU + "nm"
+READELF = _BU + "readelf"
 
 BRANCH_VMA = 0xB6818
 BRANCH_OLD = bytes.fromhex("6ff0fc04")
@@ -48,6 +53,7 @@ PHDR_SIZE = 32
 PT_LOAD = 1
 PT_PHDR = 6
 PF_X = 1
+PF_W = 2
 PF_R = 4
 
 
@@ -99,7 +105,7 @@ def check_encoder():
         )
         elf = td / "b.elf"
         run([
-            GCC, "-nostdlib", "-nostartfiles", "-Wl,--build-id=none",
+            *GCC, "-nostdlib", "-nostartfiles", "-Wl,--build-id=none",
             "-Wl,-T," + str(td / "b.ld"),
             "-o", str(elf), str(td / "b.s"),
         ])
@@ -190,7 +196,7 @@ def link_cave(code_vma):
         )
         elf = td / "cave.elf"
         run([
-            GCC, "-Os", "-mthumb", "-march=armv7-a", "-mfloat-abi=soft", "-fPIC",
+            *GCC, "-Os", "-mthumb", "-march=armv7-a", "-mfloat-abi=soft", "-fPIC",
             "-ffreestanding", "-fno-stack-protector", "-fno-unwind-tables",
             "-fno-asynchronous-unwind-tables", "-fno-builtin",
             "-Wall", "-Wextra", "-Werror",
@@ -255,7 +261,14 @@ def patch(src, dst):
     loads = [p for p in phdrs if p[0] == PT_LOAD]
     if len(loads) != 2 or loads[0][2] != 0 or loads[0][1] != 0:
         die("RX load is not identity-mapped at 0")
-    max_end = max(p[2] + p[5] for p in loads)
+    # The state word lives in a new zero page appended to the end of the writable LOAD's memsz
+    # (the loader maps it as bss); the cave segment then follows it.
+    rw = loads[1]
+    if not rw[6] & PF_W:
+        die("second LOAD is not writable")
+    cell_vma = page_up(rw[2] + rw[5])
+    rw_memsz = cell_vma + 4 - rw[2]
+    max_end = max(max(p[2] + p[5] for p in loads), cell_vma + 4)
     shoff = elf_u32(stock, 32)
     shend = shoff + elf_u16(stock, 46) * elf_u16(stock, 48)
     base = page_up(max(len(stock), max_end, shend))
@@ -266,13 +279,14 @@ def patch(src, dst):
     if sh_addr != code_vma or syms.get("cave_entry") != code_vma:
         die(f"cave linked at {sh_addr:#x}, wanted {code_vma:#x}")
     blob = fill_table(blob, sh_addr, syms)
+    struct.pack_into("<I", blob, syms["table"] - sh_addr + 32, (cell_vma - syms["table"]) & 0xFFFFFFFF)
     filesz = 9 * PHDR_SIZE + len(blob)
     if filesz > 2 * PAGE:
         die(f"translator segment is {filesz} bytes")
     branch = encode_b_w(BRANCH_VMA, code_vma)
     # Copy the eight headers, point PT_PHDR at the new table, and append a
     # load that contains both the headers and the translator.
-    new_phdrs = list(phdrs)
+    new_phdrs = [(p[:5] + (rw_memsz,) + p[6:]) if p == rw else p for p in phdrs]
     new_phdrs[0] = (PT_PHDR, base, base, base, 9 * PHDR_SIZE, 9 * PHDR_SIZE, PF_R, 4)
     new_phdrs.append((PT_LOAD, base, base, base, filesz, filesz, PF_R | PF_X, PAGE))
     table = b"".join(struct.pack("<IIIIIIII", *p) for p in new_phdrs)

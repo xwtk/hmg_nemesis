@@ -1,6 +1,7 @@
 package epp.ev;
 
 import android.content.Context;
+import android.os.Parcel;
 
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -18,6 +19,12 @@ public final class Ev {
     private static final Map<Object, Boolean> STARTED = new WeakHashMap<Object, Boolean>();
     private static boolean booted;
     private static volatile Mod mod;
+    private static volatile Precondition precondition;   // null: ev_precondition is off
+    private static volatile boolean armed;   // libiap2session hands the phone's charging stop to libcarplayev.so (livepatch applied)
+    private static final Object NONE = new Object();
+    // the last RouteGuidanceUpdate values (what 0x78 carried), as the phone sends only what changed
+    private static int guidance = -1, meters = -1, seconds = -1;
+    private static int rgSeen = -1;
 
     private Ev() {}
 
@@ -34,6 +41,8 @@ public final class Ev {
         m.state("starting " + System.currentTimeMillis());
         try {
             enableGroups();
+            if (Mod.precondition()) precondition = Precondition.create(m);
+            else m.log("automatic preconditioning off (ev_precondition=0)");
             mod = m;
             m.state("loaded " + VERSION + " " + System.currentTimeMillis());
             m.log(VERSION + " loaded");
@@ -63,6 +72,11 @@ public final class Ev {
         try {
             NativeBridge.load("/system/lib/libcarplayev.so");
             AppProvider.start(m, m, service, Profile.JSON);
+            if (precondition != null) {
+                int rc = NativeBridge.precondition(1);
+                armed = rc == 0;
+                m.log("CarPlayEV automatic preconditioning " + (armed ? "on" : "not armed: " + rc + " (bin/livepatch not applied?)"));
+            }
         } catch (Throwable t) {
             fail(m, t);
         }
@@ -73,9 +87,130 @@ public final class Ev {
         Mod m = mod;
         if (m == null) return;
         try {
+            rgStop("service destroyed");
             AppProvider.stop();
         } catch (Throwable t) {
             m.error("stop", t);
+        }
+    }
+
+    /** Automatic battery preconditioning for the shared controller: null while ev_routing or ev_precondition is off */
+    public static Precondition precondition() {
+        return precondition;
+    }
+
+    /**
+     * Iap2Service$2.Iap2SvcStartRouteGuidanceUpdate, before the item count is written: what the count is with void parameters
+     * 4 (supportsTimeZoneOffset) and 5 (supportsPreconditioning) for every valid component. Without 5 the phone sends no
+     * charging stop. total is the stock count: one item per valid component, and the same for each of 1 and 2 asked for.
+     */
+    public static int rgCount(int total, boolean sourceName, boolean sourceSupport) {
+        if (!armed) return total;
+        int per = 1 + (sourceName ? 1 : 0) + (sourceSupport ? 1 : 0);
+        return total + 2 * (total / per);
+    }
+
+    /** the same method, for each valid component, after parameters 3 and 1: the two items rgCount counted */
+    public static void rgParams(Parcel data) {
+        if (!armed) return;
+        for (int id = 4; id <= 5; id++) {
+            data.writeInt(id);
+            data.writeInt(0xc);   // void, as 1 and 2
+            data.writeInt(1);
+        }
+    }
+
+    /** Iap2HandleNoti.sendEventToNotiHandler, first: 0x78 is RouteGuidanceUpdate, its parcel the parameters the stock parser knows */
+    public static void noti(int what, int arg1, int arg2, Object obj) {
+        Precondition p = precondition;
+        if (p == null || what != 0x78 || !(obj instanceof Parcel)) return;
+        try {
+            Parcel parcel = (Parcel) obj;
+            long[] v = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};   // state (1), time (6), distance (7)
+            int at = parcel.dataPosition();
+            try {
+                parcel.setDataPosition(0);
+                items(parcel, v, true);
+            } finally {
+                parcel.setDataPosition(at);
+            }
+            synchronized (NONE) {
+                if (v[0] != Long.MIN_VALUE) guidance = (int) v[0];
+                if (v[1] != Long.MIN_VALUE) seconds = cap(v[1]);
+                if (v[2] != Long.MIN_VALUE) meters = cap(v[2]);
+                // 1 active; 0 not active and 2 arrived end it; loading, locating and rerouting (3-6) leave it as it is
+                if (guidance == 0 || guidance == 2) {
+                    p.stop("guidance state " + guidance);
+                    clearNext();
+                    return;
+                }
+                if (guidance != 1) return;
+                int[] rg = NativeBridge.rgEv();   // {change count, stop type (-1 none), DC, max W, arrival Wh}
+                if (rg != null && rg.length >= 5) {
+                    if (rg[0] != rgSeen) {
+                        rgSeen = rg[0];
+                        Mod m = mod;
+                        if (m != null) m.log("CarPlayEV next stop: type " + rg[1] + (rg[2] == 1 ? " DC" : "") + " " + rg[3] + " W, arrival " + rg[4] + " Wh");
+                    }
+                    p.update(rg[1] >= 2 && rg[2] == 1, meters, seconds, "carplay");
+                }
+            }
+        } catch (Throwable t) {
+            Mod m = mod;
+            if (m != null) m.error("CarPlayEV route guidance update", t);
+        }
+    }
+
+    /** Iap2SvcStopRouteGuidanceUpdate, first; the phone leaving and the service ending call it too */
+    public static void rgStop(String why) {
+        Precondition p = precondition;
+        if (p == null) return;
+        p.stop(why);
+        synchronized (NONE) {
+            clearNext();
+        }
+    }
+
+    public static void rgStopped() {
+        rgStop("route guidance stopped");
+    }
+
+    /** an int for a long, below 2^31 (the porter reads a literal 0x7f...... as a resource id, so not Integer.MAX_VALUE) */
+    private static int cap(long v) {
+        return v > 2000000000L ? 2000000000 : (int) v;
+    }
+
+    private static void clearNext() {
+        guidance = meters = seconds = -1;
+        rgSeen = -1;
+        try {
+            NativeBridge.rgClear();
+        } catch (Throwable t) {
+            // the library has none to clear
+        }
+    }
+
+    /**
+     * The parcel Iap2Service writes for a notification: the item count, then for each item its id, type and count and the
+     * values (types 0 1 2 4 5 6 8 9: ints; 3 7: longs; 10: strings; 11 12: none; 13: a group, whose items follow the same way).
+     * v takes the guidance state (1), the time remaining (6) and the distance remaining (7), from the top level.
+     */
+    static void items(Parcel p, long[] v, boolean top) {
+        int n = p.readInt();
+        for (int i = 0; i < n; i++) {
+            int id = p.readInt(), type = p.readInt(), cnt = p.readInt();
+            long last = 0;
+            for (int k = 0; k < cnt && type != 11 && type != 12 && type != 13; k++) {
+                if (type == 3 || type == 7) last = p.readLong();
+                else if (type == 10) p.readString();
+                else last = p.readInt();
+            }
+            if (type == 13) items(p, v, false);
+            if (top && type != 10 && type != 11 && type != 12 && type != 13) {
+                if (id == 1) v[0] = last;
+                else if (id == 6) v[1] = last;
+                else if (id == 7) v[2] = last;
+            }
         }
     }
 

@@ -51,8 +51,9 @@ def cave(path):
     return s["p_vaddr"] + e.num_segments() * 32
 
 
-def run(uc, site, stops, files):
-    """enter at the site with known registers; returns (stop address, registers, cpsr, syscalls)"""
+def run(uc, site, stops, files, stack=None):
+    """enter at the site with known registers (and the words {offset from sp: value} on the stack);
+    returns (stop address, registers, cpsr, syscalls)"""
     calls = []
     state = {"fd": None}
 
@@ -94,6 +95,8 @@ def run(uc, site, stops, files):
         uc.reg_write(r, v)
     uc.reg_write(UC_ARM_REG_SP, SP0)
     uc.mem_write(SP0, bytes(0x100))
+    for off, v in (stack or {}).items():
+        uc.mem_write(SP0 + off, struct.pack("<I", v))
     try:
         uc.emu_start((BASE + site) | 1, 0, count=20000)
     except UcError as e:
@@ -194,13 +197,13 @@ def session(path):
     magic, version, stock, at, mutex, handle = struct.unpack("<3Ii2I", bytes(uc.mem_read(BASE + entry - 24, 24)))
     slots = entry - 24 + at
     rw = [g for g in ELFFile(open(path, "rb")).iter_segments() if g["p_type"] == "PT_LOAD" and g["p_flags"] & 2][0]
-    check("session", (entry - 24, magic, version) == (c, 0x45564731, 3) and 16 <= stock - 1 <= 128 and stock & 1,
+    check("session", (entry - 24, magic, version) == (c, 0x45564731, 4) and 16 <= stock - 1 <= 128 and stock & 1,
           "header %#x: %#x %d %#x" % (entry - 24, magic, version, stock))
     # what livepatch found in the stock code (MUTEX, HANDLE: the expected values, default 260507's)
     want = (int(os.environ.get("MUTEX", "0x45580"), 0), int(os.environ.get("HANDLE", "0xc"), 0))
     check("offsets", (mutex, handle) == want, "mutex %#x handle %#x, want %#x %#x" % (mutex, handle, *want))
-    check("slots", rw["p_vaddr"] + rw["p_filesz"] <= slots and slots + 8 <= rw["p_vaddr"] + rw["p_memsz"] and slots % 4 == 0,
-          "slots %#x not in the writable LOAD's zeroed data" % slots)
+    check("slots", rw["p_vaddr"] + rw["p_filesz"] <= slots and slots + 12 + 144 <= rw["p_vaddr"] + rw["p_memsz"] and slots % 4 == 0,
+          "slots %#x and the table copy after them not in the writable LOAD's zeroed data" % slots)
     # the spare handler: id 0x4300, notify = the cave's availability (+ the load base, R_ARM_RELATIVE)
     h = sym["iAP2CtlHandleMsgFuncList"]["st_value"] + 33 * 24
     hid, notify = u32(uc, BASE + h + 4), u32(uc, BASE + h + 16)
@@ -227,7 +230,180 @@ def session(path):
     check("filled slot", hit.get("at") == target, "%s" % hit)
     same("filled slot", init, regs, sp, cpsr, ("r12",))
     group13(uc, sym, c)
-    print("  ok   header, offsets, slots, empty slot, filled slot, 0x4300 entry, group 0x13" if not failures else "  (failures)")
+    rg_table(path, sym, slots)
+    skip(path, sym, slots)
+    print("  ok   header, offsets, slots, empty slot, filled slot, 0x4300 entry, group 0x13, table copy, skipped parameters"
+          if not failures else "  (failures)")
+
+
+def rg_table(path, sym, slots):
+    """iAP2StartSetRouteGuidanceControl's copy: the three functions use it (literal and count), it is made at the first packet
+    or identification (whichever comes first) as the stock entries and parameters 4 and 5, and only once"""
+    stock = sym["iAP2StartSetRouteGuidanceControl"]["st_value"]
+    copy = slots + 12
+    f = lambda n: sym[n]["st_value"] & ~1
+    # (function, ldr, add rN, pc, count): offsets in the stock functions
+    uses = [("iAP2ControlRouteSetStartGuidanceUpdateParam", 2, 6, 0x1a), ("iAP2ControlRouteSetComponentListParam", 0x4e, 0x5a, 0x54),
+            ("iAP2ControlRouteStartGuidanceUpdate", 0x46, 0x50, 0x4e)]
+    uc = load(path)
+    for fn, ldr, add, cnt in uses:
+        h = struct.unpack("<H", bytes(uc.mem_read(BASE + f(fn) + ldr, 2)))[0]
+        a = struct.unpack("<H", bytes(uc.mem_read(BASE + f(fn) + add, 2)))[0]
+        lit = ((f(fn) + ldr + 4) & ~3) + (h & 0xff) * 4
+        target = (u32(uc, BASE + lit) + f(fn) + add + 4) & 0xFFFFFFFF
+        check(fn, h & 0xF800 == 0x4800 and a & 0xFF78 == 0x4478 and (h >> 8 & 7) == (a & 7), "not ldr rN, [pc]; add rN, pc")
+        check(fn, target == copy, "the literal gives %#x, the copy is at %#x (stock %#x)" % (target, copy, stock))
+        check(fn, bytes(uc.mem_read(BASE + f(fn) + cnt, 1))[0] == 6, "count")
+    want = bytes(uc.mem_read(BASE + stock, 96))
+    for entry, where in (("group 0x13", None), ("packet", None)):
+        uc = load(path)
+        assert bytes(uc.mem_read(BASE + copy, 156 - 12)) == bytes(144)
+        if entry == "group 0x13":
+            fn = f("_Z38iAP2ControlIden_InitBeforeCreatePacketP20iAP2ControlSession_t") + 0x1E
+            support = f("iAP2ControlIden_SetSupportFlagCtrlSessMsg")
+            uc.hook_add(UC_HOOK_CODE, lambda uc, a, s, _: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
+                        begin=BASE + support, end=BASE + support)
+            uc.mem_map(0x1000, 0x1000, UC_PROT_ALL)
+            site, stop = fn, BASE + fn + 4
+        else:
+            site = f("iAP2SessionPacketMakePacketUsingParamListNew")
+            stop = BASE + site + 4
+        hit, init, regs, sp, cpsr, _ = run(uc, site, {stop}, {})
+        check(entry, hit.get("at") == stop, "didn't come back (%s)" % hit)
+        got = bytes(uc.mem_read(BASE + copy, 144))
+        check(entry, got[:96] == want, "the stock entries differ in the copy")
+        e4, e5 = struct.unpack("<HHHHIIII", got[96:120]), struct.unpack("<HHHHIIII", got[120:144])
+        check(entry, e4 == (0, 4, 12, 0, 0, 0, 0, 0) and e5 == (0, 5, 12, 0, 0, 0, 0, 0), "entries 4 and 5: %s %s" % (e4, e5))
+        check(entry, bytes(uc.mem_read(BASE + stock, 96)) == want, "the stock table changed")
+        same(entry, init, regs, sp + (36 if entry == "packet" else 0), cpsr, ("r12", "r0", "lr", "r4") if entry == "group 0x13" else ("r4", "r12"))
+        # once: what the stock code does to the copy afterwards (used flags) stays
+        uc.mem_write(BASE + copy, struct.pack("<H", 0))
+        uc.mem_write(BASE + copy + 24, struct.pack("<H", 7))
+        run(uc, site, {stop}, {})
+        check(entry, struct.unpack("<HH", bytes(uc.mem_read(BASE + copy, 4)))[0] == 0 and
+              struct.unpack("<H", bytes(uc.mem_read(BASE + copy + 24, 2)))[0] == 7, "made again")
+    serializer(path, sym, f, copy)
+    print("  ok   table copy: literals, counts, the entries, once")
+
+
+def serializer(path, sym, f, copy):
+    """the stock serializer (iAP2SessionPacketSetParamListArrayNew) over the copy, count 6, entries 1, 2, 4 and 5 used (the
+    parcel from Java sets them): a bare 4-byte header each, in table order; with 4 and 5 not used (stock Java) only 1 and 2"""
+    uc = load(path)
+    site = f("iAP2SessionPacketMakePacketUsingParamListNew")
+    run(uc, site, {BASE + site + 4}, {})            # makes the copy
+    for n in ("iAP2InterfaceLogDebug", "iAP2InterfaceLogData", "iAP2InterfaceLogError", "iAP2InterfaceLogDump"):
+        uc.hook_add(UC_HOOK_CODE, lambda uc, a, s, _: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
+                    begin=BASE + f(n), end=BASE + f(n))
+    buf, lookup, done = 0x7E000000, 0x7E001000, 0xDEAD0000
+    uc.mem_map(buf, 0x2000, UC_PROT_ALL)
+    uc.mem_map(done, 0x1000, UC_PROT_ALL)
+    uc.mem_write(lookup, b"\x00\x99\x00\x22\x0a\x60\x00\x20\x70\x47")   # ldr r1, [sp]; movs r2, #0; str r2, [r1]; movs r0, #0; bx lr
+    for used45 in (1, 0):
+        for i, u in enumerate((0, 0, 1, 1, used45, used45)):          # entries in order: ids 0, 3, 1, 2, 4, 5
+            uc.mem_write(BASE + copy + 24 * i, struct.pack("<H", u))
+        sp = STACK + 0x80000
+        uc.mem_write(sp, bytes(0x100))
+        for off, v in enumerate((0x1234, 0, lookup | 1)):    # the context, 0 = write, the lookup
+            uc.mem_write(sp + 4 * off, struct.pack("<I", v))
+        uc.reg_write(UC_ARM_REG_CPSR, FLAGS | 0x30)
+        uc.reg_write(UC_ARM_REG_SP, sp)
+        uc.reg_write(UC_ARM_REG_LR, done | 1)
+        for r, v in ((UC_ARM_REG_R0, BASE + copy), (UC_ARM_REG_R1, 6), (UC_ARM_REG_R2, buf), (UC_ARM_REG_R3, 0x100)):
+            uc.reg_write(r, v)
+        try:
+            uc.emu_start((BASE + f("iAP2SessionPacketSetParamListArrayNew")) | 1, done, count=200000)
+        except UcError as e:
+            check("serializer", False, "emulation stopped: %s at pc %#x" % (e, uc.reg_read(UC_ARM_REG_PC)))
+            return
+        n = uc.reg_read(UC_ARM_REG_R0)
+        want = b"".join(struct.pack(">HH", 4, i) for i in ((1, 2, 4, 5) if used45 else (1, 2)))
+        check("serializer", bytes(uc.mem_read(buf, len(want))) == want and n == len(want),
+              "wrote %d bytes %s, want %s" % (n, bytes(uc.mem_read(buf, max(n, 0))).hex(), want.hex()))
+
+
+def skip(path, sym, slots):
+    """the skip of an unknown parameter in iAP2SessionPacketParseParamListNew: slot 2 empty, the stock two instructions and on;
+    filled, slot 2 called with (name, id, data, length) first, and every register the stock code reads kept"""
+    fn = sym["iAP2SessionPacketParseParamListNew"]["st_value"] & ~1
+    site = fn + 0x24A
+    uc = load(path)
+    stack = {0x2c: 0xA1A2A3A4, 0x4c: 77}
+    hit, init, regs, sp, cpsr, _ = run(uc, site, {BASE + site + 4}, {}, stack)
+    check("skip empty", hit.get("at") == BASE + site + 4, "didn't go on (%s)" % hit)
+    check("skip empty", u32(uc, SP0) == init[0] and regs[1] == 0xA1A2A3A4, "str r0, [sp]; ldr r1, [sp, #0x2c] not done")
+    same("skip empty", init, regs, sp, cpsr, ("r1", "r12"))
+    seen = []
+    handler = BASE + 0x200
+
+    def entered(uc, a, s, _):
+        seen.append([uc.reg_read(UC_ARM_REG_R0 + i) for i in range(4)] + [uc.reg_read(UC_ARM_REG_SP)])
+
+    uc.mem_write(handler, b"\x70\x47")                  # bx lr
+    uc.mem_write(BASE + slots + 8, struct.pack("<I", handler | 1))
+    h = uc.hook_add(UC_HOOK_CODE, entered, begin=handler, end=handler)
+    hit, init, regs, sp, cpsr, _ = run(uc, site, {BASE + site + 4}, {}, stack)
+    uc.hook_del(h)
+    check("skip filled", hit.get("at") == BASE + site + 4, "didn't come back (%s)" % hit)
+    check("skip filled", len(seen) == 1 and seen[0][:4] == [init[7], init[0], init[10], 77],
+          "slot 2 called with %s, want name r7 %#x, id %#x, data r10 %#x, length 77" % (seen, init[7], init[0], init[10]))
+    check("skip filled", seen and seen[0][4] % 8 == 0, "sp %#x not 8-aligned at the call" % seen[0][4])
+    check("skip filled", u32(uc, SP0) == init[0] and regs[1] == 0xA1A2A3A4, "stock instructions not done")
+    same("skip filled", init, regs, sp, cpsr, ("r1", "r2", "r3", "r12"))   # the stock code sets them next
+    check("skip filled", regs[13] == init[13], "lr %#x" % regs[13])
+    parse(path, sym, slots)
+
+
+def parse(path, sym, slots):
+    """the stock iAP2SessionPacketParseParamListNew on a RouteGuidanceUpdate's parameters 22 to 26 (not in its 21-entry table),
+    log calls stubbed: slot 2 is called once per parameter, in order, with the message's name and each one's data and length
+    (the 4-byte header not included), and the function returns as the stock code does"""
+    f = lambda n: sym[n]["st_value"] & ~1
+    uc = load(path)
+    for n in ("iAP2InterfaceLogDebug", "iAP2InterfaceLogData", "iAP2InterfaceLogError", "iAP2InterfaceLogDump"):
+        uc.hook_add(UC_HOOK_CODE, lambda uc, a, s, _: uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR)),
+                    begin=BASE + f(n), end=BASE + f(n))
+    be16 = lambda v: struct.pack(">H", v)
+    group = be16(5) + be16(0) + b"\x01" + be16(8) + be16(2) + struct.pack(">I", 350000)
+    params = [(22, b"\x03"), (23, group), (24, struct.pack(">I", 40000)), (25, struct.pack(">I", 1)), (26, struct.pack(">I", 2))]
+    data = b"".join(be16(4 + len(v)) + be16(i) + v for i, v in params)
+    buf, namep, ctx, done = 0x7E000000, 0x7E001000, 0x7E002000, 0xDEAD0000
+    uc.mem_map(buf, 0x4000, UC_PROT_ALL)
+    uc.mem_map(done, 0x1000, UC_PROT_ALL)
+    uc.mem_write(buf, data)
+    uc.mem_write(namep, b"RouteGuidanceUpdate\0")
+    got = []
+    handler = BASE + 0x200
+    uc.mem_write(handler, b"\x70\x47")
+
+    def entered(uc, a, s, _):
+        r = [uc.reg_read(UC_ARM_REG_R0 + i) for i in range(4)]
+        got.append((bytes(uc.mem_read(r[0], 20)), r[1], bytes(uc.mem_read(r[2], r[3])), r[3]))
+
+    uc.hook_add(UC_HOOK_CODE, entered, begin=handler, end=handler)
+    uc.mem_write(BASE + slots + 8, struct.pack("<I", handler | 1))
+    sp = STACK + 0x80000
+    uc.mem_write(sp, bytes(0x100))
+    # the caller's arguments: the table, its 21 entries, the packet and its length; on the stack the context, the name, the struct
+    # callback (none), the notify flag (0: no notify packet) and a second one
+    for off, v in enumerate((ctx, namep, 0, 0, 0)):
+        uc.mem_write(sp + 4 * off, struct.pack("<I", v))
+    uc.reg_write(UC_ARM_REG_CPSR, FLAGS | 0x30)
+    uc.reg_write(UC_ARM_REG_SP, sp)
+    uc.reg_write(UC_ARM_REG_LR, done | 1)
+    for r, v in ((UC_ARM_REG_R0, BASE + sym["iAP2RouteGuidanceUpdatesList"]["st_value"]), (UC_ARM_REG_R1, 21),
+                 (UC_ARM_REG_R2, buf), (UC_ARM_REG_R3, len(data))):
+        uc.reg_write(r, v)
+    try:
+        uc.emu_start((BASE + f("iAP2SessionPacketParseParamListNew")) | 1, done, count=200000)
+    except UcError as e:
+        check("parse", False, "emulation stopped: %s at pc %#x" % (e, uc.reg_read(UC_ARM_REG_PC)))
+        return
+    check("parse", uc.reg_read(UC_ARM_REG_PC) == done and uc.reg_read(UC_ARM_REG_SP) == sp, "didn't return")
+    want = [(b"RouteGuidanceUpdate\0", i, v, len(v)) for i, v in params]
+    check("parse", got == want, "slot 2 calls:\n    %s\n  want\n    %s" % (got, want))
+    if got == want:
+        print("  ok   the stock parser calls slot 2 for parameters 22-26 with the name, data and length")
 
 
 def group13(uc, sym, c):

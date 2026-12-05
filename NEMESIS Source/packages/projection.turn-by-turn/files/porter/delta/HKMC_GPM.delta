@@ -15,7 +15,11 @@ return-void
 :epp_tbt_on
 K onNextTurnDistance(IIII)V
 M 1da78f4d2610990d 2 1
-H 1 1 0 3 48263b3c44ec8426 25
+H 1 1 0 3 48263b3c44ec8426 29
+and-int/lit16 v0, p4, 0x100
+if-eqz v0, :epp_nav_done
+invoke-static {p1, p2, p4}, Lepp/Nav;->trip(III)V
+:epp_nav_done
 invoke-static {}, Lepp/Gate;->tbt()Z
 move-result v0
 if-nez v0, :epp_tbt_on
@@ -43,7 +47,8 @@ goto 24
 :step
 K onStatus(I)V
 M 0f2d438a783d113d 0 1
-H 1 1 0 3 8851adf4681e228e 5
+H 1 1 0 3 8851adf4681e228e 6
+invoke-static {p1}, Lepp/Nav;->status(I)V
 invoke-static {}, Lepp/Gate;->tbt()Z
 move-result v0
 if-nez v0, :epp_tbt_on
@@ -2603,6 +2608,92 @@ N Lepp/Gate; epp/Gate.smali 190
     return v0
 .end method
 
+N Lepp/Nav; epp/Nav.smali 85
+.class public final Lepp/Nav;
+.super Ljava/lang/Object;
+.source "Nav.java"
+
+
+# static fields
+.field public static final CHARGER_BIT:I = 0x10000
+
+.field public static volatile at:J = 0x0L
+
+.field public static volatile charger:Z = false
+
+.field public static volatile meters:I = -0x1
+
+.field public static volatile seconds:I = -0x1
+
+.field public static volatile status:I
+
+.field public static volatile units:I
+
+
+# direct methods
+.method static constructor <clinit>()V
+    .registers 0
+
+    return-void
+.end method
+
+.method private constructor <init>()V
+    .registers 1
+
+    .line 24
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    return-void
+.end method
+
+.method public static status(I)V
+    .registers 1
+
+    .line 35
+    sput p0, Lepp/Nav;->status:I
+
+    return-void
+.end method
+
+.method public static trip(III)V
+    .registers 3
+
+    .line 27
+    sput p0, Lepp/Nav;->meters:I
+
+    .line 28
+    sput p1, Lepp/Nav;->seconds:I
+
+    .line 29
+    sput p2, Lepp/Nav;->units:I
+
+    const/high16 p0, 0x10000
+
+    and-int/2addr p0, p2
+
+    if-eqz p0, :cond_d
+
+    const/4 p0, 0x1
+
+    goto :goto_e
+
+    :cond_d
+    const/4 p0, 0x0
+
+    .line 30
+    :goto_e
+    sput-boolean p0, Lepp/Nav;->charger:Z
+
+    .line 31
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+
+    move-result-wide p0
+
+    sput-wide p0, Lepp/Nav;->at:J
+
+    return-void
+.end method
+
 D Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$NextTurnEnum;
 D Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$TurnSide;
 D Lcom/google/android/projection/proto/Protos$NavigationStatusService$InstrumentClusterType;
@@ -2619,6 +2710,7 @@ R Landroid/os/Handler; sendEmptyMessageDelayed(IJ)Z
 R Landroid/os/Handler; sendMessage(Landroid/os/Message;)Z
 R Landroid/os/Looper; getMainLooper()Landroid/os/Looper;
 R Landroid/os/Message; obtain(Landroid/os/Handler;I)Landroid/os/Message;
+R Landroid/os/SystemClock; uptimeMillis()J
 R Landroid/text/format/DateFormat; is24HourFormat(Landroid/content/Context;)Z
 R Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$NextTurnEnum; DEPART:Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$NextTurnEnum;
 R Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$NextTurnEnum; MERGE:Lcom/google/android/projection/proto/Protos$NavigationNextTurnEvent$NextTurnEnum;
@@ -2732,6 +2824,14 @@ R Lcom/hkmc/usm/USMManager; getDistanceSpeedUnit()I
 R Lepp/Gate; TBT:Z
 R Lepp/Gate; read(Ljava/lang/String;)Z
 R Lepp/Gate; tbt()Z
+R Lepp/Nav; at:J
+R Lepp/Nav; charger:Z
+R Lepp/Nav; meters:I
+R Lepp/Nav; seconds:I
+R Lepp/Nav; status(I)V
+R Lepp/Nav; status:I
+R Lepp/Nav; trip(III)V
+R Lepp/Nav; units:I
 R Ljava/io/BufferedReader; <init>(Ljava/io/Reader;)V
 R Ljava/io/BufferedReader; close()V
 R Ljava/io/BufferedReader; readLine()Ljava/lang/String;

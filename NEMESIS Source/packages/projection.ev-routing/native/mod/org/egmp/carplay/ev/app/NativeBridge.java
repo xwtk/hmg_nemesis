@@ -17,6 +17,11 @@ public final class NativeBridge {
     public static native int startSessionStatus(int which);
     /** The engine type in the vehicle information (0 gasoline, 1 diesel, 2 electric, 3 CNG; -1 none). Before configure. */
     public static native int engine(int type);
+    /** Automatic battery preconditioning: 1 takes the RouteGuidanceUpdate parameters 22-26 the stock parser skips, 0 stops. -10 if bin/livepatch is absent. */
+    public static native int precondition(int on);
+    /** {change count, stop type (-1 none), DC 0/1, max power W, arrival Wh} of the next stop the phone reported. */
+    public static native int[] rgEv();
+    public static native void rgClear();
     public static native void shutdown();
     public static native int send(long clientHandle, int[] sample, byte[] charging, byte[] consumption);
     public static native int stop(long clientHandle);

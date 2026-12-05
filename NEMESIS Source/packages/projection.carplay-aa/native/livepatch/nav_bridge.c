@@ -51,6 +51,8 @@ typedef struct {
 	/* 0 = one destination (finish flag). 1 = a stop remains after this one. */
 	int has_est;
 	int est_point;
+	/* destinations[0] has the charger field 2 with power > CHARGER_MIN_W. */
+	int charger;
 	/* Distance attached to this step. Later steps are listed only when set. */
 	int step_has_dist;
 	int step_meters;
@@ -90,6 +92,13 @@ typedef struct {
 #define TRIP_BIT 0x100
 #define PREVIEW_BIT 0x200
 #define EST_BIT 0x800
+/* The next stop is a DC fast charger (power > CHARGER_MIN_W). Bit 16, not 14:
+ * GpmNaviTBTManager.onTrip reads est_point as (units >> 12) & 0xf, which is bits
+ * 12..15, and the distance unit as units & 0xff. Nothing reads above bit 15. */
+#define CHARGER_BIT 0x10000
+#define CHARGER_MIN_W 50000
+typedef int nav_charger_bit_is_clear[((CHARGER_BIT & (0xff | TRIP_BIT | PREVIEW_BIT |
+	(3 << 10) | EST_BIT | (0xf << 12))) == 0) ? 1 : -1];
 
 /* side in the top 3 bits, legacy NextTurnEnum in the low 5.
  * DEPART becomes STRAIGHT so the cluster draws arrow 0x41. DESTINATION
@@ -688,6 +697,24 @@ static int time_value(unsigned v)
 	return 0;
 }
 
+/* Google Maps puts an undocumented field 2 on a charger destination:
+ * {1 departure energy Wh, 2 charger power W, 3 planned charging time s}, -1 for none.
+ * Plain destinations have no field 2. True for a well formed message with a power above
+ * CHARGER_MIN_W; exactly CHARGER_MIN_W does not count. */
+static int dest_is_charger(const uint8_t *p, const uint8_t *end)
+{
+	const uint8_t *c, *ce;
+	int fd = 0;
+	unsigned power = 0;
+	int hp = 0;
+
+	if (pb_bytes(p, end, 2, &c, &ce, &fd) != 0 || !fd || ce <= c)
+		return 0;
+	if (pb_u32(c, ce, 2, &power, &hp) != 0 || !hp)
+		return 0;
+	return (int)power > CHARGER_MIN_W;
+}
+
 /* First destination. Accepts:
  *   GAL NavigationDestinationDistance: distance=1, seconds=3
  *   address at 1, distance at 2, seconds at 4
@@ -773,12 +800,15 @@ static int count_dest(const uint8_t *p, const uint8_t *end, NavOut *o)
 
 	o->has_est = 0;
 	o->est_point = 0;
+	o->charger = 0;
 	for (;;) {
 		rc = pb_next_bytes(&cur, end, 2, &d, &de);
 		if (rc <= 0)
 			break;
-		if (n == 0)
+		if (n == 0) {
 			parse_destination(d, de, o);
+			o->charger = dest_is_charger(d, de);
+		}
 		n++;
 		if (n >= 8)
 			break;
@@ -978,6 +1008,7 @@ static int nav_decode(int type, const uint8_t *data, int len, NavOut *o)
 	o->dest_name_len = 0;
 	o->has_est = 0;
 	o->est_point = 0;
+	o->charger = 0;
 	o->saw_steps = 0;
 	o->lane_n = 0;
 	o->preview_n = 0;
@@ -1063,8 +1094,11 @@ static void emit_lanes(void *cb, turn_fn turn, str_init_fn init,
 	emit_turn(cb, turn, init, fini, hex, (unsigned)n, 0, LANE_EVENT, -1, -1);
 }
 
+/* state: one word that outlives the call (the patcher gives the cave a zeroed word in the
+ * library's writable segment). Bit 0 is "destinations[0] of the last 0x8006 is a DC charger". */
 int nav_bridge(void *endpoint, int type, const uint8_t *data, int len,
-	       turn_fn turn, dist_fn dist, str_init_fn init, str_fini_fn fini)
+	       turn_fn turn, dist_fn dist, str_init_fn init, str_fini_fn fini,
+	       volatile uint32_t *state)
 {
 	NavOut o;
 	char empty = 0;
@@ -1080,6 +1114,8 @@ int nav_bridge(void *endpoint, int type, const uint8_t *data, int len,
 		return 0;
 	if (nav_decode(type, data, len, &o) < 0)
 		return 0;
+	if (type == MSG_STATE && state)
+		*state = o.charger ? 1u : 0u;
 	if (o.has_turn)
 		emit_turn(cb, turn, init, fini, (const char *)o.text,
 			  o.text_len, o.side, o.event, o.angle, o.number);
@@ -1100,9 +1136,13 @@ int nav_bridge(void *endpoint, int type, const uint8_t *data, int len,
 	if (o.preview_n > 0)
 		emit_turn(cb, turn, init, fini, &empty, 0, 0, PREVIEW_END,
 			  -1, o.preview_n);
-	/* 0x100 marks a trip. 0x800 plus bit 12 is the finish/via flag. */
+	/* 0x100 marks a trip. 0x800 plus bit 12 is the finish/via flag. 0x10000 means the
+	 * stop being driven to is a DC fast charger (from the last 0x8006). */
 	if (o.has_trip) {
 		int u = (o.trip_units & 0xff) | TRIP_BIT;
+
+		if (state && (*state & 1u))
+			u |= CHARGER_BIT;
 
 		if (o.has_est)
 			u |= EST_BIT | ((o.est_point & 15) << 12);
@@ -1128,8 +1168,9 @@ int nav_bridge(void *endpoint, int type, const uint8_t *data, int len,
 
 static int g_fail;
 /* livepatch points this at the cave copied out of a patched library. */
+static uint32_t g_state;
 static int (*g_nav)(void *, int, const uint8_t *, int, turn_fn, dist_fn,
-		    str_init_fn, str_fini_fn) = nav_bridge;
+		    str_init_fn, str_fini_fn, volatile uint32_t *) = nav_bridge;
 
 static void expect(int cond, const char *msg)
 {
@@ -1314,6 +1355,7 @@ static void fake_dist(void *self, int meters, int seconds, int display_e3,
 
 static void reset(void)
 {
+	g_state = 0;
 	g_logn = 0;
 	g_log[0] = 0;
 	g_text[0] = 0;
@@ -1347,7 +1389,7 @@ static int call(int type, const uint8_t *buf, int n)
 	memset(&ep, 0, sizeof ep);
 	ep.cb = sentinel;
 	return g_nav(&ep, type, buf, n, fake_turn, fake_dist, fake_init,
-			  fake_fini);
+			  fake_fini, &g_state);
 }
 
 static int state_turn(uint8_t *buf, unsigned maneuver, const char *cue,
@@ -1385,6 +1427,55 @@ static int position(uint8_t *buf, unsigned meters, int with_units,
 		dn += enc_u32(dist + dn, 3, units);
 	sn = enc_bytes(step, 1, dist, dn);
 	return enc_bytes(buf, 1, step, sn);
+}
+
+/* 0x8006 with one destination: a title at 1 and, by mode, the undocumented field 2.
+ * mode 0 none (a plain address), 1 charger {Wh, W, s} with power w (negative: -1, a ten
+ * byte varint), 2 a text address at field 2. */
+static int state_dest(uint8_t *buf, int mode, int w, const char *title)
+{
+	uint8_t d[96], c[32];
+	int dn = 0, cn = 0;
+
+	dn += enc_str(d + dn, 1, title);
+	if (mode == 1) {
+		cn += enc_u32(c + cn, 1, 60000);
+		if (w < 0) {
+			static const uint8_t neg1[] = {0x10, 0xff, 0xff, 0xff, 0xff, 0xff,
+						       0xff, 0xff, 0xff, 0xff, 0x01};
+
+			memcpy(c + cn, neg1, sizeof neg1);
+			cn += (int)sizeof neg1;
+		} else
+			cn += enc_u32(c + cn, 2, (unsigned)w);
+		cn += enc_u32(c + cn, 3, 1500);
+		dn += enc_bytes(d + dn, 2, c, cn);
+	} else if (mode == 2)
+		dn += enc_str(d + dn, 2, "5 Oak Ave");
+	return enc_bytes(buf, 2, d, dn);
+}
+
+/* 0x8007 with a trip: 6.7 km, 900 s */
+static int pos_trip(uint8_t *buf)
+{
+	uint8_t td[32], sd[48], dd[32], de[64];
+	int tn = 0, sn = 0, dn = 0, en = 0, n;
+
+	tn += enc_u32(td + tn, 1, 483);
+	tn += enc_str(td + tn, 2, "0.3");
+	tn += enc_u32(td + tn, 3, 5);
+	sn += enc_bytes(sd + sn, 1, td, tn);
+	sn += enc_u32(sd + sn, 2, 40);
+	dn += enc_u32(dd + dn, 1, 6700);
+	dn += enc_str(dd + dn, 2, "6.7");
+	dn += enc_u32(dd + dn, 3, 3);
+	en += enc_bytes(de + en, 1, dd, dn);
+	en += enc_str(de + en, 2, "3:45 PM");
+	en += enc_u32(de + en, 3, 900);
+	en += enc_u32(de + en, 4, 700000);
+	n = enc_bytes(buf, 1, sd, sn);
+	n += enc_bytes(buf + n, 2, de, en);
+	return n;
 }
 
 #ifdef LIVEPATCH
@@ -1684,7 +1775,7 @@ int main(void)
 	reset();
 	memset(&ep, 0, sizeof ep);
 	expect(g_nav(&ep, MSG_STATE, buf, n, fake_turn, fake_dist,
-			  fake_init, fake_fini) == 0 &&
+			  fake_init, fake_fini, &g_state) == 0 &&
 		       g_turns == 0,
 	       "null callbacks object");
 
@@ -1847,6 +1938,93 @@ int main(void)
 		expect(g_lanes == 1 &&
 			       strcmp(g_lane, "03010100000203000001070000") == 0,
 		       "three lanes, the right one highlighted");
+	}
+
+	/* Charger next stop (undocumented destinations[i] field 2). The bit rides on the trip. */
+	{
+		static const struct {
+			int mode, w, want;
+			const char *what;
+		} cv[] = {
+			{1, 180000, 1, "180 kW charger sets the bit"},
+			{1, 7000, 0, "7 kW L2 charger does not"},
+			{1, 50000, 0, "exactly 50 kW does not"},
+			{1, 50001, 1, "just over 50 kW does"},
+			{1, -1, 0, "power -1 (none) does not"},
+			{0, 0, 0, "a plain address does not"},
+			{2, 0, 0, "a text address at field 2 does not"},
+		};
+		unsigned i;
+
+		for (i = 0; i < sizeof cv / sizeof cv[0]; i++) {
+			uint8_t st[160], ps[160];
+			int sn = state_dest(st, cv[i].mode, cv[i].w, "Destination");
+			int pn = pos_trip(ps);
+
+			reset();
+			expect(call(MSG_STATE, st, sn) == 0, "charger state");
+			expect(g_trips == 0, "state has no trip");
+			expect(call(MSG_POSITION, ps, pn) == 0, "charger position");
+			expect(g_trips == 1 && g_trip_meters == 6700 && g_trip_seconds == 900,
+			       "trip still reaches the callback");
+			expect(!!(g_trip_units & CHARGER_BIT) == cv[i].want, cv[i].what);
+			/* the rest of the layout is exactly what it was */
+			expect((g_trip_units & ~CHARGER_BIT) == (3 | TRIP_BIT | EST_BIT),
+			       "charger bit leaves the other bits alone");
+			expect(((g_trip_units >> 12) & 0xf) == 0 && (g_trip_units & 0xff) == 3,
+			       "est_point and unit unchanged");
+		}
+
+		/* position before any state: no bit */
+		reset();
+		n = pos_trip(buf);
+		call(MSG_POSITION, buf, n);
+		expect(g_trips == 1 && !(g_trip_units & CHARGER_BIT), "position first: no bit");
+
+		/* stays set across position updates, then clears on a plain state, an empty one */
+		reset();
+		n = state_dest(buf, 1, 180000, "Charger");
+		call(MSG_STATE, buf, n);
+		n2 = pos_trip(both);
+		call(MSG_POSITION, both, n2);
+		expect(g_trip_units & CHARGER_BIT, "charger bit set");
+		call(MSG_POSITION, both, n2);
+		expect(g_trips == 2 && (g_trip_units & CHARGER_BIT), "charger bit stays on later positions");
+		n = state_dest(buf, 0, 0, "Home");
+		call(MSG_STATE, buf, n);
+		call(MSG_POSITION, both, n2);
+		expect(!(g_trip_units & CHARGER_BIT), "plain destination clears it");
+		n = state_dest(buf, 1, 180000, "Charger");
+		call(MSG_STATE, buf, n);
+		call(MSG_STATE, buf, 0);
+		call(MSG_POSITION, both, n2);
+		expect(!(g_trip_units & CHARGER_BIT), "a state with no destinations clears it");
+		/* a malformed state leaves it as it was */
+		n = state_dest(buf, 1, 180000, "Charger");
+		call(MSG_STATE, buf, n);
+		{
+			uint8_t bad[3] = {0x0a, 0x20, 0x01};
+
+			call(MSG_STATE, bad, 3);
+		}
+		call(MSG_POSITION, both, n2);
+		expect(g_trip_units & CHARGER_BIT, "a truncated state does not change it");
+		/* only destinations[0] counts */
+		{
+			uint8_t a[96], b[96];
+			int an = state_dest(a, 0, 0, "Via"), bn = state_dest(b, 1, 180000, "Charger");
+
+			memcpy(buf, a, (size_t)an);
+			memcpy(buf + an, b, (size_t)bn);
+			call(MSG_STATE, buf, an + bn);
+			call(MSG_POSITION, both, n2);
+			expect(!(g_trip_units & CHARGER_BIT), "only the first destination counts");
+			memcpy(buf, b, (size_t)bn);
+			memcpy(buf + bn, a, (size_t)an);
+			call(MSG_STATE, buf, an + bn);
+			call(MSG_POSITION, both, n2);
+			expect(g_trip_units & CHARGER_BIT, "a charger first, then a stop");
+		}
 	}
 
 	if (g_fail) {

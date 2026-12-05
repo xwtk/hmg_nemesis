@@ -392,11 +392,31 @@ static int rel_type(const struct image *im, uint32_t va)
 #define INIT_FN "_Z38iAP2ControlIden_InitBeforeCreatePacketP20iAP2ControlSession_t"
 #define SUPPORT_FN "iAP2ControlIden_SetSupportFlagCtrlSessMsg"
 
-enum { S_PACKET, S_GROUP13, S_N };
+/* The skip of a parameter no table entry has, in iAP2SessionPacketParseParamListNew: str r0, [sp]; ldr r1, [sp, #0x2c]; ldr r0,
+ * [sp, #0x28]; movw r2, #0x4c5; mov r3, r7 (the log call's arguments). There r0 = the parameter's id ([sp, #0x48], from
+ * iAP2SessionPacketGetParam), r10 = its data (GetParam's result: after the 4-byte header), [sp, #0x4c] = its length (the
+ * header's length - 4), r7 = the message's name (the caller's sixth argument, [sp, #0x8c] at entry). */
+#define PARSE_FN "iAP2SessionPacketParseParamListNew"
+/* The StartRouteGuidanceUpdate parameter table (4 entries) is used by three functions, each by a literal (ldr rN, [pc, #x];
+ * add rN, pc) and a count: SetStartGuidanceUpdateParam (cmp r3, #4), SetComponentListParam (movs r3, #4; the parcel's table)
+ * and StartGuidanceUpdate (movs r1, #4; the packet's). They get the copy of 6 entries (session.S RGINIT) and 6. */
+#define RG_TABLE "iAP2StartSetRouteGuidanceControl"
+#define RG_ENTRIES 6
+
+enum { S_PACKET, S_GROUP13, S_SKIP, S_TBL_PARAM, S_TBL_LIST, S_TBL_START, S_N };
 static const struct site session_sites[S_N] = {
     {"PACKET", -4, "85b00d460646119fddf83c90", "iAP2SessionPacketMakePacketUsingParamListNew", 0},
     /* add.w r0, r4; add.w r2, r0; [str r5, [r2, #12]; mov r0, r4]; add.w r4, r4 */
     {"GROUP13", 8, "04f5????00f5????d560204604f5????", INIT_FN, 0x1e},
+    {"SKIP", 0, "00900b990a9840f2c5423b46", PARSE_FN, 0x24a},
+    /* ldr r4, [pc]; movs r3, #0; add r4, pc; movs r5, #24; mla r0, r5, r3, r4; ldrh r6, [r0, #2]; cmp r6, r1; bne; strh r2, [r0];
+     * pop; adds r3, #1; cmp r3, #4; bne; pop */
+    {"TBL_PARAM", 0, "??4c00237c44182505fb034046888e4201d1028070bd0133042bf5d170bd",
+     "iAP2ControlRouteSetStartGuidanceUpdateParam", 2},
+    /* ldr r1, [pc]; ldr r2, [pc]; add r1, pc; str r1, [sp]; movs r3, #4; mov r1, r4; mov r0, r7; add r2, pc */
+    {"TBL_LIST", 0, "??49??4a794400910423214638467a44", "iAP2ControlRouteSetComponentListParam", 0x4c},
+    /* ldr r0, [pc]; ldr r2, [pc]; ldr r3, [pc]; ldr r4, [sp, #0x40]; movs r1, #4; add r0, pc; add r2, pc; add r3, pc; str r0..r4 */
+    {"TBL_START", 0, "??48??4a??4b109c042178447a447b4401900291039204930094", "iAP2ControlRouteStartGuidanceUpdate", 0x46},
 };
 
 /* the message handlers {name, id, label, arg, notify, reply}: 33 is a second 0x5202 the dispatcher never reaches */
@@ -419,10 +439,48 @@ static int add_words(struct image *im, uint32_t n, uint32_t *va)
     return 0;
 }
 
+/* iAP2StartSetRouteGuidanceControl: 4 entries of 24 bytes {u16 used, u16 id, u16 type, ...}: ids 0 3 1 2, types 5 10 12 12 */
+static int find_rg_table(const struct image *im, uint32_t *va)
+{
+    static const uint8_t ids[4] = {0, 3, 1, 2}, types[4] = {5, 10, 12, 12};
+    uint32_t sz, off, i;
+    if (sym_by_name(im, RG_TABLE, va, &sz) != 0 || sz != 96 || (*va & 3) || va_ok(im, *va, &off) != 0 || off + 96 > im->n)
+        return -1;
+    for (i = 0; i < 4; i++)
+        if (r16(im->b + off + i * 24 + 2) != ids[i] || r16(im->b + off + i * 24 + 4) != types[i])
+            return -1;
+    return 0;
+}
+
+/* a use of the table: the ldr at `ldr` (T1, in the site's function) loads a literal that, added to the pc of the add rN, pc at
+ * `add`, is the table, and nothing else in the function loads that literal; `count` is the stock count (4) */
+static int rg_use_ok(const struct image *im, const char *fn, uint32_t ldr, uint32_t add, uint32_t count, uint32_t table)
+{
+    uint32_t lit, f, sz, at, users = 0;
+    uint16_t h = r16(im->b + ldr), a = r16(im->b + add);
+    if (lit_of(im, ldr, &lit) != 0 || (h & 0xF800) != 0x4800 || (a & 0xFF78) != 0x4478 ||
+        (uint32_t)((h >> 8) & 7) != (uint32_t)((a & 7) | (a >> 4 & 8)) || lit + 4 > im->n ||
+        r32(im->b + lit) + add + 4 != table || im->b[count] != RG_ENTRIES - 2 || fn_code(im, fn, &f, &sz) != 0 ||
+        ldr < f || add >= f + sz)
+        return 0;
+    for (at = f; at + 2 <= f + sz; at += 2) {
+        uint32_t l;
+        uint16_t x = r16(im->b + at);
+        if (((x & 0xF800) == 0x4800 && lit_of(im, at, &l) == 0 && l == lit) ||
+            (x == 0xF8DF && lit_of(im, at, &l) == 0 && l == lit))
+            users++;
+    }
+    return users == 1;
+}
+
 static int patch_session(struct image *im, uint32_t *s)
 {
-    uint32_t at, w, h, sz, spare, slots, mutex, handle, support, v;
-    if (cave_there(im, "eppsession1", SESSION_TABLE + 12))
+    uint32_t at, w, h, sz, spare, slots, mutex, handle, support, v, f, rg, lit[3];
+    static const char *const tbl_fn[3] = {"iAP2ControlRouteSetStartGuidanceUpdateParam", "iAP2ControlRouteSetComponentListParam",
+                                          "iAP2ControlRouteStartGuidanceUpdate"};
+    uint32_t ldr[3], add[3], cnt[3];
+    int i;
+    if (cave_there(im, "eppsession1", SESSION_TABLE + 24))
         return ST_ALREADY;
     if (locate_sites(im, "session", session_sites, S_N, s) != ST_STOCK)
         return ST_REFUSE;
@@ -443,7 +501,21 @@ static int patch_session(struct image *im, uint32_t *s)
         r32(im->b + spare - 24 + 4) != 0x5202 || r32(im->b + spare + 4) != 0x5202 || r32(im->b + spare + 12) != 0 ||
         r32(im->b + spare + 20) != 0 || rel_type(im, h + SPARE * 24 + 16) != R_ARM_RELATIVE)
         return refuse("session", "not the stock message handlers", h);
-    if (add_words(im, 2, &slots) != 0)
+    /* the skip's registers and stack slots, in the function as the cave expects it: ldr r7, [sp, #0x8c] (the name) at the start,
+     * ldr r2, [sp, #0x4c] (the length) and ldr r0, [sp, #0x48] (the id) at the loop's head, mov r10, r0 (GetParam's result) */
+    if (fn_code(im, PARSE_FN, &f, &sz) != 0 || !bytes_at(im, f + 0xe, "239f") || !bytes_at(im, f + 0x11e, "139a") ||
+        !bytes_at(im, f + 0x12c, "1298") || !bytes_at(im, f + 0x20a, "8246") || s[S_SKIP] != f + 0x24a)
+        return refuse("session", "not the parameter loop libcarplayev.so reads from", s[S_SKIP]);
+    if (find_rg_table(im, &rg) != 0)
+        return refuse("session", "no " RG_TABLE " (4 entries)", 0);
+    ldr[0] = s[S_TBL_PARAM], add[0] = s[S_TBL_PARAM] + 4, cnt[0] = s[S_TBL_PARAM] + 0x18;
+    ldr[1] = s[S_TBL_LIST] + 2, add[1] = s[S_TBL_LIST] + 0xe, cnt[1] = s[S_TBL_LIST] + 8;
+    ldr[2] = s[S_TBL_START], add[2] = s[S_TBL_START] + 0xa, cnt[2] = s[S_TBL_START] + 8;
+    for (i = 0; i < 3; i++)
+        if (!rg_use_ok(im, tbl_fn[i], ldr[i], add[i], cnt[i], rg) || lit_of(im, ldr[i], &lit[i]) != 0)
+            return refuse("session", "not the stock use of " RG_TABLE, ldr[i]);
+    /* the slots (3 words), then the copy of the table (6 entries) */
+    if (add_words(im, 3 + RG_ENTRIES * 6, &slots) != 0)
         return refuse("session", "no room for the slots", 0);
     if (add_cave(im, session_cave, sizeof session_cave, &at) != 0)
         return refuse("session", "no room for the cave", 0);
@@ -451,12 +523,20 @@ static int patch_session(struct image *im, uint32_t *s)
     w32(im->b + w, s[S_PACKET] + 5 - w);
     w32(im->b + w + 4, support - w);
     w32(im->b + w + 8, s[S_GROUP13] + 5 - w);
+    w32(im->b + w + 12, s[S_SKIP] + 5 - w);
+    w32(im->b + w + 16, rg - w);
+    w32(im->b + w + 20, slots + 12 - w);
     w = at + HEADER_AT;
     w32(im->b + w + 12, slots - w);
     w32(im->b + w + 16, mutex);
     w32(im->b + w + 20, handle);
-    if (branch_to(im, s[S_PACKET], at + SESSION_AT) || branch_to(im, s[S_GROUP13], at + GROUP13_AT))
+    if (branch_to(im, s[S_PACKET], at + SESSION_AT) || branch_to(im, s[S_GROUP13], at + GROUP13_AT) ||
+        branch_to(im, s[S_SKIP], at + SKIPPARAM_AT))
         return refuse("session", "branch out of range", at);
+    for (i = 0; i < 3; i++) { /* the literal reaches the copy, the count is 6 */
+        w32(im->b + lit[i], slots + 12 - (add[i] + 4));
+        im->b[cnt[i]] = RG_ENTRIES;
+    }
     w32(im->b + spare + 4, AVAILABILITY);
     w32(im->b + spare + 16, (at + AVAILABILITY_AT) | 1); /* R_ARM_RELATIVE: the load base is added */
     return ST_STOCK;

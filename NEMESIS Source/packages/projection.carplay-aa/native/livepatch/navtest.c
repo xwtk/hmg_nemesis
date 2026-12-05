@@ -26,7 +26,7 @@ int nav_selftest(const uint8_t *code, uint32_t n, uint32_t fn_off)
 	}
 	__builtin___clear_cache((char *)m, (char *)m + n);
 	g_nav = (int (*)(void *, int, const uint8_t *, int, turn_fn, dist_fn, str_init_fn,
-			 str_fini_fn))((uintptr_t)m + fn_off + 1);
+			 str_fini_fn, volatile uint32_t *))((uintptr_t)m + fn_off + 1);
 	rc = nav_harness();
 	munmap(m, n);
 	return rc ? -1 : 0;

@@ -6,8 +6,9 @@ typedef const Param *(*Children)(u16,u16,u16 *,void *,int *);
 static const Param *root_table,*info_table,*status_table;
 static Lookup root_lookup,info_lookup,status_lookup;
 static Builder raw_builder;
-/* bin/livepatch (kind session) gives libiap2session two zeroed data words its cave calls through:
- * [0] the packet builder, [1] the 0x4300 handler. 0 = the stock builder / the message ignored. */
+/* bin/livepatch (kind session) gives libiap2session three zeroed data words its cave calls through:
+ * [0] the packet builder, [1] the 0x4300 handler, [2] the handler of parameters the RouteGuidanceUpdate parser skips (rg.c).
+ * 0 = the stock builder / the message ignored / the stock log line only. */
 static u32 *slots;
 static void set_slot(u32 i,u32 value){__atomic_store_n(&slots[i],value,__ATOMIC_RELEASE);}
 static u32 identity_mutex;
@@ -169,7 +170,7 @@ static Builder gate_original(Builder entry){
     int delta=(int)(bits<<7)>>7;
     char *gate=(char*)p+4+delta;u32 *header=(u32*)(gate-24);
     int at=(int)header[3];
-    if(header[0]!=0x45564731 || header[1]!=3 || header[2]<16 || header[2]>128 || at>=0 || at<-0x10000)return 0;
+    if(header[0]!=0x45564731 || header[1]!=4 || header[2]<16 || header[2]>128 || at>=0 || at<-0x10000)return 0;
     if(!header[4] || (header[4]&3) || header[4]>=0x1000000 || (header[5]&3) || header[5]>=0x100)return 0;
     mutex_offset=header[4];handle_offset=header[5];
     slots=(u32*)((char*)header+at);return (Builder)((u32)(gate+header[2])|1);

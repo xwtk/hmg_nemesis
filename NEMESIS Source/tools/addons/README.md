@@ -28,8 +28,17 @@ check: what libcarplayev.so relies on is checked in the library, and a library w
 
 A fourth kind, `aa` (libautoreceiver_infobank, for Android Auto), adds no cave: three places in stock functions are changed. It
 gives the same file before or after projection.turn-by-turn's `recv`. `build.py aa` builds HKMC_GPM's part of
-projection.ev-routing; `aatest/` tests its message (javac with the package's `native/{aa,ev,mod}`, `stubs/` and a JSON jar, then
-`java epp.ev.AaModelTest`).
+projection.ev-routing; `aatest/` tests its message and the preconditioning watcher (javac with the package's `native/{aa,ev,mod}`, `stubs/`,
+`aatest/` and a JSON jar plus the SDK's `android.jar`, then `java epp.ev.AaModelTest` and `java epp.ev.AaWatchTest`; `aatest/epp/Nav.java` and
+`aatest/android/os/SystemClock.java` stand in for turn-by-turn's `epp.Nav` and the head unit's clock, test only). The same watcher in
+HKMC_GPM reads `epp.Nav` (projection.turn-by-turn) and calls `Precondition`: Android Auto's battery warming for a DC fast charger.
+`build.py aa` is `epp.ev.Aa` with `Precondition` in HKMC_GPM; it needs `UNIVERSAL/ref/stock/HKMC_GPM_smali` and an apk at
+`UNIVERSAL/tgt/ev6_usa/system/app/HKMC_GPM.apk` (only its resource ids are read; an empty one is fine).
+
+`evtest/` tests projection.ev-routing's `Precondition` against a fake car (javac with `native/ev/Precondition.java` and `Mod.java` and the
+SDK's `android.jar`, then `java epp.ev.PreconditionTest`). The session cave also takes the RouteGuidanceUpdate parameters 22-26 (slot 2) and makes
+a 6-entry copy of the StartRouteGuidanceUpdate parameter table at run time; `gatetest.py` runs the stock parser and serializer for both.
+`native.py ev` is built with NDK r27d (`-z max-page-size=4096`) and accepts new exports.
 
 | File | Purpose |
 |------|---------|

@@ -54,6 +54,11 @@ public final class Mod {
         return service.getClass().getMethod("onBind", android.content.Intent.class).invoke(service, args);
     }
 
+    /** ev_precondition: automatic battery preconditioning (on by default); the app reads it once, at start */
+    static boolean precondition() {
+        return on("ev_precondition", true);
+    }
+
     /** key=0|1 in /data/nemesis/epp/settings; def without a line or a file */
     static boolean on(String key, boolean def) {
         try {

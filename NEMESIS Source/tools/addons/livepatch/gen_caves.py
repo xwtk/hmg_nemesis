@@ -9,7 +9,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 GCC, NM, OBJCOPY, READELF = ("arm-linux-gnueabihf-" + x for x in ("gcc", "nm", "objcopy", "readelf"))
 CAVES = (("ultra", ["ultra.S", "gate.c"], ["-DULTRA"], ["gate_info", "gate_setup", "gate_stream", "gate_command"], b"eppultra1\0", 8),
-         ("session", ["session.S"], [], ["header", "session", "availability", "group13"], b"eppsession1\0", 3),
+         ("session", ["session.S"], [], ["header", "session", "availability", "group13", "skipparam"], b"eppsession1\0", 6),
          ("client", ["client.S", "gate.c"], [], ["gate_ft"], b"eppclient1\0", 1))
 
 

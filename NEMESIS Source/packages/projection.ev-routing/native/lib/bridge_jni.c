@@ -5,6 +5,7 @@ extern void *dlopen(const char *,int);
 extern void *dlsym(void *,const char *);
 
 #include "identity.c"
+#include "rg.c"
 /* The client's session at +0x14 (bin/livepatch, kind client, refuses a libiap2client that doesn't
  * keep it there), the handle in it at handle_offset (from the session cave's header). ARM32 only. */
 static u32 session_from_client(jlong client){
@@ -100,7 +101,27 @@ JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_startSessionSta
 JNIEXPORT void JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_shutdown(JNIEnv *env,jclass cls){
     Java_org_egmp_carplay_ev_app_NativeBridge_reset(env,cls);
     __atomic_store_n(&configured,0,__ATOMIC_RELEASE);
-    if(slots){set_slot(0,0);set_slot(1,0);}
+    if(slots){set_slot(0,0);set_slot(1,0);set_slot(2,0);}
+    rg_clear();
+}
+/* automatic battery preconditioning (CarPlay): 1 gives slot 2 the parser's skipped parameters 22-26 (after the setting
+ * ev_precondition, and only then does Java ask the phone for them), 0 takes it back: the cave runs the stock log line alone */
+JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_precondition(JNIEnv *env,jclass cls,jint on){
+    (void)env;(void)cls;
+    if(!api.context || !slots)return -10;
+    if(!on)rg_clear();
+    set_slot(2,on?(u32)rg_param:0);return 0;
+}
+/* {seq, stopType (-1: none), dc (0 1), maxPowerW, arrivalWh}: what the phone last said about the next stop */
+JNIEXPORT jintArray JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_rgEv(JNIEnv *env,jclass cls){
+    (void)cls;
+    jint v[5];rg_read(v);
+    jintArray out=(*env)->NewIntArray(env,5);
+    if(out)(*env)->SetIntArrayRegion(env,out,0,5,v);
+    return out;
+}
+JNIEXPORT void JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_rgClear(JNIEnv *env,jclass cls){
+    (void)env;(void)cls;rg_clear();
 }
 /* ARM EABI helper emitted for zeroed table entries; no host libc dependency. */
 void __aeabi_memclr(void *dest,u32 n){volatile unsigned char *p=dest;while(n--)*p++=0;}

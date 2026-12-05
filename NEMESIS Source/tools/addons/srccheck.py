@@ -1,4 +1,4 @@
-"""srccheck.py [ev] [ultra]   (default both)
+"""srccheck.py [ev] [aa] [ultra]   (default all)
 Checks that the classes an add-on's files/porter adds to its app are the package's Java (native/<k>, native/mod), as
 build.py compiles it: each method's instructions, strings and references, without debug lines, register numbers or
 label names. Also that the compiled Java has no 0x7f...... literal: the porter takes one for a resource id (javac writes
@@ -12,14 +12,8 @@ import tempfile
 
 import build
 
-# differences between files/porter, built before its Java was in this repository, and that Java; none of them changes
-# what runs. They go when build.py makes files/porter again.
-KNOWN = {
-    "ev": {
-        ("org/egmp/carplay/ev/app/AppProvider", "start(Lepp/ev/Mod;Lepp/ev/Mod;Ljava/lang/Object;Ljava/lang/String;)V"):
-            "its try block in two parts, around where the iAP bridge call was taken out",
-    },
-}
+# differences between files/porter and the Java that don't change what runs: none now (the pack was built again by build.py)
+KNOWN = {"ev": {}, "aa": {}}
 SKIP = (".line", ".local", ".end local", ".restart", ".param", ".end param", ".prologue", ".registers", ".locals",
         ".source", "#")
 
@@ -95,4 +89,4 @@ def check(k):
 
 
 if __name__ == "__main__":
-    sys.exit(1 if sum(check(k) for k in sys.argv[1:] or ["ev", "ultra"]) else 0)
+    sys.exit(1 if sum(check(k) for k in sys.argv[1:] or ["ev", "aa", "ultra"]) else 0)

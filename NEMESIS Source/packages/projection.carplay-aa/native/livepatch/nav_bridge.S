@@ -32,9 +32,14 @@ cave_entry:
 	add	r7, r7, r12
 	ldr	r8, [r12, #12]
 	add	r8, r8, r12
+	/* ninth argument: the cave's state word, in the library's writable segment. lr is free
+	 * (saved above); the pad word keeps sp 8-byte aligned. */
+	ldr	lr, [r12, #32]
+	add	lr, lr, r12
+	str	lr, [sp, #-8]!
 	push	{r5, r6, r7, r8}
 	bl	nav_bridge
-	add	sp, #16
+	add	sp, #24
 	mov	r4, r0
 	pop	{r0, r1, r2, r3, r5, r6, r7, r8, r12, lr}
 	adr	r3, table
@@ -52,4 +57,7 @@ table:
 	.word 0
 	.word 0
 	.ascii "navbridge1\0"
+	.align 2
+	/* table + 32: the state word's address minus table, filled like the five above */
+	.word 0
 .section .note.GNU-stack, "", %progbits

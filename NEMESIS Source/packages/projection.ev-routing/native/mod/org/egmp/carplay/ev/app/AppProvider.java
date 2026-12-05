@@ -4,6 +4,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.content.Intent;
 import com.tcc.iap2.*;
+import epp.ev.Ev;
 import epp.ev.Mod;
 /** Runs in Iap2ServerApp, where the OEM listener classes resolve. */
 public final class AppProvider {
@@ -19,10 +20,10 @@ public final class AppProvider {
     private boolean closed;
     private final IIap2Listener listener=new IIap2Listener.Stub(){
         public void connected(int component,String serial){subscription.connected(component);}
-        public void disconnected(int component){if(subscription.disconnected(component))release();}
+        public void disconnected(int component){Ev.rgStop("phone disconnected");if(subscription.disconnected(component))release();}
         public void notify(int what,int a,int b,Iap2NotiMsg msg){
             if(what==15)begin();
-            else if(what==16){subscription.stop();release();}
+            else if(what==16){Ev.rgStop("session ended");subscription.stop();release();}
         }
     };
     private AppProvider(Mod mod,Mod app,Object service,String profile) throws Exception {
@@ -98,7 +99,7 @@ public final class AppProvider {
         } catch(Throwable error){mod.error("CarPlayEV release",error);}
     }
     private synchronized void close(){
-        if(closed)return;closed=true;subscription.close();if(worker!=null)worker.interrupt();release();
+        if(closed)return;closed=true;Ev.rgStop("closing");subscription.close();if(worker!=null)worker.interrupt();release();
         try{Object lock=Mod.get(app.classLoader,"iap2.service.native_lock",null);synchronized(lock){NativeBridge.shutdown();}}catch(Throwable error){mod.error("native shutdown",error);}
         if(binder!=null)try{binder.Iap2SvcStopMain(listener);}catch(Throwable error){mod.error("listener unregister",error);}
     }
