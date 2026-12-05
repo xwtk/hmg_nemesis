@@ -428,6 +428,13 @@ int32_t CarPlayConverterSetProperty(void *conv, uint32_t prop, uint32_t size, co
     return 0;
 }
 
+static void decode_error(Conv *c, int32_t err, uint32_t len, const char *then)
+{
+    c->errors++;
+    if (c->errors <= 5 || (c->errors & 255) == 0)
+        LOGW("decode 0x%x packet %u len %u, %s", err, c->packets, len, then);
+}
+
 static void decode_packet(Conv *c, uint8_t *data, uint32_t len)
 {
     uint8_t *bufs[1];
@@ -450,6 +457,15 @@ static void decode_packet(Conv *c, uint8_t *data, uint32_t len)
         /* the packet's length at the rate the decoder hands out */
         frames = c->in.framesPerPacket ? c->in.framesPerPacket * c->out.sampleRate / c->in.sampleRate
                                         : c->out.sampleRate / 50;
+        if (frames > MAX_FRAMES)
+            frames = MAX_FRAMES;
+        /* libopus conceals a packet it cannot decode (a NULL packet) from what came before */
+        n = O.odec(c->op, 0, 0, c->pcm, (int32_t)frames, 0);
+        if (n > 0) {
+            decode_error(c, err, len, "concealed");
+            c->pcmFrames = (uint32_t)n;
+            return;
+        }
         goto silence;
     }
     bufs[0] = data;
@@ -459,15 +475,19 @@ static void decode_packet(Conv *c, uint8_t *data, uint32_t len)
     if (err == 0)
         err = F.decode(c->dec, c->pcm, MAX_FRAMES * MAX_CH, 0);
     c->packets++;
-    if (err == 0 && (si = F.info(c->dec)) != 0 && si->frameSize > 0 &&
-        (uint32_t)si->frameSize <= MAX_FRAMES && (uint32_t)si->numChannels == ch) {
+    /* FDK's decode errors (0x4000-0x4fff) still hand out a whole frame: its default concealment
+     * gives the frame before the bad packet now and concealed frames after it. Zeros in its
+     * place add a gap and two hard edges. */
+    if ((err == 0 || (err >= 0x4000 && err <= 0x4fff)) && (si = F.info(c->dec)) != 0 &&
+        si->frameSize > 0 && (uint32_t)si->frameSize <= MAX_FRAMES &&
+        (uint32_t)si->numChannels == ch) {
+        if (err)
+            decode_error(c, err, len, "concealed");
         c->pcmFrames = (uint32_t)si->frameSize;
         return;
     }
 silence:
-    c->errors++;
-    if (c->errors <= 5 || (c->errors & 255) == 0)
-        LOGW("decode 0x%x packet %u len %u", err, c->packets, len);
+    decode_error(c, err, len, "silence");
     if (frames > MAX_FRAMES)
         frames = MAX_FRAMES;
     if (ch < 1 || ch > MAX_CH)
@@ -502,6 +522,9 @@ static int32_t fill_encode(Conv *c, InputProc proc, void *user, uint32_t *ioPack
                 got = n;
             if (got > c->encFrames - c->pcmFrames)
                 got = c->encFrames - c->pcmFrames;
+            /* frames claimed with less than a frame of bytes: asking again would loop forever */
+            if (got == 0)
+                goto out;
             memcpy((uint8_t *)c->pcm + c->pcmFrames * bpf, abl.mBuffers[0].mData, got * bpf);
             c->pcmFrames += got;
         }
@@ -568,8 +591,10 @@ int32_t CarPlayConverterFillComplexBuffer(void *conv, InputProc proc, void *user
             if (status != 0 || n == 0 || !abl.mBuffers[0].mData ||
                 abl.mBuffers[0].mDataByteSize == 0)
                 break;
-            if (pd && pd->mDataByteSize &&
-                pd->mDataByteSize <= abl.mBuffers[0].mDataByteSize)
+            /* the described packet must lie inside the buffer, start and end */
+            if (pd && pd->mDataByteSize && pd->mStartOffset >= 0 &&
+                pd->mStartOffset <= (int64_t)abl.mBuffers[0].mDataByteSize &&
+                pd->mDataByteSize <= abl.mBuffers[0].mDataByteSize - (uint32_t)pd->mStartOffset)
                 decode_packet(c, (uint8_t *)abl.mBuffers[0].mData + pd->mStartOffset,
                               pd->mDataByteSize);
             else
