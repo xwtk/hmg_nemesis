@@ -16,6 +16,7 @@ public class UpdateService extends IntentService {
     static final String ACTION_WOKE = "com.nemesis.manager.SCREEN_BACK";
     // CarPlay comes up about a second after the screen and would cover an earlier launch.
     private static final long WOKE_DELAY_MS = 3000;
+    private static final long FIRST_RUN_DELAY_MS = 3000;
     static final String ZIP_NAME = "nemesis-update.zip";
     private static final String PREFS = "update_check";
 
@@ -29,7 +30,13 @@ public class UpdateService extends IntentService {
         try {
             if (ACTION_ANDROID_UP.equals(intent.getAction())) {
                 AutoLaunch.run(this);
-                askResume();
+                Stubs.removeAll(this);
+                // Interrupted work comes first; the questions then wait for this version's next boot.
+                if (!askResume() && openFirstRun()) {
+                    // The update popup would take the question's place; the next tick checks.
+                    sweep(this);
+                    return;
+                }
             }
             if (ACTION_WOKE.equals(intent.getAction())) {
                 SystemClock.sleep(WOKE_DELAY_MS);
@@ -42,13 +49,32 @@ public class UpdateService extends IntentService {
         }
     }
 
-    /** Work a reboot cut off: Package Manager asks whether to continue it. */
-    private void askResume() {
-        if (Queue.count(Queue.list(), false) == 0 && !Downloads.hasInterrupted(this)) return;
+    /** Work a reboot cut off: Package Manager asks whether to continue it. True when it asked. */
+    private boolean askResume() {
+        if (Queue.count(Queue.list(), false) == 0 && !Downloads.hasInterrupted(this)) return false;
         Intent i = new Intent(this, PackageManagerActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         i.putExtra("ask_resume", true);
         startActivity(i);
+        return true;
+    }
+
+    /** The first boot on a new install or version with a first-start question open: the Manager
+     *  opens and asks them one after another (FirstRun). True when it opened. */
+    private boolean openFirstRun() {
+        try {
+            if (!FirstRun.takeFirstBoot(this)) return false;
+            // After the auto-launched apps, so they do not cover it.
+            SystemClock.sleep(FIRST_RUN_DELAY_MS);
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.putExtra(FirstRun.EXTRA, true);
+            startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            CrashLog.note("update.log", "first run: " + t);
+            return false;
+        }
     }
 
     /** Packages get their own 24 h clock. A popup on screen waits for the next tick. */
@@ -66,6 +92,8 @@ public class UpdateService extends IntentService {
      *  True when this put a popup on screen. */
     private boolean backgroundCheck() {
         SharedPreferences p = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // A popup on screen (a first-start question) would be replaced: wait for the next tick.
+        if (DialogActivity.visible) return false;
         if (!UpdateRule.due(System.currentTimeMillis(), p.getLong("wall", 0),
                 SystemClock.elapsedRealtime(), p.getLong("elapsed", 0))) return false;
         try {

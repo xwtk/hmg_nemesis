@@ -17,8 +17,6 @@ public class SettingsActivity extends Activity {
     private volatile boolean selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
     private volatile boolean selinuxShow;
-    private volatile boolean launcherOn;
-    private volatile boolean launcherShow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,16 +48,12 @@ public class SettingsActivity extends Activity {
                 String se = Cli.run("selinux", "status").trim();
                 final boolean se_off = "permissive".equals(se) || "disabled".equals(se);
                 final boolean se_show = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
-                final boolean tiles_show = Stubs.supported(SettingsActivity.this);
-                final boolean tiles_on = tiles_show && Stubs.on(SettingsActivity.this);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing()) return;
                         otaBlocked = ota;
                         selinuxOff = se_off;
                         selinuxShow = se_show;
-                        launcherShow = tiles_show;
-                        launcherOn = tiles_on;
                         bindList();
                     }
                 });
@@ -84,10 +78,8 @@ public class SettingsActivity extends Activity {
                 rows.add(new TwoLineAdapter.Row(getString(R.string.disable_selinux),
                         getString(R.string.disable_selinux_sum), "selinux", false));
             }
-            if (launcherShow) {
-                rows.add(new TwoLineAdapter.Row(getString(R.string.show_in_launcher),
-                        getString(R.string.show_in_launcher_sum), "launcher", false));
-            }
+            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer),
+                    getString(R.string.drawer_sum), "drawer", false));
             rows.add(new TwoLineAdapter.Row(getString(R.string.check_updates),
                     getString(R.string.title) + " " + Ui.versionName(this), "update", false));
             rows.add(new TwoLineAdapter.Row(getString(R.string.reboot),
@@ -109,13 +101,13 @@ public class SettingsActivity extends Activity {
             if (Portal.useTelematics(this)) checked.add("telematics");
             if (otaBlocked) checked.add("ota");
             if (selinuxOff) checked.add("selinux");
-            if (launcherOn) checked.add("launcher");
+            if (DrawerService.load(this).on) checked.add("drawer");
             CheckAdapter a = new CheckAdapter(this, rows, checked,
-                    java.util.Arrays.asList("telematics", "ota", "selinux", "launcher"));
-            a.menus = java.util.Arrays.asList("trigger", "auto", "launcher");
+                    java.util.Arrays.asList("telematics", "ota", "selinux", "drawer"));
+            a.menus = java.util.Arrays.asList("trigger", "auto", "drawer");
             a.onBox = new CheckAdapter.OnBox() {
                 public void box(String key) {
-                    toggleLauncher();
+                    toggleDrawer();
                 }
             };
             lv.setAdapter(a);
@@ -164,8 +156,8 @@ public class SettingsActivity extends Activity {
                 FirstRun.answer(this, "selinux", "no");
                 runToggle("selinux", "on");
             } else startConfirm("confirm_selinux_off");
-        } else if ("launcher".equals(key)) {
-            startActivity(new Intent(this, LauncherItemsActivity.class));
+        } else if ("drawer".equals(key)) {
+            startActivity(new Intent(this, DrawerActivity.class));
         } else if ("update".equals(key)) {
             Intent i = new Intent(this, DialogActivity.class);
             i.putExtra("nemesis_mode", "update_check");
@@ -181,25 +173,11 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** The box: on asks first (as the first-start question does); off uninstalls the stubs. */
-    private void toggleLauncher() {
-        if (!launcherOn) {
-            startConfirm("confirm_launcher");
-            return;
-        }
-        FirstRun.answer(this, "launcher", "no");
-        final android.content.Context app = getApplicationContext();
-        new Thread(new Runnable() {
-            public void run() {
-                final String why = Stubs.set(app, false, null);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (why != null) Ui.toast(SettingsActivity.this, why);
-                        if (!isFinishing()) refreshHostStatus();
-                    }
-                });
-            }
-        }).start();
+    private void toggleDrawer() {
+        DrawerConfig c = DrawerService.load(this);
+        c.on = !c.on;
+        DrawerService.save(this, c);
+        bindList();
     }
 
     private void startConfirm(String mode) {

@@ -29,8 +29,6 @@ final class AppList {
             ResolveInfo ri = found.get(i);
             String pkg = ri.activityInfo.packageName;
             if (seen.contains(pkg) || c.getPackageName().equals(pkg)) continue;
-            // Our launcher stubs stand for the Manager and packages, not apps.
-            if (pkg.startsWith(Stubs.PREFIX) || (Stubs.MARKET.equals(pkg) && Stubs.on(c))) continue;
             if (userOnly && (ri.activityInfo.applicationInfo.flags & sys) != 0) continue;
             seen.add(pkg);
             rows.add(new TwoLineAdapter.Row(String.valueOf(ri.loadLabel(pm)), pkg, pkg, false));

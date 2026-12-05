@@ -320,9 +320,6 @@ public class DialogActivity extends Activity {
         } else if ("confirm_selinux_off".equals(mode)) {
             msg.setText(R.string.confirm_disable_selinux);
             confirm = true;
-        } else if ("confirm_launcher".equals(mode)) {
-            msg.setText(R.string.confirm_launcher);
-            confirm = true;
         } else if ("confirm_adb_usb".equals(mode)) {
             msg.setText(R.string.confirm_adb_usb);
             confirm = true;
@@ -490,11 +487,6 @@ public class DialogActivity extends Activity {
         if ("confirm_selinux_off".equals(mode)) {
             FirstRun.answer(this, "selinux", "yes");
             runHostToggle(new String[] { "selinux", "off" }, true);
-            return;
-        }
-        if ("confirm_launcher".equals(mode)) {
-            FirstRun.answer(this, "launcher", "yes");
-            runLauncherOn();
             return;
         }
         if ("confirm_adb_usb".equals(mode)) {
@@ -813,28 +805,6 @@ public class DialogActivity extends Activity {
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", ok ? "result_ok" : "result_fail");
                         i.removeExtra("nemesis_message");
-                        bind(i);
-                    }
-                });
-            }
-        }).start();
-    }
-
-    /** Show in launcher: installs the market stub and one stub per package (a few seconds each). */
-    private void runLauncherOn() {
-        showProgress(getString(R.string.working));
-        final Context app = getApplicationContext();
-        new Thread(new Runnable() {
-            public void run() {
-                final String why = Stubs.set(app, true, null);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (isFinishing()) return;
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", why == null ? "result_ok" : "result_fail");
-                        String note = i.hasExtra(FirstRun.EXTRA) ? "\n\n" + getString(R.string.first_run_note) : "";
-                        i.putExtra("nemesis_message", why == null ? getString(R.string.launcher_done) + note
-                                : getString(R.string.result_fail) + "\n" + why + note);
                         bind(i);
                     }
                 });

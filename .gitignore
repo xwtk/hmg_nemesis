@@ -10,9 +10,6 @@ NEMESIS Source/manager/classes.dex
 NEMESIS Source/manager/res.apk
 NEMESIS Source/manager/unsigned.apk
 NEMESIS Source/manager/nemesis.keystore
-NEMESIS Source/manager/res/raw/stub_apk
-NEMESIS Source/manager/res/raw/stub_key
-NEMESIS Source/stubs/stub.keystore
 USB package path/installer/classes/
 USB package path/installer/gen/
 USB package path/installer/classes.dex

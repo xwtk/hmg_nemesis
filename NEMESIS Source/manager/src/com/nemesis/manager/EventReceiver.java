@@ -16,6 +16,8 @@ public class EventReceiver extends BroadcastReceiver {
             AutoLaunch.markOff(context);
             return;
         }
+        if (UpdateService.ACTION_ANDROID_UP.equals(action) || AutoLaunch.ACTION_SCREEN_ON.equals(action))
+            DrawerService.sync(context);
         if (AutoLaunch.ACTION_SCREEN_ON.equals(action)) {
             if (!AutoLaunch.takeOff(context, SystemClock.elapsedRealtime())) return;
             action = UpdateService.ACTION_WOKE;

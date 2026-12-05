@@ -97,9 +97,17 @@ def main() -> None:
         fail("activity_main missing ListView id list")
     if "com.nemesis.manager.IconPager" not in tree:
         fail("activity_main missing the icon pager")
-    for perm in ("android.permission.INTERNET", "android.permission.GET_TASKS"):
+    for perm in ("android.permission.INTERNET", "android.permission.GET_TASKS",
+                 "android.permission.SYSTEM_ALERT_WINDOW"):
         if perm not in dump:
             fail(f"AndroidManifest missing {perm}")
+    # The shortcut drawer runs in its own process.
+    elements = re.split(r"\n\s*E: ", dump)
+    drawer = [e for e in elements if e.startswith("service") and "DrawerService" in e]
+    if not drawer or '":drawer"' not in drawer[0]:
+        fail("AndroidManifest missing DrawerService in process :drawer")
+    if "DrawerActivity" not in dump:
+        fail("AndroidManifest missing DrawerActivity")
     for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "UpdateService", "EventReceiver"):
         if comp not in dump:
             fail(f"AndroidManifest missing {comp}")

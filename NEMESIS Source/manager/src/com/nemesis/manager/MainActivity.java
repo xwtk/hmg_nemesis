@@ -78,7 +78,14 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** A tap means the user is here: a later pause is theirs, not Setup's. */
+    /** Opened again for the first-start questions (UpdateService) while already running. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.hasExtra(FirstRun.EXTRA)) FirstRun.next(this);
+    }
+
+        /** A tap means the user is here: a later pause is theirs, not Setup's. */
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
@@ -219,8 +226,8 @@ public class MainActivity extends Activity {
                         lv.setAdapter(new TwoLineAdapter(MainActivity.this, packages, true));
                     }
                 });
-                // After the list shows: new packages get a launcher stub unless hidden, removed ones lose it.
-                Stubs.sync(getApplicationContext(), out);
+                // After the list shows: launcher stubs from a 1.17.3 test build go.
+                Stubs.removeAll(getApplicationContext());
             }
         }).start();
     }
