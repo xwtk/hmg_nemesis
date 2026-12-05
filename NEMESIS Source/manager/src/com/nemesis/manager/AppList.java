@@ -38,10 +38,12 @@ final class AppList {
                 return a.title.compareToIgnoreCase(b.title);
             }
         });
-        if (withManager) {
-            rows.add(0, new TwoLineAdapter.Row(c.getString(R.string.manager_name),
-                    c.getPackageName(), c.getPackageName(), false));
-        }
+        if (withManager) rows.add(0, manager(c));
         return rows;
+    }
+
+    /** The Manager itself, which the query never finds: MainActivity has no launcher category. */
+    static TwoLineAdapter.Row manager(Context c) {
+        return new TwoLineAdapter.Row(c.getString(R.string.manager_name), c.getPackageName(), c.getPackageName(), false);
     }
 }

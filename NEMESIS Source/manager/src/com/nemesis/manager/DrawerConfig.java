@@ -17,6 +17,14 @@ final class DrawerConfig {
     boolean handle;
     int close = 8;
 
+    /** With nothing saved yet (a new install), the defaults and first as the one shortcut. A saved
+     *  list is kept, even an empty one. */
+    static DrawerConfig load(String saved, String first) {
+        DrawerConfig c = parse(saved);
+        if (saved == null && first != null) c.add(first);
+        return c;
+    }
+
     static DrawerConfig parse(String text) {
         DrawerConfig c = new DrawerConfig();
         if (text == null) return c;
