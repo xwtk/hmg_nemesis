@@ -588,6 +588,11 @@ A sessEnd()V 15
 F mSess:Z 1
 .field private mSess:Z
 E
+C Lcom/daudio/app/dipo/e/a/i;
+K mU()I
+M 9f11b946e4aaacdb 0 1
+H 17 21 15 23 d5d314347a290f9c 0
+E
 C Lcom/daudio/app/dipo/service/DipoService;
 A panelOff()Z 59
 .method private static panelOff()Z

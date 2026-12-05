@@ -764,7 +764,8 @@ enum {
     LAB_OR24,
     LAB_OR48,
     LAB_DO,
-    LAB_SKIP
+    LAB_SKIP,
+    LAB_WIFI
 };
 
 static int build_cave(const struct audio_hit *h, struct asmbuf *a, uint32_t *aac, uint32_t *inw,
@@ -802,6 +803,13 @@ static int build_cave(const struct audio_hit *h, struct asmbuf *a, uint32_t *aac
         if (enc_wide(a->base + hole_out, adj, 1, a->b + hole_out) != 0)
             return -1;
 
+        /* media list (PCM 44.1 kHz stereo, 0x800), every transport: add PCM 48 kHz stereo (bit 15) so wired
+         * 48 kHz music is not resampled on the phone (#149): cmp.w r0, #0x800; bne; orr.w r0, r0, #0x8000; bx lr */
+        if (ab_hw(a, 0xf5b0) || ab_hw(a, 0x6f00) || ab_bcond(a, 1, LAB_WIFI))
+            return -1;
+        if (ab_hw(a, 0xf440) || ab_hw(a, 0x4000) || ab_hw(a, 0x4770))
+            return -1;
+        ab_label(a, LAB_WIFI);
         if (ab_hw(a, 0x2c01) || ab_bcond(a, 1, LAB_RET))
             return -1;
         if (ab_hw(a, 0x2840) || ab_bcond(a, 0, LAB_OR24))
