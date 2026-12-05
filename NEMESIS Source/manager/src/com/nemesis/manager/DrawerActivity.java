@@ -27,7 +27,8 @@ public class DrawerActivity extends Activity {
     private final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
     private final ArrayList<String> checked = new ArrayList<String>();
     private CheckAdapter checks;
-    /** id to its row in the Manager's package list, for those with something to open (Stubs.packages). */
+    /** id to its row in the Manager's package list, for those with something to open (Stubs.packages),
+     *  after the Manager's own. */
     private Map<String, TwoLineAdapter.Row> pkgs;
 
     @Override
@@ -70,6 +71,8 @@ public class DrawerActivity extends Activity {
                 Set<String> open = new HashSet<String>();
                 for (String[] p : Stubs.packages(out)) open.add(p[0]);
                 final Map<String, TwoLineAdapter.Row> next = new LinkedHashMap<String, TwoLineAdapter.Row>();
+                String[] m = DrawerService.manager(DrawerActivity.this);
+                next.put(m[0], row(m[1], m[3], m[0], m[2])); // always there, so first
                 for (TwoLineAdapter.Row r : PackageActivity.parseList(out)) {
                     if (!open.contains(r.key)) continue;
                     r.title = PackageActivity.unescape(r.title); // as the drawer's tiles
@@ -79,8 +82,6 @@ public class DrawerActivity extends Activity {
                     public void run() {
                         if (isFinishing()) return;
                         pkgs = next;
-                        TextView e = (TextView) findViewById(R.id.empty);
-                        if (e != null) e.setText(R.string.drawer_no_packages);
                         bind();
                     }
                 });
@@ -177,9 +178,10 @@ public class DrawerActivity extends Activity {
     private String names(DrawerConfig c) {
         if (c.shortcuts.isEmpty()) return getString(R.string.drawer_none, DrawerConfig.MAX);
         StringBuilder sb = new StringBuilder();
+        String[] m = DrawerService.manager(this);
         for (String id : c.shortcuts) {
             TwoLineAdapter.Row p = pkgs == null ? null : pkgs.get(id);
-            sb.append(sb.length() > 0 ? ", " : "").append(p != null ? p.title : id);
+            sb.append(sb.length() > 0 ? ", " : "").append(p != null ? p.title : m[0].equals(id) ? m[1] : id);
         }
         return sb.toString();
     }

@@ -18,7 +18,18 @@ final class Icons {
     private Icons() {
     }
 
+    /** "app:" and a package name, in place of a favicon path: that app's own icon, as on the home grid. */
+    static final String APP = "app:";
+
     static void set(ImageView v, String path) {
+        if (path != null && path.startsWith(APP)) {
+            try {
+                v.setImageDrawable(v.getContext().getPackageManager().getApplicationIcon(path.substring(APP.length())));
+            } catch (Throwable t) {
+                v.setImageResource(R.drawable.ic_app_default);
+            }
+            return;
+        }
         Bitmap b = path == null || path.length() == 0 ? null : get(path);
         if (b != null) v.setImageBitmap(b);
         else v.setImageResource(R.drawable.ic_app_default);
