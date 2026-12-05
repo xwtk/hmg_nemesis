@@ -315,6 +315,39 @@ int meta_blacklisted(const char *id, const char *ver) {
     return meta_dep_spec(NEMESIS_BLACKLIST, id, spec, sizeof(spec)) && dep_spec_match(spec, ver && *ver ? ver : "0");
 }
 
+static const char *find_in(const char *s, const char *e, const char *word) {
+    size_t n = strlen(word);
+    for (; (size_t)(e - s) >= n; s++)
+        if (!memcmp(s, word, n)) return s;
+    return NULL;
+}
+
+static int arg_is(const char *s, const char *e, const char *word) {
+    size_t n = strlen(word);
+    return (size_t)(e - s) >= n && !memcmp(s, word, n) &&
+           ((size_t)(e - s) == n || !isalnum((unsigned char)s[n]));
+}
+
+/* 1 when a script line asks for a writable /system in a way that gets past LivePatch: before
+ * descriptor 1.3 any "remount rw", from 1.3 only a remount with --bypass-livepatch. */
+int meta_syswrite(const char *text, size_t n, const char *version) {
+    const char *s = text, *end = text + n;
+    int old = ver_cmp(version && *version ? version : "1.0", "1.3") < 0;
+    while (s < end) {
+        const char *e = memchr(s, '\n', (size_t)(end - s)), *p, *a;
+        if (!e) e = end;
+        while (s < e && (*s == ' ' || *s == '\t')) s++;
+        for (p = s; s < e && *s != '#' && (p = find_in(p, e, "remount")) != NULL; p = a) {
+            a = p + 7;
+            while (a < e && (*a == ' ' || *a == '\t' || *a == '"' || *a == '\'')) a++;
+            if (arg_is(a, e, "ro")) continue;
+            if (find_in(s, e, "--bypass-livepatch") || (old && arg_is(a, e, "rw"))) return 1;
+        }
+        s = e + 1;
+    }
+    return 0;
+}
+
 /* The verdict is about this head unit only. Unmet dependencies stay listed as
  * reasons, and install refuses them on their own (exit 22). */
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,

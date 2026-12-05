@@ -256,6 +256,30 @@ int zip_extract_file(const char *zip, const char *member, char *out, size_t cap)
     return c.found ? 0 : -1;
 }
 
+struct syswrite_ctx {
+    const char *version;
+    int found;
+};
+
+/* Any text member can be a script a hook runs; documents only talk about commands. */
+static int syswrite_cb(const char *name, const unsigned char *data, size_t n, void *v) {
+    static const char *const docs[] = {".md", ".txt", ".html", ".data"};
+    struct syswrite_ctx *c = v;
+    const char *dot = strrchr(name, '.');
+    size_t i;
+    for (i = 0; dot && i < sizeof(docs) / sizeof(docs[0]); i++)
+        if (!strcasecmp(dot, docs[i])) return 0;
+    if (!memchr(data, 0, n) && meta_syswrite((const char *)data, n, c->version)) c->found = 1;
+    return 0;
+}
+
+/* 1 when a script in the package needs the user's yes first (meta_syswrite). */
+int zip_syswrite(const char *zip, const char *version) {
+    struct syswrite_ctx c = {version, 0};
+    zip_iter(zip, syswrite_cb, &c);
+    return c.found;
+}
+
 struct bin_ctx {
     const char *member;
     size_t mlen;

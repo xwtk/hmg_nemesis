@@ -1109,6 +1109,7 @@ int cmd_pkg_info(const char *arg) {
         favicon_file(&m, is_file(arg) ? arg : NULL, fav, sizeof(fav));
         printf("favicon=%s\n", fav);
     }
+    if (is_file(arg)) printf("syswrite=%d\n", zip_syswrite(arg, m.meta_ver));
     have[0] = 0;
     if (inst) installed_version(m.id, have, sizeof(have));
     printf("installed=%d\ninstalled-version=%s\nlocked=%d\n", inst, have, inst ? rec.locked : 0);
