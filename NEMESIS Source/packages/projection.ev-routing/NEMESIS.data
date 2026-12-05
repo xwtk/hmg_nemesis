@@ -7,9 +7,9 @@ package-version=1.1.0
 short-desc="Battery and charging stops in Apple Maps and Google Maps."
 detailed-desc="EV Routing:
 - The car's battery level in Apple Maps (CarPlay) and Google Maps (Android Auto)
-- Charging stops planned on the route
-- The battery warms up on the way to a fast charger (Apple Maps; Google Maps needs Turn-by-Turn too)
-Turn it on or off in the EPP app. Made for the Ioniq 6."
+- Charging stops on the route
+- Battery warmed for fast charging (Google Maps needs Turn-by-Turn)
+On once installed; EPP can turn it off. Made for the Ioniq 6."
 changelog="Warms the battery for a fast charger (Apple Maps, Google Maps)."
 os=any
 models=any
