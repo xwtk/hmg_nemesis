@@ -1137,23 +1137,48 @@ int cmd_blacklist(int argc, char **argv) {
     return 0;
 }
 
+static int descriptor_compat(const char *os, const char *models, const char *depends,
+                             const char *os_id, const char *model, char *reasons, size_t cap) {
+    pkg_meta m;
+    memset(&m, 0, sizeof(m));
+    snprintf(m.os, sizeof(m.os), "%s", os);
+    snprintf(m.models, sizeof(m.models), "%s", models);
+    snprintf(m.depends, sizeof(m.depends), "%s", depends);
+    return meta_compat(&m, os_id, model, installed_version, reasons, cap);
+}
+
 /* compat-check <os> <models> [depends]: the same verdict for a descriptor the
  * Store got from the portal, before any zip is on the unit. */
 int cmd_compat_check(int argc, char **argv) {
-    pkg_meta m;
     char reasons[1024], os_id[PROP_VALUE_MAX], model[128];
     int c;
     if (argc < 2) {
         fprintf(stderr, "usage: nemesis compat-check <os> <models> [depends]\n");
         return 1;
     }
-    memset(&m, 0, sizeof(m));
-    snprintf(m.os, sizeof(m.os), "%s", argv[0]);
-    snprintf(m.models, sizeof(m.models), "%s", argv[1]);
-    if (argc > 2) snprintf(m.depends, sizeof(m.depends), "%s", argv[2]);
     device_ids(os_id, sizeof(os_id), model, sizeof(model));
-    c = meta_compat(&m, os_id, model, installed_version, reasons, sizeof(reasons));
+    c = descriptor_compat(argv[0], argv[1], argc > 2 ? argv[2] : "", os_id, model, reasons, sizeof(reasons));
     printf("compat=%s\nos=%s\nmodel=%s\n%s", compat_name(c), os_id, model, reasons);
+    fflush(stdout);
+    return 0;
+}
+
+/* compat-batch (<os> <models> <depends>)...: compat-check for a whole Store list in one
+ * process. Each verdict and its reason lines end with a "--" line. */
+int cmd_compat_batch(int argc, char **argv) {
+    char reasons[1024], os_id[PROP_VALUE_MAX], model[128];
+    int i, c;
+    if (argc % 3) {
+        fprintf(stderr, "usage: nemesis compat-batch (<os> <models> <depends>)...\n");
+        return 1;
+    }
+    device_ids(os_id, sizeof(os_id), model, sizeof(model));
+    for (i = 0; i < argc; i += 3) {
+        c = descriptor_compat(argv[i], argv[i + 1], argv[i + 2], os_id, model, reasons, sizeof(reasons));
+        /* a reason cut at the buffer's end has no newline of its own */
+        printf("compat=%s\n%s%s--\n", compat_name(c), reasons,
+               reasons[0] && reasons[strlen(reasons) - 1] != '\n' ? "\n" : "");
+    }
     fflush(stdout);
     return 0;
 }

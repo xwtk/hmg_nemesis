@@ -4,11 +4,15 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.Animation;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.RotateAnimation;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -18,6 +22,7 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,16 +49,31 @@ public class StoreActivity extends Activity {
     private boolean showAll;
     private boolean byDate = true;
     private boolean ascending;
-    private int loadGen;
-    private int resolveGen;
-    /** "Retrieving data…" until the stick, the catalog and every row's descriptor are in. */
+    private volatile int loadGen;
+    /** A load is running: the refresh icon turns. */
+    private boolean busy;
+    /** A tab shows "Retrieving data…" only until it first has something to say. */
     private boolean usbLoaded;
     private boolean onlineLoaded;
-    private boolean resolving;
-    /** Opened by a list stick: its popup goes first, and online being down is no news. */
     /** The stick's one package update check, spent on the first load. */
     private boolean usbLaunchCheck;
     private final RowAdapter adapter = new RowAdapter();
+    private final Runnable iconIn = new Runnable() {
+        public void run() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (isFinishing()) return;
+                    adapter.notifyDataSetChanged();
+                    spin();
+                }
+            });
+        }
+    };
+
+    /** The last catalog, kept for the life of the process. */
+    private static volatile List<StoreList.Entry> cache;
+    private static volatile long cachedAt;
+    private static final long CACHE_MS = 30 * 60 * 1000;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +89,13 @@ public class StoreActivity extends Activity {
         click(R.id.btn_updates, new Runnable() {
             public void run() {
                 DialogActivity.openPm(StoreActivity.this, null);
+            }
+        });
+        click(R.id.btn_refresh, new Runnable() {
+            public void run() {
+                if (busy) return;
+                if (!onlineOk) onlineLoaded = false;
+                load(true);
             }
         });
         ListView lv = (ListView) findViewById(R.id.list);
@@ -132,7 +159,16 @@ public class StoreActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (findViewById(R.id.search) != null) load();
+        if (findViewById(R.id.search) == null) return;
+        StoreIcons.changed = iconIn;
+        load(false);
+    }
+
+    @Override
+    protected void onDestroy() {
+        loadGen++;
+        if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
+        super.onDestroy();
     }
 
     private void switchTab(boolean usb) {
@@ -140,64 +176,188 @@ public class StoreActivity extends Activity {
         showRows();
     }
 
-    /** The stick answers at once; the portal may take its whole connect timeout. */
-    private void load() {
+    /** Shows what is already known at once. The portal is asked only when there is no
+     *  catalog yet, the cached one is old, or the user presses refresh. */
+    private void load(final boolean force) {
         final int gen = ++loadGen;
-        usbLoaded = false;
-        onlineLoaded = false;
-        refresh();
+        busy = true;
+        final List<StoreList.Entry> had = cache == null ? null : StoreList.copy(cache);
+        final boolean fetch = force || had == null
+                || SystemClock.elapsedRealtime() - cachedAt > CACHE_MS;
+        final boolean firstUsb = !usbLoaded;
+        if (had != null && !onlineLoaded) {
+            onlineLoaded = true;
+            onlineOk = true;
+            onlineRows = StoreList.copy(had);
+        }
+        showRows();
         new Thread(new Runnable() {
             public void run() {
-                Map<String, String> info = Cli.fields(Cli.run("usb-info"));
-                final boolean mounted = "1".equals(info.get("mounted"));
-                final String root = info.get("root");
-                final List<StoreList.Entry> rows = usbRows(info);
-                runOnUiThread(new Runnable() {
+                Thread stick = new Thread(new Runnable() {
                     public void run() {
-                        if (gen != loadGen || isFinishing()) return;
-                        usbLoaded = true;
-                        usbMounted = mounted;
-                        usbOk = !rows.isEmpty();
-                        usbRoot = root;
-                        usbRows = rows;
-                        if (usbTab && !usbOk) usbTab = false;
-                        showRows();
+                        loadStick(gen, firstUsb);
                     }
                 });
-                List<StoreList.Entry> online = null;
                 try {
-                    online = Portal.catalog(StoreActivity.this);
-                } catch (Throwable t) {
-                    CrashLog.note("update.log", "catalog: " + t);
-                }
-                final List<StoreList.Entry> onlineFinal = online;
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (gen != loadGen || isFinishing()) return;
-                        onlineLoaded = true;
-                        onlineOk = onlineFinal != null;
-                        onlineRows = onlineOk ? onlineFinal : new ArrayList<StoreList.Entry>();
-                        if (!usbTab) {
-                            if (!onlineOk && usbOk) usbTab = true;
-                            showRows();
-                        } else {
-                            refresh();
+                    stick.start();
+                    List<StoreList.Entry> rows = had;
+                    if (rows != null) {
+                        applyUnit(rows);
+                        // So descriptors filled in below are kept, not asked for again.
+                        cache = rows;
+                        showOnline(gen, rows);
+                    }
+                    if (fetch) {
+                        try {
+                            List<StoreList.Entry> got = Portal.catalog(StoreActivity.this);
+                            applyUnit(got);
+                            rows = got;
+                            cache = got;
+                            cachedAt = SystemClock.elapsedRealtime();
+                            StoreIcons.retry();
+                            showOnline(gen, got);
+                        } catch (Throwable t) {
+                            CrashLog.note("update.log", "catalog: " + t);
+                            if (rows == null) showOnline(gen, null);
+                            else if (force) post(gen, new Runnable() {
+                                public void run() {
+                                    Ui.toast(StoreActivity.this, R.string.store_refresh_failed);
+                                }
+                            });
                         }
                     }
-                });
-                final int count = PkgUpdates.find(StoreActivity.this).updates.size();
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (gen != loadGen || isFinishing()) return;
-                        TextView badge = (TextView) findViewById(R.id.updates_badge);
-                        badge.setText(String.valueOf(count));
-                        badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
-                        if (usbLaunchCheck && usbOk && count > 0) PkgUpdates.popup(StoreActivity.this, count);
-                        usbLaunchCheck = false;
-                    }
-                });
+                    if (rows != null) describe(gen, rows);
+                    stick.join();
+                } catch (Throwable t) {
+                    CrashLog.note("update.log", "store: " + t);
+                } finally {
+                    // Whatever happened above, the animation ends.
+                    post(gen, new Runnable() {
+                        public void run() {
+                            loaded();
+                        }
+                    });
+                }
             }
         }).start();
+    }
+
+    /** On the UI thread, and only while this load is still the current one. */
+    private void post(final int gen, final Runnable r) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (gen == loadGen && !isFinishing()) r.run();
+            }
+        });
+    }
+
+    /** The stick: its list first, then what each zip says. */
+    private void loadStick(int gen, boolean first) {
+        Map<String, String> info = Cli.fields(Cli.run("usb-info"));
+        boolean mounted = "1".equals(info.get("mounted"));
+        String root = info.get("root");
+        List<StoreList.Entry> rows = usbRows(info);
+        // A single-package stick has no names until its zip is read.
+        if (first && "list".equals(info.get("type"))) showStick(gen, mounted, root, StoreList.copy(rows));
+        for (int i = 0; i < rows.size() && gen == loadGen; i++) {
+            try {
+                resolveUsb(rows.get(i), root);
+            } catch (Throwable t) {
+                CrashLog.note("update.log", "descriptor " + rows.get(i).name + ": " + t);
+            }
+        }
+        showStick(gen, mounted, root, rows);
+    }
+
+    private void showStick(int gen, final boolean mounted, final String root,
+                           final List<StoreList.Entry> rows) {
+        post(gen, new Runnable() {
+            public void run() {
+                usbLoaded = true;
+                usbMounted = mounted;
+                usbOk = !rows.isEmpty();
+                usbRoot = root;
+                usbRows = rows;
+                if (usbTab && !usbOk) usbTab = false;
+                showRows();
+            }
+        });
+    }
+
+    /** null: the portal could not be reached and there is nothing cached. */
+    private void showOnline(int gen, final List<StoreList.Entry> rows) {
+        post(gen, new Runnable() {
+            public void run() {
+                onlineLoaded = true;
+                onlineOk = rows != null;
+                onlineRows = onlineOk ? rows : new ArrayList<StoreList.Entry>();
+                showRows();
+            }
+        });
+    }
+
+    /** What this unit has installed and can run, for all rows in two kinds of call. */
+    private static void applyUnit(List<StoreList.Entry> rows) {
+        StoreList.applyInstalled(rows, Cli.run("pkg-list"));
+        List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (!rows.get(i).needsDescriptor) known.add(rows.get(i));
+        }
+        for (int i = 0; i < known.size(); i += StoreList.BATCH) {
+            List<StoreList.Entry> some = known.subList(i, Math.min(known.size(), i + StoreList.BATCH));
+            StoreList.applyVerdicts(some, Cli.run(StoreList.batchArgs(some)));
+        }
+    }
+
+    /** A server whose catalog has no "depends": each verdict needs that package's own
+     *  descriptor, filled in while the list is already up. */
+    private void describe(int gen, List<StoreList.Entry> rows) {
+        int failures = 0;
+        for (int i = 0; i < rows.size() && failures < 3 && gen == loadGen; i++) {
+            StoreList.Entry e = rows.get(i);
+            if (!e.needsDescriptor) continue;
+            try {
+                resolveOnline(this, e);
+                failures = 0;
+            } catch (Throwable t) {
+                failures++;
+                CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
+            }
+            post(gen, new Runnable() {
+                public void run() {
+                    refresh();
+                }
+            });
+        }
+    }
+
+    private void loaded() {
+        busy = false;
+        if (!usbTab && !onlineOk && usbOk) usbTab = true;
+        List<StoreList.Entry> both = new ArrayList<StoreList.Entry>(usbRows);
+        both.addAll(onlineRows);
+        int count = StoreList.updates(both).size();
+        PkgUpdates.lastCount = count;
+        TextView badge = (TextView) findViewById(R.id.updates_badge);
+        badge.setText(String.valueOf(count));
+        badge.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        if (usbLaunchCheck && usbOk && count > 0) PkgUpdates.popup(this, count);
+        usbLaunchCheck = false;
+        showRows();
+    }
+
+    private void spin() {
+        View icon = findViewById(R.id.refresh_icon);
+        if (!busy && StoreIcons.pending() == 0) {
+            icon.clearAnimation();
+        } else if (icon.getAnimation() == null) {
+            RotateAnimation turn = new RotateAnimation(0, 360,
+                    Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+            turn.setDuration(900);
+            turn.setInterpolator(new LinearInterpolator());
+            turn.setRepeatCount(Animation.INFINITE);
+            icon.startAnimation(turn);
+        }
     }
 
     /** A list stick's rows, or the one package of a single-package stick. */
@@ -217,33 +377,6 @@ public class StoreActivity extends Activity {
     private void showRows() {
         all = usbTab ? usbRows : onlineRows;
         refresh();
-        resolve(++resolveGen, all, usbTab, usbRoot);
-    }
-
-    /** Listing uses only the supply data; compatibility comes from each descriptor. */
-    private void resolve(final int gen, final List<StoreList.Entry> rows, final boolean usb,
-                         final String root) {
-        resolving = true;
-        new Thread(new Runnable() {
-            public void run() {
-                for (int i = 0; i < rows.size() && gen == resolveGen; i++) {
-                    StoreList.Entry e = rows.get(i);
-                    try {
-                        if (usb) resolveUsb(e, root);
-                        else resolveOnline(StoreActivity.this, e);
-                    } catch (Throwable t) {
-                        CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
-                    }
-                }
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (gen != resolveGen || isFinishing()) return;
-                        resolving = false;
-                        refresh();
-                    }
-                });
-            }
-        }).start();
     }
 
     static void resolveUsb(StoreList.Entry e, String root) {
@@ -291,9 +424,12 @@ public class StoreActivity extends Activity {
         e.changelog = d.optString("changelog", "");
         e.depends = d.optString("depends", "");
         if (e.name.length() == 0) e.name = d.optString("name", e.id);
-        String verdict = Cli.run("compat-check", d.optString("os", "any"), d.optString("models", "any"), e.depends);
+        e.os = d.optString("os", "any");
+        e.models = d.optString("models", "any");
+        String verdict = Cli.run("compat-check", e.os, e.models, e.depends);
         e.compat = StoreList.compatOf(Cli.fields(verdict).get("compat"));
         e.reasons = StoreList.reasons(verdict);
+        e.needsDescriptor = false;
     }
 
     private static String or(String v, String d) {
@@ -302,9 +438,9 @@ public class StoreActivity extends Activity {
 
     private void refresh() {
         String q = ((EditText) findViewById(R.id.search)).getText().toString();
-        boolean loading = (usbTab ? !usbLoaded : !onlineLoaded) || resolving;
-        // While loading the list stays empty, so the empty view shows the spinner instead of a half list.
-        shown = loading ? new ArrayList<StoreList.Entry>() : StoreList.view(all, q, showAll, byDate, ascending);
+        boolean loading = usbTab ? !usbLoaded : !onlineLoaded;
+        shown = StoreList.view(all, q, showAll, byDate, ascending);
+        spin();
         adapter.notifyDataSetChanged();
         tab(R.id.tab_usb, usbTab);
         tab(R.id.tab_online, !usbTab);
@@ -376,7 +512,18 @@ public class StoreActivity extends Activity {
             TextView t = (TextView) v.findViewById(R.id.row_title);
             TextView s = (TextView) v.findViewById(R.id.row_summary);
             t.setText(e.name);
-            Icons.set((android.widget.ImageView) v.findViewById(R.id.row_icon), e.favicon);
+            String icon = e.favicon;
+            if (icon.length() == 0 && e.iconUrl.length() > 0) {
+                File f = StoreIcons.file(StoreActivity.this, e.iconUrl);
+                if (f.isFile()) {
+                    icon = f.getPath();
+                    Icons.remember(e.id, icon);
+                } else {
+                    StoreIcons.want(getApplicationContext(), e.iconUrl);
+                    spin();
+                }
+            }
+            Icons.set((android.widget.ImageView) v.findViewById(R.id.row_icon), icon);
             v.findViewById(R.id.row_installed_col).setVisibility(e.isInstalled ? View.VISIBLE : View.GONE);
             ((TextView) v.findViewById(R.id.row_installed_ver)).setText(e.installed);
             boolean newer = e.isInstalled && UpdateRule.compare(e.version, e.installed) > 0;

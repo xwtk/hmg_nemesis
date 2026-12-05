@@ -33,6 +33,8 @@
     <string name="store">Package Store</string>
     <string name="store_offline">There was a problem connecting to xwtk.Portal.\nThe online Store is not available.\n\nConnect to Wi-Fi or a hotspot, or turn on\n\"Use built-in modem for network services\" in Settings.</string>
     <string name="store_retrieving">Retrieving data…</string>
+    <string name="refresh">Refresh</string>
+    <string name="store_refresh_failed">Could not refresh the online Store.</string>
     <string name="tab_usb">USB</string>
     <string name="tab_online">Online</string>
     <string name="search_hint">Search</string>

@@ -100,6 +100,7 @@ OR
 - **What's new.** Packages can set `changelog`, one line on what the version changed, shown under an update in Package Manager and on the details screens. Older NEMESIS ignores it. See [05 - Packages](05-Packages.md).
 - **Clear log** (Manager › Logs) empties the selected log (NEMESIS, logcat, or one service's) after asking.
 - **Logs.** The selected log reads top to bottom and opens scrolled to its newest line, without the wait big logs had. **Copy to USB** says "Copied" only once the files are on the stick, so a stick pulled right away no longer has empty (0 B) logs.
+- **Faster Package Store.** The online list appears as soon as the catalog arrives, with compatibility worked out for all rows at once, and icons follow. It is kept when you leave the Store or switch tabs, and a new refresh button (its arrow turns while anything is loading) fetches it again; otherwise it is fetched anew after 30 minutes. A store server whose catalog has no `depends` is still asked package by package, with the list already on screen. See [07 - Cloud Store API](07-Cloud-Store-API.md#store-catalog).
 
 ### 1.17.2
 

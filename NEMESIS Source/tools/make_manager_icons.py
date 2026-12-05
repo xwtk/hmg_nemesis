@@ -90,6 +90,12 @@ def update(d):
     line(d, [(44, 62), (64, 42), (84, 62)], 9)
 
 
+def refresh(d):
+    # Centred on the canvas, so it turns without wobbling.
+    d.arc(box(26, 26, 102, 102), start=20, end=310, fill=FG, width=9 * S)
+    d.polygon([(x * S, y * S) for x, y in ((98, 22), (102, 52), (72, 53))], fill=FG)
+
+
 def render(name, draw, tile=True):
     im = Image.new("RGBA", (SIZE * S, SIZE * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -111,6 +117,7 @@ def main() -> None:
     render("ic_checkbox_off", checkbox_off, tile=False)
     render("ic_checkbox_on", checkbox_on, tile=False)
     render("ic_update", update, tile=False)
+    render("ic_refresh", refresh, tile=False)
 
 
 if __name__ == "__main__":

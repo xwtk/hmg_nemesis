@@ -224,6 +224,7 @@ int cacerts_install(const char *dir, char *added, size_t cap);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
+int cmd_compat_batch(int argc, char **argv);
 int cmd_blacklist(int argc, char **argv);
 int cacerts_remove_owned(const char *only);
 void md5_file_hex(const char *path, char out[33]);
