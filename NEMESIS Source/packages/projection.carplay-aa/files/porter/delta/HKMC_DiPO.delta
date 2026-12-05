@@ -221,8 +221,13 @@ H 17 17 15 19 048b124a685724ed 2
 const/4 v0, 0x0
 iput-boolean v0, p0, Lcom/daudio/app/dipo/e/b;->nemStopped:Z
 K b(Ljava/lang/Object;)V
-M a68293e05e99b7de 0 1
+M a68293e05e99b7de 0 3
 H 74 78 72 80 a4a5ab14336a8ca2 0
+H 84 84 82 86 52d3c9a0681b7824 2
+iget-boolean v1, p0, Lcom/daudio/app/dipo/e/b;->wlcpClient:Z
+if-nez v1, :cond_nem_wlid
+H 87 87 85 89 83e70f8ab56e6760 1
+:cond_nem_wlid
 A nemDisconnect()V 52
 .method public final nemDisconnect()V
     .registers 3
