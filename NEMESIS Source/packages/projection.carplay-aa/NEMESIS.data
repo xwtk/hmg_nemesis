@@ -9,7 +9,7 @@ detailed-desc="Wireless CarPlay and Improved Android Auto:
 - Wireless CarPlay
 - Android Auto and CarPlay sessions that recover from drops and freezes
 Turn-by-turn on the cluster and HUD is its own package (projection.turn-by-turn)."
-changelog="The CarPlay notice shows once per phone, not at every wireless connection. The Phone Projection key (or favorite) opens a running CarPlay or Android Auto session instead of the connection popup."
+changelog="CarPlay notice once per phone; Projection key opens the session"
 os=any
 models=any
 ; enhanced.projection 3.x patches the same methods; a later enhanced.projection depends on this one instead
