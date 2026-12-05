@@ -220,6 +220,29 @@ static int sr_index(uint32_t sr)
     return -1;
 }
 
+/* A decoder hands out 16-bit PCM at the output's rate and channels. A 0 rate or channel count
+ * in the output means the input's. */
+static int pcm16_out(const ASBD *in, ASBD *out)
+{
+    if (!out->sampleRate)
+        out->sampleRate = in->sampleRate;
+    if (!out->channelsPerFrame)
+        out->channelsPerFrame = in->channelsPerFrame;
+    if (out->channelsPerFrame < 1 || out->channelsPerFrame > MAX_CH)
+        return 0;
+    if (out->bitsPerChannel != 0 && out->bitsPerChannel != 16)
+        return 0;
+    return out->bytesPerFrame == 0 || out->bytesPerFrame == out->channelsPerFrame * 2;
+}
+
+/* One line per converter, so a log shows the rates the phone chose. */
+static void log_shape(int prio, const char *what, const ASBD *in, const ASBD *out)
+{
+    __android_log_print(prio, TAG, "%s: %u Hz %u ch %u bit -> %u Hz %u ch %u bit", what,
+                        in->sampleRate, in->channelsPerFrame, in->bitsPerChannel,
+                        out->sampleRate, out->channelsPerFrame, out->bitsPerChannel);
+}
+
 static Conv *conv_alloc(const ASBD *in, const ASBD *out, int kind)
 {
     Conv *c = (Conv *)calloc(1, sizeof(*c));
@@ -252,7 +275,7 @@ static void conv_free(Conv *c)
     free(c);
 }
 
-static int32_t new_aac(const ASBD *in, const ASBD *out, void **outConv)
+static int32_t new_aac(const ASBD *in, ASBD *out, void **outConv)
 {
     Conv *c;
     uint8_t asc[2];
@@ -261,6 +284,12 @@ static int32_t new_aac(const ASBD *in, const ASBD *out, void **outConv)
     int idx;
     if (in->channelsPerFrame < 1 || in->channelsPerFrame > MAX_CH)
         return kUnsupportedErr;
+    /* FDK decodes at the stream's own rate and channels; nothing here converts them */
+    if (!pcm16_out(in, out) || out->sampleRate != in->sampleRate ||
+        out->channelsPerFrame != in->channelsPerFrame) {
+        log_shape(ANDROID_LOG_WARN, "aac refused", in, out);
+        return kUnsupportedErr;
+    }
     idx = sr_index(in->sampleRate);
     if (idx < 0 || !load_fdk())
         return kUnsupportedErr;
@@ -281,27 +310,34 @@ static int32_t new_aac(const ASBD *in, const ASBD *out, void **outConv)
         conv_free(c);
         return kUnsupportedErr;
     }
+    log_shape(ANDROID_LOG_INFO, "aac", in, out);
     *outConv = c;
     return 0;
 }
 
-static int32_t new_opus_dec(const ASBD *in, const ASBD *out, void **outConv)
+static int32_t new_opus_dec(const ASBD *in, ASBD *out, void **outConv)
 {
     Conv *c;
     int32_t err = 0;
     if (in->channelsPerFrame < 1 || in->channelsPerFrame > MAX_CH)
         return kUnsupportedErr;
+    /* libopus decodes any packet to any of its rates, mono or stereo: open it at the output's */
+    if (!pcm16_out(in, out) || !opus_rate_ok(out->sampleRate)) {
+        log_shape(ANDROID_LOG_WARN, "opus decoder refused", in, out);
+        return kUnsupportedErr;
+    }
     if (!opus_rate_ok(in->sampleRate) || !load_opus())
         return kUnsupportedErr;
     c = conv_alloc(in, out, KIND_OPUS_DEC);
     if (!c)
         return kNoMemoryErr;
-    c->op = O.dcreate((int32_t)in->sampleRate, (int32_t)in->channelsPerFrame, &err);
+    c->op = O.dcreate((int32_t)out->sampleRate, (int32_t)out->channelsPerFrame, &err);
     if (!c->op || err) {
         LOGW("opus decoder %d", err);
         conv_free(c);
         return kUnsupportedErr;
     }
+    log_shape(ANDROID_LOG_INFO, "opus decoder", in, out);
     *outConv = c;
     return 0;
 }
@@ -310,14 +346,13 @@ static int32_t new_opus_enc(const ASBD *in, const ASBD *out, void **outConv)
 {
     Conv *c;
     int32_t err = 0;
-    if (out->channelsPerFrame < 1 || out->channelsPerFrame > MAX_CH)
+    if (out->channelsPerFrame < 1 || out->channelsPerFrame > MAX_CH ||
+        in->channelsPerFrame != out->channelsPerFrame || in->sampleRate != out->sampleRate ||
+        (in->bitsPerChannel != 0 && in->bitsPerChannel != 16) ||
+        (in->bytesPerFrame != 0 && in->bytesPerFrame != in->channelsPerFrame * 2)) {
+        log_shape(ANDROID_LOG_WARN, "opus encoder refused", in, out);
         return kUnsupportedErr;
-    if (in->channelsPerFrame != out->channelsPerFrame || in->sampleRate != out->sampleRate)
-        return kUnsupportedErr;
-    if (in->bitsPerChannel != 0 && in->bitsPerChannel != 16)
-        return kUnsupportedErr;
-    if (in->bytesPerFrame != 0 && in->bytesPerFrame != in->channelsPerFrame * 2)
-        return kUnsupportedErr;
+    }
     if (!opus_rate_ok(out->sampleRate) || !load_opus())
         return kUnsupportedErr;
     c = conv_alloc(in, out, KIND_OPUS_ENC);
@@ -331,6 +366,7 @@ static int32_t new_opus_enc(const ASBD *in, const ASBD *out, void **outConv)
         return kUnsupportedErr;
     }
     c->encFrames = opus_frames(out->sampleRate, out->framesPerPacket);
+    log_shape(ANDROID_LOG_INFO, "opus encoder", in, out);
     *outConv = c;
     return 0;
 }
@@ -339,16 +375,17 @@ __attribute__((visibility("default")))
 int32_t CarPlayConverterNew(const void *inDesc, const void *outDesc, void **outConv)
 {
     const ASBD *in = (const ASBD *)inDesc;
-    const ASBD *out = (const ASBD *)outDesc;
-    if (!in || !out || !outConv)
+    ASBD out;
+    if (!in || !outDesc || !outConv)
         return kParamErr;
     *outConv = 0;
-    if (in->formatID == FMT_AAC && out->formatID == FMT_LPCM)
-        return new_aac(in, out, outConv);
-    if (in->formatID == FMT_OPUS && out->formatID == FMT_LPCM)
-        return new_opus_dec(in, out, outConv);
-    if (in->formatID == FMT_LPCM && out->formatID == FMT_OPUS)
-        return new_opus_enc(in, out, outConv);
+    out = *(const ASBD *)outDesc;
+    if (in->formatID == FMT_AAC && out.formatID == FMT_LPCM)
+        return new_aac(in, &out, outConv);
+    if (in->formatID == FMT_OPUS && out.formatID == FMT_LPCM)
+        return new_opus_dec(in, &out, outConv);
+    if (in->formatID == FMT_LPCM && out.formatID == FMT_OPUS)
+        return new_opus_enc(in, &out, outConv);
     return kUnsupportedErr;
 }
 
@@ -396,7 +433,7 @@ static void decode_packet(Conv *c, uint8_t *data, uint32_t len)
     uint8_t *bufs[1];
     uint32_t sizes[1], valid;
     int32_t err = kUnsupportedErr;
-    uint32_t ch = c->in.channelsPerFrame;
+    uint32_t ch = c->out.channelsPerFrame;
     uint32_t frames = c->in.framesPerPacket ? c->in.framesPerPacket : 1024;
     StreamInfo *si;
 
@@ -410,7 +447,9 @@ static void decode_packet(Conv *c, uint8_t *data, uint32_t len)
             return;
         }
         err = n;
-        frames = c->in.framesPerPacket ? c->in.framesPerPacket : c->in.sampleRate / 50;
+        /* the packet's length at the rate the decoder hands out */
+        frames = c->in.framesPerPacket ? c->in.framesPerPacket * c->out.sampleRate / c->in.sampleRate
+                                        : c->out.sampleRate / 50;
         goto silence;
     }
     bufs[0] = data;
