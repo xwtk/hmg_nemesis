@@ -1127,7 +1127,7 @@ N Lepp/ev/Ev; epp/ev/Ev.smali 1079
     return-void
 .end method
 
-N Lepp/ev/Mod; epp/ev/Mod.smali 465
+N Lepp/ev/Mod; epp/ev/Mod.smali 475
 .class public final Lepp/ev/Mod;
 .super Ljava/lang/Object;
 .source "Mod.java"
@@ -1474,29 +1474,39 @@ N Lepp/ev/Mod; epp/ev/Mod.smali 465
 
     move-result p1
 
-    if-eqz p1, :cond_17
+    if-eqz p1, :cond_23
 
-    const-string p1, "carplay_ultra"
+    new-instance p1, Ljava/io/File;
 
-    const/4 p2, 0x0
+    const-string p2, "/data/nemesis/epp"
 
-    invoke-static {p1, p2}, Lepp/ev/Mod;->on(Ljava/lang/String;Z)Z
+    const-string v0, "switches/carplay_ultra"
+
+    invoke-direct {p1, p2, v0}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {p1}, Ljava/io/File;->exists()Z
 
     move-result p1
 
-    if-eqz p1, :cond_14
+    const-string p2, "carplay_ultra"
+
+    invoke-static {p2, p1}, Lepp/ev/Mod;->on(Ljava/lang/String;Z)Z
+
+    move-result p1
+
+    if-eqz p1, :cond_20
 
     const-string p1, "44C9FA31EC:985:19.0"
 
-    goto :goto_16
+    goto :goto_22
 
-    :cond_14
+    :cond_20
     const-string p1, "off"
 
-    :goto_16
+    :goto_22
     return-object p1
 
-    :cond_17
+    :cond_23
     return-object p2
 .end method
 
@@ -11245,42 +11255,19 @@ N Lorg/egmp/carplay/ev/app/VehicleSource; org/egmp/carplay/ev/app/VehicleSource.
     goto :goto_204
 .end method
 
-D Lcom/tcc/iap2schema/MSG_NOTI;
-D Lcom/tcc/iap2server/Iap2HandleNoti;
-D Lcom/tcc/iap2server/Iap2InitInformationMsg$BtComponet;
-D Lcom/tcc/iap2server/Iap2InitInformationMsg;
-D Lcom/tcc/iap2server/Iap2Service$2;
-D Lcom/tcc/iap2server/Iap2Service;
-R Landroid/app/Application; onCreate()V
-R Landroid/app/Service; onDestroy()V
 R Landroid/content/Context; getApplicationContext()Landroid/content/Context;
 R Landroid/content/Context; getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-R Landroid/content/Context; startService(Landroid/content/Intent;)Landroid/content/ComponentName;
-R Landroid/content/Context; unregisterReceiver(Landroid/content/BroadcastReceiver;)V
-R Landroid/content/ContextWrapper; getApplicationContext()Landroid/content/Context;
 R Landroid/content/Intent; <init>()V
-R Landroid/content/Intent; <init>(Landroid/content/Context;Ljava/lang/Class;)V
-R Landroid/os/Message; <init>()V
-R Landroid/os/Message; arg1:I
-R Landroid/os/Message; arg2:I
-R Landroid/os/Message; obj:Ljava/lang/Object;
-R Landroid/os/Message; what:I
 R Landroid/os/Parcel; dataPosition()I
-R Landroid/os/Parcel; obtain()Landroid/os/Parcel;
 R Landroid/os/Parcel; readInt()I
 R Landroid/os/Parcel; readLong()J
 R Landroid/os/Parcel; readString()Ljava/lang/String;
-R Landroid/os/Parcel; recycle()V
 R Landroid/os/Parcel; setDataPosition(I)V
 R Landroid/os/Parcel; writeInt(I)V
-R Landroid/os/Parcel; writeString(Ljava/lang/String;)V
 R Landroid/os/SystemClock; elapsedRealtime()J
-R Landroid/os/SystemProperties; get(Ljava/lang/String;)Ljava/lang/String;
-R Landroid/util/Log; d(Ljava/lang/String;Ljava/lang/String;)I
 R Landroid/util/Log; e(Ljava/lang/String;Ljava/lang/String;)I
 R Landroid/util/Log; getStackTraceString(Ljava/lang/Throwable;)Ljava/lang/String;
 R Landroid/util/Log; i(Ljava/lang/String;Ljava/lang/String;)I
-R Lcom/hkmc/Feature; hasFeature(Ljava/lang/String;)Z
 R Lcom/tcc/iap2/IIap2Listener$Stub; <init>()V
 R Lcom/tcc/iap2/IIap2Service$Stub; asInterface(Landroid/os/IBinder;)Lcom/tcc/iap2/IIap2Service;
 R Lcom/tcc/iap2/IIap2Service; Iap2SvcInit(Lcom/tcc/iap2/IIap2Listener;Lcom/tcc/iap2/Iap2ListenerInfo;)Z
@@ -11288,83 +11275,6 @@ R Lcom/tcc/iap2/IIap2Service; Iap2SvcStopMain(Lcom/tcc/iap2/IIap2Listener;)Z
 R Lcom/tcc/iap2/Iap2ListenerInfo; <init>()V
 R Lcom/tcc/iap2/Iap2ListenerInfo; onSetListenerName(Ljava/lang/String;)V
 R Lcom/tcc/iap2/Iap2ListenerInfo; onSetSupportType(I)V
-R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; addObject(I)V
-R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; addObject(II[B)V
-R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; addObject(II[I)V
-R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; addObject(II[Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;)V
-R Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup; addObject(II[Ljava/lang/String;)V
-R Lcom/tcc/iap2/Iap2NotiMsg; <init>()V
-R Lcom/tcc/iap2/Iap2NotiMsg; getItemGroup()Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2/Iap2NotiMsg; writeToParcel(Landroid/os/Parcel;I)V
-R Lcom/tcc/iap2schema/MSG_NOTI; <init>(ILandroid/os/Message;)V
-R Lcom/tcc/iap2server/Iap2HandleNoti; checkListenerType(IIILjava/lang/Object;)I
-R Lcom/tcc/iap2server/Iap2HandleNoti; debug:Z
-R Lcom/tcc/iap2server/Iap2HandleNoti; mNotifyQueue:Ljava/util/concurrent/BlockingQueue;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg$BtComponet; getComponentByIndex(Lcom/tcc/iap2/Iap2NotiMsg;)V
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; CheckRouteComponentName(Ljava/lang/String;)Z
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; IntegerToBytes([BII)V
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getAuthentication(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getCommunication(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getCpI2cAddressParam(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getEapGroup(Lcom/tcc/iap2/Iap2NotiMsg;)V
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getHid(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getInstance()Lcom/tcc/iap2server/Iap2InitInformationMsg;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getLinkSyncParam(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getLocationInformationGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getMediaLibraryAccess(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getNowPlaying(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getPowerSourceUpdate(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getRouteGuidanceDisplayComponentGroup(Lcom/tcc/iap2/Iap2NotiMsg;)V
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getStartPowerUpdate(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getStepOfSpec()I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getSupportFeature(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getSupportLanguage(Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;)V
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getUsbHostHidGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getUsbHostHidGroup2(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getUsbHostTransportGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getVehicelInformationGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getVehicelStatusGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getVehicleDefaultValue(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getWirelessTransportGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getWithCarplay()Z
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getiAP2HidAtpGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; getiAP2HidPrbGroup(Lcom/tcc/iap2/Iap2NotiMsg;)Lcom/tcc/iap2/Iap2NotiMsg$Iap2ObjGroup;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2DevNotiUsedMask:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2FirmwareVer:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2HardwareVer:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2Manufacturer:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2MaxCurrentFromDevice:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2Model:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2Name:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2PowerSource:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2ProductPlanUUID:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2Serial:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2TransportType:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2UsedProductPlanUUID:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2UsedUSBHostHid:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; iAP2UsedWirelessTransport:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; isSupportPower()Z
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; mBtComponent:Lcom/tcc/iap2server/Iap2InitInformationMsg$BtComponet;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; mEaNativeScenario:I
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; mUnusedCommandList:Ljava/util/Vector;
-R Lcom/tcc/iap2server/Iap2InitInformationMsg; miAP2CurrentLanguageString:Ljava/lang/String;
-R Lcom/tcc/iap2server/Iap2Service$2; this$0:Lcom/tcc/iap2server/Iap2Service;
-R Lcom/tcc/iap2server/Iap2Service; Iap2AudioDeinit()V
-R Lcom/tcc/iap2server/Iap2Service; Iap2RouteStartUpdateByName(JLandroid/os/Parcel;)Z
-R Lcom/tcc/iap2server/Iap2Service; Iap2RouteStopUpdateByName(JLandroid/os/Parcel;)Z
-R Lcom/tcc/iap2server/Iap2Service; IsValidSvcState()Z
-R Lcom/tcc/iap2server/Iap2Service; access$200()Ljava/lang/Object;
-R Lcom/tcc/iap2server/Iap2Service; access$300()J
-R Lcom/tcc/iap2server/Iap2Service; access$7200(Lcom/tcc/iap2server/Iap2Service;JLandroid/os/Parcel;)Z
-R Lcom/tcc/iap2server/Iap2Service; access$7300(Lcom/tcc/iap2server/Iap2Service;JLandroid/os/Parcel;)Z
-R Lcom/tcc/iap2server/Iap2Service; debug:Z
-R Lcom/tcc/iap2server/Iap2Service; mBinder:Lcom/tcc/iap2/IIap2Service$Stub;
-R Lcom/tcc/iap2server/Iap2Service; mContext:Landroid/content/Context;
-R Lcom/tcc/iap2server/Iap2Service; mHandleIap2:J
-R Lcom/tcc/iap2server/Iap2Service; mIap2ServiceReceiver:Landroid/content/BroadcastReceiver;
-R Lcom/tcc/iap2server/Iap2Service; mLock:Ljava/lang/Object;
-R Lcom/tcc/iap2server/Iap2Service; mUsedDigitalAudio:Z
-R Lcom/tcc/iap2server/Iap2Service; stopThread()V
 R Lepp/ev/Ev; NONE:Ljava/lang/Object;
 R Lepp/ev/Ev; STARTED:Ljava/util/Map;
 R Lepp/ev/Ev; armed:Z
@@ -11471,6 +11381,7 @@ R Ljava/io/File; <init>(Ljava/lang/String;)V
 R Ljava/io/File; <init>(Ljava/lang/String;Ljava/lang/String;)V
 R Ljava/io/File; canRead()Z
 R Ljava/io/File; delete()Z
+R Ljava/io/File; exists()Z
 R Ljava/io/File; getPath()Ljava/lang/String;
 R Ljava/io/File; isDirectory()Z
 R Ljava/io/File; isFile()Z
@@ -11587,10 +11498,7 @@ R Ljava/util/List; isEmpty()Z
 R Ljava/util/List; iterator()Ljava/util/Iterator;
 R Ljava/util/Locale; US:Ljava/util/Locale;
 R Ljava/util/Map; put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-R Ljava/util/Vector; elementAt(I)Ljava/lang/Object;
-R Ljava/util/Vector; size()I
 R Ljava/util/WeakHashMap; <init>()V
-R Ljava/util/concurrent/BlockingQueue; offer(Ljava/lang/Object;)Z
 R Ljava/util/concurrent/Executor; execute(Ljava/lang/Runnable;)V
 R Ljava/util/concurrent/Executors; newSingleThreadScheduledExecutor(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ScheduledExecutorService;
 R Ljava/util/concurrent/ScheduledExecutorService; execute(Ljava/lang/Runnable;)V

@@ -1,10 +1,11 @@
 #!/system/bin/sh
 # The switch the EPP app shows (enhanced.projection ADDONS.md). Iap2ServerApp reads ev_routing= from /data/nemesis/epp/settings
-# once, when it starts (native/ev/Ev.java); no line means on. enhanced.projection made state/.
+# once, when it starts (native/ev/Ev.java); no line or no file (no EPP) means on.
 D=/data/nemesis/epp
 umask 022
-mkdir -p $D/switches || exit 1
-chmod 755 /data/nemesis $D $D/switches
+mkdir -p $D/switches $D/state || exit 1
+chmod 755 /data/nemesis $D $D/switches $D/state
+chown 1000:1000 $D/state   # the app's code reports here (uid system); EPP's postinstall does the same
 print -r -- "name=EV Routing
 summary=Battery level and charging stops in Apple Maps and Google Maps.
 default=1

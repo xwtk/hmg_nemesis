@@ -20,7 +20,7 @@ public final class Ultra {
         if (booted || c == null) return;
         booted = true;
         Mod m = new Mod(c);
-        if (!Mod.on("carplay_ultra", false)) {
+        if (!Mod.on("carplay_ultra", true)) {
             m.state("off " + System.currentTimeMillis());
             m.log("off (carplay_ultra=0)");
             return;

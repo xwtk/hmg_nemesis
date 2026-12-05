@@ -99,7 +99,7 @@ com/tcc/iap2schema/ReadyEaSession.smali ae75e6b8f76f5d0c
 com/tcc/iap2server/Iap2Authentication.smali bd381e2188df4574
 com/tcc/iap2server/Iap2ConnectionManager$Iap2Connection.smali 8151c6e986e79c55
 com/tcc/iap2server/Iap2ConnectionManager.smali 2130e85efef6a99c
-com/tcc/iap2server/Iap2DeviceManager.smali 1d1faacc5a761ac2
+com/tcc/iap2server/Iap2DeviceManager.smali 987959f48d8d2cb6
 com/tcc/iap2server/Iap2EaNativeManager$EaNativeCallback.smali 6d8a33cb440f59b4
 com/tcc/iap2server/Iap2EaNativeManager$EaNativeManagerListenerInterface.smali 40901c618c9bbdcf
 com/tcc/iap2server/Iap2EaNativeManager$EaReceiver.smali 773216d3c573aa84

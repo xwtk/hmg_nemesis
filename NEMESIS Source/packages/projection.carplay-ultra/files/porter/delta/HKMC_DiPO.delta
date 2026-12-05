@@ -342,7 +342,7 @@ N Lepp/ultra/Mod; epp/ultra/Mod.smali 329
     return-void
 .end method
 
-N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
+N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 253
 .class public final Lepp/ultra/Ultra;
 .super Ljava/lang/Object;
 .source "Ultra.java"
@@ -383,30 +383,28 @@ N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
     :try_start_b
     sget-boolean v5, Lepp/ultra/Ultra;->booted:Z
 
-    if-nez v5, :cond_97
+    if-nez v5, :cond_96
 
     if-nez p0, :cond_13
 
-    goto/16 :goto_97
+    goto/16 :goto_96
 
     :cond_13
     const/4 v5, 0x1
 
     sput-boolean v5, Lepp/ultra/Ultra;->booted:Z
 
-    new-instance v5, Lepp/ultra/Mod;
+    new-instance v6, Lepp/ultra/Mod;
 
-    invoke-direct {v5, p0}, Lepp/ultra/Mod;-><init>(Landroid/content/Context;)V
+    invoke-direct {v6, p0}, Lepp/ultra/Mod;-><init>(Landroid/content/Context;)V
 
     const-string p0, "carplay_ultra"
 
-    const/4 v6, 0x0
-
-    invoke-static {p0, v6}, Lepp/ultra/Mod;->on(Ljava/lang/String;Z)Z
+    invoke-static {p0, v5}, Lepp/ultra/Mod;->on(Ljava/lang/String;Z)Z
 
     move-result p0
 
-    if-nez p0, :cond_3e
+    if-nez p0, :cond_3d
 
     new-instance p0, Ljava/lang/StringBuilder;
 
@@ -422,20 +420,20 @@ N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
 
     move-result-object p0
 
-    invoke-virtual {v5, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
+    invoke-virtual {v6, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
 
     const-string p0, "off (carplay_ultra=0)"
 
-    invoke-virtual {v5, p0}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
-    :try_end_3c
-    .catchall {:try_start_b .. :try_end_3c} :catchall_99
+    invoke-virtual {v6, p0}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
+    :try_end_3b
+    .catchall {:try_start_b .. :try_end_3b} :catchall_98
 
     monitor-exit v4
 
     return-void
 
-    :cond_3e
-    :try_start_3e
+    :cond_3d
+    :try_start_3d
     new-instance p0, Ljava/lang/StringBuilder;
 
     invoke-direct {p0, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -450,18 +448,18 @@ N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
 
     move-result-object p0
 
-    invoke-virtual {v5, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
-    :try_end_51
-    .catchall {:try_start_3e .. :try_end_51} :catchall_99
+    invoke-virtual {v6, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
+    :try_end_50
+    .catchall {:try_start_3d .. :try_end_50} :catchall_98
 
-    :try_start_51
+    :try_start_50
     new-instance p0, Lioniq6/cpclimate/CpClimate;
 
     invoke-direct {p0}, Lioniq6/cpclimate/CpClimate;-><init>()V
 
-    invoke-virtual {p0, v5, v5}, Lioniq6/cpclimate/CpClimate;->appLoaded(Lepp/ultra/Mod;Lepp/ultra/Mod;)V
+    invoke-virtual {p0, v6, v6}, Lioniq6/cpclimate/CpClimate;->appLoaded(Lepp/ultra/Mod;Lepp/ultra/Mod;)V
 
-    sput-object v5, Lepp/ultra/Ultra;->mod:Lepp/ultra/Mod;
+    sput-object v6, Lepp/ultra/Ultra;->mod:Lepp/ultra/Mod;
 
     new-instance p0, Ljava/lang/StringBuilder;
 
@@ -477,20 +475,20 @@ N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
 
     move-result-object p0
 
-    invoke-virtual {v5, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
+    invoke-virtual {v6, p0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
 
     const-string p0, "1.2.2 loaded"
 
-    invoke-virtual {v5, p0}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
-    :try_end_73
-    .catchall {:try_start_51 .. :try_end_73} :catchall_74
+    invoke-virtual {v6, p0}, Lepp/ultra/Mod;->log(Ljava/lang/String;)V
+    :try_end_72
+    .catchall {:try_start_50 .. :try_end_72} :catchall_73
 
-    goto :goto_95
+    goto :goto_94
 
-    :catchall_74
+    :catchall_73
     move-exception p0
 
-    :try_start_75
+    :try_start_74
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0, v1}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -513,26 +511,26 @@ N Lepp/ultra/Ultra; epp/ultra/Ultra.smali 255
 
     move-result-object v0
 
-    invoke-virtual {v5, v0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
+    invoke-virtual {v6, v0}, Lepp/ultra/Mod;->state(Ljava/lang/String;)V
 
     const-string v0, "not loaded"
 
-    invoke-virtual {v5, v0, p0}, Lepp/ultra/Mod;->error(Ljava/lang/String;Ljava/lang/Throwable;)V
-    :try_end_95
-    .catchall {:try_start_75 .. :try_end_95} :catchall_99
+    invoke-virtual {v6, v0, p0}, Lepp/ultra/Mod;->error(Ljava/lang/String;Ljava/lang/Throwable;)V
+    :try_end_94
+    .catchall {:try_start_74 .. :try_end_94} :catchall_98
 
-    :goto_95
+    :goto_94
     monitor-exit v4
 
     return-void
 
-    :cond_97
-    :goto_97
+    :cond_96
+    :goto_96
     monitor-exit v4
 
     return-void
 
-    :catchall_99
+    :catchall_98
     move-exception p0
 
     monitor-exit v4

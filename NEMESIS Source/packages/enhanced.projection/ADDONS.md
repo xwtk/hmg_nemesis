@@ -11,8 +11,10 @@ the way an add-on does.
 ## The package
 
 - `depends=` the feature packages whose output it patches (`projection.carplay-aa@>=1.0.0`, and
-  `projection.turn-by-turn@>=1.1.0` if it patches what that one patches), so it ports after them, plus
-  `enhanced.projection@>=4.0.0` for the app, plus whatever else it needs.
+  `projection.turn-by-turn@>=1.1.0` if it patches what that one patches), so it ports after them, and
+  `!enhanced.projection@<=3.99`. Not EPP 4 itself: an add-on works without it, on its switch's default,
+  and the EPP app is only the place to turn it off. Its postinstall makes `switches/` and `state/` (uid
+  1000) itself.
 - Its LivePatch steps only touch what the feature packages leave alone:
   - A dex step (`engine=dex`) on an app a feature package also patches ports on that package's output, so
     the add-on's delta must not edit a method their deltas edit. Hook from a method they leave stock.
@@ -70,7 +72,7 @@ Example, from an add-on's postinstall:
 ```sh
 print -r -- "name=CarPlay Ultra
 summary=Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later.
-default=0
+default=1
 package=projection.carplay-ultra
 applies=restart
 state=cp-climate

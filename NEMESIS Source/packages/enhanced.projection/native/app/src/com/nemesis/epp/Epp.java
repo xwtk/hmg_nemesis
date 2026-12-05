@@ -61,7 +61,7 @@ final class Epp {
                     "1", "projection.ev-routing", "restart", "egmp-carplay-ev-routing", "Iap2", "CarPlayEV", null));
             out.add(sw("carplay_ultra", "CarPlay Ultra", "Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later."
                     + "\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)",
-                    "0", "projection.carplay-ultra", "restart", "cp-climate", "DiPO", null, "CarPlay Ultra"));
+                    "1", "projection.carplay-ultra", "restart", "cp-climate", "DiPO", null, "CarPlay Ultra"));
         } else {
             File[] f = new File(SWITCHES).listFiles();
             if (f != null)

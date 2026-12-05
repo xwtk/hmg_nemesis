@@ -13,7 +13,7 @@ Turn it on or off in the EPP app. Made for the Ioniq 6."
 changelog="Warms the battery for a fast charger (Apple Maps, Google Maps)."
 os=any
 models=any
-depends=usb-handler@>=1.17.3,enhanced.projection@>=4.0.0,projection.carplay-aa@>=1.0.0
+depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
 preinstall=scripts/pre.sh
 postinstall=scripts/post.sh
 postuninstall=scripts/postun.sh

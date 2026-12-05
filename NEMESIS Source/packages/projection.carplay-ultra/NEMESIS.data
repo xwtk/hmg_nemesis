@@ -8,11 +8,11 @@ short-desc="The car's climate and vehicle panel in CarPlay."
 detailed-desc="CarPlay Ultra:
 - The car's climate in CarPlay, both ways
 - The vehicle panel and themes
-Needs wireless CarPlay and iOS 26 or later. Off until turned on in the EPP app. Made for the Ioniq 6."
+Needs wireless CarPlay and iOS 26 or later. On once installed; EPP, if installed, can turn it off. Made for the Ioniq 6."
 changelog="First version: cp-climate 1.2.2 on the projection packages."
 os=any
 models=any
-depends=usb-handler@>=1.17.3,enhanced.projection@>=4.0.0,projection.carplay-aa@>=1.0.0
+depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
 preinstall=scripts/pre.sh
 postinstall=scripts/post.sh
 preuninstall=scripts/preun.sh

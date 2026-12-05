@@ -1756,7 +1756,7 @@ N Lepp/ev/AaModel; epp/ev/AaModel.smali 817
 
     const/4 v6, 0x6
 
-    const v10, 0x3f9ccccd
+    const v10, 0x3f9ccccd    # 1.225f
 
     invoke-virtual {v5, v6, v10}, Lepp/ev/AaModel$Out;->real(IF)Lepp/ev/AaModel$Out;
 
@@ -2386,7 +2386,7 @@ N Lepp/ev/AaModel; epp/ev/AaModel.smali 817
     return-wide v2
 .end method
 
-N Lepp/ev/Mod; epp/ev/Mod.smali 465
+N Lepp/ev/Mod; epp/ev/Mod.smali 475
 .class public final Lepp/ev/Mod;
 .super Ljava/lang/Object;
 .source "Mod.java"
@@ -2733,29 +2733,39 @@ N Lepp/ev/Mod; epp/ev/Mod.smali 465
 
     move-result p1
 
-    if-eqz p1, :cond_17
+    if-eqz p1, :cond_23
 
-    const-string p1, "carplay_ultra"
+    new-instance p1, Ljava/io/File;
 
-    const/4 p2, 0x0
+    const-string p2, "/data/nemesis/epp"
 
-    invoke-static {p1, p2}, Lepp/ev/Mod;->on(Ljava/lang/String;Z)Z
+    const-string v0, "switches/carplay_ultra"
+
+    invoke-direct {p1, p2, v0}, Ljava/io/File;-><init>(Ljava/lang/String;Ljava/lang/String;)V
+
+    invoke-virtual {p1}, Ljava/io/File;->exists()Z
 
     move-result p1
 
-    if-eqz p1, :cond_14
+    const-string p2, "carplay_ultra"
+
+    invoke-static {p2, p1}, Lepp/ev/Mod;->on(Ljava/lang/String;Z)Z
+
+    move-result p1
+
+    if-eqz p1, :cond_20
 
     const-string p1, "44C9FA31EC:985:19.0"
 
-    goto :goto_16
+    goto :goto_22
 
-    :cond_14
+    :cond_20
     const-string p1, "off"
 
-    :goto_16
+    :goto_22
     return-object p1
 
-    :cond_17
+    :cond_23
     return-object p2
 .end method
 
@@ -8513,6 +8523,7 @@ R Ljava/io/File; <init>(Ljava/io/File;Ljava/lang/String;)V
 R Ljava/io/File; <init>(Ljava/lang/String;)V
 R Ljava/io/File; <init>(Ljava/lang/String;Ljava/lang/String;)V
 R Ljava/io/File; delete()Z
+R Ljava/io/File; exists()Z
 R Ljava/io/File; getPath()Ljava/lang/String;
 R Ljava/io/File; isDirectory()Z
 R Ljava/io/File; isFile()Z

@@ -33,7 +33,7 @@ public final class Mod {
 
     /** The mod's settings, at its released defaults. Its CarPlay theme needs CarPlay Ultra: only while that is on. */
     public String settingString(String key, String fallback) {
-        if (key.equals("carplay_theme")) return on("carplay_ultra", false) ? "44C9FA31EC:985:19.0" : "off";
+        if (key.equals("carplay_theme")) return on("carplay_ultra", new File(ROOT, "switches/carplay_ultra").exists()) ? "44C9FA31EC:985:19.0" : "off";
         return fallback; // carplay_theme_alt off, carplay_engine electric
     }
 
