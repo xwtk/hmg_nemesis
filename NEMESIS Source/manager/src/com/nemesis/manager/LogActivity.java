@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -108,29 +109,22 @@ public class LogActivity extends Activity {
                     dump = Cli.run("log", "service", src);
                 }
                 if (dump == null || dump.trim().length() == 0) dump = "(no log yet)";
-                final String text = reverseLines(dump);
+                final String text = dump;
                 runOnUiThread(new Runnable() {
                     public void run() {
                         TextView tv = (TextView) findViewById(R.id.log_text);
-                        if (tv != null && src.equals(current)) tv.setText(text);
+                        if (tv == null || !src.equals(current)) return;
+                        tv.setText(text);
+                        final ScrollView sv = (ScrollView) findViewById(R.id.log_scroll);
+                        if (sv != null) sv.post(new Runnable() {
+                            public void run() {
+                                sv.fullScroll(View.FOCUS_DOWN);
+                            }
+                        });
                     }
                 });
             }
         }).start();
-    }
-
-    /** Newest line first so the latest entry is at the top. */
-    private static String reverseLines(String s) {
-        String[] lines = s.split("\n", -1);
-        // Trim a trailing empty line so the output doesn't start with a blank.
-        int n = lines.length;
-        if (n > 0 && lines[n - 1].length() == 0) n--;
-        StringBuilder sb = new StringBuilder(s.length());
-        for (int i = n - 1; i >= 0; i--) {
-            sb.append(lines[i]);
-            if (i > 0) sb.append('\n');
-        }
-        return sb.toString();
     }
 
     private void bindSources() {
@@ -193,6 +187,7 @@ public class LogActivity extends Activity {
         if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log"),
                 new File(dst, "nemesis.log.tmp"))) any = true;
         if (dst.isDirectory() && dst.list() != null && dst.list().length > 0) any = true;
+        Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
         return any;
     }
 
@@ -218,6 +213,7 @@ public class LogActivity extends Activity {
             byte[] buf = new byte[4096];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.getFD().sync(); // the data must reach the stick, not just this process's buffer
             in.close();
             out.close();
             return true;
