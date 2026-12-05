@@ -58,8 +58,9 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
     };
 
+    /** A new install starts with the Manager's shortcut: it is always there, as NEMESIS is. */
     static DrawerConfig load(Context c) {
-        return DrawerConfig.parse(prefs(c).getString(KEY, null));
+        return DrawerConfig.load(prefs(c).getString(KEY, null), AppList.manager(c).key);
     }
 
     static void save(Context c, DrawerConfig cfg) {
@@ -200,7 +201,12 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
             return;
         }
         List<String[]> shown = new ArrayList<String[]>();
-        if (pkgs != null) for (String id : config.shortcuts) if (pkgs.containsKey(id)) shown.add(pkgs.get(id));
+        // The Manager's tile needs no pkg-list, so it shows before the list has answered.
+        String[] m = manager(this);
+        for (String id : config.shortcuts) {
+            String[] p = m[0].equals(id) ? m : pkgs == null ? null : pkgs.get(id);
+            if (p != null) shown.add(p);
+        }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
         boolean listed = pkgs != null;
         shade.fill(shown, listed || config.shortcuts.isEmpty() ? R.string.drawer_empty : R.string.loading,
@@ -346,9 +352,26 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown) shade.release(vy);
     }
 
+    /** AppList's Manager row as Stubs.packages gives a package, with the app's own icon. */
+    static String[] manager(Context c) {
+        TwoLineAdapter.Row m = AppList.manager(c);
+        return new String[] {m.key, m.title, Icons.APP + m.key, m.summary};
+    }
+
     public void open(String id) {
         shade.closeNow();
-        launch(getApplicationContext(), id);
+        if (manager(this)[0].equals(id)) openApp(id);
+        else launch(getApplicationContext(), id);
+    }
+
+    /** As Auto-launch opens an app. */
+    private void openApp(String pkg) {
+        try {
+            Intent i = AutoLaunch.launchIntent(this, pkg);
+            if (i != null) startActivity(i);
+        } catch (Throwable t) {
+            CrashLog.note("drawer.log", "open " + pkg + ": " + t);
+        }
     }
 
     /** A tile: the package's launch entry, as Launch in the Manager does. A message from pkg-launch is shown. */
