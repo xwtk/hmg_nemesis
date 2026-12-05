@@ -104,7 +104,7 @@ final class TwoLineAdapter extends BaseAdapter {
         return v;
     }
 
-    private static void clip(TextView t) {
+    static void clip(TextView t) {
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     }
