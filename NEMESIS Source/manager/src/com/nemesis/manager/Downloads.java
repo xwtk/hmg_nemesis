@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.Intent;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -18,6 +19,8 @@ final class Downloads {
     static final int DL = 0;
     static final int FAILED = 1;
     static final int INTERRUPTED = 2;
+    /** Downloaded, but not queued until the user accepts the LivePatch warning. */
+    static final int ASK = 3;
     private static final String JOURNAL = "downloads.txt";
     private static final String PREFIX = "store-package-";
 
@@ -26,6 +29,8 @@ final class Downloads {
         int idx;
         boolean last;
         boolean risk;
+        /** Not journaled: after a restart the zip is fetched again and asked about again. */
+        volatile boolean allowed;
         String id = "";
         String name = "";
         String url = "";
@@ -115,6 +120,27 @@ final class Downloads {
         save(c);
     }
 
+    /** The user's yes to the LivePatch warning. */
+    static void allow(Context c, long group) {
+        for (Item it : items(c)) {
+            if (it.group != group || it.state != ASK) continue;
+            it.allowed = true;
+            it.state = DL;
+        }
+        flushAsync(c.getApplicationContext(), group);
+    }
+
+    /** The LivePatch warning for a held item. */
+    static void ask(Context c, Item it) {
+        Intent i = new Intent(c, DialogActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.putExtra("nemesis_mode", "confirm_syswrite");
+        i.putExtra("nemesis_group", it.group);
+        i.putExtra("nemesis_id", it.id);
+        i.putExtra("nemesis_name", it.name);
+        c.startActivity(i);
+    }
+
     private static void begin(final Context c, final Item it) {
         it.started = false;
         it.done = false;
@@ -172,13 +198,19 @@ final class Downloads {
             for (Item it : ITEMS) {
                 if (it.group != group) continue;
                 if (it.state != DL || !it.done || it.cancel.get()) return;
+                String zip = it.file != null ? it.file.getPath() : it.local;
+                if (!it.allowed && "1".equals(Cli.fields(Cli.exec("pkg-info", zip).out).get("syswrite"))) {
+                    it.state = ASK;
+                    ask(c, it);
+                    return;
+                }
                 List<String> args = new ArrayList<String>();
                 args.add("queue");
                 args.add("add");
                 if (it.risk) args.add("--accept-risk");
                 // A download is ours to move; a stick's zip is copied so the stick may come out.
                 if (it.file != null) args.add("--move");
-                args.add(it.file != null ? it.file.getPath() : it.local);
+                args.add(zip);
                 Cli.Result r = Cli.exec(args.toArray(new String[args.size()]));
                 if (r.rc != 0) {
                     CrashLog.note("update.log", "queue add " + it.id + " rc=" + r.rc + " " + r.out);

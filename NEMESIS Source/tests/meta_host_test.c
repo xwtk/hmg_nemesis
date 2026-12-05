@@ -306,7 +306,28 @@ static void test_blacklist(void) {
     CHECK(!meta_blacklisted("adb.tcp", "1.0"), "other packages allowed");
 }
 
+static int sw(const char *text, const char *ver) {
+    return meta_syswrite(text, strlen(text), ver);
+}
+
+static void test_syswrite(void) {
+    CHECK(sw("#!/system/bin/sh\nnemesis remount rw\n", "1.2"), "1.2 remount rw");
+    CHECK(sw("/system/xbin/nemesis remount rw || exit 1", ""), "unversioned, full path, no newline");
+    CHECK(sw("\"$NEM\" remount \"rw\";", "1.1"), "through a variable, quoted");
+    CHECK(sw("nemesis remount ro; nemesis remount rw", "1.2"), "second remount on a line");
+    CHECK(sw("nemesis remount --bypass-livepatch", "1.2"), "rw is the default");
+    CHECK(!sw("nemesis remount ro\n  # nemesis remount rw\n", "1.2"), "ro and comments");
+    CHECK(!sw("mount -o remount,rw /system", "1.2"), "not a nemesis remount");
+    CHECK(!sw("nemesis remount rwx", "1.2"), "whole word");
+    CHECK(!sw("nemesis remount rw\n", "1.3"), "1.3 plain rw is covered by LivePatch");
+    CHECK(sw("nemesis remount rw --bypass-livepatch\r\n", "1.3"), "1.3 bypass");
+    CHECK(sw("nemesis remount --bypass-livepatch rw", "1.4"), "later version, other order");
+    CHECK(!sw("nemesis remount ro --bypass-livepatch", "1.3"), "bypass with ro");
+    CHECK(!sw("nemesis remount rw\necho --bypass-livepatch", "1.3"), "flag on another line");
+}
+
 int main(void) {
+    test_syswrite();
     test_blacklist();
     test_ini();
     test_meta();

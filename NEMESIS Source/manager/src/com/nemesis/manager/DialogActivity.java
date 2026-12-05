@@ -249,6 +249,11 @@ public class DialogActivity extends Activity {
             String q = getString(R.string.confirm_store_update);
             msg.setText(name != null && name.length() > 0 ? q.replace("%s", name) : q.replace("\"%s\" ", ""));
             confirm = true;
+        } else if ("confirm_syswrite".equals(mode)) {
+            // A download has no handler waiting, so the question names its package.
+            msg.setText(usb || name == null ? getString(R.string.confirm_syswrite)
+                    : name + "\n\n" + getString(R.string.confirm_syswrite));
+            confirm = true;
         } else if ("confirm_execute".equals(mode)) {
             msg.setText(R.string.confirm_execute);
             confirm = true;
@@ -362,6 +367,8 @@ public class DialogActivity extends Activity {
                         firstRunNo();
                         return;
                     }
+                    if (!usb && "confirm_syswrite".equals(mode))
+                        Downloads.drop(DialogActivity.this, getIntent().getLongExtra("nemesis_group", 0));
                     writeReply("no");
                     Ui.close(DialogActivity.this);
                 }
@@ -503,6 +510,13 @@ public class DialogActivity extends Activity {
                     Cli.runRc("root", "-c", "am start -a android.net.wifi.PICK_WIFI_NETWORK");
                 }
             }).start();
+            Ui.close(this);
+            return;
+        }
+        if (!usb && "confirm_syswrite".equals(mode)) {
+            long group = getIntent().getLongExtra("nemesis_group", 0);
+            Downloads.allow(this, group);
+            openPm(this, targetId);
             Ui.close(this);
             return;
         }

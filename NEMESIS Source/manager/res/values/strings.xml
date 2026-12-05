@@ -33,6 +33,8 @@
     <string name="store">Package Store</string>
     <string name="store_offline">There was a problem connecting to xwtk.Portal.\nThe online Store is not available.\n\nConnect to Wi-Fi or a hotspot, or turn on\n\"Use built-in modem for network services\" in Settings.</string>
     <string name="store_retrieving">Retrieving data…</string>
+    <string name="refresh">Refresh</string>
+    <string name="store_refresh_failed">Could not refresh the online Store.</string>
     <string name="tab_usb">USB</string>
     <string name="tab_online">Online</string>
     <string name="search_hint">Search</string>
@@ -94,6 +96,9 @@
     <string name="confirm_install_named">A package named \"%s\" has been found on the connected USB drive. Do you wish to install it?</string>
     <string name="uninstall_first">Uninstall \"%s\" before installing the package on the USB drive.</string>
     <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
+    <string name="confirm_syswrite">This package may modify system components which could break LivePatch functionality. NEMESIS cannot guarantee proper cleanup of system if the package does not properly handle uninstall procedures, proceed?</string>
+    <string name="waiting_confirm">Waiting for your confirmation.</string>
+    <string name="review">Review</string>
     <string name="confirm_open">Open NEMESIS Manager?</string>
     <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
     <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>

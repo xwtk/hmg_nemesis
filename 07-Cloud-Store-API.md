@@ -81,6 +81,9 @@ GET {BASE_URL}/store/catalog
       "os": "any",
       "models": "any",
       "type": "tool",
+      "depends": "",
+      "changelog": "",
+      "favicon": "https://host/path/vendor.tool-1.2.png",
       "descriptor": "1.1",
       "community": true
     }
@@ -88,16 +91,24 @@ GET {BASE_URL}/store/catalog
 }
 ```
 
+Manager 1.17.3 and later builds the whole online list from this one reply. `depends`, `changelog` and `favicon` are new in 1.17.3:
+
+- `depends`, `os` and `models` use the same syntax as the keys in `NEMESIS.data`. Manager works out every row's compatibility from them on the unit, without further requests. Send `depends` even when it is empty: without the key, Manager requests that package's descriptor to find out.
+- `changelog` is the one line shown on the details page while the descriptor loads.
+- `favicon` is an HTTPS URL of the package's icon, a PNG or JPEG of at most 256 KiB. Leave it out when there is none. Manager downloads it as the row is shown and keeps it in its cache by URL, so the URL must change when the icon does; xwtk.Portal puts the package version in it (`{BASE_URL}/store/icon/<id>/<version>`).
+
+Manager keeps the catalog while its process runs, and asks again after 30 minutes or when the user presses refresh.
+
 - `id` is required. `name` falls back to `id`. `short-desc` and `published` may be empty.
 - `community` is a boolean. The web store shows a Community badge when it is `true`. xwtk.Portal sets it for packages from other publishers, and the owner of the store chooses it for their own. Missing means `false`.
 - `descriptor` is the package's `NEMESIS.data` `version`. The web store and Manager show anything below `1.1` in yellow with a warning that it may not be compatible. Missing means no warning.
 - Use `YYYY-MM-DD HH:MM:SS` in UTC for `published`, because sorting by date compares the text. A plain `YYYY-MM-DD` still works, and sorts before any time on that day.
 - A reply without a `packages` array counts as unreachable.
-- Clients ignore keys they do not use. The Manager reads `package-version`, `os`, `models` and `type` from the descriptor, and the web page reads them from here to avoid one request per row.
+- Clients ignore keys they do not use.
 
 ## Descriptor by id
 
-Requested once per catalog row. It carries what the Store needs for compatibility colours and the install.
+Requested when a package's details are opened, and for updates and dependencies. It carries what the install needs. Against a catalog without `depends`, and from Manager 1.17.2 and older, it is requested once per catalog row.
 
 ```
 GET {BASE_URL}/store/packages/<id>
@@ -134,7 +145,7 @@ The server also sends the fields below, which the web page shows under Details. 
 
 All of the other fields are strings, and `package-version`, `os`, `models`, `depends`, `url` and `sha256` are the ones Manager acts on.
 
-`os`, `models` and `depends` use the same syntax as the keys in `NEMESIS.data`, and are passed to `nemesis compat-check`. Missing `os` or `models` means `any`. A row whose descriptor request fails keeps its plain colour, and its Install and Uninstall buttons stay disabled.
+`os`, `models` and `depends` use the same syntax as the keys in `NEMESIS.data`, and are passed to `nemesis compat-check`. Missing `os` or `models` means `any`. A details page whose descriptor request fails offers Retry instead of Install.
 
 ## Package download
 
@@ -150,8 +161,9 @@ The zip's own `NEMESIS.data` is what the install trusts. The descriptor only dec
 
 | Situation | Manager does |
 |---|---|
-| Catalog unreachable, bad status, or bad JSON | Online tab grayed out, one popup on entering the Store. Falls to the USB tab if a `type=list` stick is mounted. |
-| Descriptor unreachable for one row | That row stays plain and cannot be installed from. Other rows are unaffected. |
+| Catalog unreachable, bad status, or bad JSON | The cached list stays up, and a manual refresh says it failed. With nothing cached, the Online tab shows why it is empty, and the Store falls to the USB tab if the stick has packages. |
+| Descriptor unreachable for one package | It cannot be installed until the request succeeds. Other packages are unaffected. |
+| Icon unreachable | The generic app icon is shown until the next catalog fetch. |
 | Manual update check, no stick and portal unreachable | Popup: "No local NEMESIS update package was found, and there was a problem connecting to xwtk.Portal." |
 | Background update check unreachable | Silent, and retried by the next tick. Only a successful check starts the 24 h wait. |
 | Hash mismatch | Popup saying the download was deleted. Nothing is installed. |

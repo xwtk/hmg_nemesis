@@ -184,6 +184,8 @@ int ver_cmp(const char *a, const char *b);
 int dep_spec_match(const char *spec, const char *have);
 int dep_split(const char *item, char *id, size_t idcap, char *spec, size_t scap);
 int glob_match(const char *pat, const char *s);
+int meta_syswrite(const char *text, size_t n, const char *version);
+int zip_syswrite(const char *zip, const char *version);
 
 int ini_load(ini_file *ini, const char *path);
 int ini_load_mem(ini_file *ini, const char *text);
@@ -224,6 +226,7 @@ int cacerts_install(const char *dir, char *added, size_t cap);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
+int cmd_compat_batch(int argc, char **argv);
 int cmd_blacklist(int argc, char **argv);
 int cacerts_remove_owned(const char *only);
 void md5_file_hex(const char *path, char out[33]);

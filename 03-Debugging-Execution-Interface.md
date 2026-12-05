@@ -138,6 +138,7 @@ nemesis pkg-info <zip|package-id>
 nemesis pkg-launch <package-id>
 nemesis compat <zip|package-id>
 nemesis compat-check <os> <models> [depends]
+nemesis compat-batch (<os> <models> <depends>)...
 nemesis blacklist [<package-id> <package-version> [name]]
 nemesis update [--force] [--accept-risk] [--no-reboot] <zip>
 nemesis cacerts-install <dir>

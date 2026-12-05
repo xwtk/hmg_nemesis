@@ -85,9 +85,48 @@ final class Portal {
             e.shortDesc = p.optString("short-desc", "");
             e.published = p.optString("published", "");
             e.version = p.optString("package-version", "");
+            e.os = p.optString("os", "any");
+            e.models = p.optString("models", "any");
+            e.depends = p.optString("depends", "");
+            e.needsDescriptor = !p.has("depends");
+            e.legacy = StoreList.isLegacy(p.optString("descriptor", ""));
+            e.changelog = p.optString("changelog", "");
+            e.iconUrl = p.optString("favicon", "");
             out.add(e);
         }
         return out;
+    }
+
+    private static final int MAX_ICON = 256 * 1024;
+
+    /** One catalog icon into `out`. No disconnect() after a good read, so the next reuses the connection. */
+    static void icon(Context c, String url, File out) throws Exception {
+        HttpURLConnection h = open(c, url);
+        if (h.getResponseCode() != 200) {
+            h.disconnect();
+            throw new IOException("HTTP " + h.getResponseCode());
+        }
+        InputStream in = h.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (bos.size() + n > MAX_ICON) throw new IOException("icon too large");
+                bos.write(buf, 0, n);
+            }
+        } finally {
+            in.close();
+        }
+        out.getParentFile().mkdirs();
+        File tmp = new File(out.getPath() + ".part");
+        OutputStream os = new FileOutputStream(tmp);
+        try {
+            bos.writeTo(os);
+        } finally {
+            os.close();
+        }
+        if (!tmp.renameTo(out)) throw new IOException("rename failed");
     }
 
     /** The descriptor-by-id endpoint: os, models, depends, package-version, url, sha256. */

@@ -50,6 +50,7 @@ static void usage(void) {
             "nemesis cacerts-install <dir>\n"
             "nemesis usb-info [--list]\n"
             "nemesis compat-check <os> <models> [depends]\n"
+            "nemesis compat-batch (<os> <models> <depends>)...\n"
             "nemesis blacklist [<package-id> <package-version> [name]]\n"
             "nemesis version\n"
             "nemesis wipe --confirm [--no-reboot]\n"
@@ -111,6 +112,7 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "reboot")) return cmd_reboot(argc - 2, argv + 2);
     if (!strcmp(op, "usb-info")) return cmd_usb_info(argc > 2 && !strcmp(argv[2], "--list"));
     if (!strcmp(op, "compat-check")) return cmd_compat_check(argc - 2, argv + 2);
+    if (!strcmp(op, "compat-batch")) return cmd_compat_batch(argc - 2, argv + 2);
     if (!strcmp(op, "cacerts-install")) return cmd_cacerts_install(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "ota-block")) return cmd_ota_block(argc - 2, argv + 2);
     if (!strcmp(op, "selinux")) return cmd_selinux(argc - 2, argv + 2);

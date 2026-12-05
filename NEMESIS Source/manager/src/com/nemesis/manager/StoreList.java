@@ -15,7 +15,15 @@ final class StoreList {
     static final int PARTIAL = 2;
     static final int NONE = 3;
 
-    static final class Entry {
+    static final class Entry implements Cloneable {
+        Entry copy() {
+            try {
+                return (Entry) super.clone();
+            } catch (CloneNotSupportedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
         String id = "";
         String path = "";
         String name = "";
@@ -41,9 +49,22 @@ final class StoreList {
         String favicon = "";
         /** Zip bytes from the descriptor; -1 when unknown. */
         long size = -1;
+        String os = "any";
+        String models = "any";
+        /** The catalog's icon, downloaded when the row is shown; "" for none. */
+        String iconUrl = "";
+        /** A catalog without "depends": the verdict waits for the row's descriptor. */
+        boolean needsDescriptor;
     }
 
     private StoreList() {
+    }
+
+    /** New row objects: a load updates its own while the list still shows the others. */
+    static List<Entry> copy(List<Entry> rows) {
+        List<Entry> out = new ArrayList<Entry>(rows.size());
+        for (int i = 0; i < rows.size(); i++) out.add(rows.get(i).copy());
+        return out;
     }
 
     /** [section] key=value text, as the native INI reader takes it. */
@@ -161,6 +182,63 @@ final class StoreList {
             if (f.length >= 5 && f[0].trim().length() > 0) out.put(f[0].trim(), f[4].trim());
         }
         return out;
+    }
+
+    /** What is installed, onto rows that did not come from pkg-info: pkg-list's lines (see parseInstalled). */
+    static void applyInstalled(List<Entry> rows, String pkgList) {
+        Map<String, String[]> have = new HashMap<String, String[]>();
+        String[] lines = pkgList == null ? new String[0] : pkgList.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String[] f = lines[i].split("\\|", -1);
+            if (f.length >= 5 && f[0].trim().length() > 0) have.put(f[0].trim(), f);
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Entry e = rows.get(i);
+            String[] f = have.get(e.id);
+            e.isInstalled = f != null;
+            e.installed = f == null ? "" : f[4].trim();
+            e.locked = f != null && "1".equals(f[2]);
+            e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
+        }
+    }
+
+    /** Rows per compat-batch call, so the command line stays short however large the store gets. */
+    static final int BATCH = 200;
+
+    /** `nemesis compat-batch` for these rows. */
+    static String[] batchArgs(List<Entry> rows) {
+        String[] a = new String[1 + rows.size() * 3];
+        a[0] = "compat-batch";
+        for (int i = 0; i < rows.size(); i++) {
+            Entry e = rows.get(i);
+            a[1 + i * 3] = oneLine(e.os);
+            a[2 + i * 3] = oneLine(e.models);
+            a[3 + i * 3] = oneLine(e.depends);
+        }
+        return a;
+    }
+
+    private static String oneLine(String s) {
+        return s.replace('\n', ' ').replace('\r', ' ');
+    }
+
+    /** compat-batch output, one "--"-ended block per row. Rows without a block keep what they had. */
+    static void applyVerdicts(List<Entry> rows, String out) {
+        StringBuilder block = new StringBuilder();
+        String[] lines = out == null ? new String[0] : out.split("\n");
+        int n = 0;
+        for (int i = 0; i < lines.length && n < rows.size(); i++) {
+            if (!"--".equals(lines[i])) {
+                block.append(lines[i]).append('\n');
+                continue;
+            }
+            String text = block.toString();
+            block.setLength(0);
+            Entry e = rows.get(n++);
+            int end = text.indexOf('\n');
+            e.compat = text.startsWith("compat=") ? compatOf(text.substring(7, end).trim()) : UNKNOWN;
+            e.reasons = reasons(text);
+        }
     }
 
     /** The row a package would be updated from: newest per id, the stick's on a tie. */

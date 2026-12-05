@@ -269,6 +269,8 @@ public class PackageManagerActivity extends Activity {
             r.summary = it.error;
         } else if (it.state == Downloads.INTERRUPTED) {
             r.summary = getString(R.string.download_interrupted);
+        } else if (it.state == Downloads.ASK) {
+            r.summary = getString(R.string.waiting_confirm);
         } else if (it.done) {
             r.summary = getString(R.string.queued);
         } else if (!it.started) {
@@ -386,10 +388,15 @@ public class PackageManagerActivity extends Activity {
             final Downloads.Item it = r.item;
             final boolean stopped = it.state != Downloads.DL;
             if (stopped) {
-                act.setText(it.state == Downloads.FAILED ? R.string.retry : R.string.resume);
+                act.setText(it.state == Downloads.FAILED ? R.string.retry
+                        : it.state == Downloads.ASK ? R.string.review : R.string.resume);
                 act.setVisibility(View.VISIBLE);
                 act.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View b) {
+                        if (it.state == Downloads.ASK) {
+                            Downloads.ask(PackageManagerActivity.this, it);
+                            return;
+                        }
                         Downloads.resume(PackageManagerActivity.this, it.group);
                         rebuild();
                     }

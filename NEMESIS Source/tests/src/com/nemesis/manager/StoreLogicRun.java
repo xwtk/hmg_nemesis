@@ -24,6 +24,7 @@ public class StoreLogicRun {
         reasonsAndInstalled();
         updatesPicksNewest();
         depPlanOrder();
+        wholeCatalogState();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " store logic checks");
             System.exit(1);
@@ -259,6 +260,29 @@ public class StoreLogicRun {
         List<String> u = DepPlan.unmet("noise\ndep-missing a\ndep-version b have 1.0 need >=2\ndep-version c have unknown need 1\n");
         check(u.size() == 3 && "a".equals(u.get(0)) && "b (have 1.0, need >=2)".equals(u.get(1))
                 && "c (have no version, need 1)".equals(u.get(2)), "native dep lines");
+    }
+
+    private static void wholeCatalogState() {
+        List<StoreList.Entry> rows = new ArrayList<StoreList.Entry>();
+        rows.add(dep("a", "2.0", "x@>=1,\ny"));
+        rows.add(dep("b", "1.0", ""));
+        rows.add(dep("c", "1.0", ""));
+        rows.get(1).os = "A, B";
+        StoreList.applyInstalled(rows, "a|A|1|tool|1.0|d|/data/a.png\nc|C|0|tool|1.0\nnoise\n");
+        StoreList.Entry a = rows.get(0);
+        check(a.isInstalled && a.locked && "1.0".equals(a.installed) && "/data/a.png".equals(a.favicon), "installed row");
+        check(!rows.get(1).isInstalled && rows.get(2).isInstalled && "".equals(rows.get(2).favicon), "other rows");
+        List<StoreList.Entry> copy = StoreList.copy(rows);
+        StoreList.applyInstalled(rows, "");
+        check(!a.isInstalled && "".equals(a.installed) && copy.get(0).isInstalled, "uninstall clears, a copy keeps");
+        String[] args = StoreList.batchArgs(rows);
+        check(args.length == 10 && "compat-batch".equals(args[0]) && "x@>=1, y".equals(args[3])
+                && "A, B".equals(args[4]) && "".equals(args[9]), "three arguments per row, one line each");
+        rows.get(2).compat = StoreList.FULL;
+        StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nos X not in A, B\n--\n");
+        check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");
+        check(rows.get(1).compat == StoreList.NONE && "Software X not in A, B".equals(rows.get(1).reasons), "second verdict");
+        check(rows.get(2).compat == StoreList.FULL, "a row with no block keeps its verdict");
     }
 
     private static void check(boolean cond, String msg) {

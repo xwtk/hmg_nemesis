@@ -115,16 +115,29 @@ int cmd_root(int argc, char **argv) {
     return 127;
 }
 
+/* The last 128 KB: a whole large log takes the Manager a long time to show. */
+static void print_tail(FILE *f) {
+    char buf[4096];
+    long skip = 0;
+    size_t n;
+    if (fseek(f, 0, SEEK_END) == 0) {
+        long sz = ftell(f);
+        if (sz > 128 * 1024) skip = sz - 128 * 1024;
+        fseek(f, skip, SEEK_SET);
+    }
+    if (skip) printf("… (truncated)\n");
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) fwrite(buf, 1, n, stdout);
+    fflush(stdout);
+}
+
 int cmd_log(int argc, char **argv) {
     if (argc < 1) {
         fprintf(stderr, "usage: nemesis log dump|logcat|dmesg|service ...\n");
         return 1;
     }
     if (!strcmp(argv[0], "dump")) {
-        char path[MAX_PATH], buf[4096];
+        char path[MAX_PATH];
         FILE *f;
-        long sz, skip = 0;
-        int n;
         snprintf(path, sizeof(path), "%s", NEMESIS_LOGFILE);
         f = fopen(path, "r");
         if (!f) {
@@ -136,16 +149,8 @@ int cmd_log(int argc, char **argv) {
             fflush(stdout);
             return 0;
         }
-        if (fseek(f, 0, SEEK_END) == 0) {
-            sz = ftell(f);
-            if (sz > 128 * 1024) skip = sz - 128 * 1024;
-            fseek(f, skip, SEEK_SET);
-        }
-        if (skip) printf("… (truncated)\n");
-        while ((n = (int)fread(buf, 1, sizeof(buf), f)) > 0)
-            fwrite(buf, 1, (size_t)n, stdout);
+        print_tail(f);
         fclose(f);
-        fflush(stdout);
         return 0;
     }
     if (!strcmp(argv[0], "logcat")) {
@@ -168,9 +173,8 @@ int cmd_log(int argc, char **argv) {
         return 127;
     }
     if (!strcmp(argv[0], "service")) {
-        char path[MAX_PATH], buf[4096];
+        char path[MAX_PATH];
         FILE *f;
-        int n;
         if (argc < 2) {
             fprintf(stderr, "usage: nemesis log service <package-id>/<name>\n");
             return 1;
@@ -182,7 +186,7 @@ int cmd_log(int argc, char **argv) {
         }
         f = fopen(path, "r");
         if (!f) return 0;
-        while ((n = (int)fread(buf, 1, sizeof(buf), f)) > 0) fwrite(buf, 1, (size_t)n, stdout);
+        print_tail(f);
         fclose(f);
         return 0;
     }
@@ -382,7 +386,7 @@ static void do_execute(const char *full, const char *root) {
 
 static void do_install(const char *full, char *reply, size_t cap) {
     char info_id[MAX_ID] = "", info_name[MAX_NAME] = "", info_ver[32] = "";
-    char nreply[128];
+    char nreply[128], meta_ver[16] = "";
     pkg_rec rec;
     int inst, locked = 0;
     ini_file zini;
@@ -397,6 +401,8 @@ static void do_install(const char *full, char *reply, size_t cap) {
             snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
             v = ini_get(&zini, "nemesis", "package-version");
             snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
+            v = ini_get(&zini, "nemesis", "version");
+            snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
             ini_free(&zini);
         }
     }
@@ -429,6 +435,9 @@ static void do_install(const char *full, char *reply, size_t cap) {
     } else if (!usb_confirm("confirm_install", full, info_id, info_name, reply, cap)) {
         return;
     }
+    if (zip_syswrite(full, meta_ver) &&
+        !usb_confirm("confirm_syswrite", full, info_id, info_name, reply, cap))
+        return;
     /* Copied into the queue, so the stick may come out; Package Manager shows
      * the progress, the risk prompt and any block reason. */
     {
