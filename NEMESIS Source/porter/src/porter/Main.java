@@ -55,18 +55,17 @@ public final class Main {
     static Map<String, String> resMap(File refApk, File tgtApk) throws IOException {
         Map<String, String> r = Arsc.resIds(refApk), t = Arsc.resIds(tgtApk), out = new LinkedHashMap<String, String>();
         for (Map.Entry<String, String> e : r.entrySet())
-            if (t.containsKey(e.getKey()))
-                out.put(e.getValue(), t.get(e.getKey()));
+            out.put(e.getValue(), t.containsKey(e.getKey()) ? t.get(e.getKey()) : "");
         return out;
     }
 
-    /** ref/<app>.res (name id per line) against the unit's apk: ref id -> unit id */
+    /** ref/<app>.res (name id per line) against the unit's apk: ref id -> unit id, "" when the unit has none */
     static Map<String, String> refRes(File pk, String app, File apk) throws IOException {
         Map<String, String> t = Arsc.resIds(apk), res = new LinkedHashMap<String, String>();
         for (String l : Py.readText(new File(pk, "ref/" + app + ".res")).split("\n")) {
             int sp = l.indexOf(' ');
-            if (sp > 0 && t.containsKey(l.substring(0, sp)))
-                res.put(l.substring(sp + 1), t.get(l.substring(0, sp)));
+            if (sp > 0)
+                res.put(l.substring(sp + 1), t.containsKey(l.substring(0, sp)) ? t.get(l.substring(0, sp)) : "");
         }
         return res;
     }

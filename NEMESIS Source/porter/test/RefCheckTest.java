@@ -184,6 +184,22 @@ public class RefCheckTest {
             check("a constructor of a class the patch adds passes", bad.isEmpty(), bad);
         }
 
+        // ---- 0x7f constants: only the ref APK's resource types are resource ids ----
+        {
+            Map<String, String> res = new LinkedHashMap<String, String>();
+            res.put("0x7f0a0001", "0x7f0b0002");
+            res.put("0x7f0a0002", ""); // the target has no counterpart
+            Names nm = new Names(new LinkedHashMap<String, String>(), new LinkedHashMap<String, String>(), res);
+            check("a resource id is mapped", nm.toTgt("const v0, 0x7f0a0001").equals("const v0, 0x7f0b0002"), "");
+            check("Integer.MAX_VALUE is a number", nm.toTgt("const v6, 0x7fffffff").equals("const v6, 0x7fffffff")
+                    && nm.missingRes.isEmpty(), nm.missingRes);
+            nm.toTgt("const v0, 0x7f0a0002");
+            nm.toTgt("const v0, 0x7f0a0099"); // a type the ref has, an entry it doesn't
+            check("ids of the ref's types with no counterpart are missing",
+                    nm.missingRes.equals(new HashSet<String>(Arrays.asList("0x7f0a0002", "0x7f0a0099"))), nm.missingRes);
+            check("back to ref", nm.toRef("const v0, 0x7f0b0002").equals("const v0, 0x7f0a0001"), "");
+        }
+
         System.out.println(fails == 0 ? "RefCheckTest: all passed" : "RefCheckTest: " + fails + " failed");
         System.exit(fails == 0 ? 0 : 1);
     }
