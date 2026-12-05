@@ -282,7 +282,7 @@ final class Dex {
                     BaksmaliWriter bw = new BaksmaliWriter(w, null);
                     new ClassDefinition(o, cd).writeTo(bw);
                     bw.close();
-                    return w.toString();
+                    return Py.newlines(w.toString()); // baksmali ends lines with line.separator (CR LF on Windows)
                 }
             });
         }

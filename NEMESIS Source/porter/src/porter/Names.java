@@ -23,17 +23,23 @@ final class Names {
     Map<String, String> asup = new HashMap<String, String>(), tsup = new HashMap<String, String>();
     final Map<String, String> res, rres = new LinkedHashMap<String, String>();
     final Set<String> missingRes = new HashSet<String>();
+    /** "0x7fTT" of each resource type the ref APK has: a 0x7f constant of another type is a plain number */
+    private final Set<String> resTypes = new HashSet<String>();
 
     static String key(String c, String n, String sig) {
         return c + "\0" + n + "\0" + sig;
     }
 
-    /** Names(cls, mem, res=res). Like Python's `cls or {}`, a non-empty cls map is shared, not copied. */
+    /** Names(cls, mem, res=res); res is every ref id, to "" when the target has no counterpart.
+     *  Like Python's `cls or {}`, a non-empty cls map is shared, not copied. */
     Names(Map<String, String> cls, Map<String, String> memIn, Map<String, String> res) {
         this.cls = cls != null && !cls.isEmpty() ? cls : new LinkedHashMap<String, String>();
         this.res = res != null && !res.isEmpty() ? res : new LinkedHashMap<String, String>();
-        for (Map.Entry<String, String> e : this.res.entrySet())
-            rres.put(e.getValue(), e.getKey());
+        for (Map.Entry<String, String> e : this.res.entrySet()) {
+            resTypes.add(e.getKey().substring(0, 6));
+            if (e.getValue().length() > 0)
+                rres.put(e.getValue(), e.getKey());
+        }
         if (memIn != null)
             for (Map.Entry<String, String> e : memIn.entrySet()) {
                 String k = e.getKey();
@@ -87,9 +93,12 @@ final class Names {
         return Py.sub(TOK, line, new Py.Rep() {
             public String rep(Matcher m) {
                 if (m.group(5) != null) {
-                    if (!rs.containsKey(m.group(5)) && rs == res)
-                        missingRes.add(m.group(5));
-                    return get(rs, m.group(5));
+                    String id = m.group(5), to = rs.get(id);
+                    if (to != null && to.length() > 0)
+                        return to;
+                    if (rs == res && resTypes.contains(id.substring(0, 6)))
+                        missingRes.add(id);
+                    return id;
                 }
                 if (m.group(4) != null)
                     return get(cmap, m.group(4));
