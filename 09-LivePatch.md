@@ -45,7 +45,7 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 
 | Error | Cause |
 |-------|-------|
-| `Conflicts with <pkg>: <class>.<method>` | Both packages change the same method. With more than one package below, the error names all of them (`a package below it (A or B)`), because any of them may have made the change |
+| `Conflicts with <pkg>: <class>.<method>` | Both packages change the same method. With more than one package below, it names the one whose pack edits that method, or all of them (`a package below it (A or B)`) when that can't be told |
 | `Conflicts with <pkg>: key=value` | Both packages set the same property to different values |
 | `Name clash with <pkg>: <name>` | Both packages add a class or member with the same name, and it cannot be renamed |
 | `<app>: no override for <method>` | The package's code does not fit this firmware's build of the app |

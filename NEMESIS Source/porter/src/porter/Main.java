@@ -423,13 +423,15 @@ public final class Main {
     }
 
     /**
-     * request: port app pack stockOdex inputOdex apk outDz pos belowNames belowDir base span report [userOverrides]
+     * request: port app pack stockOdex inputOdex apk outDz pos belowNames belowDir base span report [userOverrides [belowPacks]]
      * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
+     * belowPacks: their packs, in the same order and joined the same way, to find which one changed a method.
      * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
      * failure leaves go to <report dir>/overrides/<its last name>/<app>/.
      */
     static String serveOne(String[] q, List<String> dirs) throws IOException {
         String app = q[1], below = belowText(q[8]);
+        String[] belowNames = q[8].split("\u001f"), belowPacks = q.length > 14 ? q[14].split("\u001f") : new String[0];
         File pk = new File(q[2]), apk = new File(q[5]), dz = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
         int pos = Integer.parseInt(q[7]);
         boolean chain = !q[3].equals(q[4]);
@@ -561,7 +563,8 @@ public final class Main {
         for (String[] is : r.issues) { // the first issue of the worst kind decides the reply
             String f;
             if (is[0].equals("body")) {
-                f = pos > 1 && segChanged(S, tgt, is[3], is[4]) ? "chain Conflicts with " + below + ": " + human(is[1], is[2])
+                f = pos > 1 && segChanged(S, tgt, is[3], is[4])
+                        ? "chain Conflicts with " + changedBy(belowNames, belowPacks, app, is[3], is[4], below) + ": " + human(is[1], is[2])
                         : "override " + app + ": no override for " + human(is[1], is[2]);
             } else if (pos > 1 && !is[0].equals("other") && !inStock(S, is, nm, P)) {
                 f = "clash Name clash with " + below + ": " + human(is[1], is[2]);
@@ -603,6 +606,48 @@ public final class Main {
         for (int i = 0; i < n.length; i++)
             b.append(i == 0 ? "" : i == n.length - 1 ? " or " : ", ").append(n[i]);
         return b.append(')').toString();
+    }
+
+    /**
+     * The package below that changed target method tm (def line) of class tcls: the one whose pack edits a
+     * method of that name, class and signature, when exactly one does; else all of them (dflt). Best effort:
+     * a pack keeps its own reference build's names, which match the target's for the classes and methods
+     * that are not obfuscated (services, activities, framework overrides such as onBind).
+     */
+    static String changedBy(String[] names, String[] packs, String app, String tcls, String tm, String dflt) {
+        if (packs.length != names.length || tm.isEmpty())
+            return dflt;
+        String key = Smali.msig(tm), hit = null;
+        for (int i = 0; i < packs.length; i++) {
+            boolean m = false;
+            try {
+                File d = new File(packs[i], "delta/" + app + ".delta");
+                if (d.isFile()) {
+                    String cur = null;
+                    for (String l : Py.readText(d).split("\n")) {
+                        if (l.startsWith("C "))
+                            cur = l.substring(2);
+                        else if (l.equals("E"))
+                            cur = null;
+                        else if (l.startsWith("K ") && tcls.equals(cur) && l.substring(2).equals(key)) {
+                            m = true;
+                            break;
+                        }
+                    }
+                } else {
+                    File c = new File(packs[i], "patched/" + app + "/" + pathOf(tcls));
+                    m = c.isFile() && new Smali.Cls(pathOf(tcls), Py.readText(c)).methods().containsKey(key);
+                }
+            } catch (IOException e) {
+                m = false;
+            }
+            if (m) {
+                if (hit != null)
+                    return dflt;
+                hit = names[i];
+            }
+        }
+        return hit != null ? hit : dflt;
     }
 
     static void clearTemplates(File dir) {

@@ -391,10 +391,43 @@ static void spawn_runner(void) {
             if (fd > 2) close(fd);
         }
         unsetenv("NEMESIS_JOB");
-        execl(BIN_PATH, "nemesis", "queue", "run", (char *)NULL);
+        execl(BIN_PATH, "nemesis", "queue", "run", "--detach", (char *)NULL);
         _exit(127);
     }
     waitpid(pid, NULL, 0);
+}
+
+/* The last non-empty line a job printed (its error, when it failed). */
+static void job_tail(int seq, char *out, size_t cap) {
+    char p[MAX_PATH], buf[2048];
+    FILE *f;
+    long sz;
+    size_t n;
+    char *e, *b;
+    out[0] = 0;
+    job_path(p, sizeof(p), seq, "out");
+    if (!(f = fopen(p, "r"))) return;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    fseek(f, sz > (long)sizeof(buf) - 1 ? sz - (long)sizeof(buf) + 1 : 0, SEEK_SET);
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    for (e = buf + n; e > buf && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) *(e - 1) = 0;
+    b = strrchr(buf, '\n');
+    snprintf(out, cap, "%s", b ? b + 1 : buf);
+}
+
+/* One line per finished job, for whoever runs or follows the queue from a shell. */
+static void report_job(int seq, const char *action, const char *id, int ok, int rc) {
+    char tail[300];
+    if (ok) {
+        printf("%d %s %s: ok\n", seq, action, id);
+    } else {
+        job_tail(seq, tail, sizeof(tail));
+        printf("%d %s %s: failed rc=%d%s%s\n", seq, action, id, rc, tail[0] ? ": " : "", tail);
+    }
+    fflush(stdout);
 }
 
 static int run_job(qjob *j) {
@@ -447,6 +480,7 @@ static int run_job(qjob *j) {
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
     log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
+    report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
@@ -464,13 +498,86 @@ static int next_queued(qjob *j) {
     return -1;
 }
 
-static int queue_run(void) {
+/* Following a runner that holds run.lock: its job rows and status line, until it lets go. */
+static void queue_follow(int fd) {
+    static struct { int seq, done; char action[16], id[MAX_ID], state[16]; } t[512];
+    int nt = 0, seqs[512], n, i, k, alive;
+    char st[200], last[200] = "", *nl;
+    qjob j;
+    printf("the queue is already running; following it\n");
+    fflush(stdout);
+    for (;;) {
+        if (read_file(UI_STATUS, st, sizeof(st)) > 0) {
+            if ((nl = strchr(st, '\n'))) *nl = 0;
+            if (st[0] && strcmp(st, last)) {
+                printf("  %s\n", st);
+                fflush(stdout);
+                snprintf(last, sizeof(last), "%s", st);
+            }
+        }
+        n = job_list(seqs, 512);
+        for (i = 0; i < n; i++) {
+            if (job_load(seqs[i], &j) != 0) continue;
+            for (k = 0; k < nt && t[k].seq != j.seq; k++) {
+            }
+            if (k == nt) {
+                if (nt >= 512) continue;
+                memset(&t[nt], 0, sizeof(t[0]));
+                t[nt].seq = j.seq;
+                snprintf(t[nt].action, sizeof(t[0].action), "%s", j.action);
+                snprintf(t[nt].id, sizeof(t[0].id), "%s", j.id);
+                if (strcmp(j.state, "queued") && strcmp(j.state, "running")) t[nt].done = 1; /* failed before we came */
+                nt++;
+            }
+            if (!t[k].done && strcmp(j.state, t[k].state)) {
+                if (!strcmp(j.state, "failed") || !strcmp(j.state, "interrupted")) {
+                    report_job(j.seq, j.action, j.id, 0, j.rc);
+                    t[k].done = 1;
+                } else if (!strcmp(j.state, "running")) {
+                    printf("%d %s %s: running\n", j.seq, j.action, j.id);
+                    fflush(stdout);
+                }
+                snprintf(t[k].state, sizeof(t[0].state), "%s", j.state);
+            }
+        }
+        for (k = 0; k < nt; k++) { /* a job that finished well is removed */
+            if (t[k].done) continue;
+            for (alive = 0, i = 0; i < n && !alive; i++) alive = seqs[i] == t[k].seq;
+            if (!alive) {
+                report_job(t[k].seq, t[k].action, t[k].id, 1, 0);
+                t[k].done = 1;
+            }
+        }
+        if (flock(fd, LOCK_EX | LOCK_NB) == 0) return;
+        sleep(1);
+    }
+}
+
+/* What the queue left: jobs still in it and a pending reboot. */
+static void queue_summary(void) {
+    int seqs[512], n = job_list(seqs, 512), i, left = 0;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0) {
+            if (!left++) printf("left in the queue:\n");
+            printf("  %d %s %s %s rc=%d%s\n", j.seq, j.state, j.action, j.id, j.rc, j.unclean ? " (stopped inside a script)" : "");
+        }
+    if (!left) printf("queue empty\n");
+    if (is_file(REBOOT_REQ)) printf("reboot pending: the Manager is counting it down, or it applies at the next boot\n");
+    fflush(stdout);
+}
+
+/* detach: return at once when another runner has the queue (spawn_runner's own runner). Otherwise
+ * follow that runner from the shell, then run what it left and report the queue. */
+static int queue_run(int detach) {
     /* CLOEXEC: a daemon a job starts must not inherit run.lock and block every later runner. */
     int fd = open(RUN_LOCK, O_CREAT | O_RDWR | O_CLOEXEC, 0644), seqs[512], n, i;
     qjob j;
     if (fd < 0) return 1;
-    /* Another runner owns the queue and will pick our job up. */
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) return 0;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        if (detach) return 0; /* another runner owns the queue and will pick our job up */
+        queue_follow(fd);
+    }
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     unsetenv("NEMESIS_JOB");
@@ -484,10 +591,15 @@ static int queue_run(void) {
         }
     for (;;) {
         while (next_queued(&j) == 0) run_job(&j);
+        if (!detach && is_file(REBOOT_REQ) && count_state("queued", "running") == 0) {
+            printf("reboot requested: asking on the head unit's screen\n");
+            fflush(stdout);
+        }
         drain_reboot();
         if (next_queued(&j) != 0) break;
     }
     unlink(SESSION_DIR "/ui.job");
+    if (!detach) queue_summary();
     close(fd);
     return 0;
 }
@@ -660,7 +772,7 @@ int cmd_queue(int argc, char **argv) {
     if (!strcmp(op, "resume")) return queue_resume(argc - 1, argv + 1);
     if (!strcmp(op, "delete")) return queue_delete(argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "list")) return queue_list();
-    if (!strcmp(op, "run")) return queue_run();
+    if (!strcmp(op, "run")) return queue_run(argc > 1 && !strcmp(argv[1], "--detach"));
     fprintf(stderr, "usage: nemesis queue add|uninstall|resume|delete|list|run ...\n");
     return 1;
 }

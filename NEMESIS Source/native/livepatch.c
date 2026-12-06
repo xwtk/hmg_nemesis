@@ -1416,7 +1416,7 @@ dead:
 static int dex_step(const char *id, const lp_step *ch, int k, int n, const char *target, const char *stockp,
                     const char *in, const char *out, const char *logf, double base, double span, char *detail, size_t dcap) {
     const lp_step *s = &ch[k];
-    char sig[41], dz[MAX_PATH], zip[MAX_PATH], apk[MAX_PATH], cmd[4 * MAX_PATH + 600], req[8 * MAX_PATH + 600], res[600];
+    char sig[41], dz[MAX_PATH], zip[MAX_PATH], apk[MAX_PATH], cmd[4 * MAX_PATH + 600], req[16 * MAX_PATH + 600], res[600];
     size_t tl = strlen(target);
     int rc;
     if (tl < 6 || strcmp(target + tl - 5, ".odex") || odex_sig(in, sig) != 0) {
@@ -1425,14 +1425,17 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
     }
     (void)n;
     {
-        char below[4 * MAX_NAME] = "-", bdir[MAX_PATH] = "-", uov[MAX_PATH], tpl[MAX_PATH];
+        char below[4 * MAX_NAME] = "-", bdir[MAX_PATH] = "-", uov[MAX_PATH], tpl[MAX_PATH], bpk[4 * MAX_PATH] = "-";
         int j;
         snprintf(apk, sizeof(apk), "%.*s.apk", (int)(tl - 5), target);
         snprintf(dz, sizeof(dz), "%s/%s.dz", LP_TMP, s->app);
         if (k > 0) { /* every package below, nearest first: a conflict may come from any of them */
-            size_t bl = 0;
-            for (j = k - 1; j >= 0 && bl < sizeof(below) - 1; j--)
+            size_t bl = 0, pl = 0;
+            for (j = k - 1; j >= 0 && bl < sizeof(below) - 1 && pl < sizeof(bpk) - 1; j--) {
                 bl += snprintf(below + bl, sizeof(below) - bl, "%s%s", j == k - 1 ? "" : "\x1f", ch[j].name);
+                pl += snprintf(bpk + pl, sizeof(bpk) - pl, "%s%s", j == k - 1 ? "" : "\x1f", ch[j].path);
+            }
+            if (bl >= sizeof(below) - 1 || pl >= sizeof(bpk) - 1) snprintf(bpk, sizeof(bpk), "-"); /* cut: names only */
             snprintf(bdir, sizeof(bdir), "%s", ch[k - 1].dir);
         }
         snprintf(uov, sizeof(uov), "%s/%s", LP_USER_OV, id);
@@ -1440,8 +1443,8 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
         if (porter_start(logf) != 0) return -1;
         ui_app(s->app, "reading stock");
         log_msg("livepatch: %s: porting (dex %s)", s->app, sig);
-        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\n",
-                 s->app, s->path, stockp, in, apk, dz, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov);
+        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\t%s\n",
+                 s->app, s->path, stockp, in, apk, dz, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov, bpk);
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dz)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);

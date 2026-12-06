@@ -196,6 +196,27 @@ public class RefCheckTest {
             check("template files", false, e);
         }
 
+        // ---- which package below changed the method (wifi-recovery on wireless.projection, under carplay-aa) ----
+        try {
+            java.io.File base = java.nio.file.Files.createTempDirectory("packs").toFile();
+            java.io.File wp = new java.io.File(base, "wp"), aa = new java.io.File(base, "aa");
+            new java.io.File(wp, "delta").mkdirs();
+            new java.io.File(aa, "delta").mkdirs();
+            String svc = "Lcom/x/WirelessService;";
+            Py.writeText(new java.io.File(wp, "delta/PP.delta"), "C " + svc + "\nK onBind(Landroid/content/Intent;)Landroid/os/IBinder;\nM h 0 0\nE\n");
+            Py.writeText(new java.io.File(aa, "delta/PP.delta"), "C " + svc + "\nK a(Landroid/os/Message;J)V\nM h 0 0\nE\n");
+            String[] names = {"Wireless CarPlay and Improved Android Auto", "Enable Wireless Features"};
+            String[] packs = {aa.getPath(), wp.getPath()};
+            String def = ".method public onBind(Landroid/content/Intent;)Landroid/os/IBinder;";
+            String who = Main.changedBy(names, packs, "PP", svc, def, "dflt");
+            check("the package whose pack edits onBind is named", who.equals("Enable Wireless Features"), who);
+            check("no pack edits it: all are named",
+                    Main.changedBy(names, packs, "PP", svc, ".method public onUnbind(Landroid/content/Intent;)Z", "dflt").equals("dflt"), "");
+            check("no packs from an older unit: all are named", Main.changedBy(names, new String[0], "PP", svc, def, "dflt").equals("dflt"), "");
+        } catch (java.io.IOException e) {
+            check("changedBy", false, e);
+        }
+
         // ---- the packages below a chain conflict ----
         check("one package below is named", Main.belowText("A").equals("A"), Main.belowText("A"));
         check("several are all named, nearest first", Main.belowText("A\u001fB\u001fC").equals("a package below it (A, B or C)"),
