@@ -1024,9 +1024,9 @@ const/4 v1, 0x0
 const/16 v0, 0x5
 if-ne p1, v0, :np_cond_1d1
 iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
-invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->nemEnsureAddr()V
-iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
 invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/service/DipoService;->I(Z)V
+iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->nemEnsureAddr()V
 iget-object v0, p0, Lcom/daudio/app/dipo/service/q;->R:Lcom/daudio/app/dipo/service/DipoService;
 const/4 v1, 0x1
 invoke-virtual {v0, v1}, Lcom/daudio/app/dipo/service/DipoService;->W(I)V
