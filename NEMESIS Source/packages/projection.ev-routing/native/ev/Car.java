@@ -153,27 +153,40 @@ public final class Car {
         }
         // HSCAN answers "Unknown model" on a 2022 EV6 USA (260507): then the model code in the unit's build id names it
         if (name.trim().length() == 0 || name.toLowerCase().contains("unknown")) name = model(field(0));
+        if (name.length() == 0) name = model(field("ro.build.product2", 0));
+        if (name.length() == 0) name = model(field("ro.build.product3", 0));
         return new Car(engine, name, raw, field(1));
     }
 
-    /** the car for the model code at the start of ro.build.product (CVEV.USA.0000...), "" if not one of these */
+    /**
+     * the car for a model code, "" if not one of these. Takes the head unit's build code (ro.build.product: CEEV, CVEV,
+     * NEEV23, SG225EV, SK3EV22, SK3EPE...) and the firmware's spelling of it (CE_E, CV_E, SG2_E, SK3_E_22, SKEV, OSPEEV):
+     * underscores are dropped first, so CE_E reads as CEE.
+     */
     static String model(String code) {
-        String c = code.toUpperCase();
-        if (c.startsWith("CVEV")) return "Kia EV6";
-        if (c.startsWith("CEEV")) return "Hyundai IONIQ 6";
-        if (c.startsWith("NEEV")) return "Hyundai IONIQ 5";
-        if (c.startsWith("OSEV")) return "Hyundai Kona Electric";
-        if (c.startsWith("AEPEEV")) return "Hyundai IONIQ Electric";
-        if (c.startsWith("SG2") && c.contains("EV")) return "Kia Niro EV";
-        if (c.startsWith("DE") && c.contains("EV") && !c.contains("HEV")) return "Kia Niro EV";
-        if (c.startsWith("SK3EV")) return "Kia Soul EV";
+        String c = code == null ? "" : code.toUpperCase().replace("_", "");
+        if (c.startsWith("CVE")) return "Kia EV6";
+        if (c.startsWith("CEE")) return "Hyundai IONIQ 6";
+        if (c.startsWith("NEE")) return "Hyundai IONIQ 5";
+        if (c.startsWith("OSE") || c.startsWith("OSPEEV")) return "Hyundai Kona Electric";
+        if (c.startsWith("AEPEEV") || c.startsWith("AEE")) return "Hyundai IONIQ Electric";
+        if (c.startsWith("SU2IEV")) return "Hyundai Creta Electric";
+        if (c.contains("HEV")) return "";
+        if (c.startsWith("SG2") && (c.contains("EV") || c.startsWith("SG2E"))) return "Kia Niro EV";
+        if (c.startsWith("DE") && c.contains("EV")) return "Kia Niro EV";
+        if (c.startsWith("SK3E") || c.startsWith("SKEV")) return "Kia Soul EV";
         return "";
     }
 
     /** a field of ro.build.product (0 the model code, 1 the market), "" if none */
     static String field(int i) {
+        return field("ro.build.product", i);
+    }
+
+    /** a field of a build property shaped like ro.build.product, "" if none */
+    static String field(String prop, int i) {
         try {
-            String p = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.build.product");
+            String p = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, prop);
             String[] f = p == null ? new String[0] : p.split("\\.");
             return f.length > i ? f[i] : "";
         } catch (Exception e) {

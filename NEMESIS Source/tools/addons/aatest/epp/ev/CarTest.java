@@ -35,6 +35,14 @@ public final class CarTest {
         check("nothing outside 1-200 kWh", Car.wh(0) == 0 && Car.wh(-1) == 0 && Car.wh(499) == 0 && Car.wh(100001) == 0, "");
         check("model codes", "Kia EV6".equals(Car.model("CVEV")) && "Hyundai IONIQ 6".equals(Car.model("CEEV"))
                 && "Hyundai IONIQ 5".equals(Car.model("NEEV")) && "Kia Niro EV".equals(Car.model("DE22EV")), Car.model("CVEV"));
+        String[][] codes = {{"CVEV", "Kia EV6"}, {"CV_E", "Kia EV6"}, {"CEEV", "Hyundai IONIQ 6"}, {"CE_E", "Hyundai IONIQ 6"},
+                {"NEEV23SE", "Hyundai IONIQ 5"}, {"NE_E", "Hyundai IONIQ 5"}, {"OSEV", "Hyundai Kona Electric"}, {"OSPEEV", "Hyundai Kona Electric"},
+                {"AEPEEV", "Hyundai IONIQ Electric"}, {"SU2IEV", "Hyundai Creta Electric"}, {"SG2EV", "Kia Niro EV"}, {"SG225EV", "Kia Niro EV"},
+                {"SG2_E", "Kia Niro EV"}, {"DEEVPBV", "Kia Niro EV"}, {"SK3EV22", "Kia Soul EV"}, {"SK3EPE", "Kia Soul EV"},
+                {"SK3_E_22", "Kia Soul EV"}, {"SKEV", "Kia Soul EV"}, {"sg2_e", "Kia Niro EV"}};
+        for (String[] m : codes) check("model code " + m[0], m[1].equals(Car.model(m[0])), Car.model(m[0]));
+        String[] notEv = {"DEPEPHEV", "SG2HEV", "SG2PHEV", "SK3PE", "SK3", "OSPE", "OSPE23", "AEPEHEV", "AEPEPHEV", "CN7", "SU2IFL", "", null};
+        for (String m : notEv) check("not an EV code " + m, "".equals(Car.model(m)), Car.model(m));
         check("not an EV code: no name", "".equals(Car.model("DEPEHEV")) && "".equals(Car.model("DL3")) && "".equals(Car.model("ECOKMC")), Car.model("DEPEHEV"));
 
         Car ev = new Car(Car.ELECTRIC, " EV6 ", 38700, "USA");
