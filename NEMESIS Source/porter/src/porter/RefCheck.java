@@ -16,6 +16,9 @@ import java.util.regex.Matcher;
  * so their references are not checked. The override's references are, for existence only: it was written
  * for that build's body.
  * A member that matches only without constants' notes (Smali.CONST_NOTE) means the same.
+ * A member that differs is accepted by a <key>.ref in overrides/<app>/ (the pack's or the unit's): someone read
+ * it on that build and found it means the same for the patch. key = refHash of its body on that build; only the
+ * file's name counts. It is the fix where no override can be: the reference is in code the package adds.
  */
 final class RefCheck {
     private RefCheck() {}
@@ -69,6 +72,126 @@ final class RefCheck {
                 out.add(l);
         }
         return out;
+    }
+
+    /** the key of a target member for a <key>.ref: its shape without constants' notes (member: full text, its names) */
+    static String refHash(List<String> member) {
+        return Py.sha1hex(Py.join("\n", Smali.shapeAll(Smali.canon(Smali.noNotes(member))))).substring(0, 16);
+    }
+
+    /** the keys of a dir's *.ref files */
+    static Set<String> loadAccepted(java.io.File dir) {
+        Set<String> s = new java.util.HashSet<String>();
+        String[] names = dir.list();
+        if (names != null)
+            for (String n : names)
+                if (n.endsWith(".ref"))
+                    s.add(n.substring(0, n.length() - 4));
+        return s;
+    }
+
+    /**
+     * What in the patch references member ck ("decl\0key"): "class\0key" of a changed method (by its changed
+     * lines), or "+class\0key" of code the patch adds (a new class, an added member), which no override can replace
+     */
+    static List<String> referrers(Map<String, Smali.Cls> A, Map<String, Smali.Cls> P, String ck) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, Smali.Cls> e : P.entrySet()) {
+            Smali.Cls ac = A.get(e.getKey());
+            if (ac == null) {
+                if (refers(A, lines(e.getValue().text()), ck))
+                    out.add("+" + e.getKey() + "\0");
+                continue;
+            }
+            Map<String, List<String>> am = ac.members();
+            for (Map.Entry<String, List<String>> m : e.getValue().members().entrySet()) {
+                List<String> stock = am.get(m.getKey());
+                if (stock == null) {
+                    if (refers(A, m.getValue(), ck))
+                        out.add("+" + e.getKey() + "\0" + m.getKey());
+                } else if (!Smali.canon(stock).equals(Smali.canon(m.getValue())) && refers(A, changed(stock, m.getValue()), ck))
+                    out.add((m.getValue().get(0).startsWith(".method") ? "" : "+") + e.getKey() + "\0" + m.getKey());
+            }
+        }
+        return out;
+    }
+
+    private static boolean refers(Map<String, Smali.Cls> A, List<String> lines, String ck) {
+        Set<String> mems = new TreeSet<String>(), classes = new TreeSet<String>();
+        refs(A, lines, mems, classes);
+        return mems.contains(ck);
+    }
+
+    /**
+     * Override templates for the members the patch references that differ or are missing on this build: for
+     * each merged method that references one, its body as the port merged it, under its key. As an override
+     * it is used as is and only its references' existence is checked, so it is the fix once someone has read
+     * the member's body on this build (in the template) and found it means the same for the patch.
+     * fpDelta: the pack's delta for a fingerprint pack, else null (P is the patched tree).
+     */
+    static void templates(Port.Result r, List<String> bad, Map<String, Smali.Cls> A, Map<String, Smali.Cls> P, Fp.Delta fpDelta,
+            Map<String, Smali.Cls> T, Names names) {
+        for (String b : bad) {
+            boolean differs = b.endsWith(" differs");
+            if (!differs && !b.endsWith(" missing"))
+                continue;
+            int ar = b.indexOf("->");
+            if (ar < 0)
+                continue;
+            String c = b.substring(0, ar), k = b.substring(ar + 2, b.lastIndexOf(' ')), ck = c + "\0" + k;
+            List<String> note = new ArrayList<String>();
+            if (differs) {
+                note.add("The patch uses " + c + "->" + k + ", which is not the same on this build.");
+                note.add("If it still means the same for what the patch does here, save this method under this file's name.");
+                note.add("It is this method as the port merged it; " + c + "->" + k + " reads on this build (its names):");
+                List<String> tm0 = targetMember(A, T, names, c, k);
+                for (String l : tm0 != null ? Smali.canon(tm0) : Collections.<String>emptyList())
+                    note.add("    " + l);
+            } else {
+                note.add("The patch uses " + c + "->" + k + ", which this build does not have.");
+                note.add("Change the method below (as the port merged it) not to use it, then save it under this file's name.");
+            }
+            List<String> refs = fpDelta != null ? Fp.referrers(A, fpDelta, ck) : referrers(A, P, ck);
+            boolean all = !refs.isEmpty();
+            for (String ref : refs)
+                all &= r.ported.containsKey(ref);
+            List<String> tm = targetMember(A, T, names, c, k);
+            if (!all) { // code the package adds (or a method not merged) references it: only a .ref can say it is the same
+                if (!differs || tm == null)
+                    continue;
+                List<String> n = new ArrayList<String>();
+                n.add("Template, not used until saved as this file name: only the name counts, the text is a note.");
+                n.add("The patch uses " + c + "->" + k + ", which is not the same on this build, from code it adds:");
+                for (String ref : refs)
+                    n.add("  " + ref.replace("+", "").replace("\0", "->") + (ref.startsWith("+") ? " (added)" : ""));
+                n.add("Save this file only if, having read it below, you find it means the same for the patch.");
+                n.add(c + "->" + k + " on this build (its names):");
+                StringBuilder t = new StringBuilder();
+                for (String l : n)
+                    t.append("# ").append(l).append('\n');
+                for (String l : Smali.canon(tm))
+                    t.append("#     ").append(l).append('\n');
+                r.templates.put(refHash(tm) + ".ref", t.toString());
+                continue;
+            }
+            for (String ref : refs) {
+                String[] p = r.ported.get(ref);
+                if (r.templates.containsKey(p[0] + ".smali"))
+                    continue;
+                int z = ref.indexOf('\0');
+                r.templates.put(p[0] + ".smali", Port.template(ref.substring(0, z), ref.substring(z + 1), note,
+                        java.util.Arrays.asList(p[1].split("\n", -1))));
+            }
+        }
+    }
+
+    /** member c->k (reference names) as the target has it, or null */
+    static List<String> targetMember(Map<String, Smali.Cls> A, Map<String, Smali.Cls> T, Names names, String c, String k) {
+        Smali.Cls ac = A.get(c), tc = T.get(Names.get(names.cls, c));
+        if (ac == null || tc == null || ac.members().get(k) == null)
+            return null;
+        List<String> mine = names.segTo(c, ac.members().get(k), false);
+        return tc.members().get(mine.get(0).startsWith(".method") ? Smali.msig(mine.get(0)) : Smali.fsig(mine.get(0)));
     }
 
     /** the references of some lines: members as "decl\0key" (declared in A), classes of A */
@@ -156,7 +279,8 @@ final class RefCheck {
         refs(A, patchLines(A, P, r == null ? Collections.<String>emptySet() : r.overridden.keySet()), mems, classes);
         TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
         overrideRefs(A, r, ovMems, ovClasses);
-        List<String> bad = verify(A, T, T, false, names, classes, mems, ovClasses, ovMems);
+        List<String> bad = verify(A, T, T, false, names, classes, mems, ovClasses, ovMems,
+                r == null ? Collections.<String>emptySet() : r.accepted);
         bad.addAll(looseRefs(A, T, names, r));
         return bad;
     }
@@ -168,7 +292,7 @@ final class RefCheck {
      * without constants' notes, member by member).
      */
     static List<String> verify(Map<String, Smali.Cls> A, Map<String, Smali.Cls> T, Map<String, Smali.Cls> full, boolean fp,
-            Names names, Set<String> classes, Set<String> mems, Set<String> ovClasses, Set<String> ovMems) {
+            Names names, Set<String> classes, Set<String> mems, Set<String> ovClasses, Set<String> ovMems, Set<String> accepted) {
         names.asup = Port.supers(A);
         names.tsup = Port.supers(T);
         TreeSet<String> allClasses = new TreeSet<String>(classes);
@@ -193,6 +317,8 @@ final class RefCheck {
                 if (fm != null && Smali.hasNotes(fm)
                         && Port.sameShape(fp ? mine : Smali.noNotes(mine), fp ? Fp.member(Smali.noNotes(fm)) : Smali.noNotes(fm)))
                     continue; // the same once constants' notes are left out
+                if (!accepted.isEmpty() && accepted.contains(refHash(fm != null ? fm : tsegs.get(tk))))
+                    continue; // read on this build and accepted (<key>.ref)
                 bad.add(c + "->" + k + " differs");
             }
         }

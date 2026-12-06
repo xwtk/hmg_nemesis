@@ -92,6 +92,115 @@ public class RefCheckTest {
             check("h() differs", bad.size() == 1 && bad.get(0).equals("Lx/Foo;->h()V differs"), bad);
         }
 
+        // ---- h() differs: the port leaves a template, the override of a() (stock body) that references it (#165) ----
+        {
+            String tgt = cls(A_STOCK + H_TARGET + G);
+            String key = Port.bodyHash(member(tree(tgt), "a()V"));
+            Port.Result r = Port.port(A, P, tree(tgt), new HashMap<String, String>(), names());
+            List<String> bad = RefCheck.check(A, P, tree(tgt), names(), r);
+            RefCheck.templates(r, bad, A, P, null, tree(tgt), names());
+            String t = r.templates.get(key + ".smali");
+            check("a template for a(), under its body's key", r.templates.size() == 1 && t != null, r.templates.keySet());
+            check("the template shows h() as this build has it", t != null && t.contains("#     const/4 v1, 0x2"), t);
+            check("the template is a() as merged", t != null && t.contains("\n    invoke-virtual {p0}, Lx/Foo;->h()V\n"), t);
+
+            Map<String, String> ov = new HashMap<String, String>();
+            ov.put(key, t);
+            Port.Result r2 = Port.port(A, P, tree(tgt), ov, names());
+            List<String> bad2 = RefCheck.check(A, P, tree(tgt), names(), r2);
+            check("an override of a body shaped like stock is used", r2.conflicts.isEmpty() && r2.n("overridden") == 1
+                    && r2.n("merged") == 0, r2.report);
+            check("with it, h() no longer stops the port", bad2.isEmpty(), bad2);
+            check("the override's output is the merge's",
+                    Smali.canon(Arrays.asList(r2.files.get("x/Foo.smali").split("\n"))).equals(
+                            Smali.canon(Arrays.asList(r.files.get("x/Foo.smali").split("\n")))), r2.files.get("x/Foo.smali"));
+
+            Port.Result r3 = Port.port(A, P, tree(cls(A_STOCK + H_STOCK + G)), new HashMap<String, String>(), names());
+            check("a stock target merges as before", r3.n("merged") == 1 && r3.n("overridden") == 0, r3.report);
+        }
+
+        // ---- the same through a fingerprint pack ----
+        try {
+            java.io.File df = java.io.File.createTempFile("delta", ".delta");
+            df.deleteOnExit();
+            Py.writeText(df, Fp.delta(A, P));
+            Fp.Delta d = Fp.read(df);
+            Map<String, Smali.Cls> FA = Smali.fromTexts(Fp.tree(A));
+            String tgt = cls(A_STOCK + H_TARGET + G);
+            Map<String, String> cl = new LinkedHashMap<String, String>();
+            Port.Result r = Fp.port(FA, d, tree(tgt), new HashMap<String, String>(), names());
+            List<String> bad = Fp.refCheck(FA, d, tree(tgt), cl, names(), r);
+            check("fp: h() differs", bad.size() == 1 && bad.get(0).equals("Lx/Foo;->h()V differs"), bad);
+            RefCheck.templates(r, bad, FA, null, d, tree(tgt), names());
+            String key = Port.bodyHash(member(tree(tgt), "a()V"));
+            check("fp: a template for a()", r.templates.containsKey(key + ".smali"), r.templates.keySet());
+            Map<String, String> ov = new HashMap<String, String>();
+            ov.put(key, r.templates.get(key + ".smali"));
+            Port.Result r2 = Fp.port(FA, d, tree(tgt), ov, names());
+            List<String> bad2 = Fp.refCheck(FA, d, tree(tgt), cl, names(), r2);
+            check("fp: with it, the port goes ahead", r2.conflicts.isEmpty() && r2.n("overridden") == 1 && bad2.isEmpty(),
+                    r2.conflicts + " " + bad2);
+
+            String tgtA = cls(A_TARGET + H_STOCK + G);
+            Port.Result r4 = Fp.port(FA, d, tree(tgtA), new HashMap<String, String>(), names());
+            String k4 = Port.bodyHash(member(tree(tgtA), "a()V"));
+            String t4 = r4.templates.get(k4 + ".smali");
+            check("fp: a body that differs leaves a template of this build's body", t4 != null
+                    && t4.contains("\n    const/4 v0, 0x0\n") && t4.contains("#   + invoke-virtual {p0}, Lx/Foo;->h()V"), t4);
+        } catch (java.io.IOException e) {
+            check("fp cases", false, e);
+        }
+
+        // ---- a body that differs leaves a template of this build's body, with the patch's lines ----
+        {
+            String tgt = cls(A_TARGET + H_STOCK + G);
+            String key = Port.bodyHash(member(tree(tgt), "a()V"));
+            Port.Result r = Port.port(A, P, tree(tgt), new HashMap<String, String>(), names());
+            String t = r.templates.get(key + ".smali");
+            check("body template: this build's a()", t != null && t.contains("\n    const/4 v0, 0x0\n")
+                    && t.contains("#   + invoke-virtual {p0}, Lx/Foo;->h()V"), t);
+        }
+
+        // ---- a member that differs, referenced from a method the patch adds: a .ref template, and the .ref ----
+        {
+            String added = method("b()V", "invoke-virtual {p0}, Lx/Foo;->h()V", "return-void");
+            Map<String, Smali.Cls> P2 = tree(cls(A_STOCK + H_STOCK + G + added));
+            String tgt = cls(A_STOCK + H_TARGET + G);
+            Port.Result r = Port.port(A, P2, tree(tgt), new HashMap<String, String>(), names());
+            List<String> bad = RefCheck.check(A, P2, tree(tgt), names(), r);
+            RefCheck.templates(r, bad, A, P2, null, tree(tgt), names());
+            String key = RefCheck.refHash(member(tree(tgt), "h()V"));
+            check("added code: a .ref template, no override", r.templates.keySet().equals(Collections.singleton(key + ".ref")),
+                    r.templates.keySet());
+            Port.Result r2 = Port.port(A, P2, tree(tgt), new HashMap<String, String>(), names());
+            r2.accepted.add(key);
+            check("with the .ref, h() is the same", RefCheck.check(A, P2, tree(tgt), names(), r2).isEmpty(), "");
+            Port.Result r3 = Port.port(A, P2, tree(cls(A_STOCK + method("h()V", "return-void") + G)), new HashMap<String, String>(), names());
+            r3.accepted.add(key);
+            check("the .ref is for that body only",
+                    RefCheck.check(A, P2, tree(cls(A_STOCK + method("h()V", "return-void") + G)), names(), r3).size() == 1, "");
+        }
+
+        // ---- a body template is skipped until edited ----
+        try {
+            java.io.File dir = java.nio.file.Files.createTempDirectory("ov").toFile();
+            Py.writeText(new java.io.File(dir, "aaaa.smali"), Port.bodyTemplate("Lx/Foo;", "a()V", Arrays.asList(".method public a()V",
+                    "return-void", ".end method"), new ArrayList<String>()));
+            Py.writeText(new java.io.File(dir, "bbbb.smali"), "# note\n.method public a()V\n    return-void\n.end method\n");
+            Map<String, String> ov = Port.loadOverrides(dir);
+            check("an unedited body template is skipped", ov.keySet().equals(Collections.singleton("bbbb")), ov.keySet());
+            for (java.io.File f : dir.listFiles())
+                f.delete();
+            dir.delete();
+        } catch (java.io.IOException e) {
+            check("template files", false, e);
+        }
+
+        // ---- the packages below a chain conflict ----
+        check("one package below is named", Main.belowText("A").equals("A"), Main.belowText("A"));
+        check("several are all named, nearest first", Main.belowText("A\u001fB\u001fC").equals("a package below it (A, B or C)"),
+                Main.belowText("A\u001fB\u001fC"));
+
         // ---- target where a() differs: an override replaces it; its own lines' references are not checked ----
         {
             String tgt = cls(A_TARGET + H_TARGET + G);

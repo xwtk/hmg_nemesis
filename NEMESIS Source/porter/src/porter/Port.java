@@ -23,7 +23,7 @@ final class Port {
         return Py.sha1hex(Py.join("\n", Smali.canon(lines))).substring(0, 16);
     }
 
-    private static List<String> indent(List<String> m) {
+    static List<String> indent(List<String> m) {
         List<String> out = new ArrayList<String>(m.size());
         for (String l : m)
             out.add(l.startsWith(".method") || l.startsWith(".end method") ? l : "    " + l);
@@ -47,6 +47,18 @@ final class Port {
          * override's instead
          */
         final Map<String, String> overridden = new LinkedHashMap<String, String>();
+        /**
+         * Override files this build would need, for the failures above: file name (<key>.smali or <key>.ref)
+         * -> text. Main writes them where the user can copy them from.
+         */
+        final Map<String, String> templates = new LinkedHashMap<String, String>();
+        /** the keys of the pack's and the unit's <key>.ref files (RefCheck.refHash), set before the check */
+        final Set<String> accepted = new HashSet<String>();
+        /**
+         * "ref class\0member key" -> {override key, merged body}, for each method the port merged: the
+         * override that keeps the patch as merged here, for a member it references that differs (#165)
+         */
+        final Map<String, String[]> ported = new LinkedHashMap<String, String[]>();
 
         void bad(String kind, String c, String m, String tc, String tm, String text) {
             conflicts.add(text);
@@ -139,31 +151,25 @@ final class Port {
                         r.bad("other", cname, k, tname, "", cname + "->" + k + ": method missing in target");
                         continue;
                     }
-                    List<String> tref = names.segTo(tname, tc.segs.get(i).lines, true);
+                    List<String> traw = names.segTo(tname, tc.segs.get(i).lines, true), tref = traw;
+                    // an override made for this exact body wins, even over a body shaped like stock: the fix for
+                    // a member the patch references that differs on this build ("<member> differs") is an
+                    // override of the method that references it, whose body is often stock
+                    String ovk = overrideKey(overrides, traw);
                     // a body that matches only without constants' notes (Smali.CONST_NOTE) is stock too
-                    if (!sameShape(am.get(k), tref) && sameShape(am.get(k), Smali.noNotes(tref)))
+                    if (ovk == null && !sameShape(am.get(k), tref) && sameShape(am.get(k), Smali.noNotes(tref)))
                         tref = Smali.noNotes(tref);
                     // a hunk can fit its context yet write a register the target keeps live; only a body
                     // equal to stock proves the patch's register use holds
-                    if (!sameShape(am.get(k), tref)) {
-                        String h = bodyHash(tref);
-                        String ov = overrides.get(h);
-                        if (ov == null && Smali.hasNotes(tref)) { // an override named on a PC, or reported by the unit
-                            h = bodyHash(Smali.noNotes(tref));
-                            ov = overrides.get(h);
-                        }
-                        if (ov == null) {
+                    if (ovk != null || !sameShape(am.get(k), tref)) {
+                        if (ovk == null) {
+                            String h = reportKey(traw);
                             r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0),
                                     cname + "->" + k + ": target body differs from stock (no override " + h + ".smali)");
+                            r.templates.put(h + ".smali", bodyTemplate(cname, k, traw, changedNote(am.get(k), plines)));
                             continue;
                         }
-                        List<String> m = new ArrayList<String>();
-                        for (String l : ov.split("\n", -1))
-                            if (!l.isEmpty() && !l.startsWith("#"))
-                                m.add(l);
-                        tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
-                        r.inc("overridden");
-                        r.overridden.put(cname + "\0" + k, ov);
+                        useOverride(r, tc, i, names, cname, k, overrides.get(ovk));
                         continue;
                     }
                     List<String> m;
@@ -177,8 +183,10 @@ final class Port {
                         }
                     } catch (Merge.Conflict e) {
                         r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0), cname + "->" + k + ": " + e.getMessage());
+                        r.templates.put(reportKey(traw) + ".smali", bodyTemplate(cname, k, traw, changedNote(am.get(k), plines)));
                         continue;
                     }
+                    r.ported.put(cname + "\0" + k, new String[] {reportKey(traw), Py.join("\n", indent(m))});
                     tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
                     r.inc("merged");
                 } else {
@@ -226,6 +234,66 @@ final class Port {
         return r;
     }
 
+    /** the key of the override for a target body (in the reference's names): exact, else without constants' notes */
+    static String overrideKey(Map<String, String> overrides, List<String> tref) {
+        String h = bodyHash(tref);
+        if (overrides.containsKey(h))
+            return h;
+        if (Smali.hasNotes(tref)) { // an override named on a PC, or reported by the unit
+            h = bodyHash(Smali.noNotes(tref));
+            if (overrides.containsKey(h))
+                return h;
+        }
+        return null;
+    }
+
+    /** the key to name for a target body: without constants' notes, which a PC's baksmali does not write */
+    static String reportKey(List<String> tref) {
+        return bodyHash(Smali.hasNotes(tref) ? Smali.noNotes(tref) : tref);
+    }
+
+    /** method i of target class tc becomes the override (text in the reference's names) */
+    static void useOverride(Result r, Smali.Cls tc, int i, Names names, String cname, String k, String ov) {
+        List<String> m = new ArrayList<String>();
+        for (String l : ov.split("\n", -1))
+            if (!l.isEmpty() && !l.startsWith("#"))
+                m.add(l);
+        tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
+        r.inc("overridden");
+        r.overridden.put(cname + "\0" + k, ov);
+    }
+
+    /** the lines a patch adds to a method (by shape, counted), for a template's notes */
+    static List<String> changedNote(List<String> stock, List<String> patched) {
+        List<String> out = new ArrayList<String>();
+        out.add("The package adds these lines to this method on its own build:");
+        for (String l : RefCheck.changed(stock, patched))
+            out.add("  + " + l);
+        return out;
+    }
+
+    /** marks a template that does nothing useful as it is: loadOverrides skips a file with this line */
+    static final String EDIT_ME = "#!edit-me (delete this line once the body below has the package's change)";
+
+    /** an override template for a method whose body on this build is not the package's stock */
+    static String bodyTemplate(String cname, String k, List<String> traw, List<String> note) {
+        List<String> n = new ArrayList<String>();
+        n.add("This build's body of the method differs from the package's stock, so the patch can't be merged.");
+        n.add("Below is this build's body, unpatched: make the package's change to it, then save it under this file's name.");
+        n.addAll(note);
+        return EDIT_ME + "\n" + template(cname, k, n, traw);
+    }
+
+    /** an override file: the method's name, notes as comments, then the method in the reference's names */
+    static String template(String cname, String k, List<String> notes, List<String> body) {
+        StringBuilder b = new StringBuilder("# " + cname + "->" + k + "\n");
+        for (String l : notes)
+            b.append("# ").append(l).append('\n');
+        for (String l : indent(Smali.canon(body)))
+            b.append(l).append('\n');
+        return b.toString();
+    }
+
     static Map<String, String> supers(Map<String, Smali.Cls> tree) {
         Map<String, String> m = new HashMap<String, String>();
         for (Map.Entry<String, Smali.Cls> e : tree.entrySet())
@@ -239,8 +307,13 @@ final class Port {
         String[] names = dir.list();
         if (names != null)
             for (String n : names)
-                if (n.endsWith(".smali"))
-                    m.put(n.substring(0, n.length() - 6), Py.readText(new File(dir, n)));
+                if (n.endsWith(".smali")) {
+                    String t = Py.readText(new File(dir, n));
+                    if (t.startsWith("#!edit-me") || t.contains("\n#!edit-me"))
+                        System.out.println("  " + new File(dir, n) + ": a template not edited yet (#!edit-me), skipped");
+                    else
+                        m.put(n.substring(0, n.length() - 6), t);
+                }
         return m;
     }
 }

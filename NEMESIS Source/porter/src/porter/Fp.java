@@ -457,6 +457,16 @@ final class Fp {
         return out;
     }
 
+    /** the lines a delta's hunks write into a method (stock lines they keep show as <stock line>), for a template */
+    static List<String> addedNote(Mod m) {
+        List<String> out = new ArrayList<String>();
+        out.add("The package writes these lines into this method on its own build:");
+        for (List<String> h : m.repl)
+            for (String l : h)
+                out.add("  + " + MARK.matcher(l).replaceAll("<label at stock line $1>"));
+        return out;
+    }
+
     /** Merge.merge(A, P, tref) for a target body shaped like stock, from the ops alone */
     static List<String> apply(Mod m, List<String> tref) throws Merge.Conflict {
         List<String> t = Smali.canon(tref);
@@ -554,29 +564,20 @@ final class Fp {
                         r.bad("other", cname, k, tname, "", cname + "->" + k + ": method missing in target");
                         continue;
                     }
-                    List<String> tref = names.segTo(tname, tc.segs.get(i).lines, true);
+                    List<String> traw = names.segTo(tname, tc.segs.get(i).lines, true), tref = traw;
+                    String ovk = Port.overrideKey(overrides, traw); // an exact override wins, as in Port.port
                     // a body that matches only without constants' notes (Smali.CONST_NOTE) is stock too
-                    if (!st.mod.shape.equals(shapeHash(tref)) && st.mod.shape.equals(shapeHash(Smali.noNotes(tref))))
+                    if (ovk == null && !st.mod.shape.equals(shapeHash(tref)) && st.mod.shape.equals(shapeHash(Smali.noNotes(tref))))
                         tref = Smali.noNotes(tref);
-                    if (!st.mod.shape.equals(shapeHash(tref))) {
-                        String hh = Port.bodyHash(tref);
-                        String ov = overrides.get(hh);
-                        if (ov == null && Smali.hasNotes(tref)) { // an override named on a PC, or reported by the unit
-                            hh = Port.bodyHash(Smali.noNotes(tref));
-                            ov = overrides.get(hh);
-                        }
-                        if (ov == null) {
+                    if (ovk != null || !st.mod.shape.equals(shapeHash(tref))) {
+                        if (ovk == null) {
+                            String hh = Port.reportKey(traw);
                             r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0),
                                     cname + "->" + k + ": target body differs from stock (no override " + hh + ".smali)");
+                            r.templates.put(hh + ".smali", Port.bodyTemplate(cname, k, traw, addedNote(st.mod)));
                             continue;
                         }
-                        List<String> m = new ArrayList<String>();
-                        for (String l : ov.split("\n", -1))
-                            if (!l.isEmpty() && !l.startsWith("#"))
-                                m.add(l);
-                        tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
-                        r.inc("overridden");
-                        r.overridden.put(cname + "\0" + k, ov);
+                        Port.useOverride(r, tc, i, names, cname, k, overrides.get(ovk));
                         continue;
                     }
                     List<String> m;
@@ -590,8 +591,10 @@ final class Fp {
                         }
                     } catch (Merge.Conflict e) {
                         r.bad("body", cname, k, tname, tc.segs.get(i).lines.get(0), cname + "->" + k + ": " + e.getMessage());
+                        r.templates.put(Port.reportKey(traw) + ".smali", Port.bodyTemplate(cname, k, traw, addedNote(st.mod)));
                         continue;
                     }
+                    r.ported.put(cname + "\0" + k, new String[] {Port.reportKey(traw), Py.join("\n", indent(m))});
                     tc.segs.get(i).lines = indent(names.segTo(cname, m, false));
                     r.inc("merged");
                 } else if (st.kind.equals("A")) {
@@ -689,9 +692,48 @@ final class Fp {
         }
         TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
         RefCheck.overrideRefs(FA, r, ovMems, ovClasses);
-        List<String> bad = RefCheck.verify(FA, FT, T, true, names, classes, mems, ovClasses, ovMems);
+        List<String> bad = RefCheck.verify(FA, FT, T, true, names, classes, mems, ovClasses, ovMems,
+                r == null ? Collections.<String>emptySet() : r.accepted);
         bad.addAll(RefCheck.looseRefs(FA, T, names, r));
         return bad;
+    }
+
+    /**
+     * What in the delta references member ck ("decl\0key"): "class\0key" of a changed method, or "+class\0key"
+     * of code the package adds (a new class, an added method or field), which no override can replace
+     */
+    static List<String> referrers(Map<String, Smali.Cls> FA, Delta d, String ck) {
+        List<String> out = new ArrayList<String>();
+        for (DCls dc : d.classes) {
+            if (dc.text != null) {
+                if (refers(FA, dc.text, ck))
+                    out.add("+" + dc.name + "\0");
+                continue;
+            }
+            for (Step st : dc.steps) {
+                List<String> ls = new ArrayList<String>();
+                if (st.kind.equals("M"))
+                    for (List<String> x : st.mod.repl)
+                        ls.addAll(x);
+                else
+                    ls.addAll(st.lines);
+                if (refers(FA, ls, ck))
+                    out.add((st.kind.equals("M") ? "" : "+") + dc.name + "\0" + st.key);
+            }
+        }
+        return out;
+    }
+
+    private static boolean refers(Map<String, Smali.Cls> FA, List<String> lines, String ck) {
+        Set<String> m = new HashSet<String>(), dd = new HashSet<String>();
+        lineRefs(FA, lines, m, dd);
+        for (String x : m) {
+            int sp = x.indexOf(' ');
+            String key = x.substring(sp + 1), decl = Learn.decl(FA, x.substring(0, sp), key);
+            if (decl != null && ck.equals(decl + "\0" + key))
+                return true;
+        }
+        return false;
     }
 
     /** the delta's R/D entries ("class key", "class") a set of patch lines makes */

@@ -280,9 +280,19 @@ public final class Main {
                 : Port.port(A, P, Smali.fromTexts(tgt), overrides, new Names(cls, mem, res));
         long tq = System.currentTimeMillis();
         ui(app, "checking", 54);
+        r.accepted.addAll(RefCheck.loadAccepted(new File(pk, "overrides/" + app)));
         List<String> bad = fp ? Fp.refCheck(A, delta, Smali.fromTexts(tgt), cls, new Names(cls, mem, res), r)
                 : RefCheck.check(A, P, Smali.fromTexts(tgt), new Names(cls, mem, res), r);
         r.report.put("refs_differ", bad);
+        if (!bad.isEmpty())
+            RefCheck.templates(r, bad, A, P, delta, Smali.fromTexts(tgt), new Names(cls, mem, res));
+        r.report.put("override_templates", new ArrayList<String>(r.templates.keySet()));
+        if (!r.templates.isEmpty() && !(r.conflicts.isEmpty() && bad.isEmpty())) {
+            File td = new File(report.getPath().replaceAll("\\.json$", "") + "-overrides");
+            clearTemplates(td);
+            writeTemplates(td, r.templates, new File("overrides", app));
+            System.out.println("  override templates for this build: " + td);
+        }
         if (System.getenv("PORTER_FILES") != null) { // tests: the ported classes, as text (the dex is not reproducible)
             Map<String, String> ch = new LinkedHashMap<String, String>();
             for (Map.Entry<String, String> e : r.files.entrySet())
@@ -388,7 +398,7 @@ public final class Main {
         for (String l; (l = in.readLine()) != null; ) {
             String[] q = l.split("\t", -1);
             String r;
-            if (q.length != 13 || !q[0].equals("port"))
+            if (q.length < 13 || !q[0].equals("port"))
                 r = "fail other bad request";
             else
                 try {
@@ -412,9 +422,14 @@ public final class Main {
         return desc.substring(1, desc.length() - 1) + ".smali";
     }
 
-    /** request: port app pack stockOdex inputOdex apk outDz pos belowName belowDir base span report */
+    /**
+     * request: port app pack stockOdex inputOdex apk outDz pos belowNames belowDir base span report [userOverrides]
+     * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
+     * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
+     * failure leaves go to <report dir>/overrides/<its last name>/<app>/.
+     */
     static String serveOne(String[] q, List<String> dirs) throws IOException {
-        String app = q[1], below = q[8];
+        String app = q[1], below = belowText(q[8]);
         File pk = new File(q[2]), apk = new File(q[5]), dz = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
         int pos = Integer.parseInt(q[7]);
         boolean chain = !q[3].equals(q[4]);
@@ -486,6 +501,15 @@ public final class Main {
         }
         long tl = System.currentTimeMillis();
         Map<String, String> overrides = Port.loadOverrides(new File(pk, "overrides/" + app));
+        File userOv = q.length > 13 && !q[13].equals("-") ? new File(q[13]) : null, tplDir = null;
+        if (userOv != null) {
+            Map<String, String> mine = Port.loadOverrides(new File(userOv, app));
+            if (!mine.isEmpty())
+                System.out.println("  " + mine.size() + " override(s) of this unit's from " + new File(userOv, app));
+            overrides.putAll(mine); // this unit's own win over the pack's
+            tplDir = new File(report.getParentFile(), "overrides/" + userOv.getName() + "/" + app);
+            clearTemplates(tplDir);
+        }
         // renames of added names that clash with what the packages below added: ref class -> new class, "Lc;->key" -> new name
         Map<String, String> rcls = new LinkedHashMap<String, String>(), rmem = new LinkedHashMap<String, String>();
         List<String> renamed = new ArrayList<String>();
@@ -522,10 +546,15 @@ public final class Main {
         }
         long tq = System.currentTimeMillis();
         phase("checking", 53.5, 64.5);
+        r.accepted.addAll(RefCheck.loadAccepted(new File(pk, "overrides/" + app)));
+        if (userOv != null)
+            r.accepted.addAll(RefCheck.loadAccepted(new File(userOv, app)));
         Map<String, Smali.Cls> ct = Smali.fromTexts(chain ? S : tgt);
         List<String> bad = fp ? Fp.refCheck(A, delta, ct, nm.cls, new Names(nm.cls, mem, res), r)
                 : RefCheck.check(A, P, ct, new Names(nm.cls, mem, res), r);
         r.report.put("refs_differ", bad);
+        RefCheck.templates(r, bad, A, P, delta, ct, nm);
+        r.report.put("override_templates", new ArrayList<String>(r.templates.keySet()));
         r.report.put("renamed", renamed);
         r.report.put("names", how);
         String fail = null;
@@ -544,6 +573,10 @@ public final class Main {
         if (fail == null && !bad.isEmpty())
             fail = "other refs differ: " + bad.get(0);
         boolean ok = fail == null;
+        if (!ok && tplDir != null && !r.templates.isEmpty()) {
+            writeTemplates(tplDir, r.templates, new File(userOv, app));
+            System.out.println("  override templates for this build: " + tplDir);
+        }
         if (ok) {
             phase("building", 64.5, 99.5);
             File tmp = new File(dz.getPath() + ".tmp");
@@ -559,6 +592,36 @@ public final class Main {
         System.out.println(app + (ok ? " ok " + how : " FAIL " + fail) + " conflicts " + r.conflicts.size() + " refs_differ " + bad.size()
                 + " deodex " + (ta - t0) + " names " + (tl - ta) + " port " + (tq - tl) + " build " + (t3 - tq) + " ms");
         return ok ? "ok " + how : "fail " + fail;
+    }
+
+    /** the packages below, as a message names them: the nearest one alone, else all, nearest first */
+    static String belowText(String q) {
+        String[] n = q.split("\u001f");
+        if (n.length == 1)
+            return n[0];
+        StringBuilder b = new StringBuilder("a package below it (");
+        for (int i = 0; i < n.length; i++)
+            b.append(i == 0 ? "" : i == n.length - 1 ? " or " : ", ").append(n[i]);
+        return b.append(')').toString();
+    }
+
+    static void clearTemplates(File dir) {
+        String[] old = dir.list();
+        if (old != null)
+            for (String n : old)
+                if (n.endsWith(".smali") || n.endsWith(".ref"))
+                    new File(dir, n).delete();
+        dir.delete(); // when empty: LivePatch names the folder while it is there
+    }
+
+    /** the override templates of a failed port, each saying where a fix goes */
+    static void writeTemplates(File dir, Map<String, String> t, File dest) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs())
+            throw new IOException("mkdir " + dir);
+        for (Map.Entry<String, String> e : t.entrySet())
+            Py.writeText(new File(dir, e.getKey()), "# Template, not used until saved as " + new File(dest, e.getKey())
+                    + "\n# (or as overrides/<app>/" + e.getKey() + " in the package), then install the package again.\n"
+                    + e.getValue());
     }
 
     static int rank(String f) {

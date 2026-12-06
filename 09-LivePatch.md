@@ -45,7 +45,7 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 
 | Error | Cause |
 |-------|-------|
-| `Conflicts with <pkg>: <class>.<method>` | Both packages change the same method |
+| `Conflicts with <pkg>: <class>.<method>` | Both packages change the same method. With more than one package below, the error names all of them (`a package below it (A or B)`), because any of them may have made the change |
 | `Conflicts with <pkg>: key=value` | Both packages set the same property to different values |
 | `Name clash with <pkg>: <name>` | Both packages add a class or member with the same name, and it cannot be renamed |
 | `<app>: no override for <method>` | The package's code does not fit this firmware's build of the app |
@@ -57,6 +57,8 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 | `livepatch-first takes only [file.N] and [prop.N], not [patch.N]` | A `livepatch-first` package has a `[patch.N]` (see 3.8) |
 
 The full tool and porter output is in `livepatch-<id>.log` in the NEMESIS log folder.
+
+When a dex port fails because the package does not fit this firmware's build, the porter also leaves override templates in `logs/overrides/<id>/<app>/`, and the install error names that folder. See 3.5, *Builds the pack was not made on*.
 
 ### 2.3 CLI
 
@@ -201,13 +203,20 @@ A pack is written against one build. On another build, the port can stop for the
 | Report line | Meaning | What to add |
 |-------------|---------|-------------|
 | `<method>: target body differs from stock (no override <hash>.smali)` | The method the patch edits has another body on this build. | `<hash>.smali`: the whole method as the patch should leave it on this build, written in the pack's names. |
-| `<member> differs` | A member the patch's own lines reference has another body on this build. | An override of the method that references it. |
+| `<member> differs` | A member the patch's own lines reference has another body on this build. | Read the member on this build. If it means the same for the patch: an override of the method that references it, or, when the reference is in code the package adds (a new class, method or field), `<key>.ref`. The porter writes whichever fits as a template. |
 | `<member> missing (an override references it)` | An override refers to a member this build does not have. | Fix the override. |
 
 From 1.17.3:
 
 - A method that is overridden is no longer checked against the references of the patch's own lines for it, since those lines are not used. The override's references are checked instead, for existence only: it was written for that build.
 - Constants' notes no longer make a body or a reference differ. The unit's baksmali writes a note after some numeric constants (`const v0, 0x3f2b851f    # 0.67f`) where a PC's may not, because the two use different number formatting. A body that only matches without those notes is treated as matching, and an override is found by either hash. Packs keep the hashes they were built with, so nothing has to be rebuilt.
+- An override is used for any body it was made for, including one shaped like stock. Before this change, an override for a method whose body matched stock was never read, so the fix in the table above did not work for the method most often involved.
+- `<key>.ref` is back. It says that a member the patch references, as one build has it, means the same as the pack's. `key` is the SHA-1 of that member's shape on that build without constants' notes, first 16 hex digits. Only the file's name counts. It covers one body of that member, so it does not carry over to a build where the member changed again. Keys are the same as in #134, so `.ref` files written then still work.
+- Each failed port leaves templates in `logs/overrides/<id>/<app>/`:
+  - `<hash>.smali` for a body that differs. This is the build's body as it is, with the lines the package adds listed in comments. It starts with `#!edit-me`, and an override with that line is skipped until someone makes the change and deletes the line.
+  - `<hash>.smali` for a member that differs, referenced from a method the patch changes. This is that method as the port merged it, with the member's text on this build in comments. Use it once the member has been read and found to mean the same.
+  - `<key>.ref` for a member that differs, referenced from code the package adds. Its comments hold the member's text on this build.
+- A unit can carry its own overrides and `.ref` files, without repacking the package, in `/data/nemesis/overrides/<id>/<app>/`. They win over the pack's, and they are part of the key LivePatch caches outputs under, so an output built without them is not reused. Copy a template there, edit it if it says so, then install the package again. For a package that is already installed, run `nemesis livepatch repair <id>`. A fix that holds for a firmware belongs in the package's `overrides/<app>/` too, so other units get it.
 - An override's constructor calls and `invoke-direct` calls must exist even when the pack's build does not have that member. This covers a class only the target build has, or a name that means a different class there. The override is written in the pack's names, so a name the pack's build also uses is translated to its class on the target. A call that ends up on a member the target class does not declare stops the port with `missing (an override references it)`, instead of building an app that fails when that line runs. An override cannot yet name a class that only the target build has when the pack's build uses that name for another class (#142).
 
 ### 3.6 Example

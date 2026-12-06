@@ -31,6 +31,8 @@
 #define LP_SWAPJOB LP_DIR "/swap.job"
 #define LP_SWAP QUEUE_DIR "/swap"
 #define LP_ASIDE LP_DIR "/aside"
+/* the unit's own porter overrides: <id>/<app>/<key>.smali, for builds a package's pack has none for */
+#define LP_USER_OV NEMESIS_ROOT "/overrides"
 #define WRAPPER "/system/bin/app_process"
 #define WRAPPER_REAL "/system/bin/app_process.real"
 #define LP_MAX 128
@@ -514,10 +516,46 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
     return n;
 }
 
+static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+
+/* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali) as a short SHA-1 of their
+ * names and md5s, so adding, changing or removing one re-ports. 0 when there are none. */
+static int user_ov_sig(const char *id, char *out, size_t cap) {
+    static char names[256][MAX_NAME + 40];
+    char dir[MAX_PATH], sub[MAX_PATH], f[MAX_PATH], m[33], hex[41];
+    DIR *d, *a;
+    struct dirent *e, *x;
+    sha1_ctx c;
+    int n = 0, i;
+    snprintf(dir, sizeof(dir), "%s/%s", LP_USER_OV, id);
+    if (!(d = opendir(dir))) return 0;
+    while ((e = readdir(d)) && n < 256) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(sub, sizeof(sub), "%s/%s", dir, e->d_name);
+        if (!(a = opendir(sub))) continue;
+        while ((x = readdir(a)) && n < 256) {
+            size_t l = strlen(x->d_name);
+            if (l < 7 || strcmp(x->d_name + l - 6, ".smali")) continue;
+            snprintf(f, sizeof(f), "%s/%s", sub, x->d_name);
+            md5_file_hex(f, m);
+            snprintf(names[n++], sizeof(names[0]), "%.60s/%.60s %s", e->d_name, x->d_name, m);
+        }
+        closedir(a);
+    }
+    closedir(d);
+    if (!n) return 0;
+    qsort(names, n, sizeof(names[0]), cmp_str);
+    sha1_init(&c);
+    for (i = 0; i < n; i++) sha1_update(&c, names[i], strlen(names[i]) + 1);
+    sha1_hex(&c, hex);
+    snprintf(out, cap, "%.12s", hex);
+    return 1;
+}
+
 /* <stock md5>.<SHA-1 of the ordered id@version list + engine version>, "-" for an empty chain. */
 static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, size_t cap, char *over, size_t ocap) {
     sha1_ctx c;
-    char hex[41], ev[32], m[33], line[MAX_ID + 120];
+    char hex[41], ev[32], m[33], line[MAX_ID + 120], ov[16];
     int i, dex = 0;
     if (!n) {
         snprintf(key, cap, "-");
@@ -529,7 +567,11 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
     for (i = 0; i < n; i++) {
         if (ch[i].kind == 2) {
             dex = 1;
-            snprintf(line, sizeof(line), "%s@%s porter %s\n", ch[i].id, ch[i].ver, ev);
+            /* the unit's own overrides only when there are some: other units' keys stay as they were */
+            if (user_ov_sig(ch[i].id, ov, sizeof(ov)))
+                snprintf(line, sizeof(line), "%s@%s porter %s ov %s\n", ch[i].id, ch[i].ver, ev, ov);
+            else
+                snprintf(line, sizeof(line), "%s@%s porter %s\n", ch[i].id, ch[i].ver, ev);
         } else {
             md5_file_hex(ch[i].path, m);
             snprintf(line, sizeof(line), "%s@%s %s %s\n", ch[i].id, ch[i].ver, ch[i].kind ? "tool" : "file", m);
@@ -1383,22 +1425,29 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
     }
     (void)n;
     {
-        char below[MAX_NAME] = "-", bdir[MAX_PATH] = "-";
+        char below[4 * MAX_NAME] = "-", bdir[MAX_PATH] = "-", uov[MAX_PATH], tpl[MAX_PATH];
+        int j;
         snprintf(apk, sizeof(apk), "%.*s.apk", (int)(tl - 5), target);
         snprintf(dz, sizeof(dz), "%s/%s.dz", LP_TMP, s->app);
-        if (k > 0) {
-            snprintf(below, sizeof(below), "%s", ch[k - 1].name);
+        if (k > 0) { /* every package below, nearest first: a conflict may come from any of them */
+            size_t bl = 0;
+            for (j = k - 1; j >= 0 && bl < sizeof(below) - 1; j--)
+                bl += snprintf(below + bl, sizeof(below) - bl, "%s%s", j == k - 1 ? "" : "\x1f", ch[j].name);
             snprintf(bdir, sizeof(bdir), "%s", ch[k - 1].dir);
         }
+        snprintf(uov, sizeof(uov), "%s/%s", LP_USER_OV, id);
+        snprintf(tpl, sizeof(tpl), "%s/overrides/%s/%s", NEMESIS_LOGS, id, s->app);
         if (porter_start(logf) != 0) return -1;
         ui_app(s->app, "reading stock");
         log_msg("livepatch: %s: porting (dex %s)", s->app, sig);
-        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\n", s->app,
-                 s->path, stockp, in, apk, dz, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app);
+        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\n",
+                 s->app, s->path, stockp, in, apk, dz, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov);
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dz)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
+            if (is_dir(tpl))
+                fprintf(stderr, "%s: override templates for this build in %s (see 09-LivePatch.md)\n", s->app, tpl);
             return -1;
         }
         {
