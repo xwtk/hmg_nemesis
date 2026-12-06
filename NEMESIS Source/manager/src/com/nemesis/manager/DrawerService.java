@@ -95,8 +95,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         ioThread.start();
         io = new Handler(ioThread.getLooper());
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        shade = new DrawerShade(this, this);
-        strip = new DrawerStrip(this, this);
+        // The Manager's theme: a service's own is the system default, whose text is not the head unit's font.
+        Context ui = new android.view.ContextThemeWrapper(this, R.style.Hkmc);
+        shade = new DrawerShade(ui, this);
+        strip = new DrawerStrip(ui, this);
         IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(AutoLaunch.ACTION_SCREEN_OFF);

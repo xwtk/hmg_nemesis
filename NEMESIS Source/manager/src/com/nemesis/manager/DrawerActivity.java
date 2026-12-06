@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Settings › Shortcut drawer ›, also the drawer's gear; "drawer_page" opens Shortcuts, Pull area or
- *  Auto-Dismiss. Each change is saved, and the drawer follows it, at once. */
+ *  Auto-close. Each change is saved, and the drawer follows it, at once. */
 public class DrawerActivity extends Activity {
     private static final String PAGE = "drawer_page";
     private static final int[] EDGES = {R.string.drawer_edge_top, R.string.drawer_edge_bottom};

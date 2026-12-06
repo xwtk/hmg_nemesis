@@ -90,6 +90,8 @@ final class DrawerShade extends FrameLayout {
         title.setText(R.string.title);
         title.setTextColor(MUTED);
         title.setTextSize(20);
+        // bold in the theme's own font, as the Manager's title bar (textStyle bold)
+        title.setTypeface(android.graphics.Typeface.create(title.getTypeface(), android.graphics.Typeface.BOLD));
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         title.setPadding(Ui.dp(c, 8), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
