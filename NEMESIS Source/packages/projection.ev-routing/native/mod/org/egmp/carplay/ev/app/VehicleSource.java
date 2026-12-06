@@ -18,6 +18,8 @@ public final class VehicleSource {
     private final String charging,consumption;
     public final String displayName;
     public final int dcW,acW;
+    /** CarPlay's ConnectorType of the DC and AC port: 0 CCS1, 1 CCS2, 3 CHAdeMO, 5 GB/T DC, 7 NACS DC; 2 J1772, 4 Mennekes, 6 GB/T AC, 8 NACS AC */
+    public final int dcType,acType;
     private Object adapter,binder;
     private Integer lastAuxiliary;
     private final Calibration calibration;
@@ -30,12 +32,13 @@ public final class VehicleSource {
         if(p.getInt("schema_version")!=1)throw new IllegalArgumentException("profile schema");
         displayName=p.getJSONObject("vehicle").getString("display_name");
         if(displayName.length()==0 || displayName.length()>80 || displayName.indexOf(0)>=0)throw new IllegalArgumentException("display name");
-        JSONArray connectors=p.getJSONArray("connectors");int dc=0,ac=0;
+        JSONArray connectors=p.getJSONArray("connectors");int dc=0,ac=0,dt=0,at=0;
         if(connectors.length()!=2)throw new IllegalArgumentException("connectors");
         for(int i=0;i<2;i++){JSONObject c=connectors.getJSONObject(i);int w=c.getInt("maximum_power_w");String type=c.getString("type");
             if(w<1 || w>1000000)throw new IllegalArgumentException("connector power");
-            if(type.equals("ccs1") && dc==0)dc=w;else if(type.equals("j1772") && ac==0)ac=w;else throw new IllegalArgumentException("connector type");}
-        dcW=dc;acW=ac;
+            int d=dcType(type),a=acType(type);
+            if(d>=0 && dc==0){dc=w;dt=d;}else if(a>=0 && ac==0){ac=w;at=a;}else throw new IllegalArgumentException("connector type");}
+        dcW=dc;acW=ac;dcType=dt;acType=at;
         JSONObject battery=p.getJSONObject("battery");minWh=battery.getInt("minimum_energy_wh");maxWh=battery.getInt("maximum_energy_wh");
         // the car's own capacity (epp.ev.Car, BMS_EvEnergyCapa)
         if(minWh!=0 || maxWh<1000 || maxWh>200000)throw new IllegalArgumentException("unsupported capacity");
@@ -53,6 +56,10 @@ public final class VehicleSource {
         double aux=co.getJSONObject("vehicle_parameters").getDouble("vehicle_auxiliary_power_w");
         if(Double.isNaN(aux) || Double.isInfinite(aux) || aux<0 || aux>30000)throw new IllegalArgumentException("auxiliary default");
     }
+    /** CarPlay's ConnectorType of a DC port type, -1 if not one */
+    static int dcType(String t){return t.equals("ccs1")?0:t.equals("ccs2")?1:t.equals("chademo")?3:t.equals("gbt_dc")?5:t.equals("nacs_dc")?7:-1;}
+    /** CarPlay's ConnectorType of an AC port type, -1 if not one */
+    static int acType(String t){return t.equals("j1772")?2:t.equals("mennekes")?4:t.equals("gbt_ac")?6:t.equals("nacs_ac")?8:-1;}
     /** One learned scale for CarPlay (Iap2ServerApp) and Android Auto (HKMC_GPM), which both run as system: in EPP's
      *  state folder; none (no persistence) off the car. */
     static File calibrationFile(Object service){

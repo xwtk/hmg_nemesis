@@ -57,6 +57,8 @@ public final class AppProvider {
             int set=NativeBridge.engine(type);
             mod.log("CarPlayEV engine type in the identification: "+engine+(set==0?"":" (refused: "+set+")")+" (EV routing in Apple Maps needs electric)");
         }
+        int ports=NativeBridge.connectors(next.source.dcType,next.source.acType);
+        if(ports!=0)throw new IllegalStateException("native connectors="+ports);
         int configured=NativeBridge.configure(next.source.displayName.getBytes("UTF-8"),next.source.dcW,next.source.acW);
         if(configured!=0)throw new IllegalStateException("native identification="+configured);
         Object raw=Mod.call(app.classLoader,"iap2.service.on_bind",service,new Object[]{new Intent()});

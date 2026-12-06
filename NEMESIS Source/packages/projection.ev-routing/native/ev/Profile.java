@@ -27,11 +27,13 @@ final class Profile {
         JSONObject cp = p.getJSONObject("charging_contract").getJSONObject("vehicle_parameters");
         scale(cp.getJSONArray("vehicle_energy_axis_wh"), k, car.capacityWh);
         scale(cp.getJSONArray("energy_w_per_h"), k, -1);
+        // the market's ports (CarPlay's ConnectorType), DC first
+        JSONArray connectors = p.getJSONArray("connectors");
+        String[] ports = car.carplayConnectors();
+        connectors.getJSONObject(0).put("type", ports[0]);
+        connectors.getJSONObject(1).put("type", ports[1]);
         if (car.engine == Car.PHEV) {
-            JSONArray connectors = p.getJSONArray("connectors");
-            int ac = 0;
-            for (int i = 0; i < connectors.length(); i++)
-                if ("j1772".equals(connectors.getJSONObject(i).getString("type"))) ac = connectors.getJSONObject(i).getInt("maximum_power_w");
+            int ac = connectors.getJSONObject(1).getInt("maximum_power_w");
             for (int i = 0; i < connectors.length(); i++) connectors.getJSONObject(i).put("maximum_power_w", ac);
             JSONArray w = cp.getJSONArray("vehicle_charge_axis_w");
             for (int i = 0; i < w.length(); i++) w.put(i, Math.min(w.getInt(i), ac));

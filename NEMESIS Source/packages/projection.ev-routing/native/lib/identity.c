@@ -15,6 +15,7 @@ static u32 identity_mutex;
 static int configured;
 static char display_name[321];
 static u32 dc_w,ac_w,engine=2,connector;
+static u32 dc_type=0,ac_type=2;
 static int engine_sent=1;   /* experiment (setting carplay_engine): 0 leaves the engine type out, as LIVI's default */
 static Param info_copy[9],status_copy[15];
 /* Optional CarPlay theme (LIVI: WirelessCarPlayTransportComponent 24, parameter 6
@@ -105,8 +106,8 @@ static int identity_start_status(int which){
     if(which>=16 && which<16+(int)sizeof start_offer)return start_offer[which-16];
     return -1;
 }
-static void connector_ccs(u16 a,u16 b,u32 c,void *d){(void)a;(void)b;(void)c;(void)d;connector=0;}
-static void connector_ac(u16 a,u16 b,u32 c,void *d){(void)a;(void)b;(void)c;(void)d;connector=2;}
+static void connector_dc(u16 a,u16 b,u32 c,void *d){(void)a;(void)b;(void)c;(void)d;connector=dc_type;}
+static void connector_ac(u16 a,u16 b,u32 c,void *d){(void)a;(void)b;(void)c;(void)d;connector=ac_type;}
 static void *info_value(u16 id,u16 type,u16 *n,void *key,int *more){
     if(more)*more=0;
     if(id==2)return &engine;
@@ -204,6 +205,11 @@ static int identity_engine(int type){
     if(type<0)engine_sent=0;else{engine_sent=1;engine=(u32)type;}
     return 0;
 }
+/* Before identity_configure: the ConnectorType of the DC port (0 CCS1, 1 CCS2, 3 CHAdeMO, 5 GB/T DC, 7 NACS DC) and AC port (2 J1772, 4 Mennekes, 6 GB/T AC, 8 NACS AC) */
+static int identity_connectors(int dc,int ac){
+    if(!(dc==0 || dc==1 || dc==3 || dc==5 || dc==7) || !(ac==2 || ac==4 || ac==6 || ac==8))return -12;
+    dc_type=(u32)dc;ac_type=(u32)ac;return 0;
+}
 static int identity_configure(const char *name,u32 len,u32 dc,u32 ac){
     if(!slots || !string_ok(name,len) || len>320 || !dc || dc>1000000 || !ac || ac>1000000)return -12;
     if(api.lock(&identity_mutex))return -15;
@@ -213,7 +219,7 @@ static int identity_configure(const char *name,u32 len,u32 dc,u32 ac){
         if(info_copy[i].id==2 || info_copy[i].id==6 || info_copy[i].id==8){info_copy[i].used=1;info_copy[i].init=info_copy[i].length=info_copy[i].done=0;}
         if(info_copy[i].id==2 && !engine_sent)info_copy[i].used=0;
     }
-    info_copy[5]=parameter(11,8);info_copy[5].init=(u32)connector_ccs;
+    info_copy[5]=parameter(11,8);info_copy[5].init=(u32)connector_dc;
     info_copy[6]=parameter(11,8);info_copy[6].init=(u32)connector_ac;
     info_copy[7]=parameter(12,6);info_copy[8]=parameter(14,6);
     for(u32 i=0;i<13;i++){status_copy[i]=status_table[i];u16 id=status_copy[i].id;if(id==3 || id==6 || id==11 || id==15)status_copy[i].used=1;}

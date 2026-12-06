@@ -17,6 +17,8 @@ public final class NativeBridge {
     public static native int startSessionStatus(int which);
     /** The engine type in the vehicle information (0 gasoline, 1 diesel, 2 electric, 3 CNG; -1 none). Before configure. */
     public static native int engine(int type);
+    /** The ConnectorType of the DC port (0 CCS1, 1 CCS2, 3 CHAdeMO, 5 GB/T DC, 7 NACS DC) and AC port (2 J1772, 4 Mennekes, 6 GB/T AC, 8 NACS AC) in the vehicle information. Before configure. */
+    public static native int connectors(int dcType,int acType);
     /** Automatic battery preconditioning: 1 takes the RouteGuidanceUpdate parameters 22-26 the stock parser skips, 0 stops. -10 if bin/livepatch is absent. */
     public static native int precondition(int on);
     /** {change count, stop type (-1 none), DC 0/1, max power W, arrival Wh} of the next stop the phone reported. */

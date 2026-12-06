@@ -110,6 +110,8 @@ public final class Ev {
                 return;
             }
             NativeBridge.load("/system/lib/libcarplayev.so");
+            String[] ports = car.carplayConnectors();
+            m.log("CarPlayEV ports: " + Car.portName(ports[0]) + " + " + Car.portName(ports[1]) + " (market " + (car.market.length() > 0 ? car.market : "unknown") + ")");
             AppProvider.start(m, m, service, profile);
             if (precondition != null) {
                 int rc = NativeBridge.precondition(1);

@@ -87,6 +87,11 @@ JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_engine(JNIEnv *
     if(!api.context)return -10;
     return identity_engine(type);
 }
+JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_connectors(JNIEnv *env,jclass cls,jint dc,jint ac){
+    (void)env;(void)cls;
+    if(!api.context)return -10;
+    return identity_connectors(dc,ac);
+}
 JNIEXPORT jint JNICALL Java_org_egmp_carplay_ev_app_NativeBridge_startSession(JNIEnv *env,jclass cls,jbyteArray msg){
     (void)cls;
     if(!api.context)return -10;

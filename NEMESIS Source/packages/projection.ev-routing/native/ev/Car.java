@@ -15,7 +15,7 @@ public final class Car {
     static final int FLAG_ENERGY_CAPACITY = 0x35;
     /** Android Auto's FuelType and EvConnectorType */
     static final int FUEL_UNLEADED = 1, FUEL_DIESEL_2 = 4, FUEL_LPG = 7, FUEL_ELECTRIC = 10;
-    static final int CONN_J1772 = 1, CONN_MENNEKES = 2, CONN_COMBO_1 = 4, CONN_COMBO_2 = 5, CONN_GBT = 9;
+    static final int CONN_J1772 = 1, CONN_MENNEKES = 2, CONN_CHADEMO = 3, CONN_COMBO_1 = 4, CONN_COMBO_2 = 5, CONN_GBT = 9;
 
     public final int engine;        // ENGINE_TYPE, UNKNOWN if the car didn't say
     public final String name;       // the car's model name, "" if none
@@ -61,24 +61,51 @@ public final class Car {
         }
     }
 
+    /** the market's ports: 0 Type 1 (CCS1 + J1772), 1 Japan (CHAdeMO + J1772), 2 China (GB/T), 3 the rest (CCS2 + Type 2), -1 no market */
+    private int ports() {
+        String m = market;
+        if (m.equals("USA") || m.equals("CAN") || m.equals("KOR") || m.equals("MEX") || m.equals("TWN")) return 0;
+        if (m.equals("JPN") || m.equals("JAP")) return 1;
+        if (m.equals("CHN")) return 2;
+        return m.length() > 0 ? 3 : -1;
+    }
+
     /** Android Auto's charge ports for the market (AC, then DC; a plug-in hybrid has AC only); null if unknown */
     int[] connectors() {
         if (!plugs()) return null;
         int ac, dc;
-        String m = market;
-        if (m.equals("USA") || m.equals("CAN") || m.equals("KOR") || m.equals("MEX")) {
-            ac = CONN_J1772;
-            dc = CONN_COMBO_1;
-        } else if (m.equals("CHN")) {
-            ac = dc = CONN_GBT;
-        } else if (m.length() > 0) {
-            ac = CONN_MENNEKES;
-            dc = CONN_COMBO_2;
-        } else {
-            return null;
+        switch (ports()) {
+            case 0: ac = CONN_J1772; dc = CONN_COMBO_1; break;
+            case 1: ac = CONN_J1772; dc = CONN_CHADEMO; break;
+            case 2: ac = dc = CONN_GBT; break;
+            case 3: ac = CONN_MENNEKES; dc = CONN_COMBO_2; break;
+            default: return null;
         }
         if (engine == PHEV || ac == dc) return new int[]{ac};
         return new int[]{ac, dc};
+    }
+
+    /** CarPlay's charge ports for the market, {DC, AC} as the profile names them; CCS1 and J1772 if the market is unknown */
+    String[] carplayConnectors() {
+        switch (ports()) {
+            case 1: return new String[]{"chademo", "j1772"};
+            case 2: return new String[]{"gbt_dc", "gbt_ac"};
+            case 3: return new String[]{"ccs2", "mennekes"};
+            default: return new String[]{"ccs1", "j1772"};
+        }
+    }
+
+    /** a port type of carplayConnectors as it reads in the log */
+    static String portName(String t) {
+        switch (t) {
+            case "ccs1": return "CCS1";
+            case "ccs2": return "CCS2";
+            case "chademo": return "CHAdeMO";
+            case "gbt_dc": return "GB/T DC";
+            case "j1772": return "J1772";
+            case "mennekes": return "Type 2";
+            default: return "GB/T AC";
+        }
     }
 
     public String toString() {

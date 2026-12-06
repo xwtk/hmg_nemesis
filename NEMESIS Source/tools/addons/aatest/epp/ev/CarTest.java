@@ -14,6 +14,21 @@ public final class CarTest {
         System.out.println((ok ? "ok   " : "FAIL ") + what + (ok ? "" : ": " + got));
     }
 
+    static int[] ints(String s) {
+        String[] f = s.split(",");
+        int[] r = new int[f.length];
+        for (int i = 0; i < f.length; i++) r[i] = Integer.parseInt(f[i]);
+        return r;
+    }
+
+    /** CarPlay's ConnectorType of a profile port type */
+    static int typeOf(String t) {
+        String[] names = {"ccs1", "ccs2", "j1772", "chademo", "mennekes", "gbt_dc", "gbt_ac"};
+        int[] types = {0, 1, 2, 3, 4, 5, 6};
+        for (int i = 0; i < names.length; i++) if (names[i].equals(t)) return types[i];
+        return -1;
+    }
+
     public static void main(String[] a) throws Exception {
         check("2 Wh a step: 38700 = 77.4 kWh", Car.wh(38700) == 77400, Car.wh(38700));
         check("6900 = 13.8 kWh", Car.wh(6900) == 13800, Car.wh(6900));
@@ -29,6 +44,14 @@ public final class CarTest {
         check("EUR EV: Mennekes + Combo 2", Arrays.equals(new Car(Car.ELECTRIC, "", 38700, "EUR").connectors(), new int[]{2, 5}), "");
         check("CHN EV: GB/T once", Arrays.equals(new Car(Car.ELECTRIC, "", 38700, "CHN").connectors(), new int[]{9}), "");
         check("no market: the head unit's answer", new Car(Car.ELECTRIC, "", 38700, "").connectors() == null, "");
+        String[][] markets = {{"USA", "1,4", "ccs1,j1772"}, {"JPN", "1,3", "chademo,j1772"}, {"JAP", "1,3", "chademo,j1772"}, {"CHN", "9", "gbt_dc,gbt_ac"},
+                {"EUR", "2,5", "ccs2,mennekes"}, {"IND", "2,5", "ccs2,mennekes"}, {"BRA", "2,5", "ccs2,mennekes"}, {"TWN", "1,4", "ccs1,j1772"}, {"", null, "ccs1,j1772"}};
+        for (String[] m : markets) {
+            Car c = new Car(Car.ELECTRIC, "", 38700, m[0]);
+            int[] got = c.connectors();
+            check("market \"" + m[0] + "\": AA ports", m[1] == null ? got == null : Arrays.equals(got, ints(m[1])), Arrays.toString(got));
+            check("market \"" + m[0] + "\": CarPlay ports", String.join(",", c.carplayConnectors()).equals(m[2]), Arrays.toString(c.carplayConnectors()));
+        }
         Car phev = new Car(Car.PHEV, "Niro", 6900, "USA");
         check("PHEV: gasoline + electric, AC only", Arrays.equals(phev.fuels(), new int[]{1, 10}) && Arrays.equals(phev.connectors(), new int[]{1}), "");
         Car hev = new Car(Car.HEV_GASOLINE, "K5", -1, "KOR");
@@ -51,6 +74,30 @@ public final class CarTest {
         for (int i = 0; i < w.length(); i++) capped &= w.getInt(i) <= 10900;
         JSONArray c = q.getJSONArray("connectors");
         check("PHEV: curve and DC at AC power", capped && c.getJSONObject(0).getInt("maximum_power_w") == 10900 && c.getJSONObject(1).getInt("maximum_power_w") == 10900, q);
+        JSONObject eu = new JSONObject(Profile.forCar(new Car(Car.PHEV, "Niro", 6900, "EUR")));
+        JSONArray ec = eu.getJSONArray("connectors");
+        check("PHEV EUR: ccs2 DC and mennekes AC at the AC power", "ccs2".equals(ec.getJSONObject(0).getString("type")) && "mennekes".equals(ec.getJSONObject(1).getString("type"))
+                && ec.getJSONObject(0).getInt("maximum_power_w") == 10900 && ec.getJSONObject(1).getInt("maximum_power_w") == 10900, ec);
+        org.egmp.carplay.ev.app.VehicleSource euSource = new org.egmp.carplay.ev.app.VehicleSource(null, Profile.forCar(new Car(Car.PHEV, "Niro", 6900, "EUR")));
+        check("PHEV EUR profile loads as CCS2 + Type 2", euSource.dcType == 1 && euSource.acType == 4 && euSource.acW == 10900, "");
+        for (String[] m : markets) {
+            org.egmp.carplay.ev.app.VehicleSource v = new org.egmp.carplay.ev.app.VehicleSource(null, Profile.forCar(new Car(Car.ELECTRIC, "", 38700, m[0])));
+            check("market \"" + m[0] + "\": VehicleSource types " + v.dcType + "/" + v.acType, v.dcW == 233000 && v.acW == 10900 && v.dcType == typeOf(m[2].split(",")[0]) && v.acType == typeOf(m[2].split(",")[1]), "");
+        }
+        String bad = Profile.forCar(ev).replace("\"ccs1\"", "\"nacs\"");
+        try {
+            new org.egmp.carplay.ev.app.VehicleSource(null, bad);
+            check("unknown connector type throws", false, "no exception");
+        } catch (IllegalArgumentException e) {
+            check("unknown connector type throws", "connector type".equals(e.getMessage()), e.getMessage());
+        }
+        String twoDc = Profile.forCar(ev).replace("\"j1772\"", "\"ccs2\"");
+        try {
+            new org.egmp.carplay.ev.app.VehicleSource(null, twoDc);
+            check("two DC ports throws", false, "no exception");
+        } catch (IllegalArgumentException e) {
+            check("two DC ports throws", "connector type".equals(e.getMessage()), e.getMessage());
+        }
         check("PHEV profile still loads", new org.egmp.carplay.ev.app.VehicleSource(null, Profile.forCar(phev)).dcW == 10900, "");
         check("EV profile loads", new org.egmp.carplay.ev.app.VehicleSource(null, Profile.forCar(ev)).dcW == 233000, "");
 
