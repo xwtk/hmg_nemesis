@@ -1,8 +1,49 @@
 package epp.ev;
 
-/** The released mod's profile.json, as text. */
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** The released mod's profile.json, as text; forCar makes it this car's. */
 final class Profile {
     private Profile() {}
+
+    /**
+     * The profile with this car's name and battery: the charging curve's energy axis is scaled to the car's capacity (no
+     * car signal gives the curve itself), and a plug-in hybrid's is capped at AC charging, with no DC. null if the car
+     * doesn't plug in or didn't give its battery's capacity.
+     */
+    static String forCar(Car car) throws Exception {
+        if (!car.plugs() || car.capacityWh < 1000 || car.capacityWh > 200000) return null;
+        JSONObject p = new JSONObject(JSON);
+        String name = car.name.length() > 0 ? car.name : "Electric vehicle";
+        JSONObject v = new JSONObject();
+        v.put("default_display_name", name);
+        v.put("display_name", name);
+        p.put("vehicle", v);
+        p.put("profile_id", "car");
+        JSONObject battery = p.getJSONObject("battery");
+        double k = car.capacityWh / (double) battery.getInt("maximum_energy_wh");
+        battery.put("maximum_energy_wh", car.capacityWh);
+        JSONObject cp = p.getJSONObject("charging_contract").getJSONObject("vehicle_parameters");
+        scale(cp.getJSONArray("vehicle_energy_axis_wh"), k, car.capacityWh);
+        scale(cp.getJSONArray("energy_w_per_h"), k, -1);
+        if (car.engine == Car.PHEV) {
+            JSONArray connectors = p.getJSONArray("connectors");
+            int ac = 0;
+            for (int i = 0; i < connectors.length(); i++)
+                if ("j1772".equals(connectors.getJSONObject(i).getString("type"))) ac = connectors.getJSONObject(i).getInt("maximum_power_w");
+            for (int i = 0; i < connectors.length(); i++) connectors.getJSONObject(i).put("maximum_power_w", ac);
+            JSONArray w = cp.getJSONArray("vehicle_charge_axis_w");
+            for (int i = 0; i < w.length(); i++) w.put(i, Math.min(w.getInt(i), ac));
+        }
+        return p.toString();
+    }
+
+    /** each value times k, the last set to last (when not -1) so the axis ends at the battery's capacity */
+    private static void scale(JSONArray a, double k, int last) throws Exception {
+        for (int i = 0; i < a.length(); i++) a.put(i, (int) Math.round(a.getDouble(i) * k));
+        if (last >= 0) a.put(a.length() - 1, last);
+    }
 
     static final String JSON = "{\n"
             + "  \"schema_version\": 1,\n"

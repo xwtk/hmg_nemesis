@@ -1,0 +1,177 @@
+package epp.ev;
+
+import android.content.Context;
+
+/**
+ * What this car and its head unit say about the car, instead of a fixed profile: the engine type and model name (HSCAN,
+ * TM_HSCANAdapter), the EV battery's energy capacity (the BMS's BMS_EvEnergyCapa through the HEV service) and the
+ * charge ports, from the head unit's market (no car signal names them). Anything the car doesn't answer stays unknown.
+ */
+public final class Car {
+    /** TM_HSCANAdapter.ENGINE_TYPE */
+    static final int UNKNOWN = 0, GASOLINE = 1, DIESEL = 2, HEV_GASOLINE = 3, PHEV = 4, HEV_LPI = 5, HEV_DIESEL = 6, ELECTRIC = 7,
+            GDI = 8, LPI = 9, TDB = 10;
+    /** HEVManager.HEVFlag.BMS_EVENERGYCAPA, read as VehicleSource reads its flags (transaction 3) */
+    static final int FLAG_ENERGY_CAPACITY = 0x35;
+    /** Android Auto's FuelType and EvConnectorType */
+    static final int FUEL_UNLEADED = 1, FUEL_DIESEL_2 = 4, FUEL_LPG = 7, FUEL_ELECTRIC = 10;
+    static final int CONN_J1772 = 1, CONN_MENNEKES = 2, CONN_COMBO_1 = 4, CONN_COMBO_2 = 5, CONN_GBT = 9;
+
+    public final int engine;        // ENGINE_TYPE, UNKNOWN if the car didn't say
+    public final String name;       // the car's model name, "" if none
+    public final int capacityRaw;   // BMS_EvEnergyCapa as read, -1 if none
+    public final int capacityWh;    // 0 if unknown
+    public final String market;     // ro.build.product's second field (USA, CAN, KOR, EUR...), "" if none
+
+    Car(int engine, String name, int capacityRaw, String market) {
+        this.engine = engine;
+        this.name = name == null ? "" : name.trim();
+        this.capacityRaw = capacityRaw;
+        this.capacityWh = capacityRaw < 0 ? 0 : wh(capacityRaw);
+        this.market = market == null ? "" : market;
+    }
+
+    /** the car answered with its engine type */
+    public boolean known() {
+        return engine > UNKNOWN && engine <= TDB;
+    }
+
+    /** an EV or a plug-in hybrid: the cars EV routing is for */
+    public boolean plugs() {
+        return engine == ELECTRIC || engine == PHEV;
+    }
+
+    /**
+     * BMS_EvEnergyCapa in Wh: 2 Wh a step (38700 on a 2022 Ioniq 5 USA = 77.4 kWh, Open-HMG projection-ev-routing
+     * docs/DATA-SOURCES.md); 0 outside 1-200 kWh
+     */
+    static int wh(int raw) {
+        return raw >= 500 && raw <= 100000 ? raw * 2 : 0;
+    }
+
+    /** Android Auto's fuel types for the engine; null if unknown (the head unit's own answer stays) */
+    int[] fuels() {
+        switch (engine) {
+            case ELECTRIC: return new int[]{FUEL_ELECTRIC};
+            case PHEV: return new int[]{FUEL_UNLEADED, FUEL_ELECTRIC};
+            case GASOLINE: case GDI: case TDB: case HEV_GASOLINE: return new int[]{FUEL_UNLEADED};
+            case DIESEL: case HEV_DIESEL: return new int[]{FUEL_DIESEL_2};
+            case LPI: case HEV_LPI: return new int[]{FUEL_LPG};
+            default: return null;
+        }
+    }
+
+    /** Android Auto's charge ports for the market (AC, then DC; a plug-in hybrid has AC only); null if unknown */
+    int[] connectors() {
+        if (!plugs()) return null;
+        int ac, dc;
+        String m = market;
+        if (m.equals("USA") || m.equals("CAN") || m.equals("KOR") || m.equals("MEX")) {
+            ac = CONN_J1772;
+            dc = CONN_COMBO_1;
+        } else if (m.equals("CHN")) {
+            ac = dc = CONN_GBT;
+        } else if (m.length() > 0) {
+            ac = CONN_MENNEKES;
+            dc = CONN_COMBO_2;
+        } else {
+            return null;
+        }
+        if (engine == PHEV || ac == dc) return new int[]{ac};
+        return new int[]{ac, dc};
+    }
+
+    public String toString() {
+        return "engine type " + engine + (plugs() ? " (plugs in)" : known() ? " (doesn't plug in)" : " (unknown)")
+                + ", name \"" + name + "\", battery " + (capacityWh > 0 ? capacityWh + " Wh" : "unknown")
+                + " (BMS_EvEnergyCapa " + capacityRaw + "), market " + (market.length() > 0 ? market : "unknown");
+    }
+
+    private static volatile Car last;
+
+    /** the car, read once it answers its engine type; until then each call asks again */
+    public static Car get(Object context) {
+        Car c = last;
+        if (c != null) return c;
+        c = read(context);
+        if (c.known()) last = c;
+        return c;
+    }
+
+    static Car read(Object context) {
+        int engine = UNKNOWN;
+        String name = "";
+        try {
+            ClassLoader parent = (ClassLoader) context.getClass().getMethod("getClassLoader").invoke(context);
+            ClassLoader hcan = (ClassLoader) Class.forName("dalvik.system.PathClassLoader").getConstructor(String.class, ClassLoader.class)
+                    .newInstance("/system/framework/com.hkmc.ext.hcan.jar", parent);
+            Class<?> cls = hcan.loadClass("com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter");
+            Object a = cls.getMethod("getDefaultAdapter", Context.class).invoke(null, context);
+            Object e = a.getClass().getMethod("getEngineType").invoke(a);
+            if (e instanceof Integer) engine = ((Integer) e).intValue();
+            try {
+                Object n = a.getClass().getMethod("getVehicleModelName").invoke(a);
+                if (n instanceof String && ((String) n).indexOf(0) < 0 && ((String) n).trim().length() <= 80) name = (String) n;
+            } catch (Exception noName) {
+                // the name stays unknown
+            }
+        } catch (Exception noHscan) {
+            // the car hasn't answered yet
+        }
+        int raw = -1;
+        try {
+            if (VehicleHev.read(27, null) == 2) raw = VehicleHev.read(3, FLAG_ENERGY_CAPACITY);
+        } catch (Exception noHev) {
+            // no capacity from the BMS
+        }
+        // HSCAN answers "Unknown model" on a 2022 EV6 USA (260507): then the model code in the unit's build id names it
+        if (name.trim().length() == 0 || name.toLowerCase().contains("unknown")) name = model(field(0));
+        return new Car(engine, name, raw, field(1));
+    }
+
+    /** the car for the model code at the start of ro.build.product (CVEV.USA.0000...), "" if not one of these */
+    static String model(String code) {
+        String c = code.toUpperCase();
+        if (c.startsWith("CVEV")) return "Kia EV6";
+        if (c.startsWith("CEEV")) return "Hyundai IONIQ 6";
+        if (c.startsWith("NEEV")) return "Hyundai IONIQ 5";
+        if (c.startsWith("OSEV")) return "Hyundai Kona Electric";
+        if (c.startsWith("AEPEEV")) return "Hyundai IONIQ Electric";
+        if (c.startsWith("SG2") && c.contains("EV")) return "Kia Niro EV";
+        if (c.startsWith("DE") && c.contains("EV") && !c.contains("HEV")) return "Kia Niro EV";
+        if (c.startsWith("SK3EV")) return "Kia Soul EV";
+        return "";
+    }
+
+    /** a field of ro.build.product (0 the model code, 1 the market), "" if none */
+    static String field(int i) {
+        try {
+            String p = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.build.product");
+            String[] f = p == null ? new String[0] : p.split("\\.");
+            return f.length > i ? f[i] : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** the HEV service (com.hkmc.micom.hev), as VehicleSource.hev */
+    static final class VehicleHev {
+        static int read(int transaction, Integer flag) throws Exception {
+            Class<?> pc = Class.forName("android.os.Parcel"), ib = Class.forName("android.os.IBinder");
+            Object binder = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "com.hkmc.micom.hev");
+            if (binder == null) throw new java.io.IOException("HEV unavailable");
+            Object data = pc.getMethod("obtain").invoke(null), reply = pc.getMethod("obtain").invoke(null);
+            try {
+                pc.getMethod("writeInterfaceToken", String.class).invoke(data, "com.hkmc.hev.IHEVService");
+                if (flag != null) pc.getMethod("writeInt", int.class).invoke(data, flag);
+                if (!Boolean.TRUE.equals(ib.getMethod("transact", int.class, pc, pc, int.class).invoke(binder, transaction, data, reply, 0)))
+                    throw new java.io.IOException("HEV refused");
+                pc.getMethod("readException").invoke(reply);
+                return ((Integer) pc.getMethod("readInt").invoke(reply)).intValue();
+            } finally {
+                pc.getMethod("recycle").invoke(data);
+                pc.getMethod("recycle").invoke(reply);
+            }
+        }
+    }
+}

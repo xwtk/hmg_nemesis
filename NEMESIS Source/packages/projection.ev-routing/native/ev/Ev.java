@@ -69,9 +69,48 @@ public final class Ev {
         synchronized (STARTED) { // before AppProvider.start, which calls onBind itself
             if (STARTED.put(service, Boolean.TRUE) != null) return;
         }
+        Car car = Car.get(service);
+        if (car.known()) start(m, service, car);
+        else waitForCar(m, service);
+    }
+
+    /** the car's HSCAN service can come up after Iap2ServerApp: asks every 2 s for 2 min, then starts on the main thread */
+    private static void waitForCar(final Mod m, final Object service) {
+        m.log("CarPlayEV waiting for the car's engine type");
+        new Thread("CarPlayEVCar") {
+            @Override
+            public void run() {
+                Car car = null;
+                for (int i = 0; i < 60; i++) {
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    car = Car.get(service);
+                    if (car.known()) break;
+                }
+                final Car got = car;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        Ev.start(m, service, got);
+                    }
+                });
+            }
+        }.start();
+    }
+
+    private static void start(Mod m, Object service, Car car) {
         try {
+            m.log("CarPlayEV car " + car);
+            String profile = Profile.forCar(car);
+            if (profile == null) {
+                m.log("CarPlayEV off: " + (car.plugs() ? "the car didn't give its battery's capacity" : "not an EV or plug-in hybrid"));
+                return;
+            }
             NativeBridge.load("/system/lib/libcarplayev.so");
-            AppProvider.start(m, m, service, Profile.JSON);
+            AppProvider.start(m, m, service, profile);
             if (precondition != null) {
                 int rc = NativeBridge.precondition(1);
                 armed = rc == 0;

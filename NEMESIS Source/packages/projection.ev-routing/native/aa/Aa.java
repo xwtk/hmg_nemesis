@@ -14,8 +14,9 @@ import org.egmp.carplay.ev.app.VehicleSource;
 
 /**
  * EV Routing's entry points in HKMC_GPM (Android Auto), called first in SensorSource.init and shutdown. The same
- * VehicleSource, profile and learning as CarPlay's; the message differs (AaModel), and the scale is the faster roads' one. The head unit says it is
- * electric, offers the energy model sensor and sends the model while the phone is connected. All of it needs
+ * VehicleSource, profile and learning as CarPlay's; the message differs (AaModel), and the scale is the faster roads' one. The head unit gives the car's
+ * fuel types and charge ports (epp.ev.Car), and for an EV or plug-in hybrid offers the energy model sensor and sends the
+ * model while the phone is connected. All of it needs
  * bin/livepatch's kind aa in libautoreceiver_infobank: without its marker nothing is announced.
  *
  * Automatic battery preconditioning (Precondition, shared with CarPlay) reads what projection.turn-by-turn's epp.Nav holds,
@@ -24,7 +25,7 @@ import org.egmp.carplay.ev.app.VehicleSource;
  * It needs ev_routing and ev_precondition on; not the energy model's library patch.
  */
 public final class Aa {
-    static final int SENSOR_ENERGY_MODEL = 23, FUEL_ELECTRIC = 10, CONNECTOR_J1772 = 1, CONNECTOR_CCS1 = 4;
+    static final int SENSOR_ENERGY_MODEL = 23;
     static final String LIB = "/system/lib/libautoreceiver_infobank.so";
     /** what livepatch leaves in the library (livepatch_addons.c AA_MARKER) */
     static final byte[] MARKER = {'e', 'p', 'p', 'a', 'a', 'e', 'v', '1'};
@@ -39,20 +40,38 @@ public final class Aa {
 
     private Aa() {}
 
+    /** the energy model sensor, for a car that plugs in and gave its battery's capacity */
     public static int[] sensors(int[] s) {
-        if (s == null || !ready()) return s;
+        if (s == null || !ready() || !model()) return s;
         for (int x : s) if (x == SENSOR_ENERGY_MODEL) return s;
         int[] r = Arrays.copyOf(s, s.length + 1);
         r[s.length] = SENSOR_ENERGY_MODEL;
         return r;
     }
 
+    /** the car's fuel types (its engine type); the head unit's own answer if the car didn't say */
     public static int[] fuels(int[] f) {
-        return ready() ? new int[]{FUEL_ELECTRIC} : f;
+        int[] r = ready() ? car().fuels() : null;
+        return r != null ? r : f;
     }
 
+    /** the charge ports of a car that plugs in, for the head unit's market; the head unit's own answer otherwise */
     public static int[] connectors(int[] c) {
-        return ready() ? new int[]{CONNECTOR_J1772, CONNECTOR_CCS1} : c;
+        int[] r = ready() ? car().connectors() : null;
+        return r != null ? r : c;
+    }
+
+    private static Car car() {
+        try {
+            return Car.get(app());
+        } catch (Exception e) {
+            return new Car(Car.UNKNOWN, "", -1, "");
+        }
+    }
+
+    private static boolean model() {
+        Car c = car();
+        return c.plugs() && c.capacityWh > 0;
     }
 
     /** SensorSource.init */
@@ -232,7 +251,14 @@ public final class Aa {
                 Context c = app();
                 Mod m = new Mod(c);
                 Thread.sleep(FIRST_MS);
-                VehicleSource v = new VehicleSource(c, Profile.JSON);
+                Car car = Car.get(c);
+                m.log("Android Auto: car " + car);
+                String profile = Profile.forCar(car);
+                if (profile == null) {
+                    m.log("Android Auto: no energy model (" + (car.plugs() ? "the car didn't give its battery's capacity" : "not an EV or plug-in hybrid") + ")");
+                    return;
+                }
+                VehicleSource v = new VehicleSource(c, profile);
                 m.log("Android Auto: consumption scale " + v.roadScale + (v.roadScale == 1 ? " (profile; learning on faster roads)" : " (learned on faster roads)"));
                 byte[] last = null;
                 long at = 0;
@@ -240,8 +266,8 @@ public final class Aa {
                     try {
                         VehicleSource.Snapshot s = v.poll();
                         if (s.note != null) m.log("Android Auto: " + s.note);
-                        // without a live reading nothing is sent: Maps keeps the last model
-                        if (s.values[7] == 1 && s.values[2] > 0) {
+                        // without a live reading nothing is sent: Maps keeps the last model (0 % is a reading)
+                        if (s.values[7] == 1) {
                             byte[] f = AaModel.frame(s, v.roadWhPerM);
                             long now = System.nanoTime() / 1000000;
                             if (!Arrays.equals(f, last) || now - at >= REPEAT_MS) {

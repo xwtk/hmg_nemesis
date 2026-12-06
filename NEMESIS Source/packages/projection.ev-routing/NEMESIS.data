@@ -3,14 +3,14 @@ version=1.3
 id=projection.ev-routing
 name=EV Routing
 type=application
-package-version=1.1.0
+package-version=1.2.0
 short-desc="Battery and charging stops in Apple Maps and Google Maps."
 detailed-desc="EV Routing:
 - The car's battery level in Apple Maps (CarPlay) and Google Maps (Android Auto)
 - Charging stops on the route
 - Battery warmed for fast charging (Google Maps needs Turn-by-Turn)
-On once installed; EPP can turn it off. Made for the Ioniq 6."
-changelog="Warms the battery for a fast charger (Apple Maps, Google Maps)."
+On once installed; EPP can turn it off. Reads the car's own data."
+changelog="The car's own name, battery and ports; works at 0 % charge"
 os=any
 models=any
 depends=usb-handler@>=1.17.3,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
@@ -44,6 +44,11 @@ postuninstall=scripts/postun.sh
 ;   library patch below.
 ; - libiap2client: file transfer session version 2 while EV Routing is loaded (state/egmp-carplay-ev-routing).
 ; - The CarPlay theme is named to the iPhone only while carplay_ultra=1 (CarPlay can stay black without Ultra).
+; - The car, not a profile (epp.ev.Car): the engine type and model name over HSCAN, the battery's capacity from the BMS
+;   (BMS_EvEnergyCapa, HEV flag 0x35), the charge ports from ro.build.product's market. Only an EV or plug-in hybrid
+;   that gives its capacity gets EV routing; the built-in curve is scaled to that capacity (a plug-in hybrid's capped at
+;   AC power). Android Auto: the car's fuel types and ports (the head unit's own answers when it doesn't say); the energy
+;   model goes at any live reading, 0 % included. CarPlay waits up to 2 min for HSCAN after a boot.
 ; - Left out: the mod's iAP bridge experiment (off by default, and EPP has no setting for it).
 ; bin/lp-lib (bin/livepatch, kinds session and client) finds every site in this unit's own library, checks the stock
 ; instructions and refuses a library it can't patch, as in projection.carplay-aa. What libcarplayev.so needs from them
