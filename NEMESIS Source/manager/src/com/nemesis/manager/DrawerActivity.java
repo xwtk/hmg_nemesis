@@ -28,7 +28,7 @@ public class DrawerActivity extends Activity {
     private final ArrayList<String> checked = new ArrayList<String>();
     private CheckAdapter checks;
     /** id to its row in the Manager's package list, for those with something to open (Stubs.packages),
-     *  after the Manager's own. */
+     *  after the Manager's own; then the Android apps in /data (DrawerConfig.APP). */
     private Map<String, TwoLineAdapter.Row> pkgs;
 
     @Override
@@ -77,6 +77,11 @@ public class DrawerActivity extends Activity {
                     if (!open.contains(r.key)) continue;
                     r.title = PackageActivity.unescape(r.title); // as the drawer's tiles
                     next.put(r.key, r);
+                }
+                // Android apps installed in /data, after the packages; the key is also the icon.
+                for (TwoLineAdapter.Row a : AppList.load(DrawerActivity.this, false, true)) {
+                    String key = DrawerConfig.APP + a.key;
+                    next.put(key, row(a.title, a.summary, key, key));
                 }
                 runOnUiThread(new Runnable() {
                     public void run() {

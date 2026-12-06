@@ -50,7 +50,7 @@ static void usage(void) {
             "nemesis cacerts-install <dir>\n"
             "nemesis usb-info [--list]\n"
             "nemesis compat-check <os> <models> [depends]\n"
-            "nemesis compat-batch (<os> <models> <depends>)...\n"
+            "nemesis compat-batch (<os> <models> <depends>)... | -f <file>\n"
             "nemesis blacklist [<package-id> <package-version> [name]]\n"
             "nemesis version\n"
             "nemesis wipe --confirm [--no-reboot]\n"

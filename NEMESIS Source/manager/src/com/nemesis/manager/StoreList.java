@@ -202,24 +202,20 @@ final class StoreList {
         }
     }
 
-    /** Rows per compat-batch call, so the command line stays short however large the store gets. */
-    static final int BATCH = 200;
-
-    /** `nemesis compat-batch` for these rows. */
-    static String[] batchArgs(List<Entry> rows) {
-        String[] a = new String[1 + rows.size() * 3];
-        a[0] = "compat-batch";
+    /** The file for `nemesis compat-batch -f`: one os, models, depends line per row. Not arguments:
+     *  the Manager's calls go through the root daemon, which takes 32 of them. */
+    static String batchText(List<Entry> rows) {
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
-            a[1 + i * 3] = oneLine(e.os);
-            a[2 + i * 3] = oneLine(e.models);
-            a[3 + i * 3] = oneLine(e.depends);
+            sb.append(oneLine(e.os)).append('\t').append(oneLine(e.models)).append('\t')
+                    .append(oneLine(e.depends)).append('\n');
         }
-        return a;
+        return sb.toString();
     }
 
     private static String oneLine(String s) {
-        return s.replace('\n', ' ').replace('\r', ' ');
+        return s == null ? "" : s.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ');
     }
 
     /** compat-batch output, one "--"-ended block per row. Rows without a block keep what they had. */

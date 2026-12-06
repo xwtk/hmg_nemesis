@@ -23,6 +23,7 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -297,15 +298,30 @@ public class StoreActivity extends Activity {
     }
 
     /** What this unit has installed and can run, for all rows in two kinds of call. */
-    private static void applyUnit(List<StoreList.Entry> rows) {
+    private void applyUnit(List<StoreList.Entry> rows) {
         StoreList.applyInstalled(rows, Cli.run("pkg-list"));
         List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
         for (int i = 0; i < rows.size(); i++) {
             if (!rows.get(i).needsDescriptor) known.add(rows.get(i));
         }
-        for (int i = 0; i < known.size(); i += StoreList.BATCH) {
-            List<StoreList.Entry> some = known.subList(i, Math.min(known.size(), i + StoreList.BATCH));
-            StoreList.applyVerdicts(some, Cli.run(StoreList.batchArgs(some)));
+        if (known.isEmpty()) return;
+        // One file per call: the online list and the stick's may be checked at the same time.
+        File f = new File(getCacheDir(), "compat-" + Thread.currentThread().getId() + ".txt");
+        try {
+            FileOutputStream out = new FileOutputStream(f);
+            try {
+                out.write(StoreList.batchText(known).getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            f.setReadable(true, false);
+            Cli.Result r = Cli.exec("compat-batch", "-f", f.getPath());
+            if (r.rc != 0) CrashLog.note("update.log", "compat-batch rc=" + r.rc + " " + Queue.lastLine(r.out));
+            StoreList.applyVerdicts(known, r.out);
+        } catch (Throwable t) {
+            CrashLog.note("update.log", "compat-batch: " + t);
+        } finally {
+            f.delete();
         }
     }
 

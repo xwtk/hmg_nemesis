@@ -540,11 +540,13 @@ static void queue_follow(int fd) {
                 snprintf(t[k].state, sizeof(t[0].state), "%s", j.state);
             }
         }
-        for (k = 0; k < nt; k++) { /* a job that finished well is removed */
+        for (k = 0; k < nt; k++) { /* a job that finished well is removed; so is one deleted while queued */
             if (t[k].done) continue;
             for (alive = 0, i = 0; i < n && !alive; i++) alive = seqs[i] == t[k].seq;
             if (!alive) {
-                report_job(t[k].seq, t[k].action, t[k].id, 1, 0);
+                if (!strcmp(t[k].state, "running")) report_job(t[k].seq, t[k].action, t[k].id, 1, 0);
+                else printf("%d %s %s: left the queue (deleted, or it ran between two checks)\n", t[k].seq, t[k].action, t[k].id);
+                fflush(stdout);
                 t[k].done = 1;
             }
         }
@@ -772,7 +774,8 @@ int cmd_queue(int argc, char **argv) {
     if (!strcmp(op, "resume")) return queue_resume(argc - 1, argv + 1);
     if (!strcmp(op, "delete")) return queue_delete(argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "list")) return queue_list();
-    if (!strcmp(op, "run")) return queue_run(argc > 1 && !strcmp(argv[1], "--detach"));
+    /* From a job's own hook, following would wait on the runner that waits on the hook. */
+    if (!strcmp(op, "run")) return queue_run((argc > 1 && !strcmp(argv[1], "--detach")) || getenv("NEMESIS_JOB"));
     fprintf(stderr, "usage: nemesis queue add|uninstall|resume|delete|list|run ...\n");
     return 1;
 }

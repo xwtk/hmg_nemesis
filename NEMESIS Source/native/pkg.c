@@ -1164,22 +1164,55 @@ int cmd_compat_check(int argc, char **argv) {
     return 0;
 }
 
-/* compat-batch (<os> <models> <depends>)...: compat-check for a whole Store list in one
- * process. Each verdict and its reason lines end with a "--" line. */
+static void batch_one(const char *os, const char *models, const char *depends, const char *os_id, const char *model) {
+    char reasons[1024];
+    int c = descriptor_compat(os, models, depends, os_id, model, reasons, sizeof(reasons));
+    /* a reason cut at the buffer's end has no newline of its own */
+    printf("compat=%s\n%s%s--\n", compat_name(c), reasons,
+           reasons[0] && reasons[strlen(reasons) - 1] != '\n' ? "\n" : "");
+}
+
+/* compat-batch (<os> <models> <depends>)... | -f <file>: compat-check for a whole Store list in one
+ * process. The file has one "os<TAB>models<TAB>depends" line per row: the Manager's calls go through
+ * the root daemon, which takes 32 arguments. Each verdict and its reason lines end with a "--" line. */
 int cmd_compat_batch(int argc, char **argv) {
-    char reasons[1024], os_id[PROP_VALUE_MAX], model[128];
-    int i, c;
+    char os_id[PROP_VALUE_MAX], model[128];
+    int i;
+    if (argc == 2 && !strcmp(argv[0], "-f")) {
+        static char line[8192];
+        FILE *f = fopen(argv[1], "r");
+        if (!f) {
+            fprintf(stderr, "cannot read %s\n", argv[1]);
+            return 1;
+        }
+        device_ids(os_id, sizeof(os_id), model, sizeof(model));
+        while (fgets(line, sizeof(line), f)) {
+            char *models, *deps, *nl = strchr(line, '\n');
+            int ch, cut = !nl && !feof(f);
+            if (cut) /* longer than any descriptor allows: still one block for the row */
+                while ((ch = fgetc(f)) != EOF && ch != '\n') {
+                }
+            line[strcspn(line, "\r\n")] = 0;
+            models = strchr(line, '\t');
+            deps = models ? strchr(models + 1, '\t') : NULL;
+            if (cut || !deps) {
+                printf("compat=unknown\n--\n");
+                continue;
+            }
+            *models++ = 0;
+            *deps++ = 0;
+            batch_one(line, models, deps, os_id, model);
+        }
+        fclose(f);
+        fflush(stdout);
+        return 0;
+    }
     if (argc % 3) {
-        fprintf(stderr, "usage: nemesis compat-batch (<os> <models> <depends>)...\n");
+        fprintf(stderr, "usage: nemesis compat-batch (<os> <models> <depends>)... | -f <file>\n");
         return 1;
     }
     device_ids(os_id, sizeof(os_id), model, sizeof(model));
-    for (i = 0; i < argc; i += 3) {
-        c = descriptor_compat(argv[i], argv[i + 1], argv[i + 2], os_id, model, reasons, sizeof(reasons));
-        /* a reason cut at the buffer's end has no newline of its own */
-        printf("compat=%s\n%s%s--\n", compat_name(c), reasons,
-               reasons[0] && reasons[strlen(reasons) - 1] != '\n' ? "\n" : "");
-    }
+    for (i = 0; i < argc; i += 3) batch_one(argv[i], argv[i + 1], argv[i + 2], os_id, model);
     fflush(stdout);
     return 0;
 }

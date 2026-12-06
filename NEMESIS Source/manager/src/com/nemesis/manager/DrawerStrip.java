@@ -31,7 +31,7 @@ final class DrawerStrip extends View {
     private final int slop;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bar = new RectF();
-    private boolean bottom, pulling;
+    private boolean bottom, pulling, handle;
     private float edgeY, downD;
     private VelocityTracker vt;
 
@@ -41,11 +41,13 @@ final class DrawerStrip extends View {
         slop = Ui.dp(c, 6);
         p.setColor(0x6EB6C1C8);
         setContentDescription(c.getString(R.string.drawer));
-        setWillNotDraw(true);
     }
 
+    /** A flag onDraw reads, not setWillNotDraw: the window is drawn in software, where the root
+     *  view's onDraw runs either way, so the bar showed with the option off. */
     void setHandle(boolean on) {
-        setWillNotDraw(!on);
+        if (handle == on) return;
+        handle = on;
         invalidate();
     }
 
@@ -55,6 +57,7 @@ final class DrawerStrip extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (!handle) return;
         float w = Ui.dp(getContext(), 64), h = Math.min(Ui.dp(getContext(), 4), getHeight() * 0.5f);
         bar.set((getWidth() - w) / 2f, (getHeight() - h) / 2f, (getWidth() + w) / 2f, (getHeight() + h) / 2f);
         c.drawRoundRect(bar, h / 2, h / 2, p);

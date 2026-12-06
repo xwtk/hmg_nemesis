@@ -275,9 +275,9 @@ public class StoreLogicRun {
         List<StoreList.Entry> copy = StoreList.copy(rows);
         StoreList.applyInstalled(rows, "");
         check(!a.isInstalled && "".equals(a.installed) && copy.get(0).isInstalled, "uninstall clears, a copy keeps");
-        String[] args = StoreList.batchArgs(rows);
-        check(args.length == 10 && "compat-batch".equals(args[0]) && "x@>=1, y".equals(args[3])
-                && "A, B".equals(args[4]) && "".equals(args[9]), "three arguments per row, one line each");
+        rows.get(2).models = "m\t1";
+        check("any\tany\tx@>=1, y\nA, B\tany\t\nany\tm 1\t\n".equals(StoreList.batchText(rows)),
+                "one tab-separated line per row, tabs and newlines in values become spaces");
         rows.get(2).compat = StoreList.FULL;
         StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nos X not in A, B\n--\n");
         check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");

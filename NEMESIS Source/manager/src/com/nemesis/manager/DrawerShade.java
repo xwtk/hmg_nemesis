@@ -90,7 +90,6 @@ final class DrawerShade extends FrameLayout {
         title.setText(R.string.title);
         title.setTextColor(MUTED);
         title.setTextSize(20);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         title.setPadding(Ui.dp(c, 8), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));

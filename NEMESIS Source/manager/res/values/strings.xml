@@ -141,7 +141,7 @@
     <string name="drawer_sum">Pull from the screen edge for your package shortcuts. Open to choose them.</string>
     <string name="drawer_shortcuts">Shortcuts</string>
     <string name="drawer_empty">No shortcuts to show. Tap the gear to choose some.</string>
-    <string name="drawer_none">Open to choose up to %d packages.</string>
+    <string name="drawer_none">Open to choose up to %d packages or apps.</string>
     <string name="drawer_place">%1$d of %2$d in the drawer</string>
     <string name="drawer_gone">Not installed</string>
     <string name="drawer_full">The drawer holds %d. Untick one first.</string>

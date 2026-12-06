@@ -685,6 +685,9 @@ public class DialogActivity extends Activity {
             return;
         }
         DepPlan plan = DepPlan.of(main.id, main.depends, PkgUpdates.source(this));
+        // Already downloading or queued from an earlier request: it installs first (Downloads.flush).
+        java.util.Set<String> busy = Downloads.busy(this);
+        for (int k = plan.steps.size() - 1; k >= 0; k--) if (busy.contains(plan.steps.get(k).id)) plan.steps.remove(k);
         for (int k = 0; k < plan.steps.size(); k++) {
             banned = blacklisted(plan.steps.get(k));
             if (banned != null) {

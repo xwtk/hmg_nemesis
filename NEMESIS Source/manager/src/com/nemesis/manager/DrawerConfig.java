@@ -73,8 +73,12 @@ final class DrawerConfig {
         return true;
     }
 
-    /** As native pkg_id_ok; also keeps ',' and '\n' out. */
+    /** Before an Android app's package name in the list, as Icons.APP: a NEMESIS id can look the same. */
+    static final String APP = "app:";
+
+    /** As native pkg_id_ok, or APP and a package name; also keeps ',' and '\n' out. */
     static boolean validId(String id) {
+        if (id != null && id.startsWith(APP)) id = id.substring(APP.length());
         if (id == null || id.length() == 0 || id.length() > 64 || id.charAt(0) == '.' || id.charAt(0) == '-'
                 || id.contains("..")) return false;
         for (int i = 0; i < id.length(); i++) {

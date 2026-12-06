@@ -118,6 +118,7 @@ final class Downloads {
             ITEMS.remove(it);
         }
         save(c);
+        flushAsync(c.getApplicationContext()); // requests after a dropped download may go on
     }
 
     /** The user's yes to the LivePatch warning. */
@@ -127,7 +128,19 @@ final class Downloads {
             it.allowed = true;
             it.state = DL;
         }
-        flushAsync(c.getApplicationContext(), group);
+        flushAsync(c.getApplicationContext());
+    }
+
+    /** Ids on their way in: downloading, waiting for the user, or waiting in the native queue to install.
+     *  A new request leaves them out of its dependencies rather than install them twice.
+     *  shortcut: the version on its way is not compared with what the request needs; a mismatch
+     *  fails the install with its "needs these packages" reason. */
+    static java.util.Set<String> busy(Context c) {
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
+        for (Queue.Job j : Queue.list())
+            if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)) ids.add(j.id);
+        return ids;
     }
 
     /** The LivePatch warning for a held item. */
@@ -149,7 +162,7 @@ final class Downloads {
         if (it.local.length() > 0) {
             it.started = true;
             it.done = true;
-            flushAsync(c, it.group);
+            flushAsync(c);
             return;
         }
         final AtomicBoolean cancel = it.cancel;
@@ -173,36 +186,43 @@ final class Downloads {
                     if (f != null) f.delete();
                     return;
                 }
-                if (err != null) {
-                    fail(c, it, err);
-                    return;
+                if (err != null) fail(c, it, err);
+                else {
+                    it.file = f;
+                    it.done = true;
                 }
-                it.file = f;
-                it.done = true;
-                flush(c, it.group);
+                flush(c); // a failed one no longer holds the requests after it
             }
         });
     }
 
-    private static void flushAsync(final Context c, final long group) {
+    private static void flushAsync(final Context c) {
         new Thread(new Runnable() {
             public void run() {
-                flush(c, group);
+                flush(c);
             }
         }).start();
     }
 
-    /** Hand finished items to the queue in order, up to the first one not finished. */
-    private static void flush(Context c, long group) {
+    /** Hand finished items to the queue in the order they were asked for, up to the first one still
+     *  downloading: a later request may need it (busy() left it out of that request's dependencies).
+     *  A group that failed, was interrupted or waits for the user's yes holds only its own rest. */
+    private static void flush(Context c) {
         synchronized (HANDOFF) {
+            long held = Long.MIN_VALUE;
             for (Item it : ITEMS) {
-                if (it.group != group) continue;
-                if (it.state != DL || !it.done || it.cancel.get()) return;
+                if (it.group == held) continue;
+                if (it.state != DL || it.cancel.get()) {
+                    held = it.group;
+                    continue;
+                }
+                if (!it.done) return;
                 String zip = it.file != null ? it.file.getPath() : it.local;
                 if (!it.allowed && "1".equals(Cli.fields(Cli.exec("pkg-info", zip).out).get("syswrite"))) {
                     it.state = ASK;
                     ask(c, it);
-                    return;
+                    held = it.group;
+                    continue;
                 }
                 List<String> args = new ArrayList<String>();
                 args.add("queue");
@@ -216,7 +236,8 @@ final class Downloads {
                     CrashLog.note("update.log", "queue add " + it.id + " rc=" + r.rc + " " + r.out);
                     String why = Queue.lastLine(r.out);
                     fail(c, it, why.length() > 0 ? why : c.getString(R.string.result_fail));
-                    return;
+                    held = it.group;
+                    continue;
                 }
                 if (it.file != null) it.file.delete();
                 ITEMS.remove(it);

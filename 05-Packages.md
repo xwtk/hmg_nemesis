@@ -262,7 +262,9 @@ nemesis queue resume <seq|all> [--accept-risk]
 nemesis queue delete <seq|all>
 nemesis queue list
 nemesis queue run                                  # works the queue; if it is already running, follows it.
-                                                   # Prints each job's result, then what is left and any pending reboot
+                                                   # Prints each job's result, then what is left and any pending reboot.
+                                                   # From a package's hook it returns at once instead of following
+
 ```
 
 A `reboot` from a hook while a job runs does not reboot. It is held until the queue is empty. Then NEMESIS shows a 15 s countdown: **Restart Now**, or **Later** to skip the reboot. Outside a job, `reboot` and `nemesis reboot` reboot right away. Jobs that a reboot or power loss cut off are **Interrupted**. On the next boot Package Manager asks whether to continue them. One that stopped inside a script is flagged, because the unit may be half-changed.

@@ -65,6 +65,9 @@ public class DrawerLogicRun {
         check(!c.add("p9"), "a seventh is refused");
         check(!c.add("p0"), "no id twice");
         check(!c.add("a,b") && !c.add("a\nb") && !c.add(""), "commas, newlines, empty refused");
+        DrawerConfig d = DrawerConfig.parse("shortcuts=app:com.example.maps,com.example.maps,app:,app:a,b,app:../x\n");
+        check("app:com.example.maps,com.example.maps,app:a,b".equals(ids(d)),
+                "an Android app and a package of the same name are both kept; bad app ids dropped: " + ids(d));
     }
 
     private static void movesKeepTheRest() {

@@ -204,7 +204,8 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         // The Manager's tile needs no pkg-list, so it shows before the list has answered.
         String[] m = manager(this);
         for (String id : config.shortcuts) {
-            String[] p = m[0].equals(id) ? m : pkgs == null ? null : pkgs.get(id);
+            String[] p = m[0].equals(id) ? m : id.startsWith(DrawerConfig.APP) ? app(this, id)
+                    : pkgs == null ? null : pkgs.get(id);
             if (p != null) shown.add(p);
         }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
@@ -358,9 +359,21 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         return new String[] {m.key, m.title, Icons.APP + m.key, m.summary};
     }
 
+    /** An Android app's tile, as manager(); null once it is uninstalled. Its key is also its icon (Icons.APP). */
+    static String[] app(Context c, String key) {
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            CharSequence label = pm.getApplicationInfo(key.substring(DrawerConfig.APP.length()), 0).loadLabel(pm);
+            return new String[] {key, String.valueOf(label), key, ""};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public void open(String id) {
         shade.closeNow();
         if (manager(this)[0].equals(id)) openApp(id);
+        else if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
         else launch(getApplicationContext(), id);
     }
 

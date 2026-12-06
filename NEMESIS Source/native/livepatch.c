@@ -518,7 +518,7 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
 
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 
-/* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali) as a short SHA-1 of their
+/* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali and .ref) as a short SHA-1 of their
  * names and md5s, so adding, changing or removing one re-ports. 0 when there are none. */
 static int user_ov_sig(const char *id, char *out, size_t cap) {
     static char names[256][MAX_NAME + 40];
@@ -535,7 +535,8 @@ static int user_ov_sig(const char *id, char *out, size_t cap) {
         if (!(a = opendir(sub))) continue;
         while ((x = readdir(a)) && n < 256) {
             size_t l = strlen(x->d_name);
-            if (l < 7 || strcmp(x->d_name + l - 6, ".smali")) continue;
+            if (!(l > 6 && !strcmp(x->d_name + l - 6, ".smali")) && !(l > 4 && !strcmp(x->d_name + l - 4, ".ref")))
+                continue;
             snprintf(f, sizeof(f), "%s/%s", sub, x->d_name);
             md5_file_hex(f, m);
             snprintf(names[n++], sizeof(names[0]), "%.60s/%.60s %s", e->d_name, x->d_name, m);
@@ -825,6 +826,25 @@ static void ui_bar(double pct) {
     ui_pct = p;
     snprintf(line, sizeof(line), "0 100 %d\n", p);
     write_file(UI_PROGRESS, line, 0644);
+}
+
+/* run_cmd for an exec tool, which says nothing while it runs (dexopt can take a minute): the bar
+ * creeps through 90% of the step's share, half of that in the first 10 s, so it is seen moving. */
+static int run_tool(const char *cmd, double base, double span) {
+    pid_t pid = fork(), r;
+    int st, t = 0;
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    while ((r = waitpid(pid, &st, WNOHANG)) == 0 || (r < 0 && errno == EINTR)) {
+        usleep(500000);
+        t++;
+        ui_bar(base + span * 0.9 * t / (t + 20.0));
+    }
+    if (r < 0) return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
 /* pre + name + post in at most 40 bytes; the name is cut, not the verb. */
@@ -1529,7 +1549,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
                      s->dir, s->path, s->args, cur, nxt, logf);
             if (stat(logf, &st) != 0) st.st_size = 0;
             off = (long)st.st_size;
-            rc = run_cmd(cmd);
+            rc = run_tool(cmd, b, sp);
             if (rc == 10) continue; /* already patched: pass-through */
             if (rc != 0 || !is_file(nxt)) {
                 char why[300];
