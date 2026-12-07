@@ -1,6 +1,0 @@
-C Lcom/tcc/iap2server/Iap2InitInformationMsg;
-K checkSupportsFeatures()V
-M 4e15ec0b49cc05f4 0 1
-H 144 145 142 147 79df01038cd82761 1
-const/16 v1, 0x0
-E
