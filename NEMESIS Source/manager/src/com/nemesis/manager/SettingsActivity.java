@@ -17,6 +17,10 @@ public class SettingsActivity extends Activity {
     private volatile boolean selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
     private volatile boolean selinuxShow;
+    /** Refilled by bindList; one adapter for them, so a change redraws the list where it is scrolled. */
+    private final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
+    private final ArrayList<String> checked = new ArrayList<String>();
+    private CheckAdapter checks;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,7 +68,7 @@ public class SettingsActivity extends Activity {
     private void bindList() {
         ListView lv = (ListView) findViewById(R.id.list);
         if (lv == null) return;
-        final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
+        rows.clear();
         if (!picking) {
             rows.add(new TwoLineAdapter.Row(getString(R.string.trigger_button),
                     Trigger.label(this) + ". " + getString(R.string.trigger_hint), "trigger", false));
@@ -97,20 +101,24 @@ public class SettingsActivity extends Activity {
         if (picking) {
             lv.setAdapter(new TwoLineAdapter(this, rows));
         } else {
-            ArrayList<String> checked = new ArrayList<String>();
+            checked.clear();
             if (Portal.useTelematics(this)) checked.add("telematics");
             if (otaBlocked) checked.add("ota");
             if (selinuxOff) checked.add("selinux");
             if (DrawerService.load(this).on) checked.add("drawer");
-            CheckAdapter a = new CheckAdapter(this, rows, checked,
+            if (checks != null) {
+                checks.notifyDataSetChanged();
+                return;
+            }
+            checks = new CheckAdapter(this, rows, checked,
                     java.util.Arrays.asList("telematics", "ota", "selinux", "drawer"));
-            a.menus = java.util.Arrays.asList("trigger", "auto", "drawer");
-            a.onBox = new CheckAdapter.OnBox() {
+            checks.menus = java.util.Arrays.asList("trigger", "auto", "drawer");
+            checks.onBox = new CheckAdapter.OnBox() {
                 public void box(String key) {
                     toggleDrawer();
                 }
             };
-            lv.setAdapter(a);
+            lv.setAdapter(checks);
         }
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
