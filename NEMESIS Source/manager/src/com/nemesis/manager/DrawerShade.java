@@ -5,8 +5,11 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -44,6 +47,9 @@ final class DrawerShade extends FrameLayout {
     }
 
     private static final int CARD = 0xF51A1D1E, LINE = 0xFF3A4347, MUTED = 0xFF62797F;
+    /** The gear: a shade darker than the card, flat, its cog the grey of the Manager's glyphs
+     *  (co_btn_close_nor, ic_refresh); pressed, blue with a black cog as co_btn_close_push. */
+    private static final int GEAR = 0xFF15181A, GEAR_PUSH = 0xFF44A3BE, GLYPH = 0xFFB6C1C8;
     /** MainActivity.iconCell at three quarters (153x125 dp, PLATE_H), and 13 dp more below the plate
      *  behind the icon, so the label clears it. TRIM dp of the image's empty top are cut off, so the
      *  plates sit closer under the title. */
@@ -109,20 +115,33 @@ final class DrawerShade extends FrameLayout {
         title.setPadding(Ui.dp(c, 8), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         FrameLayout gear = new FrameLayout(c);
-        gear.setBackgroundResource(R.drawable.co_bt_title);
+        // A tile's plate wide (52 dp) and 40 dp high, at the right of a 68x48 dp touch area
+        gear.setBackgroundDrawable(new InsetDrawable(pressed(round(c, GEAR_PUSH), round(c, GEAR)),
+                Ui.dp(c, 16), Ui.dp(c, 4), 0, Ui.dp(c, 4)));
         gear.setClickable(true);
         gear.setContentDescription(c.getString(R.string.settings));
-        ImageView cog = new ImageView(c);
+        // The home tile's cog in the glyph's one color, not its own blue. On the view: KitKat's
+        // StateListDrawable clears its images' own color filters.
+        ImageView cog = new ImageView(c) {
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                setColorFilter(pressedIn(getDrawableState()) ? Color.BLACK : GLYPH, PorterDuff.Mode.SRC_IN);
+            }
+        };
         cog.setImageResource(R.drawable.ic_home_settings);
+        cog.setColorFilter(GLYPH, PorterDuff.Mode.SRC_IN);
         cog.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        gear.addView(cog, new LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30), Gravity.CENTER));
+        cog.setDuplicateParentStateEnabled(true);
+        LayoutParams cl = new LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        cl.rightMargin = Ui.dp(c, 11);
+        gear.addView(cog, cl);
         gear.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 host.settings();
             }
         });
-        // co_bt_title's own 2:1, so its corners stay round
-        top.addView(gear, new LayoutParams(Ui.dp(c, 92), Ui.dp(c, 46), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        top.addView(gear, new LayoutParams(Ui.dp(c, 68), Ui.dp(c, 48), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
 
         row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -156,7 +175,7 @@ final class DrawerShade extends FrameLayout {
             hl.bottomMargin = Ui.dp(c, 2);
             card.addView(handle, hl);
         }
-        // The gear's 46 dp and a dp each side
+        // The gear's 48 dp
         card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 48)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(empty, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -168,6 +187,27 @@ final class DrawerShade extends FrameLayout {
         bg.setCornerRadii(bottom ? new float[] {r, r, r, r, 0, 0, 0, 0} : new float[] {0, 0, 0, 0, r, r, r, r});
         if (bottom) card.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), Ui.dp(c, 6));
         else card.setPadding(Ui.dp(c, 16), Ui.dp(c, 6), Ui.dp(c, 16), Ui.dp(c, 10));
+    }
+
+    /** on while pressed, else off. */
+    private static Drawable pressed(Drawable on, Drawable off) {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[] {android.R.attr.state_pressed}, on);
+        s.addState(new int[0], off);
+        return s;
+    }
+
+    /** The card's corners. */
+    private static Drawable round(Context c, int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(Ui.dp(c, 8));
+        return d;
+    }
+
+    private static boolean pressedIn(int[] state) {
+        for (int s : state) if (s == android.R.attr.state_pressed) return true;
+        return false;
     }
 
     boolean bottom() {
