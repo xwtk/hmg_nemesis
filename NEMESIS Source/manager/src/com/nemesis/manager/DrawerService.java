@@ -424,6 +424,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown && config.close > 0) main.postDelayed(idle, config.close * 1000L);
     }
 
+    public void pulled(float px) {
+        if (strip != null) strip.setCover(px);
+    }
+
     public void closed() {
         main.removeCallbacks(idle);
         hideShade();
