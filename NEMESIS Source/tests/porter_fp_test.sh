@@ -2,13 +2,13 @@
 # Host only. A fingerprint pack (porter convert) must port exactly like the smali pack it came from:
 # for every build in the corpus, batch (device mode) gives the same report and the same ported classes,
 # and serve (LivePatch's mode) gives the same reply. Skipped when the corpus is not on this PC.
-#   tests/porter_fp_test.sh [smali pack dir]   (default: the projection.carplay-aa pack)
+#   tests/porter_fp_test.sh <smali pack dir>   (e.g. projection.carplay-aa's native/porter)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 U=${UNIVERSAL:-$HOME/universal}
-PK=${1:-$ROOT/packages/projection.carplay-aa/native/porter} # the smali source; files/porter ships its fp pack
+PK=${1:-} # the smali source; the package's files/porter ships its fp pack
 [ -d "$U/tgt" ] || { echo "SKIP: no corpus at $U (set UNIVERSAL)"; exit 0; }
-[ -d "$PK/ref" ] || { echo "no smali pack at $PK" >&2; exit 1; }
+[ -d "$PK/ref" ] || { echo "usage: tests/porter_fp_test.sh <smali pack dir> (no smali pack at '$PK')" >&2; exit 1; }
 bash "$ROOT/tools/build_porter.sh" > /dev/null 2>&1
 P="$ROOT/tools/porter.sh"
 W=$(mktemp -d) # kept on failure for the logs
