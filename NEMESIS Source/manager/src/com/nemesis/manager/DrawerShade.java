@@ -7,7 +7,11 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -45,6 +49,11 @@ final class DrawerShade extends FrameLayout {
      *  plates sit closer under the title. */
     static final int TILE_W = 153, PLATE_H = 125, TRIM = 10, TILE_H = 138 - TRIM;
     private static final int CARD_MIN_DP = 560, CARD_MAX_DP = 1000;
+    /** dp a card keeps from the screen's side: in the left or right area, and when it is as wide as the
+     *  screen allows. */
+    private static final int SIDE = 24;
+    /** sp: a label in a TILE_W column, and the least it is made to fit a narrower one. */
+    private static final float LABEL_SP = 19, LABEL_MIN_SP = 14;
     private static final float FLING_DP = 500;
     private static final float SCRIM = 0.55f;
 
@@ -173,29 +182,64 @@ final class DrawerShade extends FrameLayout {
             arrange();
         }
         row.removeAllViews();
-        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(Ui.dp(c, TILE_W), Ui.dp(c, TILE_H)));
+        // Six tiles are wider than an 8-inch unit's screen (853 dp): there the columns narrow to fit, and
+        // the labels shrink until they wrap as on a wide screen. The plates keep their size.
+        float screen = c.getResources().getDisplayMetrics().widthPixels / density;
+        int tileW = pkgs.isEmpty() ? TILE_W : Math.min(TILE_W, (int) ((screen - 2 * SIDE - 32) / pkgs.size()));
+        float labelSp = tileW < TILE_W ? fitLabels(pkgs, tileW) : LABEL_SP;
+        for (String[] p : pkgs) {
+            row.addView(tile(p, tileW, labelSp), new LinearLayout.LayoutParams(Ui.dp(c, tileW), Ui.dp(c, TILE_H)));
+        }
         empty.setText(emptyText);
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
-        int w = Math.max(CARD_MIN_DP, Math.min(CARD_MAX_DP, pkgs.size() * TILE_W + 32));
+        int w = Math.max(CARD_MIN_DP, Math.min(CARD_MAX_DP, pkgs.size() * tileW + 32));
         LayoutParams lp = (LayoutParams) card.getLayoutParams();
         lp.width = Ui.dp(c, w);
         lp.gravity = (bottom ? Gravity.BOTTOM : Gravity.TOP)
                 | ("left".equals(area) ? Gravity.LEFT : "right".equals(area) ? Gravity.RIGHT : Gravity.CENTER_HORIZONTAL);
-        lp.leftMargin = "left".equals(area) ? Ui.dp(c, 24) : 0;
-        lp.rightMargin = "right".equals(area) ? Ui.dp(c, 24) : 0;
+        lp.leftMargin = "left".equals(area) ? Ui.dp(c, SIDE) : 0;
+        lp.rightMargin = "right".equals(area) ? Ui.dp(c, SIDE) : 0;
         card.setLayoutParams(lp);
         setPull(pull);
     }
 
-    private View tile(final String[] p) {
+    /** sp: the largest, down to LABEL_MIN_SP, at which no label takes more lines in a w dp column than in a
+     *  TILE_W one at LABEL_SP, so none loses a word it shows on a wide screen. A label longer than its two
+     *  lines there is cut off there too, so it is left out: it would take every label down to the least. */
+    private float fitLabels(List<String[]> pkgs, int w) {
+        TextPaint tp = new TextPaint(new TextView(getContext()).getPaint());
+        float sp = LABEL_SP;
+        for (; sp > LABEL_MIN_SP; sp -= 0.5f) {
+            boolean fits = true;
+            for (String[] p : pkgs) {
+                int wide = lines(tp, p[1], LABEL_SP, TILE_W);
+                if (wide <= 2 && lines(tp, p[1], sp, w) > wide) fits = false;
+            }
+            if (fits) break;
+        }
+        return sp;
+    }
+
+    /** text's lines as a tile's label: sp, in a w dp column less its 4 dp each side. */
+    private int lines(TextPaint tp, String text, float sp, int w) {
+        Context c = getContext();
+        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, c.getResources().getDisplayMetrics()));
+        int px = Ui.dp(c, w) - 2 * Ui.dp(c, 4);
+        return new StaticLayout(text, tp, Math.max(1, px), Layout.Alignment.ALIGN_NORMAL, 1, 0, false).getLineCount();
+    }
+
+    /** A tile w dp wide, its label labelSp. */
+    private View tile(final String[] p, int w, float labelSp) {
         Context c = getContext();
         FrameLayout t = new FrameLayout(c);
         // The home tile's image (its plate ends 79 dp down it) PLATE_H high, so the plate stays square, from
         // TRIM above the tile (empty there, so nothing is lost); pressed still lights it. The inset is not
-        // padding: that would clip the label's foot.
+        // padding: that would clip the label's foot. In a narrower column the image stays TILE_W wide, its
+        // empty sides cut off, so the plate keeps its size.
+        int cut = Ui.dp(c, TILE_W) - Ui.dp(c, w);
         t.setBackgroundDrawable(new InsetDrawable(c.getResources().getDrawable(R.drawable.home_tile),
-                0, -Ui.dp(c, TRIM), 0, Ui.dp(c, TILE_H + TRIM - PLATE_H)));
+                -cut / 2, -Ui.dp(c, TRIM), cut / 2 - cut, Ui.dp(c, TILE_H + TRIM - PLATE_H)));
         t.setPadding(0, 0, 0, 0);
         t.setClickable(true);
         t.setContentDescription(p[1]);
@@ -207,7 +251,7 @@ final class DrawerShade extends FrameLayout {
         t.addView(icon, ip);
         TextView label = new TextView(c);
         label.setText(p[1]);
-        label.setTextSize(19);
+        label.setTextSize(labelSp);
         label.setTextColor(Color.WHITE);
         label.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
         label.setMaxLines(2);
