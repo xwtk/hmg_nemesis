@@ -150,6 +150,23 @@ public class DialogActivity extends Activity {
         bind(intent);
     }
 
+    /** Fades out. This window is a task of its own (taskAffinity, so it can show over any app), and
+     *  the system's task-switch animation would blank the screen behind it and slide the card away.
+     *  What is behind gets no animation: it is already showing through the popup. */
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, R.anim.popup_fade_out);
+    }
+
+    /** Ui.close's fallback when finish is refused: the same fade. */
+    @Override
+    public boolean moveTaskToBack(boolean nonRoot) {
+        boolean moved = super.moveTaskToBack(nonRoot);
+        overridePendingTransition(0, R.anim.popup_fade_out);
+        return moved;
+    }
+
     @Override
     public void onBackPressed() {
         if (progressing) return;
