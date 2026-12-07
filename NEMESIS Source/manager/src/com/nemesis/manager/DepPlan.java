@@ -63,6 +63,19 @@ final class DepPlan {
         }
     }
 
+    /** Ids depends= needs installed, without its ! conflicts. */
+    static List<String> needs(String depends) {
+        List<String> ids = new ArrayList<String>();
+        String[] items = depends == null ? new String[0] : depends.split(",");
+        for (int i = 0; i < items.length; i++) {
+            String item = items[i].trim();
+            if (item.length() == 0 || item.charAt(0) == '!') continue;
+            int at = item.indexOf('@');
+            ids.add((at < 0 ? item : item.substring(0, at)).trim());
+        }
+        return ids;
+    }
+
     private static String describe(String id, String spec, String have) {
         if (have != null) return id + " (have " + (have.length() > 0 ? have : "no version") + ", need " + spec + ")";
         return "any".equals(spec) ? id : id + " (need " + spec + ")";
