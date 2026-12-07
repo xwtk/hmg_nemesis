@@ -533,12 +533,13 @@ public class StoreActivity extends Activity {
                 File f = StoreIcons.file(StoreActivity.this, e.iconUrl);
                 if (f.isFile()) {
                     icon = f.getPath();
-                    Icons.remember(e.id, icon);
                 } else {
                     StoreIcons.want(getApplicationContext(), e.iconUrl);
                     spin();
                 }
             }
+            // Either source: the details page asks for it by id.
+            Icons.remember(e.id, icon);
             Icons.set((android.widget.ImageView) v.findViewById(R.id.row_icon), icon);
             v.findViewById(R.id.row_installed_col).setVisibility(e.isInstalled ? View.VISIBLE : View.GONE);
             ((TextView) v.findViewById(R.id.row_installed_ver)).setText(e.installed);

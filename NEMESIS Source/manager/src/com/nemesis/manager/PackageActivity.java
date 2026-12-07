@@ -102,6 +102,7 @@ public class PackageActivity extends Activity {
         String log = unescape(or(m.get("changelog"), ""));
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         if (t != null) t.setText(name);
+        Ui.showTitleIcon(this, or(m.get("favicon"), Icons.forId(id)));
         TextView body = (TextView) findViewById(R.id.log_text);
         if (body != null) {
             body.setText(getString(R.string.package_id).replace("%s", id)
