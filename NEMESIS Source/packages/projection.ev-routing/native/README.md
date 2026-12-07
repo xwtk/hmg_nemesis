@@ -33,7 +33,7 @@ StartRouteGuidanceUpdate says it supports preconditioning (void parameter 5, wit
 each component, and bin/livepatch lets libiap2session take them (a 6-entry copy of its parameter table). The parser skips
 parameters 22-26; the cave hands them to `rg.c` (`rgEv()` = change count, stop type, DC, power W, arrival Wh). `Ev.noti` takes
 the guidance state, time and distance from the RouteGuidanceUpdate and calls `Precondition.update(stop type 2 or 3 and DC, ...)`.
-`Precondition` is HMG-API's conditioning: route km and minutes, then the station event once, the route values every 5 s, the
+`Precondition` sends the car route km and minutes, then the station event once, the route values every 5 s, the
 stop as `2047, 1023, 0 0`; it is not started when the car isn't READY, the owner's setting is off or the car is already
 conditioning, and gives up when the indicator isn't on in 2 minutes. Test: `tools/addons/evtest` (README there).
 

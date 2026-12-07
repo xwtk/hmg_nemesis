@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
  * stop, tell the car "routed to a charging station, X km, Y min away", as its own navigation does, so the battery
  * management warms the pack for the charge. Shared by the two phones (CarPlay: Ev.noti; Android Auto next).
  *
- * The values are HMG-API's conditioning (Commands.conditioning, Hub): the HEV service takes the route distance (km), the
+ * The HEV service takes the route distance (km), the
  * remaining time (min) and then the station event "2, 3" once; the distance and time alone repeat every 5 s while it runs
  * (the station event is the start, and repeating it kept the car from starting). Unreadable values never block a start.
  * Stops: the next stop is no longer a charger, within 300 m of it, guidance ended, the phone left, the setting off, the
@@ -266,7 +266,7 @@ public final class Precondition {
         if (mod != null) mod.log(TAG + s);
     }
 
-    /** the car's services as HMG-API reaches them: ServiceManager and the com.hkmc classes by reflection, nothing linked */
+    /** the car's services: ServiceManager and the com.hkmc classes by reflection, nothing linked */
     static final class ReflectCar implements Car {
         private Object hev, bcm;
 
