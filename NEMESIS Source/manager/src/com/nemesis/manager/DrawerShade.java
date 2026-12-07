@@ -34,12 +34,16 @@ final class DrawerShade extends FrameLayout {
         void opened();
 
         void touched();
+
+        /** The card moved: px out of the edge. */
+        void pulled(float px);
     }
 
     private static final int CARD = 0xF51A1D1E, LINE = 0xFF3A4347, MUTED = 0xFF62797F;
     /** MainActivity.iconCell at three quarters (153x125 dp, PLATE_H), and 13 dp more below the plate
-     *  behind the icon, so the label clears it. */
-    static final int TILE_W = 153, PLATE_H = 125, TILE_H = 138;
+     *  behind the icon, so the label clears it. TRIM dp of the image's empty top are cut off, so the
+     *  plates sit closer under the title. */
+    static final int TILE_W = 153, PLATE_H = 125, TRIM = 10, TILE_H = 138 - TRIM;
     private static final int CARD_MIN_DP = 560, CARD_MAX_DP = 1000;
     private static final float FLING_DP = 500;
     private static final float SCRIM = 0.55f;
@@ -140,10 +144,11 @@ final class DrawerShade extends FrameLayout {
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 5));
         hl.gravity = Gravity.CENTER_HORIZONTAL;
         if (bottom) {
-            hl.bottomMargin = Ui.dp(c, 4);
+            hl.bottomMargin = Ui.dp(c, 2);
             card.addView(handle, hl);
         }
-        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 52)));
+        // The gear's 46 dp and a dp each side
+        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 48)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(empty, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (!bottom) {
@@ -186,10 +191,11 @@ final class DrawerShade extends FrameLayout {
     private View tile(final String[] p) {
         Context c = getContext();
         FrameLayout t = new FrameLayout(c);
-        // The home tile's image (its plate ends 79 dp down) only in the top PLATE_H, so the plate stays
-        // square; pressed still lights it. The inset is not padding: that would clip the label's foot.
+        // The home tile's image (its plate ends 79 dp down it) PLATE_H high, so the plate stays square, from
+        // TRIM above the tile (empty there, so nothing is lost); pressed still lights it. The inset is not
+        // padding: that would clip the label's foot.
         t.setBackgroundDrawable(new InsetDrawable(c.getResources().getDrawable(R.drawable.home_tile),
-                0, 0, 0, Ui.dp(c, TILE_H - PLATE_H)));
+                0, -Ui.dp(c, TRIM), 0, Ui.dp(c, TILE_H + TRIM - PLATE_H)));
         t.setPadding(0, 0, 0, 0);
         t.setClickable(true);
         t.setContentDescription(p[1]);
@@ -197,7 +203,7 @@ final class DrawerShade extends FrameLayout {
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Icons.set(icon, p[2]);
         LayoutParams ip = new LayoutParams(Ui.dp(c, 50), Ui.dp(c, 50), Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-        ip.topMargin = Ui.dp(c, 25);
+        ip.topMargin = Ui.dp(c, 25 - TRIM);
         t.addView(icon, ip);
         TextView label = new TextView(c);
         label.setText(p[1]);
@@ -210,8 +216,8 @@ final class DrawerShade extends FrameLayout {
         label.setLineSpacing(-Ui.dp(c, 2), 1);
         label.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
         // 8 dp below the plate, with the home label's room for two lines (51 dp) to the tile's foot.
-        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, TILE_H - 87), Gravity.TOP);
-        lp.topMargin = Ui.dp(c, 87);
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, TILE_H + TRIM - 87), Gravity.TOP);
+        lp.topMargin = Ui.dp(c, 87 - TRIM);
         t.addView(label, lp);
         t.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
@@ -232,6 +238,7 @@ final class DrawerShade extends FrameLayout {
         pull = Math.max(0, Math.min(h, p));
         card.setTranslationY(bottom ? h - pull : pull - h);
         scrim.setAlpha(SCRIM * pull / h);
+        host.pulled(pull);
     }
 
     void dragTo(float d) {
