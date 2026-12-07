@@ -520,6 +520,21 @@ M da26aa5e9d1ee124 0 1
 H 66 87 64 89 cdf9f80cd02eac06 0
 E
 C Lcom/daudio/app/dipo/e/m;
+K onModeChanged(Lcom/daudio/app/dipo/telechips/CarPlayOwner;Lcom/daudio/app/dipo/telechips/CarPlayOwner;Lcom/daudio/app/dipo/telechips/CarPlayOwner;Lcom/daudio/app/dipo/telechips/CarPlayOwner;Lcom/daudio/app/dipo/telechips/CarPlayOwner;Lcom/daudio/app/dipo/telechips/CarPlaySpeechMode;)V
+M ed5da0be6037e942 0 1
+H 240 240 238 242 e17358a57a0498db 12
+invoke-static {v0}, Lcom/daudio/app/dipo/e/b;->j(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/service/DipoService;
+move-result-object v0
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/DipoService;->fM()Lcom/daudio/app/dipo/service/i;
+move-result-object v0
+if-eqz v0, :cond_nem_same
+invoke-virtual {v0}, Lcom/daudio/app/dipo/service/i;->getScreen()I
+move-result v0
+invoke-virtual {p1}, Lcom/daudio/app/dipo/telechips/CarPlayOwner;->getValue()I
+move-result v1
+if-ne v0, v1, 245
+:cond_nem_same
+iget-object v0, p0, Lcom/daudio/app/dipo/e/m;->Q:Lcom/daudio/app/dipo/e/b;
 K onNotifyDecodeFailure(Lcom/daudio/app/dipo/telechips/CarPlayScreenError;)V
 M 7b0e4c3bf4761c5c 0 1
 H 26 26 24 28 999e2bfba83b9f18 5
@@ -1250,6 +1265,7 @@ D Lcom/daudio/app/dipo/i/e;
 D Lcom/daudio/app/dipo/service/DipoService;
 D Lcom/daudio/app/dipo/service/i;
 D Lcom/daudio/app/dipo/service/q;
+D Lcom/daudio/app/dipo/telechips/CarPlayOwner;
 D Lcom/daudio/app/dipo/telechips/CarPlayReturn;
 D Lcom/daudio/app/dipo/telechips/CarPlayScreenError;
 D Lcom/daudio/app/dipo/telechips/CarPlayService;
@@ -1305,6 +1321,7 @@ R Lcom/daudio/app/dipo/e/b; al:Lcom/daudio/app/dipo/telechips/CarPlayService;
 R Lcom/daudio/app/dipo/e/b; at:Lcom/daudio/app/dipo/service/DipoService;
 R Lcom/daudio/app/dipo/e/b; aw:Ljava/lang/String;
 R Lcom/daudio/app/dipo/e/b; c(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/telechips/CarPlayService;
+R Lcom/daudio/app/dipo/e/b; j(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/service/DipoService;
 R Lcom/daudio/app/dipo/e/b; m(Lcom/daudio/app/dipo/e/b;)Lcom/daudio/app/dipo/e/u;
 R Lcom/daudio/app/dipo/e/b; nemAa()Z
 R Lcom/daudio/app/dipo/e/b; nemAddrIfNone(Ljava/lang/String;)V
@@ -1353,8 +1370,10 @@ R Lcom/daudio/app/dipo/service/DipoService; o()V
 R Lcom/daudio/app/dipo/service/DipoService; panelOff()Z
 R Lcom/daudio/app/dipo/service/NemDisc; <init>(Lcom/daudio/app/dipo/service/DipoService;)V
 R Lcom/daudio/app/dipo/service/NemDisc; svc:Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/service/i; getScreen()I
 R Lcom/daudio/app/dipo/service/i; getTurnByTurn()I
 R Lcom/daudio/app/dipo/service/q; R:Lcom/daudio/app/dipo/service/DipoService;
+R Lcom/daudio/app/dipo/telechips/CarPlayOwner; getValue()I
 R Lcom/daudio/app/dipo/telechips/CarPlayScreenError; UNKNOWN:Lcom/daudio/app/dipo/telechips/CarPlayScreenError;
 R Lcom/daudio/app/dipo/telechips/CarPlayService; connectCarPlay(Ljava/lang/String;)Lcom/daudio/app/dipo/telechips/CarPlayReturn;
 R Lcom/daudio/app/dipo/telechips/CarPlayService; forceKeyFrame()Lcom/daudio/app/dipo/telechips/CarPlayReturn;
