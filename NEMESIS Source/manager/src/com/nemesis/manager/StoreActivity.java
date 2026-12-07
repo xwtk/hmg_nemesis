@@ -36,7 +36,11 @@ public class StoreActivity extends Activity {
     private static final int YELLOW = 0xFFE3C565;
     private static final int RED = 0xFFD9685F;
     private static final int PLAIN = 0xFFB6C1C8;
+    /** dp: a narrower screen is an 8-inch unit's (1280x720 is 853dp wide, 1920x720 is 1280dp). */
+    private static final int NARROW_DP = 1000;
 
+    /** The top bar's short form (onCreate). */
+    private boolean narrow;
     private boolean usbTab;
     private boolean usbOk;
     private boolean onlineOk;
@@ -85,6 +89,20 @@ public class StoreActivity extends Activity {
             return;
         }
         Ui.bindTitle(this, R.string.store);
+        // A text button is never narrower than its 138dp background picture. On an 8-inch unit
+        // five of those and the two icons fill the bar before the search box gets any room and
+        // push Downloads off the end, so there the tabs and the sort buttons are 90dp, and
+        // Show all and the sort order have short labels (refresh).
+        narrow = getResources().getConfiguration().screenWidthDp < NARROW_DP;
+        if (narrow) {
+            int[] small = {R.id.tab_usb, R.id.tab_online, R.id.sort_field, R.id.sort_dir};
+            for (int i = 0; i < small.length; i++) {
+                View b = findViewById(small[i]);
+                ViewGroup.LayoutParams lp = b.getLayoutParams();
+                lp.width = Ui.dp(this, 90);
+                b.setLayoutParams(lp);
+            }
+        }
         usbTab = "usb".equals(getIntent().getStringExtra("store_mode"));
         usbLaunchCheck = usbTab;
         click(R.id.btn_updates, new Runnable() {
@@ -466,12 +484,13 @@ public class StoreActivity extends Activity {
                 ? (usbMounted ? R.string.usb_no_packages : R.string.no_usb)
                 : (onlineOk ? R.string.empty_store : R.string.store_offline));
         ((Button) findViewById(R.id.sort_field)).setText(byDate ? R.string.sort_date : R.string.sort_name);
-        ((Button) findViewById(R.id.sort_dir)).setText(ascending ? R.string.sort_asc : R.string.sort_desc);
+        ((Button) findViewById(R.id.sort_dir)).setText(narrow ? (ascending ? R.string.sort_asc_short : R.string.sort_desc_short)
+                : ascending ? R.string.sort_asc : R.string.sort_desc);
         Button more = (Button) findViewById(R.id.show_all);
         int hidden = StoreList.hiddenCount(all);
         more.setVisibility(hidden > 0 ? View.VISIBLE : View.GONE);
-        more.setText(showAll ? getString(R.string.show_full_only)
-                : getString(R.string.show_all).replace("%d", String.valueOf(hidden)));
+        more.setText(showAll ? getString(narrow ? R.string.show_full_only_short : R.string.show_full_only)
+                : getString(narrow ? R.string.show_all_short : R.string.show_all).replace("%d", String.valueOf(hidden)));
     }
 
     private void tab(int id, boolean on) {

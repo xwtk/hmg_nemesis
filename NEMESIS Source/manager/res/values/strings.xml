@@ -44,6 +44,11 @@
     <string name="sort_desc">Descending</string>
     <string name="show_all">Show all (%d more)</string>
     <string name="show_full_only">Compatible only</string>
+    <!-- The same four on an 8-inch unit's narrower top bar. -->
+    <string name="sort_asc_short">Asc</string>
+    <string name="sort_desc_short">Desc</string>
+    <string name="show_all_short">All (+%d)</string>
+    <string name="show_full_only_short">Compatible</string>
     <string name="empty_store">No packages to show.</string>
     <string name="install">Install</string>
     <string name="installed_tag">installed</string>
