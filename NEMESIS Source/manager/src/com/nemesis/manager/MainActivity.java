@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
@@ -41,6 +42,8 @@ public class MainActivity extends Activity {
     private static final int TILE_CHARS = 26;
     private static final int COLS = 4;
     private static final int ROWS = 2;
+    /** dp: the label's drop below Setup's place, clear of the plate (iconCell), and the tile's height with it. */
+    private static final int LABEL_GAP = 12, TILE_H = 166 + LABEL_GAP;
     private static final String ENG_COMPONENT =
             "com.hkmc.system.app.engineering/.EngineeringModeMainActivity";
     private static final String DEALER_COMPONENT =
@@ -285,7 +288,7 @@ public class MainActivity extends Activity {
                 }
                 // Tile height, not a share of the pane: stretched rows leave a wide gap.
                 page.addView(row, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 166)));
+                        LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, TILE_H)));
             }
             pager.addPage(page);
         }
@@ -318,13 +321,17 @@ public class MainActivity extends Activity {
     }
 
     /** Stock Setup grid_item geometry: a 66dp icon 34dp from the top and a 25sp white
-     *  label of up to two lines from 102dp. The tile is 204x166dp, the bitmap's own
-     *  306x249px at hdpi; Setup's 186dp squeezes the squircle out of square. */
+     *  label of up to two lines. The tile image is 204x166dp, the bitmap's own
+     *  306x249px at hdpi; Setup's 186dp squeezes the squircle out of square. Its plate
+     *  ends 105dp down, where Setup's label starts (102dp), so the label is lower here
+     *  and the tile LABEL_GAP taller, the image kept its own height at the top. */
     private View iconCell(final int idx) {
         LinearLayout slot = new LinearLayout(this);
         slot.setGravity(Gravity.CENTER);
         FrameLayout tile = new FrameLayout(this);
-        tile.setBackgroundResource(R.drawable.home_tile);
+        tile.setBackgroundDrawable(new InsetDrawable(getResources().getDrawable(R.drawable.home_tile),
+                0, 0, 0, Ui.dp(this, LABEL_GAP)));
+        tile.setPadding(0, 0, 0, 0);
         tile.setClickable(true);
         ImageView icon = new ImageView(this);
         if (idx < builtin) {
@@ -356,14 +363,14 @@ public class MainActivity extends Activity {
         label.setLineSpacing(-Ui.dp(this, 3), 1);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 68), Gravity.TOP);
-        lp.topMargin = Ui.dp(this, 98);
+        lp.topMargin = Ui.dp(this, 98 + LABEL_GAP);
         tile.addView(label, lp);
         tile.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 onIcon(idx);
             }
         });
-        slot.addView(tile, new LinearLayout.LayoutParams(Ui.dp(this, 204), Ui.dp(this, 166)));
+        slot.addView(tile, new LinearLayout.LayoutParams(Ui.dp(this, 204), Ui.dp(this, TILE_H)));
         return slot;
     }
 

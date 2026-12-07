@@ -1,6 +1,8 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,7 +59,11 @@ final class CheckAdapter extends BaseAdapter {
     }
 
     public View getView(int pos, View convert, ViewGroup parent) {
-        View v = convert != null ? convert : inf.inflate(R.layout.check_row, parent, false);
+        View v = convert;
+        if (v == null) {
+            v = inf.inflate(R.layout.check_row, parent, false);
+            centerGlyph((TextView) v.findViewById(R.id.row_arrow));
+        }
         final TwoLineAdapter.Row r = rows.get(pos);
         TextView title = (TextView) v.findViewById(R.id.row_title);
         TextView summary = (TextView) v.findViewById(R.id.row_summary);
@@ -74,7 +80,9 @@ final class CheckAdapter extends BaseAdapter {
         box.setVisibility(checkable == null || checkable.contains(r.key) ? View.VISIBLE : View.GONE);
         box.setImageResource(checked.contains(r.key) ? R.drawable.ic_checkbox_on : R.drawable.ic_checkbox_off);
         boolean menu = menus.contains(r.key);
-        v.findViewById(R.id.row_arrow).setVisibility(menu ? View.VISIBLE : View.GONE);
+        // Where a row has both, its box stands left of the ›; the other boxes keep that place too, in one column.
+        v.findViewById(R.id.row_arrow).setVisibility(menu ? View.VISIBLE
+                : box.getVisibility() == View.VISIBLE && boxBesideArrow() ? View.INVISIBLE : View.GONE);
         if (menu && onBox != null && box.getVisibility() == View.VISIBLE) {
             box.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View b) {
@@ -89,6 +97,21 @@ final class CheckAdapter extends BaseAdapter {
         arrow(v.findViewById(R.id.row_up), r.key, at >= 0, at > 0, -1);
         arrow(v.findViewById(R.id.row_down), r.key, at >= 0, at >= 0 && at < checked.size() - 1, 1);
         return v;
+    }
+
+    private boolean boxBesideArrow() {
+        for (String k : menus) if (checkable == null || checkable.contains(k)) return true;
+        return false;
+    }
+
+    /** The › sits low in its line, near the baseline; moves it to the line's middle, which the row centers.
+     *  From the font's own measures, so the unit font gets it right too. */
+    private static void centerGlyph(TextView t) {
+        Paint p = t.getPaint();
+        Paint.FontMetrics fm = p.getFontMetrics();
+        Rect g = new Rect();
+        p.getTextBounds(t.getText().toString(), 0, t.getText().length(), g);
+        t.setTranslationY((fm.ascent + fm.descent - g.top - g.bottom) / 2);
     }
 
     /** At an end the arrow is dimmed but still takes the tap, so the tap does not untick the row. */
