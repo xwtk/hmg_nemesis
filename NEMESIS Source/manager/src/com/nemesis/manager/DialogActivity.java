@@ -851,7 +851,9 @@ public class DialogActivity extends Activity {
         showProgress(getString(R.string.working));
         new Thread(new Runnable() {
             public void run() {
-                final int rc = Cli.runRc(args);
+                final Cli.Result r = Cli.exec(args);
+                final int rc = r.rc;
+                final String why = Queue.lastLine(r.out);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing()) return;
@@ -862,6 +864,9 @@ public class DialogActivity extends Activity {
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
                         i.removeExtra("nemesis_message");
+                        // nemesis says why on its last line (e.g. the kernel cannot switch SELinux).
+                        if (rc != 0 && why.length() > 0)
+                            i.putExtra("nemesis_message", getString(R.string.result_fail) + "\n" + why);
                         // A first-start question ends on the same note either way.
                         if (rc == 0 && i.hasExtra(FirstRun.EXTRA))
                             i.putExtra("nemesis_message",

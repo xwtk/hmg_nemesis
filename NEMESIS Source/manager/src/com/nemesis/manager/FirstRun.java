@@ -49,7 +49,8 @@ final class FirstRun {
         } else if ("selinux".equals(key)) {
             // Settings shows the toggle only on a unit that boots enforcing.
             if (!"enforcing".equals(Cli.run("selinux", "cmdline").trim())) return false;
-            if (!"off".equals(Cli.run("selinux", "status").trim())) return true;
+            // status is getenforce lowercased: only enforcing still needs switching.
+            if ("enforcing".equals(Cli.run("selinux", "status").trim())) return true;
         } else {
             return false;
         }
