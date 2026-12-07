@@ -82,6 +82,7 @@ final class Portal {
             StoreList.Entry e = new StoreList.Entry();
             e.id = p.getString("id");
             e.name = p.optString("name", e.id);
+            StoreList.rememberName(e.id, e.name);
             e.shortDesc = p.optString("short-desc", "");
             e.published = p.optString("published", "");
             e.version = p.optString("package-version", "");

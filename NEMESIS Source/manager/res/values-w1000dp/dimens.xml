@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The wide units (1280 dp). -->
+    <dimen name="details_side">330dp</dimen>
+</resources>

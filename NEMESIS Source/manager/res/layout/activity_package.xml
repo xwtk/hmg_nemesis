@@ -8,60 +8,167 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
         <include layout="@layout/title_bar" />
-        <TextView
-            android:id="@+id/warning"
-            android:textSize="24sp"
-            android:textColor="#ffe3c565"
-            android:paddingLeft="22dp"
-            android:paddingRight="22dp"
-            android:paddingTop="16dp"
-            android:visibility="gone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:fillViewport="true"
-            android:paddingLeft="22dp"
-            android:paddingRight="22dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="10dp">
-            <TextView
-                android:id="@+id/log_text"
-                android:textSize="24sp"
-                android:textColor="#ffb6c1c8"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/loading" />
-        </ScrollView>
         <LinearLayout
             android:orientation="horizontal"
-            android:gravity="center"
-            android:background="@drawable/co_bg_bottom"
             android:layout_width="match_parent"
-            android:layout_height="60dp">
-            <Button
-                android:id="@+id/btn_a"
-                android:layout_width="wrap_content"
-                android:layout_height="60dp"
-                android:minWidth="120dp"
-                android:textSize="21sp"
-                android:textColor="@color/title_btn_text"
-                android:background="@drawable/co_bt_title"
-                android:paddingLeft="18dp"
-                android:paddingRight="18dp"
-                android:layout_marginRight="8dp" />
-            <Button
-                android:id="@+id/btn_b"
-                android:layout_width="wrap_content"
-                android:layout_height="60dp"
-                android:minWidth="120dp"
-                android:textSize="21sp"
-                android:textColor="@color/title_btn_text"
-                android:background="@drawable/co_bt_title"
-                android:paddingLeft="18dp"
-                android:paddingRight="18dp" />
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <!-- At a glance: what is installed, whether it suits the unit, and the facts. -->
+            <ScrollView
+                android:layout_width="@dimen/details_side"
+                android:layout_height="match_parent">
+                <LinearLayout
+                    android:orientation="vertical"
+                    android:paddingLeft="22dp"
+                    android:paddingRight="22dp"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="14dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:id="@+id/badge_installed"
+                        style="@style/details_badge"
+                        android:textColor="@color/installed_mark" />
+                    <TextView
+                        android:id="@+id/badge_compat"
+                        style="@style/details_badge" />
+                    <TableLayout
+                        android:id="@+id/facts"
+                        android:shrinkColumns="1"
+                        android:layout_marginTop="6dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <!-- Its own line: an id can be longer than the value column. -->
+                    <TextView
+                        android:id="@+id/fact_id"
+                        android:visibility="gone"
+                        android:textSize="18sp"
+                        android:textColor="#ff6f8187"
+                        android:layout_marginTop="10dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </ScrollView>
+            <!-- The home screen's column line. -->
+            <View
+                android:background="#ff3a4347"
+                android:layout_width="1dp"
+                android:layout_height="match_parent" />
+            <!-- The text, and under it the buttons, so the left pane runs the full height. -->
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+                <ScrollView
+                    android:id="@+id/log_scroll"
+                    android:fillViewport="true"
+                    android:requiresFadingEdge="vertical"
+                    android:fadingEdgeLength="40dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+                    <LinearLayout
+                        android:orientation="vertical"
+                        android:paddingLeft="26dp"
+                        android:paddingRight="26dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="16dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            android:id="@+id/warning"
+                            style="@style/details_card"
+                            android:textSize="22sp"
+                            android:textColor="#ffe3c565"
+                            android:layout_marginBottom="14dp" />
+                        <TextView
+                            android:id="@+id/lead"
+                            android:gravity="left"
+                            android:textSize="25sp"
+                            android:textColor="#ffdfe6e9"
+                            android:visibility="gone"
+                            android:layout_marginBottom="14dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                        <LinearLayout
+                            android:id="@+id/whats_new"
+                            style="@style/details_card"
+                            android:orientation="vertical"
+                            android:layout_marginBottom="6dp">
+                            <TextView
+                                android:id="@+id/whats_new_title"
+                                android:textSize="19sp"
+                                android:textColor="@color/installed_mark"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                            <TextView
+                                android:id="@+id/whats_new_text"
+                                android:gravity="left"
+                                android:textSize="22sp"
+                                android:textColor="#ffc9d2d6"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/about_title"
+                            style="@style/details_heading"
+                            android:text="@string/about" />
+                        <TextView
+                            android:id="@+id/log_text"
+                            android:textSize="22sp"
+                            android:textColor="#ffb6c1c8"
+                            android:lineSpacingMultiplier="1.1"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/loading" />
+                        <TextView
+                            android:id="@+id/needs_title"
+                            style="@style/details_heading"
+                            android:text="@string/needs" />
+                        <TextView
+                            android:id="@+id/needs_text"
+                            android:gravity="left"
+                            style="@style/details_list" />
+                        <TextView
+                            android:id="@+id/conflicts_title"
+                            style="@style/details_heading"
+                            android:text="@string/conflicts" />
+                        <TextView
+                            android:id="@+id/conflicts_text"
+                            android:gravity="left"
+                            style="@style/details_list" />
+                    </LinearLayout>
+                </ScrollView>
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/co_bg_bottom"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp">
+                    <Button
+                        android:id="@+id/btn_a"
+                        android:layout_width="wrap_content"
+                        android:layout_height="60dp"
+                        android:minWidth="120dp"
+                        android:textSize="21sp"
+                        android:textColor="@color/title_btn_text"
+                        android:background="@drawable/co_bt_title"
+                        android:paddingLeft="18dp"
+                        android:paddingRight="18dp"
+                        android:layout_marginRight="8dp" />
+                    <Button
+                        android:id="@+id/btn_b"
+                        android:layout_width="wrap_content"
+                        android:layout_height="60dp"
+                        android:minWidth="120dp"
+                        android:textSize="21sp"
+                        android:textColor="@color/title_btn_text"
+                        android:background="@drawable/co_bt_title"
+                        android:paddingLeft="18dp"
+                        android:paddingRight="18dp" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
     <ImageView

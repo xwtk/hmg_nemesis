@@ -25,6 +25,7 @@ public class StoreLogicRun {
         updatesPicksNewest();
         depPlanOrder();
         wholeCatalogState();
+        installedNames();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " store logic checks");
             System.exit(1);
@@ -286,6 +287,13 @@ public class StoreLogicRun {
         check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");
         check(rows.get(1).compat == StoreList.NONE && "Software X not in A, B".equals(rows.get(1).reasons), "second verdict");
         check(rows.get(2).compat == StoreList.FULL, "a row with no block keeps its verdict");
+    }
+
+    private static void installedNames() {
+        StoreList.applyInstalled(new ArrayList<StoreList.Entry>(), "pipe|Left%7CRight 100%25|0|tool|1.0\n");
+        check("Left|Right 100%".equals(StoreList.nameOf("pipe")), "pkg-list's name is decoded");
+        check("Plain 50%".equals(StoreList.unescape("Plain 50%")) && "nobody".equals(StoreList.nameOf("nobody")),
+                "a bare % stays, an id without a name stays the id");
     }
 
     private static void check(boolean cond, String msg) {

@@ -87,29 +87,36 @@ public class PackageActivity extends Activity {
                             Ui.close(PackageActivity.this);
                             return;
                         }
-                        show(m);
+                        show(m, r.out);
                     }
                 });
             }
         }).start();
     }
 
-    private void show(Map<String, String> m) {
+    private void show(Map<String, String> m, String out) {
         name = or(m.get("name"), id);
         locked = "1".equals(m.get("locked"));
         String ver = or(m.get("installed-version"), or(m.get("package-version"), ""));
-        String desc = unescape(or(m.get("detailed-desc"), or(m.get("short-desc"), "")));
-        String log = unescape(or(m.get("changelog"), ""));
+        String lead = unescape(or(m.get("short-desc"), ""));
+        String desc = unescape(or(m.get("detailed-desc"), ""));
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         if (t != null) t.setText(name);
         Ui.showTitleIcon(this, or(m.get("favicon"), Icons.forId(id)));
-        TextView body = (TextView) findViewById(R.id.log_text);
-        if (body != null) {
-            body.setText(getString(R.string.package_id).replace("%s", id)
-                    + (ver.length() > 0 ? "\n" + getString(R.string.version_line).replace("%s", ver) : "")
-                    + (log.length() > 0 ? "\n" + getString(R.string.changelog_line).replace("%s", log) : "")
-                    + (desc.length() > 0 ? "\n\n" + desc : ""));
+        // The same page as the Store's, from what pkg-info says about the installed copy.
+        Details d = new Details(this);
+        d.installed(ver);
+        int compat = StoreList.compatOf(m.get("compat"));
+        d.compat(compat, StoreList.isLegacy(m.get("version")));
+        d.id(id);
+        if (compat == StoreList.PARTIAL || compat == StoreList.NONE) {
+            d.warning(StoreList.reasons(out), compat == StoreList.NONE ? StoreActivity.RED : StoreActivity.YELLOW);
         }
+        d.lead(lead);
+        d.whatsNew(ver, unescape(or(m.get("changelog"), "")));
+        d.about(desc.equals(lead) ? "" : desc, true);
+        d.depends(m.get("depends"));
+        d.done();
     }
 
     private static String or(String v, String d) {
@@ -134,6 +141,7 @@ public class PackageActivity extends Activity {
             TwoLineAdapter.Row row = new TwoLineAdapter.Row(name, desc, p[0], false);
             row.icon = p.length > 6 ? unescape(p[6]) : "";
             Icons.remember(p[0], row.icon);
+            StoreList.rememberName(p[0], name);
             list.add(row);
         }
         // No rows at all is an error from the CLI, not an empty unit: show it.
@@ -145,20 +153,6 @@ public class PackageActivity extends Activity {
 
     /** Reverses nemesis pkg-list percent-encoding (%25 %7C %0A %0D). */
     static String unescape(String s) {
-        if (s.indexOf('%') < 0) return s;
-        StringBuilder sb = new StringBuilder(s.length());
-        for (int k = 0; k < s.length(); k++) {
-            char c = s.charAt(k);
-            if (c == '%' && k + 2 < s.length()) {
-                try {
-                    sb.append((char) Integer.parseInt(s.substring(k + 1, k + 3), 16));
-                    k += 2;
-                    continue;
-                } catch (NumberFormatException ignored) {
-                }
-            }
-            sb.append(c);
-        }
-        return sb.toString();
+        return StoreList.unescape(s);
     }
 }
