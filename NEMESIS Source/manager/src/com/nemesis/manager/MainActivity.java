@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     private int builtin = LABELS.length - 1;
     private final Handler handler = new Handler();
     private final ArrayList<TwoLineAdapter.Row> packages = new ArrayList<TwoLineAdapter.Row>();
+    /** One adapter for packages, so a reload keeps the list where it is scrolled. */
+    private TwoLineAdapter packageList;
     /** User-installed apps shown after the built-in tiles. */
     private ArrayList<TwoLineAdapter.Row> apps = new ArrayList<TwoLineAdapter.Row>();
     /** The plain list that stands in for the two columns if the layout fails. */
@@ -223,7 +225,12 @@ public class MainActivity extends Activity {
                         if (lv == null) return;
                         packages.clear();
                         packages.addAll(next);
-                        lv.setAdapter(new TwoLineAdapter(MainActivity.this, packages, true));
+                        if (packageList != null) {
+                            packageList.notifyDataSetChanged();
+                            return;
+                        }
+                        packageList = new TwoLineAdapter(MainActivity.this, packages, true);
+                        lv.setAdapter(packageList);
                     }
                 });
                 // After the list shows: launcher stubs from a 1.17.3 test build go.
