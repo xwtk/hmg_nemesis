@@ -13,7 +13,7 @@ public class DrawerLogicRun {
         movesKeepTheRest();
         movesStopAtTheEnds();
         installedIdsFromPkgList();
-        dropsOnlyTheUninstalled();
+        goneOnlyTheUninstalled();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " drawer checks");
             System.exit(1);
@@ -99,16 +99,21 @@ public class DrawerLogicRun {
                 "no line at all is a failed read");
     }
 
-    private static void dropsOnlyTheUninstalled() throws java.io.IOException {
+    private static void goneOnlyTheUninstalled() throws java.io.IOException {
         java.io.File apps = java.nio.file.Files.createTempDirectory("apps").toFile();
         new java.io.File(apps, "misread").mkdir();
         java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("kept", "core"));
         String m = "com.nemesis.manager";
         DrawerConfig c = DrawerConfig.parse("shortcuts=" + m + ",kept,gone,app:com.example.maps,misread,also.gone\n");
-        check(c.drop(listed, m, apps), "something went");
-        check((m + ",kept,app:com.example.maps,misread").equals(ids(c)),
-                "only the unlisted with no folder go; the Manager, Android apps and order stay: " + ids(c));
-        check(!c.drop(listed, m, apps), "nothing more the second time");
+        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, m, apps);
+        check("[gone, also.gone]".equals(gone.toString()),
+                "only the unlisted with no folder; not the Manager, an Android app or a listed one: " + gone);
+        check(c.shortcuts.removeAll(gone) && (m + ",kept,app:com.example.maps,misread").equals(ids(c)),
+                "the rest keep their order: " + ids(c));
+        check(DrawerConfig.gone(c.shortcuts, listed, m, apps).isEmpty(), "nothing more the second time");
+        listed.add("gone");
+        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, m, apps).toString()),
+                "listed again on the second read: it stays");
         check(c.add("p1") && c.add("p2"), "the freed places take new shortcuts");
         new java.io.File(apps, "misread").delete();
         apps.delete();

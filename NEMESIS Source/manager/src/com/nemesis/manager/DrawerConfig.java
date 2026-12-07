@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -77,18 +77,15 @@ final class DrawerConfig {
         return true;
     }
 
-    /** Unticks the packages that were uninstalled: pkg-list has no line for them and their folder in apps
-     *  (native NEMESIS_APPS) is gone. An update keeps both, so an updated package stays. keep (the
-     *  Manager's own) and Android apps are not NEMESIS packages. True when one went. */
-    boolean drop(Set<String> installed, String keep, File apps) {
-        boolean gone = false;
-        for (Iterator<String> it = shortcuts.iterator(); it.hasNext();) {
-            String id = it.next();
-            if (id.equals(keep) || id.startsWith(APP) || installed.contains(id) || new File(apps, id).exists()) continue;
-            it.remove();
-            gone = true;
-        }
-        return gone;
+    /** Of ticked, the packages that look uninstalled: pkg-list has no line for them and their folder in apps
+     *  (native NEMESIS_APPS) is gone. An update keeps its line, so an updated package stays. keep (the
+     *  Manager's own) and Android apps are not NEMESIS packages. */
+    static Set<String> gone(List<String> ticked, Set<String> installed, String keep, File apps) {
+        Set<String> out = new LinkedHashSet<String>();
+        for (String id : ticked)
+            if (!id.equals(keep) && !id.startsWith(APP) && !installed.contains(id) && !new File(apps, id).exists())
+                out.add(id);
+        return out;
     }
 
     static final File APPS = new File("/data/nemesis/apps");

@@ -19,6 +19,7 @@ import android.view.WindowManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,6 +153,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private void listPackages() {
         if (listing) return;
         listing = true;
+        final List<String> ticked = new ArrayList<String>(config.shortcuts);
         io.post(new Runnable() {
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
@@ -163,26 +165,44 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
-                final Set<String> installed = ids;
+                final boolean read = ids != null;
                 main.post(new Runnable() {
                     public void run() {
                         listing = false;
                         // A failed read (NEMESIS still starting) keeps what is shown; the next pull asks again.
                         // An answer with nothing to open is applied: the last package went.
-                        if (!running || installed == null) return;
-                        boolean dropped = config.drop(installed, manager(DrawerService.this)[0], DrawerConfig.APPS);
-                        if (dropped) {
-                            CrashLog.note("drawer.log", "uninstalled, unticked: shortcuts now " + config.shortcuts);
-                            save(DrawerService.this, config);
-                        } else if (pkgs != null && same(pkgs, next)) {
-                            return;
-                        }
+                        if (!running || !read || pkgs != null && same(pkgs, next)) return;
                         pkgs = next;
+                        apply();
+                    }
+                });
+                if (!read) return;
+                final Set<String> gone = uninstalled(DrawerService.this, ticked, ids);
+                if (gone.isEmpty()) return;
+                main.post(new Runnable() {
+                    public void run() {
+                        if (!running || !config.shortcuts.removeAll(gone)) return;
+                        CrashLog.note("drawer.log", "uninstalled, unticked: " + gone);
+                        save(DrawerService.this, config);
                         apply();
                     }
                 });
             }
         });
+    }
+
+    /** The ticked packages uninstalled since (DrawerConfig.gone), when a second pkg-list a second later
+     *  misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come back
+     *  short, and an update has the package's folder away meanwhile. Off the main thread. */
+    static Set<String> uninstalled(Context c, List<String> ticked, Set<String> installed) {
+        String keep = manager(c)[0];
+        Set<String> gone = DrawerConfig.gone(ticked, installed, keep, DrawerConfig.APPS);
+        if (gone.isEmpty()) return gone;
+        android.os.SystemClock.sleep(1000);
+        Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
+        if (again == null) return new HashSet<String>();
+        gone.retainAll(DrawerConfig.gone(ticked, again, keep, DrawerConfig.APPS));
+        return gone;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {

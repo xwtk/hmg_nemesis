@@ -90,12 +90,21 @@ public class DrawerActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         listing = false;
-                        if (isFinishing()) return;
-                        DrawerConfig c = DrawerService.load(DrawerActivity.this);
-                        String keep = DrawerService.manager(DrawerActivity.this)[0];
-                        if (installed != null && c.drop(installed, keep, DrawerConfig.APPS)) DrawerService.save(DrawerActivity.this, c);
+                        // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
+                        if (isFinishing() || installed == null && pkgs != null) return;
                         pkgs = next;
                         bind();
+                    }
+                });
+                if (installed == null) return;
+                final Set<String> gone = DrawerService.uninstalled(DrawerActivity.this,
+                        DrawerService.load(DrawerActivity.this).shortcuts, installed);
+                if (gone.isEmpty()) return;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        DrawerConfig c = DrawerService.load(DrawerActivity.this);
+                        if (c.shortcuts.removeAll(gone)) DrawerService.save(DrawerActivity.this, c);
+                        if (!isFinishing()) bind();
                     }
                 });
             }
