@@ -545,6 +545,9 @@ public class StoreActivity extends Activity {
             boolean newer = e.isInstalled && UpdateRule.compare(e.version, e.installed) > 0;
             v.findViewById(R.id.row_update_col).setVisibility(newer ? View.VISIBLE : View.GONE);
             ((TextView) v.findViewById(R.id.row_update_ver)).setText(e.version);
+            TextView ver = (TextView) v.findViewById(R.id.row_version);
+            ver.setText(e.version);
+            ver.setVisibility(!e.isInstalled && e.version.length() > 0 ? View.VISIBLE : View.GONE);
             int shade = StoreList.shade(e);
             t.setTextColor(shade == StoreList.FULL ? GREEN : shade == StoreList.PARTIAL ? YELLOW
                     : shade == StoreList.NONE ? RED : PLAIN);
