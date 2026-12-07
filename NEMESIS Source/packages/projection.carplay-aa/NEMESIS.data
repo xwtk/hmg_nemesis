@@ -3,13 +3,13 @@ version=1.3
 id=projection.carplay-aa
 name=Wireless CarPlay and Improved Android Auto
 type=application
-package-version=1.0.0
+package-version=1.0.7
 short-desc="Wireless CarPlay and a steadier Android Auto."
 detailed-desc="Wireless CarPlay and Improved Android Auto:
 - Wireless CarPlay
 - Android Auto and CarPlay sessions that recover from drops and freezes
 Turn-by-turn on the cluster and HUD is its own package (projection.turn-by-turn)."
-changelog="From Enhanced Phone Projection 3.1.2, with two crash fixes."
+changelog="CarPlay no longer flickers or closes at session start"
 os=any
 models=any
 ; enhanced.projection 3.x patches the same methods; a later enhanced.projection depends on this one instead
@@ -22,8 +22,27 @@ preinstall=scripts/pre.sh
 ;   e/b.nemAddrIfNone). Contributed on feature/epp-ewf.
 ; - Iap2: onSendConnected logs and skips a listener that throws a RuntimeException instead of ending the
 ;   iAP2 server. Contributed on feature/epp-ewf.
-; - overrides and .ref files for CEEV CAN 250818 (feature/epp-ewf); the .ref files need NEMESIS 1.17.3.
-; Native sources: enhanced.projection/native (converter.c, livepatch/).
+; - DiPO: a wireless session keeps its iAP2 id (the phone's Bluetooth address) when DeviceTransportIdentifier arrives
+;   without a USB identifier (e/b.b(Object) set it to null). The CarPlay notice is looked up and saved by that id, so it
+;   showed at every connection, and the session published "" as CarPlay's address.
+; - PhoneProjection: the Phone Projection key (CONNECTIVITY_SHORTCUT) with a session up sends DIPO_CUSTOM_SHORTCUT or
+;   GPM_CUSTOM_SHORTCUT (wireless/service/NemKey) instead of the connection popup, which knows only PP's own devices.
+; - PhoneProjection: a profile switch (wireless/service/e.onUserSwitched) skips deleteAllDeviceInfo while a CarPlay
+;   or Android Auto session is up (NemKey.live), so PP no longer forgets the phone that is still connected.
+; - DiPO: split screen streams CarPlay 1280 wide on wireless too (e/a/i.mU dropped its isSupportWirelessCarPlay
+;   gate). The feature comes from wireless.projection on these wired-only units; the wireless branch kept 1920 while
+;   the view and the declared physical width were split-sized, so touches were off.
+; - Audio (livepatch audio kind): the media list (PCM 44.1 kHz stereo) also offers PCM 48 kHz stereo on every transport,
+;   so wired 48 kHz music is not resampled (#149). bin/livepatch: e0fc0b7 sources plus this change, NDK r21e.
+; - DiPO: onModeChanged (e/m) skipped a mode equal to its last one even when DipoService still held another screen (a new
+;   session repeating the last one's owners after the first change was dropped as "carplay finished"). The activity then saw
+;   Accessory, requested the UI every second and closed after 15 s. SAME now also needs DipoService's screen to match.
+; - overrides for CEEV CAN 250818 (feature/epp-ewf).
+; - Android Auto navigation bridge (native/livepatch/nav_bridge.c, applied by projection.turn-by-turn's recv kind): the trip call
+;   (onNextTurnDistance, units 0x100) also carries 0x10000 while destinations[0] of the last NavigationState (0x8006) has Google Maps'
+;   charger field 2 with power above 50 kW; for projection.ev-routing. The bridge keeps that in one word of a new zero page of the
+;   receiver's writable segment. The tool in this package doesn't apply recv; bin/livepatch here is the build before this change.
+; Native sources: native/converter.c, native/livepatch/.
 [app.0]
 kind=sh
 path=bin/status.sh

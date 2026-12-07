@@ -3,23 +3,36 @@ version=1.3
 id=projection.turn-by-turn
 name=Turn-by-Turn Navigation Projection
 type=application
-package-version=1.0.0
+package-version=1.2.1
 short-desc="CarPlay and Android Auto directions on the cluster and HUD."
 detailed-desc="Turn-by-Turn Navigation Projection:
 - Next turn, distance, lanes and arrival on the cluster and HUD
 - From CarPlay and Android Auto navigation
 Needs Wireless CarPlay and Improved Android Auto."
-changelog="From Enhanced Phone Projection 3.1.2."
+changelog="Android Auto roundabouts no longer show a spinner on the cluster"
 os=any
 models=any
 depends=usb-handler@>=1.17.2,projection.carplay-aa@>=1.0.0,!enhanced.projection@<=3.99
 preinstall=scripts/pre.sh
+postinstall=scripts/post.sh
+postuninstall=scripts/postun.sh
 
 ; Enhanced Phone Projection 3.1.2's turn-by-turn edits. Its dex patches port on projection.carplay-aa's output and
 ; edit none of the methods it edits; they read e/u.mSess, which projection.carplay-aa adds. The one shared stock
 ; method (DiPO e/e.handleMessage) stays with projection.carplay-aa: the lane call it had is made at the end of
 ; e/u.e(Object), its only caller's call, instead.
-; Native sources: enhanced.projection/native/livepatch (recv: the Android Auto navigation bridge).
+; Android Auto roundabouts (GPM setRoundAboutDisplayType): exits that drew 0x67 / 0x6a (no right-hand twin, a spinner on
+;   a right-hand-traffic cluster) draw 0x68 / 0x6b, as CarPlay does; no exit angle (enter only) draws 0x60, not 0x40.
+; Switch tbt (scripts/post.sh): epp/Gate.tbt() (native/gate/Gate.java) reads /data/nemesis/epp/settings once per
+; process; first in each entry point (GPM GalConnectionSession$4 onNextTurn, onNextTurnDistance, onStatus; DiPO e/u
+; a, e, applyLanes; Navi b/i.projectionRoute), off returns at once. Contributed on feature/epp-ewf.
+; Android Auto trip for projection.ev-routing (battery warming before a fast charger): the GPM overrides of
+; GalConnectionSession$4 onNextTurnDistance (a trip call, units bit 0x100: epp/Nav.trip(meters, seconds, units), before the gate) and
+; onStatus (epp/Nav.status) feed epp.Nav (native/nav/Nav.java: the last trip, whether units bit 0x10000 is set by the receiver patch,
+; the status and the uptime of the last trip). epp.Nav is added to HKMC_GPM and read by reflection; nothing else uses it. The same
+; calls are in the delta for builds the overrides don't cover. Nav.smali is Nav.java built as the Gate's is (javac --release 8, d8
+; --release --min-api 17, baksmali -a 17).
+; Native sources: projection.carplay-aa/native/livepatch (recv: the Android Auto navigation bridge).
 [patch.1]
 target=/system/app/HKMC_DiPO.odex
 engine=dex

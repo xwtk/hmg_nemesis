@@ -686,6 +686,139 @@ N Lcom/daudio/app/phoneprojection/wireless/service/NemHf; com/daudio/app/phonepr
     return-void
 .end method
 
+N Lcom/daudio/app/phoneprojection/wireless/service/NemKey; com/daudio/app/phoneprojection/wireless/service/NemKey.smali 132
+.class final Lcom/daudio/app/phoneprojection/wireless/service/NemKey;
+.super Ljava/lang/Object;
+
+# The Phone Projection key (custom key / favorite = CONNECTIVITY_SHORTCUT) with a CarPlay or Android Auto session
+# running: send the app's own key shortcut, which brings the session to the front (DiPO and GPM check that it is up),
+# and tell the caller to skip the connection popup. DiPO and GPM publish their session's phone in PPManager
+# (setCPConnectedBTAddress / setAAConnectedBTAddress, "" once it ends).
+
+.method static front(Landroid/content/Context;)Z
+    .registers 5
+
+    const/4 v3, 0x0
+
+    if-eqz p0, :cond_none
+
+    :try_start_0
+    const-string v0, "phoneprojection"
+
+    invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Landroid/phoneprojection/PPManager;
+
+    if-eqz v0, :cond_none
+
+    const-string v2, "com.hkmc.intent.action.DIPO_CUSTOM_SHORTCUT"
+
+    invoke-virtual {v0}, Landroid/phoneprojection/PPManager;->getCPConnectedBTAddress()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_send
+
+    const-string v2, "com.hkmc.intent.action.GPM_CUSTOM_SHORTCUT"
+
+    invoke-virtual {v0}, Landroid/phoneprojection/PPManager;->getAAConnectedBTAddress()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_none
+
+    :cond_send
+    new-instance v0, Landroid/content/Intent;
+
+    invoke-direct {v0, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {p0, v0}, Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;)V
+
+    const-string v0, "NemKey"
+
+    invoke-static {v0, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :catch_0
+    move-exception v0
+
+    const-string v1, "NemKey"
+
+    invoke-virtual {v0}, Ljava/lang/Throwable;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-static {v1, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+
+    :cond_none
+    return v3
+.end method
+
+# A CarPlay or Android Auto session is running (DiPO / GPM published its phone).
+.method static live(Landroid/content/Context;)Z
+    .registers 3
+
+    if-eqz p0, :cond_no
+
+    :try_start_0
+    const-string v0, "phoneprojection"
+
+    invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Landroid/phoneprojection/PPManager;
+
+    if-eqz v0, :cond_no
+
+    invoke-virtual {v0}, Landroid/phoneprojection/PPManager;->getCPConnectedBTAddress()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_yes
+
+    invoke-virtual {v0}, Landroid/phoneprojection/PPManager;->getAAConnectedBTAddress()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-static {v1}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result v1
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :cond_no
+
+    if-eqz v1, :cond_yes
+
+    :cond_no
+    const/4 v0, 0x0
+
+    return v0
+
+    :cond_yes
+    const/4 v0, 0x1
+
+    return v0
+.end method
+
 C Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
 K a(Landroid/phoneprojection/WLDeviceInfo;IZ)V
 M cc3c1e7cd62ca75a 0 1
@@ -895,6 +1028,16 @@ F nemSvc:Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectio
 F nemT:J 1
 .field static volatile nemT:J
 E
+C Lcom/daudio/app/phoneprojection/wireless/service/e;
+K onUserSwitched(IZ)V
+M bb73b71959c9d66e 0 2
+H 6 6 4 8 6e9f9f2e87264246 3
+invoke-static {v0}, Lcom/daudio/app/phoneprojection/wireless/service/NemKey;->live(Landroid/content/Context;)Z
+move-result v1
+if-nez v1, :nem_keep
+H 7 7 5 9 fbd3f2763764bcb1 1
+:nem_keep
+E
 C Lcom/daudio/app/phoneprojection/wireless/service/h;
 K onReceive(Landroid/content/Context;Landroid/content/Intent;)V
 M 81ac36a0e157d2a6 0 1
@@ -926,6 +1069,15 @@ M d7465d0d23855397 0 1
 H 3 3 1 5 8cba79aa2525d28c 1
 invoke-static {p1, p2}, Lcom/daudio/app/phoneprojection/wireless/service/NemHf;->onStatus(Landroid/phoneprojection/WLDeviceInfo;I)V
 E
+C Lcom/daudio/app/phoneprojection/wireless/service/j;
+K onAllKeyForService(IIIIIIIZ)V
+M 7991a882a6cf571a 0 1
+H 97 97 95 99 ea9fa74b5b966a20 4
+iget-object v0, p0, Lcom/daudio/app/phoneprojection/wireless/service/j;->cZ:Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
+invoke-static {v0}, Lcom/daudio/app/phoneprojection/wireless/service/NemKey;->front(Landroid/content/Context;)Z
+move-result v0
+if-nez v0, 31
+E
 D Lcom/daudio/app/phoneprojection/b/c;
 D Lcom/daudio/app/phoneprojection/c/a;
 D Lcom/daudio/app/phoneprojection/c/b;
@@ -935,10 +1087,12 @@ D Lcom/daudio/app/phoneprojection/wireless/a/f;
 D Lcom/daudio/app/phoneprojection/wireless/info/WPPDeviceStatusInfo;
 D Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
 D Lcom/daudio/app/phoneprojection/wireless/service/h;
+D Lcom/daudio/app/phoneprojection/wireless/service/j;
 R Landroid/bluetooth/BluetoothAdapter; getDefaultAdapter()Landroid/bluetooth/BluetoothAdapter;
 R Landroid/bluetooth/BluetoothAdapter; getRemoteDevice(Ljava/lang/String;)Landroid/bluetooth/BluetoothDevice;
 R Landroid/bluetooth/BluetoothDevice; getAddress()Ljava/lang/String;
 R Landroid/content/Context; getApplicationContext()Landroid/content/Context;
+R Landroid/content/Context; getSystemService(Ljava/lang/String;)Ljava/lang/Object;
 R Landroid/content/Context; sendBroadcast(Landroid/content/Intent;)V
 R Landroid/content/Context; startService(Landroid/content/Intent;)Landroid/content/ComponentName;
 R Landroid/content/ContextWrapper; sendBroadcast(Landroid/content/Intent;)V
@@ -954,11 +1108,16 @@ R Landroid/os/Message; obj:Ljava/lang/Object;
 R Landroid/os/Message; obtain()Landroid/os/Message;
 R Landroid/os/Message; what:I
 R Landroid/os/SystemClock; elapsedRealtime()J
+R Landroid/phoneprojection/PPManager; getAAConnectedBTAddress()Ljava/lang/String;
+R Landroid/phoneprojection/PPManager; getCPConnectedBTAddress()Ljava/lang/String;
 R Landroid/phoneprojection/WLDeviceInfo; getWLDOnOff()Z
 R Landroid/phoneprojection/WLDeviceInfo; getWLDType()I
 R Landroid/phoneprojection/WLDeviceInfo; getWLDevBtAddr()Ljava/lang/String;
+R Landroid/text/TextUtils; isEmpty(Ljava/lang/CharSequence;)Z
 R Landroid/util/EventLog$Event; getData()Ljava/lang/Object;
 R Landroid/util/EventLog; readEvents([ILjava/util/Collection;)V
+R Landroid/util/Log; e(Ljava/lang/String;Ljava/lang/String;)I
+R Landroid/util/Log; i(Ljava/lang/String;Ljava/lang/String;)I
 R Lcom/broadcom/bt/hfdevice/hfbtcm/HfDeviceBTCMManager; IbtcmGetConnectedProfilesAll(Landroid/bluetooth/BluetoothDevice;)[Z
 R Lcom/broadcom/bt/hfdevice/hfbtcm/HfDeviceBTCMManager; IbtcmOnlyHfpConnect(Ljava/lang/String;)Z
 R Lcom/daudio/app/phoneprojection/b/c; i(Ljava/lang/String;Ljava/lang/String;)V
@@ -994,6 +1153,8 @@ R Lcom/daudio/app/phoneprojection/wireless/service/NemHf; addr:Ljava/lang/String
 R Lcom/daudio/app/phoneprojection/wireless/service/NemHf; last:Ljava/lang/String;
 R Lcom/daudio/app/phoneprojection/wireless/service/NemHf; lastAt:J
 R Lcom/daudio/app/phoneprojection/wireless/service/NemHf; onStatus(Landroid/phoneprojection/WLDeviceInfo;I)V
+R Lcom/daudio/app/phoneprojection/wireless/service/NemKey; front(Landroid/content/Context;)Z
+R Lcom/daudio/app/phoneprojection/wireless/service/NemKey; live(Landroid/content/Context;)Z
 R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService; LOG_TAG:Ljava/lang/String;
 R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService; a(Landroid/os/Message;J)V
 R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService; a(Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;Ljava/lang/String;I)V
@@ -1009,6 +1170,7 @@ R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionServic
 R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService; nemSvc:Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
 R Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService; nemT:J
 R Lcom/daudio/app/phoneprojection/wireless/service/h; cZ:Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
+R Lcom/daudio/app/phoneprojection/wireless/service/j; cZ:Lcom/daudio/app/phoneprojection/wireless/service/WirelessPhoneProjectionService;
 R Lcom/hkmc/power/MicomPowerManager; <init>(Landroid/content/Context;)V
 R Lcom/hkmc/power/MicomPowerManager; getPowerStatus()I
 R Lcom/hkmc/power/MicomPowerManager; registerPowerStatusListener(Lcom/hkmc/power/MicomPowerStatusListener;)V
@@ -1022,6 +1184,7 @@ R Ljava/lang/String; isEmpty()Z
 R Ljava/lang/StringBuilder; <init>()V
 R Ljava/lang/StringBuilder; append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 R Ljava/lang/StringBuilder; toString()Ljava/lang/String;
+R Ljava/lang/Throwable; toString()Ljava/lang/String;
 R Ljava/util/ArrayList; <init>()V
 R Ljava/util/ArrayList; get(I)Ljava/lang/Object;
 R Ljava/util/ArrayList; size()I

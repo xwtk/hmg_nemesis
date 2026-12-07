@@ -5,7 +5,9 @@ import os, re, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKGS = ["adb-tcp", "wireless-projection", "voicehandler-vr-gates", "enhanced.projection", "carplay.session",
-        "projection.carplay-aa", "projection.turn-by-turn", "projection.wifi-recovery"]
+        "projection.carplay-aa", "projection.turn-by-turn", "projection.wifi-recovery", "projection.ev-routing",
+        "projection.carplay-ultra"]
+NO_PATCHES = ["enhanced.projection"]  # its features are the projection.* packages; only its scripts are checked
 # Not on the unit (.cursor/rules/hu-shell.mdc). Matched as a command word, not inside strings like "--preopt".
 BANNED = "printf awk sed head tail wc od find xargs cut tr sort uniq expr basename dirname busybox toybox md5sum".split()
 CMD = re.compile(r"(?:^|[;&|(]|\bthen|\bdo|\belse|\$\()\s*(" + "|".join(BANNED) + r")\b", re.M)
@@ -39,7 +41,7 @@ def check(name):
     bad = []
     hooks = [meta["nemesis"].get(k, "") for k in ("preinstall", "postinstall", "preuninstall", "postuninstall")]
     sections = [s for s in meta if re.match(r"(patch|file|prop)\.\d+$", s)]
-    if not sections:
+    if not sections and name not in NO_PATCHES:
         bad.append("no [patch]/[file]/[prop] sections")
     for s in sections:
         sec = meta[s]
