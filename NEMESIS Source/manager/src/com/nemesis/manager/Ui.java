@@ -226,7 +226,9 @@ final class Ui {
         bar.addView(yes, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
         bar.addView(no, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
         root.addView(title);
-        root.addView(msg);
+        ScrollView scroll = new ScrollView(a); // the buttons stay on screen however long the message
+        scroll.addView(msg);
+        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(bar);
         a.setContentView(root);
     }
