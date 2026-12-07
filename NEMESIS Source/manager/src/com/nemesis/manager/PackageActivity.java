@@ -7,6 +7,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -79,6 +81,10 @@ public class PackageActivity extends Activity {
         new Thread(new Runnable() {
             public void run() {
                 final Cli.Result r = Cli.exec("pkg-info", id);
+                // An install writes every file anew, so the descriptor's time is when this version went in.
+                File root = new File("/data/nemesis/apps", id);
+                final long since = new File(root, "NEMESIS.data").lastModified();
+                final long size = sizeOf(root);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing()) return;
@@ -87,14 +93,29 @@ public class PackageActivity extends Activity {
                             Ui.close(PackageActivity.this);
                             return;
                         }
-                        show(m, r.out);
+                        show(m, r.out, since, size);
                     }
                 });
             }
         }).start();
     }
 
-    private void show(Map<String, String> m, String out) {
+    /** What the package's folder holds, as far as this app can see into it. Links are not followed. */
+    private static long sizeOf(File dir) {
+        long n = 0;
+        File[] in = dir.listFiles();
+        if (in != null) for (File f : in) {
+            try {
+                if (!f.getCanonicalPath().equals(new File(dir.getCanonicalFile(), f.getName()).getPath())) continue;
+            } catch (IOException e) {
+                continue;
+            }
+            n += f.isDirectory() ? sizeOf(f) : f.length();
+        }
+        return n;
+    }
+
+    private void show(Map<String, String> m, String out, long since, long size) {
         name = or(m.get("name"), id);
         locked = "1".equals(m.get("locked"));
         String ver = or(m.get("installed-version"), or(m.get("package-version"), ""));
@@ -108,6 +129,10 @@ public class PackageActivity extends Activity {
         d.installed(ver);
         int compat = StoreList.compatOf(m.get("compat"));
         d.compat(compat, StoreList.isLegacy(m.get("version")));
+        // The Store's Published and Size are the server's; these are the unit's own.
+        d.fact(R.string.fact_version, ver);
+        d.fact(R.string.fact_installed, UpdateRule.clockSane(since) ? Details.date(since) : "");
+        d.fact(R.string.fact_space, Details.size(size));
         d.id(id);
         if (compat == StoreList.PARTIAL || compat == StoreList.NONE) {
             d.warning(StoreList.reasons(out), compat == StoreList.NONE ? StoreActivity.RED : StoreActivity.YELLOW);

@@ -66,6 +66,8 @@
     <string name="fact_version">Version</string>
     <string name="fact_published">Published</string>
     <string name="fact_size">Size</string>
+    <string name="fact_installed">Installed on</string>
+    <string name="fact_space">Space used</string>
     <string name="badge_installed">Installed %s</string>
     <string name="compat_full">Compatible</string>
     <string name="compat_partial">May not be compatible</string>

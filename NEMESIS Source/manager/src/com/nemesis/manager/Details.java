@@ -258,6 +258,11 @@ final class Details {
         return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
     }
 
+    /** A time on the unit's clock, in its own date format. */
+    static String date(long ms) {
+        return DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(ms));
+    }
+
     /** The catalog's "2026-12-07 00:39:49" as the unit's own date format; as given if it will not parse. */
     static String date(String published) {
         String day = published.substring(0, Math.min(10, published.length()));
