@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Shortcut drawer: a pull area along a screen edge (DrawerStrip) and the card it pulls out (DrawerShade). */
 public class DrawerService extends Service implements DrawerShade.Host, DrawerStrip.Puller {
@@ -154,37 +155,34 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         io.post(new Runnable() {
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
-                boolean ok = false;
+                Set<String> ids = null;
                 try {
                     String out = Cli.run("pkg-list");
-                    ok = answered(out);
+                    ids = DrawerConfig.installed(out);
                     for (String[] p : Stubs.packages(out == null ? "" : out)) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
-                final boolean read = ok;
+                final Set<String> installed = ids;
                 main.post(new Runnable() {
                     public void run() {
                         listing = false;
                         // A failed read (NEMESIS still starting) keeps what is shown; the next pull asks again.
                         // An answer with nothing to open is applied: the last package went.
-                        if (!running || !read || pkgs != null && same(pkgs, next)) return;
+                        if (!running || installed == null) return;
+                        boolean dropped = config.drop(installed, manager(DrawerService.this)[0], DrawerConfig.APPS);
+                        if (dropped) {
+                            CrashLog.note("drawer.log", "uninstalled, unticked: shortcuts now " + config.shortcuts);
+                            save(DrawerService.this, config);
+                        } else if (pkgs != null && same(pkgs, next)) {
+                            return;
+                        }
                         pkgs = next;
                         apply();
                     }
                 });
             }
         });
-    }
-
-    /** pkg-list always lists NEMESIS's locked core packages, so no row at all is a failed read, not a
-     *  unit with nothing to open (as PackageActivity.parseList). */
-    static boolean answered(String pkgList) {
-        if (pkgList != null) for (String l : pkgList.split("\n")) {
-            l = l.trim();
-            if (!l.startsWith("nemesis:") && l.split("\\|", -1).length >= 3) return true;
-        }
-        return false;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {

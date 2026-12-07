@@ -30,6 +30,7 @@ public class DrawerActivity extends Activity {
     /** id to its row in the Manager's package list, for those with something to open (Stubs.packages),
      *  after the Manager's own; then the Android apps in /data (DrawerConfig.APP). */
     private Map<String, TwoLineAdapter.Row> pkgs;
+    private boolean listing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,10 +65,13 @@ public class DrawerActivity extends Activity {
     protected void onResume() {
         super.onResume();
         bind();
-        if (pkgs != null || "area".equals(page) || "close".equals(page)) return;
+        // Each time it shows: a package updated or uninstalled while this page was behind another shows as it is now.
+        if (listing || "area".equals(page) || "close".equals(page)) return;
+        listing = true;
         new Thread(new Runnable() {
             public void run() {
                 String out = Cli.run("pkg-list");
+                final Set<String> installed = DrawerConfig.installed(out);
                 Set<String> open = new HashSet<String>();
                 for (String[] p : Stubs.packages(out)) open.add(p[0]);
                 final Map<String, TwoLineAdapter.Row> next = new LinkedHashMap<String, TwoLineAdapter.Row>();
@@ -85,7 +89,11 @@ public class DrawerActivity extends Activity {
                 }
                 runOnUiThread(new Runnable() {
                     public void run() {
+                        listing = false;
                         if (isFinishing()) return;
+                        DrawerConfig c = DrawerService.load(DrawerActivity.this);
+                        String keep = DrawerService.manager(DrawerActivity.this)[0];
+                        if (installed != null && c.drop(installed, keep, DrawerConfig.APPS)) DrawerService.save(DrawerActivity.this, c);
                         pkgs = next;
                         bind();
                     }
@@ -118,7 +126,8 @@ public class DrawerActivity extends Activity {
         }
         if ("shortcuts".equals(page)) {
             if (pkgs == null) return;
-            // ticked first, in drawer order (the arrows move them); one since uninstalled stays so it can be unticked
+            // ticked first, in drawer order (the arrows move them); an uninstalled package was unticked when the
+            // list was read, while an Android app since uninstalled stays so it can be unticked
             int shown = 0, place = 0;
             for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
             for (String id : c.shortcuts) {
