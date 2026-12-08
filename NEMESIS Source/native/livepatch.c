@@ -1378,7 +1378,9 @@ static int porter_start(const char *logf) {
         setenv("PORTER_NEW", LP_NEW, 1);
         setenv("PORTER_UI", SESSION_DIR, 1);
         setenv("PORTER_UI_STATUS", ui_fixed ? "0" : "1", 1);
-        execl("/system/bin/dalvikvm", "dalvikvm", "-Xms512m", "-Xmx512m", "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=128m",
+        /* a small start: the heap grows to what the port keeps (under 100 MB), not to 512 MB of garbage before
+         * its first collection */
+        execl("/system/bin/dalvikvm", "dalvikvm", "-Xms64m", "-Xmx512m", "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=128m",
               "-cp", LP_ENGINE "/porter.jar", "porter.Main", "serve", "/system/framework", "/system/app", (char *)NULL);
         _exit(127);
     }
