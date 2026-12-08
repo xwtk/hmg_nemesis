@@ -1509,13 +1509,16 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
             if (bl >= sizeof(below) - 1 || pl >= sizeof(bpk) - 1) snprintf(bpk, sizeof(bpk), "-"); /* cut: names only */
             snprintf(bdir, sizeof(bdir), "%s", ch[k - 1].dir);
         }
-        snprintf(uov, sizeof(uov), "%s/%s", LP_USER_OV, id);
-        snprintf(tpl, sizeof(tpl), "%s/overrides/%s/%s", NEMESIS_LOGS, id, s->app);
+        /* the step's own package, not the job's: its overrides are what chain_key keys this step by, and a lower
+         * step can be ported in another package's job */
+        snprintf(uov, sizeof(uov), "%s/%s", LP_USER_OV, s->id);
+        snprintf(tpl, sizeof(tpl), "%s/overrides/%s/%s", NEMESIS_LOGS, s->id, s->app);
         if (porter_start(logf) != 0) return -1;
         ui_app(s->app, "reading stock");
-        log_msg("livepatch: %s: porting (dex %s)", s->app, sig);
+        log_msg("livepatch: %s: porting %s (dex %s)", s->app, s->id, sig);
         snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\t%s\n",
-                 s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov, bpk);
+                 s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, base, span, NEMESIS_LOGS, s->id, s->app, uov,
+                 bpk);
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
