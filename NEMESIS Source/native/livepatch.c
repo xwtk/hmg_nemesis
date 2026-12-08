@@ -1460,15 +1460,37 @@ dead:
     return -1;
 }
 
+/* A plain dex -> odex, by dexopt. */
+static int dex_opt(const char *id, const char *app, const char *dexp, const char *odex, const char *logf) {
+    char sig[41], zip[MAX_PATH], cmd[4 * MAX_PATH + 600];
+    int rc;
+    ui_app(app, "optimizing");
+    snprintf(zip, sizeof(zip), "%s/%s.zip", wtmp, app);
+    if (dex_to_zip(dexp, zip) != 0) {
+        fprintf(stderr, "%s: bad dex payload, see livepatch-%s.log\n", app, id);
+        return -1;
+    }
+    unlink(odex);
+    snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
+             boot_cp(), zip, odex, logf);
+    rc = run_cmd(cmd);
+    unlink(zip);
+    if (rc != 0 || odex_sig(odex, sig) != 0) {
+        fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", app, id);
+        unlink(odex);
+        return -1;
+    }
+    return 0;
+}
+
 /* One dex step: in (an odex, or the plain dex of the dex step below) -> dexp, the plain dex, and when odex is set
  * that dex optimized into odex. Always ported on the unit (no per-build outputs ship). The apk stays stock. */
 static int dex_step(const char *id, const lp_step *ch, int k, const char *target, const char *stockp, const char *in,
                     const char *dexp, const char *odex, const char *logf, double base, double span, char *detail,
                     size_t dcap) {
     const lp_step *s = &ch[k];
-    char sig[41], zip[MAX_PATH], apk[MAX_PATH], cmd[4 * MAX_PATH + 600], req[16 * MAX_PATH + 600], res[600];
+    char sig[41], apk[MAX_PATH], req[16 * MAX_PATH + 600], res[600];
     size_t tl = strlen(target);
-    int rc;
     if (tl < 6 || strcmp(target + tl - 5, ".odex") || dex_sig(in, sig, k > 0) != 0) {
         fprintf(stderr, "%s: engine=dex needs an odex target\n", s->app);
         return -1;
@@ -1510,24 +1532,7 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         }
         ui_pct = ui_pct > (int)(base + span * 0.995) ? ui_pct : (int)(base + span * 0.995);
     }
-    if (!odex) return 0; /* the dex step above reads the plain dex */
-    ui_app(s->app, "optimizing");
-    snprintf(zip, sizeof(zip), "%s/%s.zip", wtmp, s->app);
-    if (dex_to_zip(dexp, zip) != 0) {
-        fprintf(stderr, "%s: bad dex payload, see livepatch-%s.log\n", s->app, id);
-        return -1;
-    }
-    unlink(odex);
-    snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
-             boot_cp(), zip, odex, logf);
-    rc = run_cmd(cmd);
-    unlink(zip);
-    if (rc != 0 || odex_sig(odex, sig) != 0) {
-        fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", s->app, id);
-        unlink(odex);
-        return -1;
-    }
-    return 0;
+    return odex ? dex_opt(id, s->app, dexp, odex, logf) : 0; /* no odex: the dex step above reads the plain dex */
 }
 
 /* Runs the chain on the stock file into out. base/span: this target's share of the bar. */
@@ -1546,14 +1551,16 @@ static void log_reason(const char *logf, long off, char *out, size_t cap) {
 }
 
 /* The longest cached prefix of the chain that a dex step follows, linked to <wtmp>/base: the packages below are not
- * ported again. Returns its length, 0 for none. */
+ * ported again. The whole chain counts too when it ends in a dex step and its plain dex is cached (as the lower part
+ * of a longer chain, whose top package is being uninstalled): only the dexopt is left. Returns its length, 0 for
+ * none. */
 static int cached_prefix(const lp_step *ch, int n, const char *smd5, char *cur, size_t cap) {
     char key[80], ver[16], hit[MAX_PATH];
     int k, t;
-    for (k = n - 1; k > 0; k--) {
-        if (ch[k].kind != 2) continue;
+    for (k = n; k > 0; k--) {
+        if (k < n ? ch[k].kind != 2 : ch[k - 1].kind != 2) continue;
         chain_key(ch, k, smd5, key, sizeof(key), ver, sizeof(ver));
-        for (t = ch[k - 1].kind == 2 ? 0 : 1; t < 2; t++) { /* a plain dex, else the odex output */
+        for (t = ch[k - 1].kind == 2 ? 0 : 1; t < (k < n ? 2 : 1); t++) { /* a plain dex, else the odex output */
             const char *kind = t ? "out" : "dex";
             cpath(kind, key, hit, sizeof(hit));
             if (!is_file(hit) || !cache_touch(kind, key)) continue;
@@ -1579,7 +1586,14 @@ static int build_target(const char *id, const char *target, const char *stockp, 
     if (is_new && ch[0].kind == 0 && stat(ch[0].path, &st) == 0) mode = (st.st_mode & 0777) | 0444;
     if (reuse && (k0 = cached_prefix(ch, n, smd5, cur, sizeof(cur))) > 0) {
         log_msg("livepatch: %s: %d of %d steps from cache", target, k0, n);
-        ui_bar(base + span * k0 / n);
+        if (k0 == n) {
+            snprintf(nxt, sizeof(nxt), "%s/step%d", wtmp, n - 1);
+            if (dex_opt(id, ch[n - 1].app, cur, nxt, logf) != 0) return -1;
+            snprintf(cur, sizeof(cur), "%s", nxt);
+            snprintf(detail, dcap, "from cache");
+            own = 1;
+        } else
+            ui_bar(base + span * k0 / n);
     }
     for (k = k0; k < n; k++) {
         const lp_step *s = &ch[k];
