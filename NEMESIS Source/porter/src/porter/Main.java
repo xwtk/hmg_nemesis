@@ -160,11 +160,15 @@ public final class Main {
         }
     }
 
-    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem) throws IOException {
-        if (!f.isFile())
-            return false;
+    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem) {
+        String t;
+        try {
+            t = Py.readText(f);
+        } catch (IOException e) {
+            return false; // none, or the other port's cache trim took it: relearn
+        }
         Map<String, String> c = new LinkedHashMap<String, String>(), m = new LinkedHashMap<String, String>();
-        for (String l : Py.readText(f).split("\n")) {
+        for (String l : t.split("\n")) {
             String[] x = l.split("\t", 3);
             if (x.length == 3 && x[0].equals("C"))
                 c.put(x[1], x[2]);
@@ -173,7 +177,7 @@ public final class Main {
             else if (!l.equals("END"))
                 return false; // truncated or foreign: relearn
         }
-        if (!Py.readText(f).endsWith("END\n"))
+        if (!t.endsWith("END\n"))
             return false;
         cls.putAll(c);
         mem.putAll(m);
@@ -341,7 +345,7 @@ public final class Main {
         return all;
     }
 
-    // ---- LivePatch serve mode (one JVM per NEMESIS job) ----
+    // ---- LivePatch serve mode (one JVM per port worker, one target each) ----
 
     /** the protocol stream (the real stdout); everything printed with System.out goes to the job log */
     static java.io.PrintStream PROTO;
@@ -423,12 +427,14 @@ public final class Main {
     }
 
     /**
-     * request: port app pack stockOdex input apk outDex pos belowNames belowDir base span report [userOverrides [belowPacks]]
+     * request: port app pack stockOdex input apk outDex pos belowNames belowDir base span report [userOverrides [belowPacks
+     * [own]]]
      * input: stockOdex itself, the plain dex of the dex step below, or an odex. outDex is written as a plain dex.
      * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
      * belowPacks: their packs, in the same order and joined the same way, to find which one changed a method.
      * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
      * failure leaves go to <report dir>/overrides/<its last name>/<app>/.
+     * own: 0 when the job is another package's; then a port that works leaves this package's templates there.
      */
     static String serveOne(String[] q, List<String> dirs) throws IOException {
         String app = q[1], below = belowText(q[8]);
@@ -511,7 +517,6 @@ public final class Main {
                 System.out.println("  " + mine.size() + " override(s) of this unit's from " + new File(userOv, app));
             overrides.putAll(mine); // this unit's own win over the pack's
             tplDir = new File(report.getParentFile(), "overrides/" + userOv.getName() + "/" + app);
-            clearTemplates(tplDir);
         }
         // renames of added names that clash with what the packages below added: ref class -> new class, "Lc;->key" -> new name
         Map<String, String> rcls = new LinkedHashMap<String, String>(), rmem = new LinkedHashMap<String, String>();
@@ -577,6 +582,8 @@ public final class Main {
         if (fail == null && !bad.isEmpty())
             fail = "other refs differ: " + bad.get(0);
         boolean ok = fail == null;
+        if (tplDir != null && (!ok || q.length < 16 || !q[15].equals("0")))
+            clearTemplates(tplDir);
         if (!ok && tplDir != null && !r.templates.isEmpty()) {
             writeTemplates(tplDir, r.templates, new File(userOv, app));
             System.out.println("  override templates for this build: " + tplDir);

@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <sys/file.h>
 #include <sys/mount.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/wait.h>
@@ -839,6 +840,22 @@ static void cache_forget(const char *kind, const char *name) {
     idx_unlock(lk);
 }
 
+/* A damaged output's links in cache/out go too: it must not come back as a cached chain or the base of one. Its
+ * index line is dropped with the file. */
+static void cache_drop_file(const char *path) {
+    struct stat a, b;
+    char p[MAX_PATH];
+    struct dirent *e;
+    DIR *d;
+    if (stat(path, &a) != 0 || !(d = opendir(LP_CACHE "/out"))) return;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof(p), "%s/out/%s", LP_CACHE, e->d_name);
+        if (stat(p, &b) == 0 && b.st_ino == a.st_ino && b.st_dev == a.st_dev) unlink(p);
+    }
+    closedir(d);
+}
+
 /* ---- progress + status line ---- */
 
 static int ui_pct = -1;
@@ -1086,6 +1103,7 @@ static int row_ok(const lp_row *r) {
         lp_step ch[CHAIN_MAX];
         int j, c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
         log_msg("livepatch: %s damaged", r->output);
+        cache_drop_file(r->output);
         for (j = 0; j < c; j++) status_set(ch[j].dir, r->target, "damaged", NULL);
         if (c) lp_damaged_add(ch[c - 1].id);
         return 0;
@@ -1319,6 +1337,55 @@ static void put16(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; }
 static void put32(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 static unsigned get32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 
+static int adler_range(int fd, unsigned from, unsigned to, uLong *a) {
+    static unsigned char buf[65536];
+    if (lseek(fd, from, SEEK_SET) != (off_t)from) return -1;
+    while (from < to) {
+        ssize_t r = read(fd, buf, to - from < sizeof(buf) ? to - from : sizeof(buf));
+        if (r <= 0) return -1;
+        *a = adler32(*a, buf, (uInt)r);
+        from += (unsigned)r;
+    }
+    return 0;
+}
+
+/* A cached dex or odex as it was written: the sizes in its headers fit the file and, with sums, the checksums match
+ * its bytes (a power loss can leave a short or empty file behind its index line). sums only for what the porter and
+ * dexopt wrote: a tool may edit an odex and leave them. 1 a plain dex, 2 an odex, 0 neither. */
+static int dex_whole(const char *path, int sums) {
+    unsigned char h[40], d[36];
+    struct stat st;
+    unsigned off = 0, len, dep, opt, end, sz;
+    uLong a;
+    int fd, r = 0;
+    if (stat(path, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || (fd = open(path, O_RDONLY)) < 0) return 0;
+    sz = (unsigned)st.st_size;
+    if (read(fd, h, sizeof(h)) != (ssize_t)sizeof(h)) goto out;
+    if (!memcmp(h, "dey\n", 4)) { /* dex, then deps and opt data, which dexopt checksums together */
+        off = get32(h + 8);
+        len = get32(h + 12);
+        dep = get32(h + 16);
+        opt = get32(h + 24);
+        end = opt + get32(h + 28);
+        a = adler32(0, Z_NULL, 0);
+        if (off < 40 || len < 112 || off + len < off || off + len > dep || opt < dep || end < opt || end > sz ||
+            (sums && (adler_range(fd, dep, end, &a) != 0 || a != get32(h + 36))))
+            goto out;
+        r = 2;
+    } else if (!memcmp(h, "dex\n", 4)) {
+        len = sz;
+        r = 1;
+    } else
+        goto out;
+    a = adler32(0, Z_NULL, 0);
+    if (lseek(fd, off, SEEK_SET) != (off_t)off || read(fd, d, sizeof(d)) != (ssize_t)sizeof(d) || memcmp(d, "dex\n", 4) ||
+        get32(d + 32) != len || (sums && (adler_range(fd, off + 12, off + len, &a) != 0 || a != get32(d + 8))))
+        r = 0;
+out:
+    close(fd);
+    return r;
+}
+
 /* A plain dex (the porter's output) -> a zip holding it as classes.dex, stored, for dexopt. */
 static int dex_to_zip(const char *dexp, const char *zip) {
     struct stat st;
@@ -1416,6 +1483,12 @@ static int porter_start(const char *logf) {
     close(in[0]);
     close(out[1]);
     signal(SIGPIPE, SIG_IGN);
+    {
+        char p[MAX_PATH], pid[16];
+        snprintf(p, sizeof(p), "%s/porter.pid", wtmp); /* the job watches its memory (wk_grow) */
+        snprintf(pid, sizeof(pid), "%d", (int)por_pid);
+        write_file(p, pid, 0600);
+    }
     por_w = fdopen(in[1], "w");
     por_r = fdopen(out[0], "r");
     return por_w && por_r ? 0 : -1;
@@ -1460,8 +1533,9 @@ dead:
     return -1;
 }
 
-/* A plain dex -> odex, by dexopt. */
-static int dex_opt(const char *id, const char *app, const char *dexp, const char *odex, const char *logf) {
+/* A plain dex -> odex, by dexopt. span > 0: the bar creeps through base..base+span meanwhile. */
+static int dex_opt(const char *id, const char *app, const char *dexp, const char *odex, const char *logf, double base,
+                   double span) {
     char sig[41], zip[MAX_PATH], cmd[4 * MAX_PATH + 600];
     int rc;
     ui_app(app, "optimizing");
@@ -1473,7 +1547,7 @@ static int dex_opt(const char *id, const char *app, const char *dexp, const char
     unlink(odex);
     snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
              boot_cp(), zip, odex, logf);
-    rc = run_cmd(cmd);
+    rc = span > 0 ? run_tool(cmd, base, span) : run_cmd(cmd);
     unlink(zip);
     if (rc != 0 || odex_sig(odex, sig) != 0) {
         fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", app, id);
@@ -1516,9 +1590,9 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         if (porter_start(logf) != 0) return -1;
         ui_app(s->app, "reading stock");
         log_msg("livepatch: %s: porting %s (dex %s)", s->app, s->id, sig);
-        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\t%s\n",
+        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\t%s\t%d\n",
                  s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, base, span, NEMESIS_LOGS, s->id, s->app, uov,
-                 bpk);
+                 bpk, !strcmp(s->id, id));
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
@@ -1535,10 +1609,9 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         }
         ui_pct = ui_pct > (int)(base + span * 0.995) ? ui_pct : (int)(base + span * 0.995);
     }
-    return odex ? dex_opt(id, s->app, dexp, odex, logf) : 0; /* no odex: the dex step above reads the plain dex */
+    return odex ? dex_opt(id, s->app, dexp, odex, logf, 0, 0) : 0; /* no odex: the dex step above reads the plain dex */
 }
 
-/* Runs the chain on the stock file into out. base/span: this target's share of the bar. */
 /* The last non-empty line the tool wrote to the job log after byte offset off: the reason a patch step failed. */
 static void log_reason(const char *logf, long off, char *out, size_t cap) {
     char line[300];
@@ -1554,27 +1627,38 @@ static void log_reason(const char *logf, long off, char *out, size_t cap) {
 }
 
 /* The longest cached prefix of the chain that a dex step follows, linked to <wtmp>/base: the packages below are not
- * ported again. The whole chain counts too when it ends in a dex step and its plain dex is cached (as the lower part
- * of a longer chain, whose top package is being uninstalled): only the dexopt is left. Returns its length, 0 for
- * none. */
+ * ported again. Below a dex step that is its plain dex only (its odex would give the step above other text for the
+ * code that package changed, and so other override keys), below an exec tool its output. The whole chain counts too
+ * when it ends in a dex step and its plain dex is cached (as the lower part of a longer chain, whose top package is
+ * being uninstalled): only the dexopt is left. A cached file that is not whole is dropped. Returns the prefix's
+ * length (cur is then the base), 0 for none. */
 static int cached_prefix(const lp_step *ch, int n, const char *smd5, char *cur, size_t cap) {
-    char key[80], ver[16], hit[MAX_PATH];
-    int k, t;
+    char key[80], ver[16], hit[MAX_PATH], base[MAX_PATH];
+    int k;
+    snprintf(base, sizeof(base), "%s/base", wtmp);
     for (k = n; k > 0; k--) {
+        const char *kind = ch[k - 1].kind == 2 ? "dex" : "out";
         if (k < n ? ch[k].kind != 2 : ch[k - 1].kind != 2) continue;
         chain_key(ch, k, smd5, key, sizeof(key), ver, sizeof(ver));
-        for (t = ch[k - 1].kind == 2 ? 0 : 1; t < (k < n ? 2 : 1); t++) { /* a plain dex, else the odex output */
-            const char *kind = t ? "out" : "dex";
-            cpath(kind, key, hit, sizeof(hit));
-            if (!is_file(hit) || !cache_touch(kind, key)) continue;
-            snprintf(cur, cap, "%s/base", wtmp);
-            unlink(cur);
-            if (link(hit, cur) == 0 || copy_file(hit, cur, 0600) == 0) return k;
+        cpath(kind, key, hit, sizeof(hit));
+        if (!is_file(hit) || !cache_touch(kind, key)) continue;
+        if (kind[0] == 'd' ? dex_whole(hit, 1) != 1 : !dex_whole(hit, 0)) {
+            log_msg("livepatch: dropped a damaged cache file (%s/%s)", kind, key);
+            cache_forget(kind, key);
+            continue;
         }
+        unlink(base);
+        if (link(hit, base) == 0 || copy_file(hit, base, 0600) == 0) {
+            snprintf(cur, cap, "%s", base);
+            return k;
+        }
+        unlink(base);
     }
     return 0;
 }
 
+/* Runs the chain on the stock file, or on its longest cached prefix, into out. base/span: the target's share of the
+ * bar (a worker's own 0..100). */
 static int build_target(const char *id, const char *target, const char *stockp, int is_new, const lp_step *ch, int n,
                         const char *smd5, int reuse, const char *out, const char *logf, double base, double span,
                         char *detail, size_t dcap) {
@@ -1591,7 +1675,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         log_msg("livepatch: %s: %d of %d steps from cache", target, k0, n);
         if (k0 == n) {
             snprintf(nxt, sizeof(nxt), "%s/step%d", wtmp, n - 1);
-            if (dex_opt(id, ch[n - 1].app, cur, nxt, logf) != 0) return -1;
+            if (dex_opt(id, ch[n - 1].app, cur, nxt, logf, base, span) != 0) return -1;
             snprintf(cur, sizeof(cur), "%s", nxt);
             snprintf(detail, dcap, "from cache");
             own = 1;
@@ -1641,6 +1725,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             if (dex_step(id, ch, k, target, stockp, cur, dx, opt ? nxt : NULL, logf, b, sp, detail, dcap) != 0)
                 return -1;
             chain_key(ch, k + 1, smd5, key, sizeof(key), ver, sizeof(ver));
+            fsync_path(dx); /* on storage before its index line */
             cache_add("dex", dx, key, ver, 0);
             snprintf(cur, sizeof(cur), "%s", opt ? nxt : dx);
             own = 1;
@@ -1656,6 +1741,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
     }
     chown(out, 0, 0);
     chmod(out, mode);
+    ui_bar(base + span);
     return 0;
 }
 
@@ -1987,13 +2073,14 @@ enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
  * a second VM is what puts a second core to work. Each target ports in a worker process with its own porter, temp
  * dir, log and bar, largest target first; the job's bar sums the workers' bars. */
 #define LP_WORKERS 2
-#define WK_MEM_MB 384 /* MemFree + Cached that a second worker needs: a porter peaks near 250 MB */
+#define WK_MEM_MB 384    /* MemFree + Cached that one more worker needs */
+#define WK_PORTER_MB 250 /* a porter's peak */
 
 typedef struct {
-    pid_t pid; /* 0: free */
+    pid_t pid; /* 0: free, -1: failed, ended after the rest */
     int pi, n;
     long long size;
-    char dir[MAX_PATH], st[128];
+    char dir[MAX_PATH], log[MAX_PATH], st[128];
     lp_step ch[CHAIN_MAX];
 } lp_worker;
 
@@ -2005,15 +2092,41 @@ static int wk_busy(void) {
     return n;
 }
 
-static int wk_room(void) {
+/* kB a running worker's porter may still take: a whole peak before it starts, none once it ended. */
+static long wk_grow(const lp_worker *w) {
+    char p[MAX_PATH], buf[2048], *s;
+    long kb = WK_PORTER_MB * 1024L;
+    snprintf(p, sizeof(p), "%s/porter.pid", w->dir);
+    if (read_file(p, buf, 16) <= 0) return kb;
+    snprintf(p, sizeof(p), "/proc/%d/status", atoi(buf));
+    if (read_file(p, buf, sizeof(buf)) <= 0) return 0;
+    if ((s = strstr(buf, "VmRSS:"))) kb -= atol(s + 6);
+    return kb > 0 ? kb : 0;
+}
+
+/* Room for one more port of a target this size: memory for its porter and what the running ones may still take,
+ * /data for its temp files and theirs (about 4x a target, an estimate). */
+static int wk_room(long long size, int say) {
     char buf[2048], *p;
-    long kb = 0, v;
-    if (read_file("/proc/meminfo", buf, sizeof(buf)) <= 0) return 1;
-    if ((p = strstr(buf, "MemFree:")) && sscanf(p + 8, "%ld", &v) == 1) kb += v;
-    if ((p = strstr(buf, "\nCached:")) && sscanf(p + 8, "%ld", &v) == 1) kb += v;
-    if (kb >= WK_MEM_MB * 1024L) return 1;
-    log_msg("livepatch: one port at a time (%ld MB free)", kb / 1024);
+    long kb = 0, need = WK_MEM_MB * 1024L;
+    long long disk = DATA_FLOOR + 4 * size;
+    int i;
+    for (i = 0; i < LP_WORKERS; i++)
+        if (wk[i].pid > 0) {
+            need += wk_grow(&wk[i]);
+            disk += 4 * wk[i].size;
+        }
+    if (read_file("/proc/meminfo", buf, sizeof(buf)) <= 0) kb = need;
+    if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
+    if ((p = strstr(buf, "\nCached:"))) kb += atol(p + 8);
+    if (kb >= need && data_free() >= disk) return 1;
+    if (say) log_msg("livepatch: one port at a time (%ld MB free, %lld MB on /data)", kb / 1024, data_free() / MB);
     return 0;
+}
+
+static void wk_restat(void) { /* each running worker's status line shows again when it is next read */
+    int i;
+    for (i = 0; i < LP_WORKERS; i++) wk[i].st[0] = 0;
 }
 
 /* The job's bar: finished bytes plus each running target's share of its own bar. The status line follows the
@@ -2037,14 +2150,23 @@ static void wk_show(long long fin, long long total) {
     if (total > 0) ui_bar(100.0 * sum / total);
 }
 
-/* Ports one target in a worker; ch is copied for wk_done. */
+static void wk_die(int sig) {
+    (void)sig;
+    kill(0, SIGKILL); /* the worker's group: it, its porter, tools and dexopt */
+}
+
+/* Ports one target in a worker; ch is copied for wk_done. Its log is in logs/ until it ends, so an interruption keeps
+ * it; what it prints waits in its dir. */
 static int wk_start(int slot, int ti, const char *id, const char *t, const char *stockp, int is_new, const lp_step *ch,
                     int n, const char *smd5, int mode, const char *out, long long size, int pi) {
     lp_worker *w = &wk[slot];
     char path[MAX_PATH], detail[400] = "";
-    pid_t pid;
+    pid_t pid, job = getpid();
+    int fd;
     snprintf(w->dir, sizeof(w->dir), "%s/t%d", LP_TMP, ti);
+    snprintf(w->log, sizeof(w->log), "%s/livepatch-%s.t%d.log", NEMESIS_LOGS, id, ti);
     rm_rf(w->dir);
+    unlink(w->log);
     if (mkdir_p(w->dir, 0700) != 0) return -1;
     w->st[0] = 0;
     w->pi = pi;
@@ -2057,12 +2179,20 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
     if (pid == 0) {
         int rc;
         setpgid(0, 0); /* its porter and dexopt go with it when another target fails */
+        signal(SIGTERM, wk_die);
+        prctl(PR_SET_PDEATHSIG, SIGTERM); /* and when the job dies (a shell's Ctrl-C) */
+        if (getppid() != job) _exit(1);
+        snprintf(path, sizeof(path), "%s/err", w->dir);
+        if ((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
+            dup2(fd, 2);
+            close(fd);
+        }
         snprintf(ui_dir, sizeof(ui_dir), "%s", w->dir);
         snprintf(wtmp, sizeof(wtmp), "%s", w->dir);
         ui_pct = -1;
         ui_fixed = mode == MODE_UNINSTALL;
-        snprintf(path, sizeof(path), "%s/log", w->dir);
-        rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, path, 0, 100, detail,
+        if (ui_fixed) ui_text("Re-porting ", ch[n - 1].kind == 2 ? ch[n - 1].app : base_of(t), "");
+        rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, w->log, 0, 100, detail,
                           sizeof(detail));
         porter_stop();
         snprintf(path, sizeof(path), "%s/detail", w->dir);
@@ -2074,8 +2204,9 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
     return 0;
 }
 
-/* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported. */
-static int wk_wait(long long fin, long long total, int *ok) {
+/* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported. room >= 0: -1 once a
+ * target of that size has room beside the running ones. */
+static int wk_wait(long long fin, long long total, int *ok, long long room) {
     for (;;) {
         int i, st;
         for (i = 0; i < LP_WORKERS; i++) {
@@ -2084,35 +2215,66 @@ static int wk_wait(long long fin, long long total, int *ok) {
             while ((r = waitpid(wk[i].pid, &st, WNOHANG)) < 0 && errno == EINTR) {}
             if (r == 0) continue;
             *ok = r > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+            if (r > 0 && WIFSIGNALED(st)) { /* it could not say why, nor stop its porter */
+                char p[MAX_PATH], line[MAX_PATH + 40];
+                kill(-wk[i].pid, SIGKILL);
+                snprintf(p, sizeof(p), "%s/err", wk[i].dir);
+                snprintf(line, sizeof(line), "%s: port stopped (signal %d)\n", plan[wk[i].pi].target, WTERMSIG(st));
+                append_file(p, line);
+            }
             return i;
         }
+        if (room >= 0 && wk_room(room, 0)) return -1;
         wk_show(fin, total);
         usleep(200000);
     }
 }
 
-/* A worker's log goes into the job's whole, one target's lines together. */
-static void log_take(const char *from, const char *to) {
+/* Appends file from to fd out and removes it. */
+static void log_take(const char *from, int out) {
     char buf[8192];
-    int in = open(from, O_RDONLY), out;
+    int in = open(from, O_RDONLY);
     ssize_t r;
     if (in < 0) return;
-    if ((out = open(to, O_WRONLY | O_CREAT | O_APPEND, 0644)) >= 0) {
-        while ((r = read(in, buf, sizeof(buf))) > 0)
-            if (write(out, buf, r) != r) break;
-        close(out);
-    }
+    while (out >= 0 && (r = read(in, buf, sizeof(buf))) > 0)
+        if (write(out, buf, r) != r) break;
     close(in);
+    unlink(from);
 }
 
+/* The logs of workers an interruption cut short go into the job's log, before it runs again or is discarded. */
+static void log_leftovers(const char *id, const char *logf) {
+    char pre[MAX_ID + 16], p[MAX_PATH];
+    struct dirent *e;
+    DIR *d = opendir(NEMESIS_LOGS);
+    int fd = -1, l = snprintf(pre, sizeof(pre), "livepatch-%s.t", id);
+    size_t n;
+    while (d && (e = readdir(d))) {
+        if (strncmp(e->d_name, pre, l)) continue;
+        n = strspn(e->d_name + l, "0123456789");
+        if (!n || strcmp(e->d_name + l + n, ".log")) continue;
+        if (fd < 0 && (fd = open(logf, O_WRONLY | O_CREAT | O_APPEND, 0644)) < 0) break;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, e->d_name);
+        log_take(p, fd);
+    }
+    if (fd >= 0) close(fd);
+    if (d) closedir(d);
+}
+
+/* A worker's log goes into the job's whole, one target's lines together, and what it printed into the job's
+ * output. */
 static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
     char path[MAX_PATH];
-    snprintf(path, sizeof(path), "%s/log", w->dir);
-    log_take(path, logf);
+    int fd = open(logf, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    log_take(w->log, fd);
+    if (fd >= 0) close(fd);
+    snprintf(path, sizeof(path), "%s/err", w->dir);
+    log_take(path, 2);
     snprintf(path, sizeof(path), "%s/detail", w->dir);
     if (detail && read_file(path, detail, dcap) < 0) detail[0] = 0;
     rm_rf(w->dir);
     w->pid = 0;
+    wk_restat();
 }
 
 /* A worker ended: the plan says how its target went. -1 stops the job. */
@@ -2121,35 +2283,42 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf,
     lp_plan *l = &plan[w->pi];
     char detail[400] = "";
     int k;
-    wk_end(w, logf, detail, sizeof(detail));
     *fin += w->size;
+    if (!ok && mode != MODE_UNINSTALL) {
+        snprintf(l->state, sizeof(l->state), "failed");
+        plan_save(id);
+        w->pid = -1; /* wk_kill ends it after the rest: its error is the job's last line */
+        return -1;
+    }
+    wk_end(w, logf, detail, sizeof(detail));
     if (ok) {
         for (k = 0; detail[k]; k++)
             if (detail[k] == '\t' || detail[k] == '\n') detail[k] = ' ';
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
         snprintf(l->state, sizeof(l->state), "done");
-    } else if (mode == MODE_UNINSTALL) {
+    } else {
         /* the rest of the chain does not build on stock: stock is mounted, the package is marked */
         for (k = 0; k < w->n; k++) status_set(w->ch[k].dir, l->target, "failed", "rest of the chain failed on stock");
         fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
         snprintf(l->nkey, sizeof(l->nkey), "-");
         snprintf(l->state, sizeof(l->state), "done");
         snprintf(l->detail, sizeof(l->detail), "failed on %s", l->target);
-    } else
-        snprintf(l->state, sizeof(l->state), "failed");
+    }
     plan_save(id);
-    return ok || mode == MODE_UNINSTALL ? 0 : -1;
+    return 0;
 }
 
-/* Another target fails: the workers still running stop, porter and all. */
+/* Another target failed: the workers still running stop, porter and all, then the failed one ends. */
 static void wk_kill(const char *logf) {
     int i;
-    for (i = 0; i < LP_WORKERS; i++) {
-        if (wk[i].pid <= 0) continue;
-        kill(-wk[i].pid, SIGKILL);
-        waitpid(wk[i].pid, NULL, 0);
-        wk_end(&wk[i], logf, NULL, 0);
-    }
+    for (i = 0; i < LP_WORKERS; i++)
+        if (wk[i].pid > 0) {
+            kill(-wk[i].pid, SIGKILL);
+            waitpid(wk[i].pid, NULL, 0);
+            wk_end(&wk[i], logf, NULL, 0);
+        }
+    for (i = 0; i < LP_WORKERS; i++)
+        if (wk[i].pid < 0) wk_end(&wk[i], logf, NULL, 0);
 }
 
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
@@ -2175,6 +2344,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     lp_tmp_wipe();
     cache_sweep();
     job_log(id, logf, sizeof(logf));
+    log_leftovers(id, logf);
     mkdir_p(wdir, 0700);
     ui_pct = -1;
     pkg_label(id, lbl, sizeof(lbl));
@@ -2279,7 +2449,12 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
         if (mode != MODE_REPAIR) {
             char hit[MAX_PATH], dir[MAX_PATH];
+            size_t tl = strlen(t);
             cpath("out", nkey, hit, sizeof(hit));
+            if (is_file(hit) && tl > 5 && !strcmp(t + tl - 5, ".odex") && !dex_whole(hit, nch[nn - 1].kind == 2)) {
+                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
+                cache_forget("out", nkey);
+            }
             if (is_file(hit) && cache_touch("out", nkey)) {
                 const char *app = nch[nn - 1].kind == 2 ? nch[nn - 1].app : base_of(t);
                 parent_of(wo, dir, sizeof(dir));
@@ -2287,6 +2462,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 unlink(wo);
                 if (link(hit, wo) == 0 || copy_file(hit, wo, 0) == 0) {
                     ui_app(app, "from cache");
+                    wk_restat();
                     log_msg("livepatch: %s from cache", t);
                     snprintf(l->detail, sizeof(l->detail), "from cache");
                     snprintf(l->state, sizeof(l->state), "done");
@@ -2297,15 +2473,13 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
         if (mode == MODE_UNINSTALL) {
             char st[300];
-            const lp_step *top = &nch[nn - 1];
-            ui_text("Re-porting ", top->kind == 2 ? top->app : base_of(t), "");
             for (k = 0; k < nn; k++) {
                 snprintf(st, sizeof(st), "removing %s: re-porting %s on %s", lbl, nch[k].name, t);
                 status_set(nch[k].dir, t, st, NULL);
             }
         }
-        while (wk_busy() >= nw || (wk_busy() && !wk_room())) {
-            s = wk_wait(fin, total, &ok);
+        while (wk_busy() >= nw || (wk_busy() && !wk_room(tg[i].size, 1))) {
+            if ((s = wk_wait(fin, total, &ok, wk_busy() < nw ? tg[i].size : -1)) < 0) break; /* room now */
             if (wk_done(s, ok, mode, id, logf, &fin) != 0) {
                 rc = 1;
                 goto out;
@@ -2326,12 +2500,13 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         wk_show(fin, total);
     }
     while (wk_busy()) {
-        s = wk_wait(fin, total, &ok);
+        s = wk_wait(fin, total, &ok, -1);
         if (wk_done(s, ok, mode, id, logf, &fin) != 0) {
             rc = 1;
             goto out;
         }
     }
+    wk_show(fin, total);
 out:
     wk_kill(logf);
     lower_off();
@@ -2456,6 +2631,8 @@ void lp_discard(const char *id) {
         if (!strcmp(plan[i].state, "done") && strcmp(plan[i].nkey, "-") && is_file(wo))
             cache_add("out", wo, plan[i].nkey, plan[i].nver, 1);
     }
+    job_log(id, p, sizeof(p));
+    log_leftovers(id, p);
     snprintf(p, sizeof(p), "%s/%s", LP_WORK, id);
     rm_rf(p);
     lp_tmp_wipe();
