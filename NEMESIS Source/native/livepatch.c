@@ -176,6 +176,7 @@ static void lp_dirs(void) {
     mkdir_p(LP_CACHE "/out", 0700);
     mkdir_p(LP_CACHE "/deodex", 0700);
     mkdir_p(LP_CACHE "/names", 0700);
+    mkdir_p(LP_CACHE "/dex", 0700);
     mkdir_p(LP_ENGINE, 0700);
 }
 
@@ -658,7 +659,9 @@ int lp_damaged_take(char *buf, size_t cap) {
 
 void lp_damaged_clear(void) { unlink(LP_DAMAGED); }
 
-/* ---- cache: cache/index "kind name bytes last-hit over" ---- */
+/* ---- cache: cache/index "kind name bytes last-hit over" ----
+ * out: a chain's output, by chain key; dex: a dex step's plain dex, by the key of the chain up to it (the step
+ * above starts there); deodex, names: the porter's. */
 
 typedef struct { char kind[8], name[160], ver[16]; long long bytes; long hit; } cent;
 #define CMAX 512
@@ -713,10 +716,10 @@ static void idx_drop(int i) {
 
 /* Files without an index line are orphans (a write cut before its index line). */
 static void cache_sweep(void) {
-    static const char *const kinds[] = {"out", "deodex", "names"};
+    static const char *const kinds[] = {"out", "deodex", "names", "dex"};
     int k;
     idx_load();
-    for (k = 0; k < 3; k++) {
+    for (k = 0; k < 4; k++) {
         char dir[MAX_PATH], p[MAX_PATH];
         DIR *d;
         struct dirent *e;
@@ -740,7 +743,9 @@ static void cache_evict(void) {
     int i, old;
     engine_ver(ev, sizeof(ev));
     for (i = cn - 1; i >= 0; i--)
-        if (!strcmp(cidx[i].kind, "out") && strcmp(cidx[i].ver, "-") && strcmp(cidx[i].ver, ev)) idx_drop(i);
+        if ((!strcmp(cidx[i].kind, "out") || !strcmp(cidx[i].kind, "dex")) && strcmp(cidx[i].ver, "-") &&
+            strcmp(cidx[i].ver, ev))
+            idx_drop(i);
     for (;;) {
         names = rest = 0;
         for (i = 0; i < cn; i++) *(strcmp(cidx[i].kind, "names") ? &rest : &names) += cidx[i].bytes;
@@ -1256,16 +1261,22 @@ int lp_wrapper_remove(void) {
 
 /* ---- engine=dex ---- */
 
-/* The SHA-1 signature of the dex inside an odex ("dey\n" header, dex offset at 8), as hex. */
-static int odex_sig(const char *path, char out[41]) {
+/* The SHA-1 signature of the dex inside an odex ("dey\n" header, dex offset at 8), as hex.
+ * plain: a plain dex is taken too (the output of the dex step below, see build_target). */
+static int dex_sig(const char *path, char out[41], int plain) {
     unsigned char h[40], d[32];
     unsigned off;
     int fd = open(path, O_RDONLY), i, ok = -1;
     if (fd < 0) return -1;
-    if (read(fd, h, sizeof(h)) == (ssize_t)sizeof(h) && !memcmp(h, "dey\n", 4)) {
-        off = h[8] | h[9] << 8 | h[10] << 16 | (unsigned)h[11] << 24;
-        if (lseek(fd, off, SEEK_SET) == (off_t)off && read(fd, d, sizeof(d)) == (ssize_t)sizeof(d) &&
-            !memcmp(d, "dex\n", 4)) {
+    if (read(fd, h, sizeof(h)) == (ssize_t)sizeof(h)) {
+        d[0] = 0;
+        if (plain && !memcmp(h, "dex\n", 4)) {
+            memcpy(d, h, sizeof(d));
+        } else if (!memcmp(h, "dey\n", 4)) {
+            off = h[8] | h[9] << 8 | h[10] << 16 | (unsigned)h[11] << 24;
+            if (lseek(fd, off, SEEK_SET) != (off_t)off || read(fd, d, sizeof(d)) != (ssize_t)sizeof(d)) d[0] = 0;
+        }
+        if (!memcmp(d, "dex\n", 4)) {
             for (i = 0; i < 20; i++) snprintf(out + 2 * i, 3, "%02x", d[12 + i]);
             ok = 0;
         }
@@ -1274,42 +1285,30 @@ static int odex_sig(const char *path, char out[41]) {
     return ok;
 }
 
+static int odex_sig(const char *path, char out[41]) { return dex_sig(path, out, 0); }
+
 static void put16(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; }
 static void put32(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 static unsigned get32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 
-/* dz ("NDZ1", crc32, size, csize, raw deflate) -> a zip holding classes.dex, stored, for dexopt. */
-static int dz_to_zip(const char *dz, const char *zip) {
+/* A plain dex (the porter's output) -> a zip holding it as classes.dex, stored, for dexopt. */
+static int dex_to_zip(const char *dexp, const char *zip) {
     struct stat st;
-    unsigned char *in = NULL, *dex = NULL, lh[30], cd[46], eo[22];
-    unsigned crc, size, csize;
-    z_stream z;
+    unsigned char *dex = NULL, lh[30], cd[46], eo[22];
+    unsigned crc, size;
     FILE *f = NULL;
     int fd, r = -1;
     static const char NAME[] = "classes.dex";
-    if (stat(dz, &st) != 0 || st.st_size < 16 || !(in = malloc(st.st_size))) goto out;
-    if ((fd = open(dz, O_RDONLY)) < 0) goto out;
-    if (read(fd, in, st.st_size) != st.st_size) {
+    if (stat(dexp, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || !(dex = malloc(st.st_size))) goto out;
+    if ((fd = open(dexp, O_RDONLY)) < 0) goto out;
+    if (read(fd, dex, st.st_size) != st.st_size) {
         close(fd);
         goto out;
     }
     close(fd);
-    crc = get32(in + 4);
-    size = get32(in + 8);
-    csize = get32(in + 12);
-    if (memcmp(in, "NDZ1", 4) || csize != (unsigned)st.st_size - 16 || size > 64u << 20 || !(dex = malloc(size ? size : 1))) goto out;
-    memset(&z, 0, sizeof(z));
-    if (inflateInit2(&z, -15) != Z_OK) goto out;
-    z.next_in = in + 16;
-    z.avail_in = csize;
-    z.next_out = dex;
-    z.avail_out = size;
-    if (inflate(&z, Z_FINISH) != Z_STREAM_END || z.total_out != size) {
-        inflateEnd(&z);
-        goto out;
-    }
-    inflateEnd(&z);
-    if (crc32(0, dex, size) != crc) goto out;
+    size = (unsigned)st.st_size;
+    if (memcmp(dex, "dex\n", 4) || get32(dex + 32) != size) goto out;
+    crc = crc32(0, dex, size);
     memset(lh, 0, sizeof(lh));
     put32(lh, 0x04034b50); put16(lh + 4, 10); put16(lh + 12, 0x21);
     put32(lh + 14, crc); put32(lh + 18, size); put32(lh + 22, size); put16(lh + 26, sizeof(NAME) - 1);
@@ -1325,7 +1324,6 @@ static int dz_to_zip(const char *dz, const char *zip) {
         r = 0;
     if (fclose(f) != 0) r = -1;
 out:
-    free(in);
     free(dex);
     if (r) unlink(zip);
     return r;
@@ -1431,24 +1429,24 @@ dead:
     return -1;
 }
 
-/* One dex step: in (odex) -> out (odex), always ported on the unit (no per-build outputs ship).
- * The apk stays stock. */
-static int dex_step(const char *id, const lp_step *ch, int k, int n, const char *target, const char *stockp,
-                    const char *in, const char *out, const char *logf, double base, double span, char *detail, size_t dcap) {
+/* One dex step: in (an odex, or the plain dex of the dex step below) -> dexp, the plain dex, and when odex is set
+ * that dex optimized into odex. Always ported on the unit (no per-build outputs ship). The apk stays stock. */
+static int dex_step(const char *id, const lp_step *ch, int k, const char *target, const char *stockp, const char *in,
+                    const char *dexp, const char *odex, const char *logf, double base, double span, char *detail,
+                    size_t dcap) {
     const lp_step *s = &ch[k];
-    char sig[41], dz[MAX_PATH], zip[MAX_PATH], apk[MAX_PATH], cmd[4 * MAX_PATH + 600], req[16 * MAX_PATH + 600], res[600];
+    char sig[41], zip[MAX_PATH], apk[MAX_PATH], cmd[4 * MAX_PATH + 600], req[16 * MAX_PATH + 600], res[600];
     size_t tl = strlen(target);
     int rc;
-    if (tl < 6 || strcmp(target + tl - 5, ".odex") || odex_sig(in, sig) != 0) {
+    if (tl < 6 || strcmp(target + tl - 5, ".odex") || dex_sig(in, sig, k > 0) != 0) {
         fprintf(stderr, "%s: engine=dex needs an odex target\n", s->app);
         return -1;
     }
-    (void)n;
     {
         char below[4 * MAX_NAME] = "-", bdir[MAX_PATH] = "-", uov[MAX_PATH], tpl[MAX_PATH], bpk[4 * MAX_PATH] = "-";
         int j;
         snprintf(apk, sizeof(apk), "%.*s.apk", (int)(tl - 5), target);
-        snprintf(dz, sizeof(dz), "%s/%s.dz", LP_TMP, s->app);
+        unlink(dexp);
         if (k > 0) { /* every package below, nearest first: a conflict may come from any of them */
             size_t bl = 0, pl = 0;
             for (j = k - 1; j >= 0 && bl < sizeof(below) - 1 && pl < sizeof(bpk) - 1; j--) {
@@ -1464,8 +1462,8 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
         ui_app(s->app, "reading stock");
         log_msg("livepatch: %s: porting (dex %s)", s->app, sig);
         snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.2f\t%.2f\t%s/porter-%s-%s.json\t%s\t%s\n",
-                 s->app, s->path, stockp, in, apk, dz, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov, bpk);
-        if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dz)) {
+                 s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, base, span, NEMESIS_LOGS, id, s->app, uov, bpk);
+        if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
@@ -1481,20 +1479,21 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
         }
         ui_pct = ui_pct > (int)(base + span * 0.995) ? ui_pct : (int)(base + span * 0.995);
     }
+    if (!odex) return 0; /* the dex step above reads the plain dex */
     ui_app(s->app, "optimizing");
     snprintf(zip, sizeof(zip), "%s/%s.zip", LP_TMP, s->app);
-    if (dz_to_zip(dz, zip) != 0) {
+    if (dex_to_zip(dexp, zip) != 0) {
         fprintf(stderr, "%s: bad dex payload, see livepatch-%s.log\n", s->app, id);
         return -1;
     }
-    unlink(out);
+    unlink(odex);
     snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
-             boot_cp(), zip, out, logf);
+             boot_cp(), zip, odex, logf);
     rc = run_cmd(cmd);
     unlink(zip);
-    if (rc != 0 || odex_sig(out, sig) != 0) {
+    if (rc != 0 || odex_sig(odex, sig) != 0) {
         fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", s->app, id);
-        unlink(out);
+        unlink(odex);
         return -1;
     }
     return 0;
@@ -1515,17 +1514,43 @@ static void log_reason(const char *logf, long off, char *out, size_t cap) {
     fclose(f);
 }
 
+/* The longest cached prefix of the chain that a dex step follows, linked to LP_TMP/base: the packages below are not
+ * ported again. Returns its length, 0 for none. */
+static int cached_prefix(const lp_step *ch, int n, const char *smd5, char *cur, size_t cap) {
+    char key[80], ver[16], hit[MAX_PATH];
+    int k, t;
+    for (k = n - 1; k > 0; k--) {
+        if (ch[k].kind != 2) continue;
+        chain_key(ch, k, smd5, key, sizeof(key), ver, sizeof(ver));
+        for (t = ch[k - 1].kind == 2 ? 0 : 1; t < 2; t++) { /* a plain dex, else the odex output */
+            const char *kind = t ? "out" : "dex";
+            cpath(kind, key, hit, sizeof(hit));
+            if (!is_file(hit) || !cache_touch(kind, key)) continue;
+            snprintf(cur, cap, "%s/base", LP_TMP);
+            unlink(cur);
+            if (link(hit, cur) == 0 || copy_file(hit, cur, 0600) == 0) return k;
+        }
+    }
+    return 0;
+}
+
 static int build_target(const char *id, const char *target, const char *stockp, int is_new, const lp_step *ch, int n,
-                        const char *out, const char *logf, double base, double span, char *detail, size_t dcap) {
-    char cur[MAX_PATH], nxt[MAX_PATH], dir[MAX_PATH], cmd[3 * MAX_PATH + 400];
+                        const char *smd5, int reuse, const char *out, const char *logf, double base, double span,
+                        char *detail, size_t dcap) {
+    char cur[MAX_PATH], nxt[MAX_PATH], dx[MAX_PATH], dir[MAX_PATH], cmd[3 * MAX_PATH + 400];
     const char *name = base_of(target);
     struct stat st;
     mode_t mode = 0644;
-    int k, rc, own = 0;
+    int k, k0 = 0, rc, own = 0;
     long off;
     snprintf(cur, sizeof(cur), "%s", is_new ? "" : stockp);
     if (!is_new && stat(stockp, &st) == 0) mode = st.st_mode & 0777;
-    for (k = 0; k < n; k++) {
+    if (is_new && ch[0].kind == 0 && stat(ch[0].path, &st) == 0) mode = (st.st_mode & 0777) | 0444;
+    if (reuse && (k0 = cached_prefix(ch, n, smd5, cur, sizeof(cur))) > 0) {
+        log_msg("livepatch: %s: %d of %d steps from cache", target, k0, n);
+        ui_bar(base + span * k0 / n);
+    }
+    for (k = k0; k < n; k++) {
         const lp_step *s = &ch[k];
         double b = base + span * k / n, sp = span / n;
         snprintf(nxt, sizeof(nxt), "%s/step%d", LP_TMP, k);
@@ -1561,8 +1586,15 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             snprintf(cur, sizeof(cur), "%s", nxt);
             own = 1;
         } else {
-            if (dex_step(id, ch, k, n, target, stockp, cur, nxt, logf, b, sp, detail, dcap) != 0) return -1;
-            snprintf(cur, sizeof(cur), "%s", nxt);
+            /* a dex step above takes the plain dex: only the last one is optimized */
+            int opt = k == n - 1 || ch[k + 1].kind != 2;
+            char key[80], ver[16];
+            snprintf(dx, sizeof(dx), "%s/step%d.dex", LP_TMP, k);
+            if (dex_step(id, ch, k, target, stockp, cur, dx, opt ? nxt : NULL, logf, b, sp, detail, dcap) != 0)
+                return -1;
+            chain_key(ch, k + 1, smd5, key, sizeof(key), ver, sizeof(ver));
+            cache_add("dex", dx, key, ver, 0);
+            snprintf(cur, sizeof(cur), "%s", opt ? nxt : dx);
             own = 1;
         }
         ui_bar(b + sp);
@@ -1902,6 +1934,7 @@ static void job_log(const char *id, char *out, size_t cap) {
 
 enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 
+
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt, no cache. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode) {
@@ -2055,8 +2088,8 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 status_set(nch[k].dir, t, st, NULL);
             }
         }
-        if (build_target(id, t, is_new ? "" : (stock_view(t, sv, sizeof(sv)), sv), is_new, nch, nn, wo, logf, base, span,
-                         detail, sizeof(detail)) != 0) {
+        if (build_target(id, t, is_new ? "" : (stock_view(t, sv, sizeof(sv)), sv), is_new, nch, nn, smd5,
+                         mode != MODE_REPAIR, wo, logf, base, span, detail, sizeof(detail)) != 0) {
             ui_fixed = 0;
             if (mode == MODE_UNINSTALL) {
                 /* the rest of the chain does not build on stock: stock is mounted, the package is marked */

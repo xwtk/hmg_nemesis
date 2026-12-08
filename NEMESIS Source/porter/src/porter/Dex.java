@@ -149,6 +149,21 @@ final class Dex {
         return dexFile(out);
     }
 
+    /** a plain dex (what a dex step below wrote) as it is, else deodexDex */
+    static DexFile plainOrDeodex(File f, List<String> dirs) throws IOException {
+        byte[] m = new byte[4];
+        java.io.InputStream in = new java.io.FileInputStream(f);
+        try {
+            if (in.read(m) != 4)
+                throw new IOException("short " + f);
+        } finally {
+            in.close();
+        }
+        if (m[0] == 'd' && m[1] == 'e' && m[2] == 'x' && m[3] == '\n')
+            return new DexBackedDexFile(Opcodes.forApi(17), Py.readBytes(f));
+        return deodexDex(f, dirs);
+    }
+
     /**
      * deodexDex through PORTER_DEODEX=<dir>: <stock odex md5>.dex holds the deodexed classes, so a later
      * port of the same stock file skips the analyzer. Entries are only deleted by LivePatch's cache trim.

@@ -65,7 +65,7 @@ for t in ev6_usa neev_can; do
         for e in smali fp; do
             pk=$PK; [ $e = fp ] && pk=$W/fp
             printf 'port\t%s\t%s\t%s\t%s\t%s\t%s\t1\t-\t%s\t0\t100\t%s\n' "$a" "$pk" "$S/app/$a.odex" "$S/app/$a.odex" \
-                "$S/app/$a.apk" "$W/serve_$e.dz" "$W/none" "$W/serve_$e.json" \
+                "$S/app/$a.apk" "$W/serve_$e.dex" "$W/none" "$W/serve_$e.json" \
                 | "$P" serve "$S/framework" 2> /dev/null | grep '^R ' > "$W/serve_$e.reply" || true
         done
         if cmp -s "$W/serve_smali.reply" "$W/serve_fp.reply" && same_report "$W/serve_smali.json" "$W/serve_fp.json"; then

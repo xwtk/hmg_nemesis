@@ -423,7 +423,8 @@ public final class Main {
     }
 
     /**
-     * request: port app pack stockOdex inputOdex apk outDz pos belowNames belowDir base span report [userOverrides [belowPacks]]
+     * request: port app pack stockOdex input apk outDex pos belowNames belowDir base span report [userOverrides [belowPacks]]
+     * input: stockOdex itself, the plain dex of the dex step below, or an odex. outDex is written as a plain dex.
      * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
      * belowPacks: their packs, in the same order and joined the same way, to find which one changed a method.
      * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
@@ -432,7 +433,7 @@ public final class Main {
     static String serveOne(String[] q, List<String> dirs) throws IOException {
         String app = q[1], below = belowText(q[8]);
         String[] belowNames = q[8].split("\u001f"), belowPacks = q.length > 14 ? q[14].split("\u001f") : new String[0];
-        File pk = new File(q[2]), apk = new File(q[5]), dz = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
+        File pk = new File(q[2]), apk = new File(q[5]), out = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
         int pos = Integer.parseInt(q[7]);
         boolean chain = !q[3].equals(q[4]);
         uiApp = app;
@@ -446,9 +447,9 @@ public final class Main {
         phase(rd, 33, 42);
         Map<String, String> S = Dex.text(sdeo), tgt = S;
         org.jf.dexlib2.iface.DexFile deo = sdeo;
-        if (chain) { // shortcut: the input (the output below us) is deodexed uncached and holds the bar at 42; cache it if chains get common
+        if (chain) { // the output below us: the plain dex of the dex step below, else an odex, deodexed uncached
             sdeo = null;
-            deo = Dex.deodexDex(new File(q[4]), dirs);
+            deo = Dex.plainOrDeodex(new File(q[4]), dirs);
             tgt = Dex.text(deo);
         }
         long ta = System.currentTimeMillis();
@@ -582,9 +583,9 @@ public final class Main {
         }
         if (ok) {
             phase("building", 64.5, 99.5);
-            File tmp = new File(dz.getPath() + ".tmp");
-            Py.writeBytes(tmp, Dz.make(Dex.assembleOver(deo, tgt, r.files, 18)));
-            if (!tmp.renameTo(dz))
+            File tmp = new File(out.getPath() + ".tmp");
+            Py.writeBytes(tmp, Dex.assembleOver(deo, tgt, r.files, 18)); // plain: LivePatch optimizes it, or the next step reads it
+            if (!tmp.renameTo(out))
                 throw new IOException("rename " + tmp);
             for (String x : renamed)
                 proto("N " + x);

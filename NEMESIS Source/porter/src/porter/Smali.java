@@ -119,10 +119,12 @@ final class Smali {
         final String path; // tree-relative, e.g. com/a/B.smali
         final List<Seg> segs = new ArrayList<Seg>();
         final String name, sup;
+        final String src; // the text parsed: text() until the segments are edited
         private Map<String, List<String>> methods, fields, all;
 
         Cls(String path, String text) {
             this.path = path;
+            this.src = text;
             List<String> lines = Arrays.asList(text.split("\n", -1));
             int i = 0;
             while (i < lines.size()) {

@@ -506,8 +506,8 @@ final class Fp {
         for (String k : new String[] {"merged", "overridden", "taken", "added", "new_classes"})
             r.report.put(k, 0);
         r.report.put("conflicts", r.conflicts);
-        for (Smali.Cls c : T.values())
-            r.files.put(c.path, c.text());
+        for (Smali.Cls c : T.values()) // nothing is edited yet: each class's own text
+            r.files.put(c.path, c.src);
         names.asup = Port.supers(FA);
         names.tsup = Port.supers(T);
         for (DCls dc : d.classes) { // a new inner class follows its outer class's target name
