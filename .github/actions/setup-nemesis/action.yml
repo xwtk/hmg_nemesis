@@ -16,7 +16,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends smali mksh p7zip-full binutils zip > /dev/null
+        sudo apt-get install -y -qq --no-install-recommends smali libstringtemplate-java mksh p7zip-full binutils zip > /dev/null
         for j in smali baksmali dexlib2 smali-util antlr3-runtime stringtemplate; do
           test -f "/usr/share/java/$j.jar" || { echo "::error::/usr/share/java/$j.jar missing"; ls /usr/share/java; exit 1; }
         done
