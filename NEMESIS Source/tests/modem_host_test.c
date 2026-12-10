@@ -1,0 +1,124 @@
+/*
+ * Host test for native/modem.c against tests/fake_iptables.py. Host only: the 260507 lab's kernel
+ * has no netfilter. Run tests/modem_host_test.sh, which sets the paths below to a temp dir.
+ */
+#include "../native/modem.c"
+
+#include <stdarg.h>
+
+static char dir[512];
+static int fails;
+
+int read_file(const char *path, char *buf, size_t cap) {
+    FILE *f = fopen(path, "rb");
+    size_t n;
+    buf[0] = 0;
+    if (!f) return -1;
+    n = fread(buf, 1, cap - 1, f);
+    buf[n] = 0;
+    fclose(f);
+    return (int)n;
+}
+
+int run_cmd(const char *cmd) {
+    int st = system(cmd);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
+int run_cmd_capture(const char *cmd, char *out, size_t cap) {
+    FILE *p = popen(cmd, "r");
+    size_t n = 0;
+    out[0] = 0;
+    if (!p) return -1;
+    n = fread(out, 1, cap - 1, p);
+    out[n] = 0;
+    return pclose(p);
+}
+
+int log_msg(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fputs("  log: ", stdout);
+    vprintf(fmt, ap);
+    putchar('\n');
+    va_end(ap);
+    return 0;
+}
+
+void pkg_android_apps(char *out, size_t cap) {
+    char p[600];
+    snprintf(p, sizeof(p), "%s/apps", dir);
+    read_file(p, out, cap);
+}
+
+static void put(const char *name, const char *text) {
+    char p[600];
+    FILE *f;
+    snprintf(p, sizeof(p), "%s/%s", dir, name);
+    f = fopen(p, "w");
+    fputs(text, f);
+    fclose(f);
+}
+
+static const char *dump(int v6, const char *chain) {
+    static char out[8192];
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "%s -S %s 2>/dev/null", ipt_bin[v6], chain);
+    run_cmd_capture(cmd, out, sizeof(out));
+    return out;
+}
+
+static void check(int ok, const char *what) {
+    printf("%s: %s\n", ok ? "OK" : "FAIL", what);
+    if (!ok) fails++;
+}
+
+int main(void) {
+    snprintf(dir, sizeof(dir), "%s", getenv("W"));
+    put("packages.list", "com.a 10050 0 /data/data/com.a default 3003\n"
+                         "com.nemesis.manager 10209 0 /data/data/com.nemesis.manager default 3003\n"
+                         "com.sys 1000 0 /data/data/com.sys platform none\n");
+    put("apps", "com.a\ncom.sys\ncom.missing\ncom.a\n");
+
+    modem_tick();
+    check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL, "modem off: OUTPUT jumps to NEM_MODEM");
+    check(strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o rmnet+ -j NEM_MODEM_APPS") != NULL
+              && strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o ppp+ -j NEM_MODEM_APPS") != NULL,
+          "the modem's interfaces lead to the app rules");
+    check(!strcmp(dump(0, "NEM_MODEM_APPS"), "-N NEM_MODEM_APPS\n"
+                                              "-A NEM_MODEM_APPS -m owner --uid-owner 10050 -j REJECT\n"
+                                              "-A NEM_MODEM_APPS -m owner --uid-owner 10209 -j REJECT\n"),
+          "a package's app and the Manager, once each; no system uid, no unknown app");
+    check(strstr(dump(1, "NEM_MODEM_APPS"), "--uid-owner 10050") != NULL, "the same for IPv6");
+
+    {
+        char cmd[700];
+        snprintf(cmd, sizeof(cmd), "%s -D OUTPUT -j NEM_MODEM", ipt_bin[0]);
+        run_cmd(cmd);
+    }
+    modem_tick();
+    check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL, "a jump the stock firewall took out comes back");
+
+    put("apps", "");
+    modem_tick();
+    check(!strcmp(dump(0, "NEM_MODEM_APPS"), "-N NEM_MODEM_APPS\n"
+                                              "-A NEM_MODEM_APPS -m owner --uid-owner 10209 -j REJECT\n"),
+          "package uninstalled: only the Manager is left");
+
+    put("network.xml", "<map>\n    <boolean name=\"use_telematics\" value=\"true\" />\n</map>\n");
+    modem_tick();
+    check(!dump(0, "NEM_MODEM")[0] && !dump(0, "NEM_MODEM_APPS")[0] && !strstr(dump(0, "OUTPUT"), "NEM_MODEM"),
+          "modem on: chains and jump gone");
+    check(!dump(1, "NEM_MODEM")[0], "modem on: IPv6 gone too");
+
+    put("network.xml", "<map>\n    <boolean name=\"use_telematics\" value=\"false\" />\n</map>\n");
+    modem_tick();
+    check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL, "modem off again: rules back");
+
+    if (fails) {
+        printf("FAIL: %d modem checks\n", fails);
+        return 1;
+    }
+    printf("ALL MODEM TESTS PASSED\n");
+    return 0;
+}

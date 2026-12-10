@@ -86,6 +86,10 @@ OR
 
 ## **Changelog**
 
+### 1.17.4
+
+- **Use built-in modem for network services now also covers package apps.** While it is off, the Android apps NEMESIS packages install, and NEMESIS Manager, cannot use the car's modem; Wi-Fi and hotspots work as before. Package services and scripts are not covered yet. See [03 - Debugging Execution Interface](03-Debugging-Execution-Interface.md).
+
 ### 1.17.3
 
 - **A dependency already on its way is not installed twice.** Installing a package whose dependency is still downloading or waiting in the queue from an earlier request no longer adds that dependency again. Store requests go to the install queue in the order they were made, so the dependency installs first.

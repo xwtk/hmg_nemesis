@@ -449,6 +449,7 @@ int cmd_watchdog(void) {
                 if (pid > 0) write_pidfile(SM_PIDFILE, pid);
             }
             android_up_tick();
+            modem_tick();
             su_poll(su_fds, su_n, 2000);
         }
     }
