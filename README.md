@@ -54,15 +54,25 @@ Because of this, we now have 2 methods available for installation, the first met
 | 1 | Download the `nemesis-usb-update-package.7z` asset from the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest) onto your computer. |
 | 2 | Prepare an exFAT or FAT32 formatted blank USB drive. |
 | 3 | Extract (not copy the 7z file) the contents of the downloaded 7z file onto the root of the USB, so the .tar files and such are in the USB, not inside a folder or anywhere else, root means the USB drive itself when you open it (I can't believe I have to clarify this). |
-| 4 | Insert into the car's HU USB port, messages such as "No Supported Files" are expected, wait for up to 15 seconds. |
-| 5 | Remove USB, restart the HU, this can be done by pressing the reset pinhole for example. |
-| 6 | Wait for boot to complete, you may see an Updating screen popup briefly, if so, then the entrypoint has been achieved. Wait for the buttons in the disclaimer screen to become available, then proceed to the home screen. |
-| 7 | **DO NOT OPERATE THE HU**, wait for a few seconds for NEMESIS Installation Interface to popup. |
-| 8 | Proceed with installation. |
+| 4 | Insert into the car's HU USB port, messages such as "No Supported Files" are expected, wait for at least 15 seconds. |
+| 5 | Keep the USB connected, restart the HU, this can be done by pressing the reset pinhole for example. |
+| 6 | Wait for boot to complete, and wait for "No Supported Files" message to appear again, wait for at least 5 seconds. |
+| 7 | Remove the USB and restart the HU. |
+| 8 | Wait for boot to complete, you may see an Updating screen popup briefly, if so, then the entrypoint has been achieved. Wait for the buttons in the disclaimer screen to become available, then proceed to the home screen. |
+| 9 | **DO NOT OPERATE THE HU**, wait for a few seconds for NEMESIS Installation Interface to popup. |
+| 10 | Proceed with installation. |
+
+**Note**
+
+There maybe a case when the install is stuck at Please Wait message, this may happen if the installer fails to automatically reboot your HU, in that case, wait at least 15 seconds after seeing the message, and reboot the HU manually.
 
 ### **If you decide to not proceed with the installation**
 
 If you have mistakenly closed the installer, NEMESIS Installation Interface will popup on every HU boot, you can restart the HU to see it again. Press Decline in the interface to remove the installer and restore the system to factory state.
+
+### How do I know NEMESIS is installed?
+
+Press NAV button three times or swipe down from the top of the screen to reveal the NEMESIS drawer. Or use a USB with a Manager Open command package, check documentation for more information.
 
 ## Updating NEMESIS
 
