@@ -25,7 +25,7 @@ It can also be started from the Actions tab (Release › Run workflow) for an ex
 
 ### Setup (repository admin)
 
-Secrets (Settings › Secrets and variables › Actions, or on the `release` environment):
+Secrets, best as **environment secrets of `release`** (Settings › Environments › release), so only an approved release can read the signing keys; repository secrets work too. If the environment limits deployment branches, allow tags `v*` (a release runs on its tag):
 
 | Secret | Value |
 |--------|-------|
