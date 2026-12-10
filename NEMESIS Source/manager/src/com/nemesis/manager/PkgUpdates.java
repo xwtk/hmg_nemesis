@@ -29,7 +29,8 @@ final class PkgUpdates {
         return rows;
     }
 
-    /** Only packages the catalog shows as newer cost a descriptor request. */
+    /** Only packages the catalog shows as newer cost a descriptor request. A descriptor that
+     *  fails drops that package only: one used to throw away every online update. */
     private static List<StoreList.Entry> onlineRows(Context c) throws Exception {
         Map<String, String> have = StoreList.parseInstalled(Cli.run("pkg-list"));
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
@@ -38,8 +39,12 @@ final class PkgUpdates {
             StoreList.Entry e = rows.get(i);
             String v = have.get(e.id);
             if (v == null || UpdateRule.compare(e.version, v) <= 0) continue;
-            StoreActivity.resolveOnline(c, e);
-            out.add(e);
+            try {
+                StoreActivity.resolveOnline(c, e);
+                out.add(e);
+            } catch (Throwable t) {
+                CrashLog.note("update.log", "package update " + e.id + ": " + t);
+            }
         }
         return out;
     }

@@ -542,8 +542,7 @@ public class StoreActivity extends Activity {
             Icons.set((android.widget.ImageView) v.findViewById(R.id.row_icon), icon);
             v.findViewById(R.id.row_installed_col).setVisibility(e.isInstalled ? View.VISIBLE : View.GONE);
             ((TextView) v.findViewById(R.id.row_installed_ver)).setText(e.installed);
-            boolean newer = e.isInstalled && UpdateRule.compare(e.version, e.installed) > 0;
-            v.findViewById(R.id.row_update_col).setVisibility(newer ? View.VISIBLE : View.GONE);
+            v.findViewById(R.id.row_update_col).setVisibility(StoreList.isUpdate(e) ? View.VISIBLE : View.GONE);
             ((TextView) v.findViewById(R.id.row_update_ver)).setText(e.version);
             int shade = StoreList.shade(e);
             t.setTextColor(shade == StoreList.FULL ? GREEN : shade == StoreList.PARTIAL ? YELLOW

@@ -646,6 +646,39 @@ static int run_named_hook(const ini_file *ini, const char *root, const char *key
     return run_hook_script(ini, script, root, key);
 }
 
+/* After an uninstall (not an update): the package's service logs (the Logs page's rows),
+ * its LivePatch job log and porter reports. Call once id is unregistered. */
+static void remove_pkg_logs(const char *id) {
+    char p[MAX_PATH], pre[MAX_ID + 16];
+    pkg_rec *list = NULL;
+    int n = 0, i;
+    DIR *d;
+    struct dirent *e;
+    snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, id);
+    rm_rf(p);
+    snprintf(p, sizeof(p), "%s/overrides/%s", NEMESIS_LOGS, id);
+    rm_rf(p);
+    snprintf(p, sizeof(p), "%s/livepatch-%s.log", NEMESIS_LOGS, id);
+    unlink(p);
+    /* porter-<id>-<app>.json: "porter-a-" also starts the reports of an installed "a-b" */
+    snprintf(pre, sizeof(pre), "porter-%s-", id);
+    pkg_list_load(&list, &n);
+    d = opendir(NEMESIS_LOGS);
+    while (d && (e = readdir(d)) != NULL) {
+        size_t k = strlen(e->d_name);
+        if (strncmp(e->d_name, pre, strlen(pre)) || k < 5 || strcmp(e->d_name + k - 5, ".json")) continue;
+        for (i = 0; i < n; i++) {
+            size_t l = strlen(list[i].id);
+            if (l > strlen(id) && !strncmp(e->d_name + 7, list[i].id, l) && e->d_name[7 + l] == '-') break;
+        }
+        if (i < n) continue;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, e->d_name);
+        unlink(p);
+    }
+    if (d) closedir(d);
+    free(list);
+}
+
 /* force: carry on when preuninstall or pm uninstall fails. Without it the
  * package stays registered with its files, and its services run again. */
 static int uninstall_tree(const char *id, int allow_locked, int force) {
@@ -707,6 +740,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     rm_rf(root);
     pkg_remove(id);
     lp_finish_remove(id);
+    remove_pkg_logs(id);
     log_msg("uninstalled %s", id);
     return 0;
 }
