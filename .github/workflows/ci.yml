@@ -109,6 +109,9 @@ jobs:
           for f in MD5SUMS NEMESIS.data core/nemesis core/NEMESIS.apk core/porter.jar core/porter.out scripts/migrate.sh scripts/compat.sh; do
             unzip -l "$Z" "$f" > /dev/null || { echo "::error::$f missing from $Z"; exit 1; }
           done
+          if unzip -l "$Z" core/qb_hook.sh > /dev/null 2>&1; then
+            echo "::error::$Z carries core/qb_hook.sh: 1.16 and 1.16.1 units fail that update (--no-qb-hook)"; exit 1
+          fi
           (cd "$(mktemp -d)" && unzip -q "$GITHUB_WORKSPACE/$Z" && md5sum -c MD5SUMS --quiet)
           grep -qx "path=nemesis-update-$VER.zip" dist/NEMESIS.data
 

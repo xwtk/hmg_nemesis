@@ -68,7 +68,8 @@ make -C "$S" packages examples NDK="$NDK"
 end
 
 step "core update zip"
-python3 "$S/tools/make_update_zip.py" -o "$OUT/nemesis-update-$VER.zip"
+# --no-qb-hook as in 04-Install-and-Uninstall.md: 1.16 and 1.16.1 fail an update that rewrites the hook.
+python3 "$S/tools/make_update_zip.py" -o "$OUT/nemesis-update-$VER.zip" --no-qb-hook
 end
 
 step "DSP OTA troubleshooter"

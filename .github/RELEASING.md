@@ -37,6 +37,8 @@ Secrets (Settings › Secrets and variables › Actions, or on the `release` env
 | `NEMESIS_USB_TEMPLATE_B64` | The USB template: `python3 .github/scripts/slim_usb_template.py new_system_package_….tar slim.tar && base64 < slim.tar`. Only the stock scaffold is kept, so it fits in a secret |
 | `NEMESIS_USB_TEMPLATE_URL` (+ `NEMESIS_USB_TEMPLATE_TOKEN`) | Instead of the above: a URL to the template tar, with a bearer token if it is private (for example a release asset of a private repository, by its API URL) |
 
+If the keystore's alias or password is not `nemesis` and the matching secret is missing, jarsigner fails and nothing is released; it never falls back to another key.
+
 Variables (same page, Variables tab):
 
 | Variable | Effect |
