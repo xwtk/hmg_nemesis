@@ -39,7 +39,8 @@ runs:
         SM=$SDK/cmdline-tools/latest/bin/sdkmanager
         PKGS=("platforms;android-30" "platforms;android-34" "build-tools;34.0.0")
         [ "$NDK_HIT" = true ] || PKGS+=("ndk;21.4.7075529")
-        yes | "$SM" --install "${PKGS[@]}" > /dev/null
+        # yes exits on SIGPIPE once sdkmanager is done; that is not a failure.
+        { yes || true; } | "$SM" --install "${PKGS[@]}" > /dev/null
         if [ "$NDK_HIT" != true ]; then
           rm -rf "$NDK_DIR" && cp -a "$SDK/ndk/21.4.7075529" "$NDK_DIR"
         fi
