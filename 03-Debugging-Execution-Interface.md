@@ -149,6 +149,7 @@ nemesis service start|status|stop|list <package-id>/<name>
 nemesis log dump|logcat|dmesg|service <package-id>/<name>
 nemesis livepatch status|safe on|off|repair <id>|discard <id>|selftest
 nemesis prop get <key> | set <key> <value> | del <key>
+nemesis health          # safe=<0-3> (0 packages on, 1 safe mode on, 2 boot loop, 3 framework restarts), last=<id>|<name>, service=<package-id>/<name> per failed service
 nemesis wipe --confirm [--no-reboot]
 nemesis version
 nemesis watchdog | svcmgr | usb-handler | ping

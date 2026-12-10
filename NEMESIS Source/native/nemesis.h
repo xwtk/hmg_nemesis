@@ -237,6 +237,8 @@ void md5_str_hex(const char *s, char out[33]);
 int cmd_service(int argc, char **argv);
 int cmd_watchdog(void);
 int cmd_livepatch(int argc, char **argv);
+int cmd_health(void);
+void svc_health_print(void);
 int cmd_boot_apply(void);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);

@@ -300,4 +300,6 @@ The flag is read at every zygote start, so if Android is restarting in a loop, t
 
 The installed packages stay installed. Fix or uninstall the package at fault, then run `nemesis livepatch safe off`.
 
+Safe mode from failed boots or zygote restarts lasts for that boot only: the next boot tries the packages again. Safe mode turned on with `safe on` stays until `safe off`. The Manager's home screen shows **Safe Mode** in either case; a tap says why, after failed starts names the package whose folder changed last as the first one to suspect, and offers Restart (which also turns a `safe on` off). `nemesis health` prints the same state.
+
 Safe mode works through the wrapper, so it can't help if the wrapper's copy of the stock binary, `/system/bin/app_process.real`, is lost. From 1.17.2, NEMESIS writes that copy to storage before the wrapper replaces `app_process`, so a reset or power loss right after the first install can't leave it empty. Whenever the watchdog finds a stock `app_process`, it copies `.real` fresh from it and never reuses an old one. If neither `app_process` nor an existing `.real` is the stock binary, the wrapper is not installed. The stock check is the same one the installer uses.

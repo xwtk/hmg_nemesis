@@ -5,12 +5,19 @@ import android.content.Context;
 import java.io.File;
 import java.util.List;
 
-/** The home screen's line for what is installing or downloading now: "Map Pack · Installing 42%". */
+/** What is installing or downloading now, for the package's row on the home screen: "Installing 42%". */
 final class NowLine {
     /** The line, and the running row's percent for a bar: -1 unknown (a sweep), -2 nothing runs (no bar). */
     static final class Now {
         String brief;
         int pct = -2;
+        /** The package that is running, for its row in My Packages; null when everything only waits. */
+        String id;
+        String name;
+        /** "Installing 42%": brief without the name. */
+        String doing;
+        /** Arriving (a download or an install), not leaving. */
+        boolean incoming;
     }
 
     private NowLine() {
@@ -21,6 +28,8 @@ final class NowLine {
         List<Queue.Job> jobs = Queue.list();
         List<Downloads.Item> dl = Downloads.items(c);
         Now n = null;
+        // The first one that only waits: shown when nothing runs, so its row does not come and go between steps.
+        Now first = null;
         int waiting = 0;
         for (int i = 0; i < jobs.size(); i++) {
             Queue.Job j = jobs.get(i);
@@ -29,28 +38,56 @@ final class NowLine {
                 n = new Now();
                 n.pct = percent(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
                 String verb = c.getString("uninstall".equals(j.action) ? R.string.uninstalling : R.string.installing);
-                n.brief = j.name + " · " + strip(verb) + (n.pct >= 0 ? " " + n.pct + "%" : "");
+                n.id = j.id;
+                n.name = j.name;
+                n.incoming = !"uninstall".equals(j.action);
+                n.doing = strip(verb) + (n.pct >= 0 ? " " + n.pct + "%" : "");
+                n.brief = j.name + " · " + n.doing;
             } else {
                 waiting++;
+                if (first == null)
+                    first = wait(j.id, j.name, !"uninstall".equals(j.action),
+                            c.getString("uninstall".equals(j.action) ? R.string.queued_uninstall : R.string.queued));
             }
         }
         for (int i = 0; i < dl.size(); i++) {
             Downloads.Item it = dl.get(i);
-            if (it.state != Downloads.DL || it.done) continue;
+            if (it.state != Downloads.DL) continue;
+            if (it.done) {
+                // Downloaded, and its install job is not in the queue yet.
+                if (first == null) first = wait(it.id, it.name, true, c.getString(R.string.queued));
+                continue;
+            }
             if (n == null && it.started) {
                 n = new Now();
                 long cur = it.prog[0], max = it.prog[1];
                 n.pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
-                n.brief = it.name + " · " + strip(c.getString(R.string.downloading)) + (n.pct >= 0 ? " " + n.pct + "%" : "");
+                n.id = it.id;
+                n.name = it.name;
+                n.incoming = true;
+                n.doing = strip(c.getString(R.string.downloading)) + (n.pct >= 0 ? " " + n.pct + "%" : "");
+                n.brief = it.name + " · " + n.doing;
             } else {
                 waiting++;
+                if (first == null) first = wait(it.id, it.name, true, c.getString(R.string.waiting_download));
             }
         }
-        if (n == null && waiting == 0) return null;
-        if (n == null) {
-            n = new Now();
-            n.brief = c.getString(R.string.now_waiting).replace("%d", String.valueOf(waiting));
-        }
+        if (n != null) return n;
+        if (first != null) return first;
+        if (waiting == 0) return null;
+        n = new Now();
+        n.brief = c.getString(R.string.now_waiting).replace("%d", String.valueOf(waiting));
+        return n;
+    }
+
+    private static Now wait(String id, String name, boolean incoming, String text) {
+        Now n = new Now();
+        n.id = id;
+        n.name = name;
+        n.incoming = incoming;
+        n.doing = strip(text);
+        n.brief = name + " · " + n.doing;
+        n.pct = -1;
         return n;
     }
 

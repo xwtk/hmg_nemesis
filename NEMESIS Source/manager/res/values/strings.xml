@@ -214,6 +214,19 @@
     <string name="no_usb">No USB drive is connected.</string>
     <string name="usb_no_packages">The connected USB drive has no packages.</string>
     <string name="download">Download</string>
+    <string name="pm_count">%d Loaded</string>
+    <string name="health_safe">Safe Mode</string>
+    <string name="health_safe_sum">System Changes Off</string>
+    <string name="health_repair">Repair Needed</string>
+    <string name="health_service">Service Stopped</string>
+    <string name="health_services">%d Services Stopped</string>
+    <string name="health_count_packages">%d Packages</string>
+    <string name="health_safe_manual">Safe mode is on, so your packages\' system changes are off. Turn it off and restart?</string>
+    <string name="health_safe_boot">Android failed to start more than twice, so the head unit started without your packages\' system changes. They are tried again at the next restart.</string>
+    <string name="health_safe_restarts">Android kept restarting, so the head unit is running without your packages\' system changes. They are tried again at the next restart.</string>
+    <string name="health_safe_last">Changed last: %s. If this happens again, try uninstalling it.</string>
+    <string name="health_service_q">\"%s\" kept crashing and was stopped. Start it again?</string>
+    <string name="restart">Restart</string>
     <string name="log_nemesis">NEMESIS</string>
     <string name="log_logcat">Logcat</string>
 </resources>

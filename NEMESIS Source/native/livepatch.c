@@ -16,6 +16,8 @@
 #define LP_TABLE LP_DIR "/table"
 #define LP_BOOT LP_DIR "/boot"
 #define LP_SAFE LP_DIR "/safe"
+/* "<boot id> <2|3>": this boot runs stock because of a boot loop (2) or framework restarts (3). */
+#define LP_SAFEBOOT LP_DIR "/safeboot"
 #define LP_DAMAGED LP_DIR "/damaged"
 #define LP_OUT LP_DIR "/out"
 #define LP_STOCKB LP_DIR "/stock"
@@ -1237,9 +1239,14 @@ static int lp_boot_apply(void) {
     if (safe) {
         log_msg("livepatch: safe mode (%s), tries=%d zygote=%d",
                 safe == 1 ? "safe file" : safe == 2 ? "boot loop" : "framework restarts", tries, zy);
+        if (safe > 1) {
+            snprintf(buf, sizeof(buf), "%s %d\n", bid, safe);
+            write_atomic(LP_SAFEBOOT, buf);
+        }
         lp_unmount_all();
         return 0;
     }
+    unlink(LP_SAFEBOOT);
     lp_props_boot();
     /* A swap the user postponed, or a zygote restart before it ran: the table has the new outputs. */
     unbind_lines(LP_SWAP);
@@ -2490,6 +2497,49 @@ int cmd_livepatch(int argc, char **argv) {
     if (!strcmp(op, "unwrap")) return lp_wrapper_remove() == 0 ? 0 : 1;
     fprintf(stderr, "nemesis livepatch status|safe on|off|wrapper|unwrap|repair <id>|discard <id>|stock <target> <dest>|selftest\n");
     return 1;
+}
+
+/* Why LivePatch is off: 0 it is on, 1 safe mode was turned on (stays until `safe off`), 2 Android failed to
+ * start more than twice, 3 the framework restarted more than three times. 2 and 3 last for this boot only.
+ * `safe off` answers 0 at once, though what `safe on` unmounted comes back at the next zygote start. */
+static int lp_safe_state(void) {
+    char buf[200], bid[64] = "", old[64] = "";
+    int why = 0;
+    if (path_exists(LP_SAFE)) return 1;
+    if (read_file(LP_SAFEBOOT, buf, sizeof(buf)) <= 0 || sscanf(buf, "%63s %d", old, &why) != 2) return 0;
+    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
+    bid[strcspn(bid, "\n")] = 0;
+    return !strcmp(old, bid) && (why == 2 || why == 3) ? why : 0;
+}
+
+/* nemesis health: what the Manager's home screen says about the unit. Reads only.
+ *   safe=<0-3>          see lp_safe_state
+ *   last=<id>|<name>    after a failed start (2, 3): the package whose folder changed last, a hint at the one to
+ *                       suspect and no more
+ *   service=<qname>     one line per service that was given up on */
+int cmd_health(void) {
+    int safe = lp_safe_state();
+    printf("safe=%d\n", safe);
+    if (safe > 1) {
+        pkg_rec *list = NULL;
+        char dir[MAX_PATH];
+        struct stat st;
+        time_t best = 0;
+        int n = 0, i, at = -1;
+        pkg_list_load(&list, &n);
+        for (i = 0; i < n; i++) {
+            if (list[i].locked) continue;
+            snprintf(dir, sizeof(dir), "%s/%s", NEMESIS_APPS, list[i].id);
+            if (stat(dir, &st) != 0 || (at >= 0 && st.st_mtime <= best)) continue;
+            best = st.st_mtime;
+            at = i;
+        }
+        if (at >= 0) printf("last=%s|%s\n", list[at].id, list[at].name);
+        free(list);
+    }
+    svc_health_print();
+    fflush(stdout);
+    return 0;
 }
 
 int cmd_boot_apply(void) {

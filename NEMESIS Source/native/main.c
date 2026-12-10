@@ -60,6 +60,7 @@ static void usage(void) {
             "nemesis selinux on|off|status|cmdline\n"
             "nemesis prop get|set|del <key> [value]\n"
             "nemesis livepatch status|safe on|off|wrapper|unwrap|repair <id>|discard <id>|stock <target> <dest>|selftest\n"
+            "nemesis health\n"
             "nemesis adb usb-on|usb-off|tcp-on|tcp-off|status\n"
             "nemesis watchdog | svcmgr | usb-handler | ping\n");
 }
@@ -118,6 +119,7 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "selinux")) return cmd_selinux(argc - 2, argv + 2);
     if (!strcmp(op, "prop")) return cmd_prop(argc - 2, argv + 2);
     if (!strcmp(op, "livepatch")) return cmd_livepatch(argc - 2, argv + 2);
+    if (!strcmp(op, "health")) return cmd_health();
     if (!strcmp(op, "adb")) return cmd_adb(argc - 2, argv + 2);
     /* A daemon restarted from inside a job must not defer everyone's reboots. */
     if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler"))

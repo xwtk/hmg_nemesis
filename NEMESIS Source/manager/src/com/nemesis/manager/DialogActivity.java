@@ -358,6 +358,13 @@ public class DialogActivity extends Activity {
         } else if ("wifi_warn".equals(mode)) {
             msg.setText(R.string.wifi_warn);
             confirm = true;
+        } else if ("health_safe".equals(mode) || "health_service".equals(mode)) {
+            String text = custom != null ? custom : "";
+            // As confirm_reboot: Restart here cuts off an install or uninstall that is running.
+            if ("health_safe".equals(mode) && Queue.count(Queue.list(), true) > 0)
+                text += "\n\n" + getString(R.string.reboot_busy);
+            msg.setText(text);
+            confirm = true;
         } else if ("first_run_note".equals(mode)) {
             msg.setText(custom);
         } else if ("invalid".equals(mode)) {
@@ -376,9 +383,13 @@ public class DialogActivity extends Activity {
         if (confirm) {
             boolean updates = "pkg_updates".equals(mode);
             boolean count = "reboot_countdown".equals(mode);
+            boolean safe = "health_safe".equals(mode), service = "health_service".equals(mode);
             if (count) yes.setText(R.string.reboot_now);
+            else if (safe) yes.setText(R.string.restart);
+            else if (service) yes.setText(R.string.start);
             else yes.setText(updates ? R.string.view : R.string.yes);
-            no.setText(count ? R.string.later : updates ? R.string.not_now : R.string.no);
+            no.setText(count ? R.string.later : updates ? R.string.not_now
+                    : safe || service ? R.string.close : R.string.no);
             yes.setVisibility(View.VISIBLE);
             yes.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -434,6 +445,8 @@ public class DialogActivity extends Activity {
                         if (isFinishing()) return;
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", "result_fail");
+                        // The question that led here (health_safe) is not the failure's text.
+                        i.removeExtra("nemesis_message");
                         bind(i);
                     }
                 });
@@ -462,6 +475,26 @@ public class DialogActivity extends Activity {
         if ("confirm_reboot".equals(mode)) {
             showProgress(getString(R.string.rebooting));
             runReboot();
+            return;
+        }
+        if ("health_safe".equals(mode)) {
+            // Safe mode that was turned on stays until it is turned off; the other kinds end with the boot.
+            final boolean off = getIntent().getIntExtra("health_safe", 0) == 1;
+            showProgress(getString(R.string.rebooting));
+            new Thread(new Runnable() {
+                public void run() {
+                    if (off) Cli.runRc("livepatch", "safe", "off");
+                    runReboot();
+                }
+            }).start();
+            return;
+        }
+        if ("health_service".equals(mode)) {
+            if (targetId == null) {
+                Ui.close(this);
+                return;
+            }
+            runHostToggle(new String[] { "service", "start", targetId }, true);
             return;
         }
         if ("wipe".equals(mode)) {
