@@ -86,6 +86,10 @@ OR
 
 ## **Changelog**
 
+### 1.17.4
+
+- **LivePatch's `app_process` wrapper is test-run before it is trusted.** Before and after it replaces `app_process`, NEMESIS runs the whole chain zygote will run (the script, `nemesis`, the stock binary, Dalvik) and keeps the stock `app_process` if any part fails, so a unit where the chain can't start Android no longer finds out at the next boot. See [09 - LivePatch](09-LivePatch.md).
+
 ### 1.17.3
 
 - **A dependency already on its way is not installed twice.** Installing a package whose dependency is still downloading or waiting in the queue from an earlier request no longer adds that dependency again. Store requests go to the install queue in the order they were made, so the dependency installs first.

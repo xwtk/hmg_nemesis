@@ -50,7 +50,11 @@ static const char WRAPPER_TEXT[] =
     "case \" $* \" in\n"
     "*\" --zygote \"*) [ -z \"$NO_ADDR_COMPAT_LAYOUT_FIXUP\" ] && [ -x " BIN_PATH " ] && " BIN_PATH " boot-apply ;;\n"
     "esac\n"
+    "[ -n \"$NEMESIS_WRAPPER_TEST\" ] && " BIN_PATH " boot-apply --test\n"
     "exec " WRAPPER_REAL " \"$@\"\n";
+/* What `boot-apply --test` prints; wrapper_test looks for it. */
+#define WRAPPER_TEST_OK "nemesis: wrapper test ok"
+#define WRAPPER_TEST_SEC 120
 
 /* ---- SHA-1 (chain keys) ---- */
 
@@ -1205,9 +1209,87 @@ static int fsync_path(const char *path) {
     return r;
 }
 
+/* init's own environment (init.environ.rc: BOOTCLASSPATH, ANDROID_ROOT…) for what this process
+ * lacks: a watchdog started from adb or the Manager may not have it, and the VM needs it. */
+static void init_environ(void) {
+    static char rc[8192];
+    char *line, *save = NULL;
+    if (read_file("/init.environ.rc", rc, sizeof(rc)) <= 0) return;
+    for (line = strtok_r(rc, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char name[64], value[4096];
+        if (sscanf(line, " export %63s %4095s", name, value) == 2) setenv(name, value, 0);
+    }
+}
+
+/* Runs `script` the way it will be run, through to Dalvik: the script, nemesis from it
+ * (boot-apply --test), exec of .real, the linker and libraries, the VM starting `am`, which prints
+ * its usage. 0 when both answers come back within WRAPPER_TEST_SEC; otherwise why says what's missing. */
+static int wrapper_test(const char *script, char *why, size_t cap) {
+    char out[4096];
+    size_t used = 0;
+    int p[2], st = 0, t, ended = 0;
+    pid_t pid;
+    if (pipe(p) != 0) {
+        snprintf(why, cap, "pipe errno=%d", errno);
+        return -1;
+    }
+    pid = fork();
+    if (pid < 0) {
+        snprintf(why, cap, "fork errno=%d", errno);
+        close(p[0]);
+        close(p[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        char *argv[] = {(char *)script, (char *)"/system/bin", (char *)"com.android.commands.am.Am", NULL};
+        setpgid(0, 0);
+        close(p[0]);
+        dup2(p[1], 1);
+        dup2(p[1], 2);
+        if (p[1] > 2) close(p[1]);
+        init_environ();
+        setenv("CLASSPATH", "/system/framework/am.jar", 1);
+        setenv("NEMESIS_WRAPPER_TEST", "1", 1);
+        unsetenv("NO_ADDR_COMPAT_LAYOUT_FIXUP"); /* .real's own re-exec through app_process is part of the run */
+        execv(script, argv);
+        _exit(127);
+    }
+    close(p[1]);
+    fcntl(p[0], F_SETFL, O_NONBLOCK);
+    for (t = 0; t <= WRAPPER_TEST_SEC * 10; t++) {
+        char buf[512];
+        ssize_t n;
+        while ((n = read(p[0], buf, sizeof(buf))) > 0)
+            if (used + 1 < sizeof(out)) {
+                size_t take = (size_t)n < sizeof(out) - 1 - used ? (size_t)n : sizeof(out) - 1 - used;
+                memcpy(out + used, buf, take);
+                used += take;
+            }
+        if (ended) break; /* one last read after the exit */
+        if (waitpid(pid, &st, WNOHANG) == pid) ended = 1;
+        else usleep(100000);
+    }
+    close(p[0]);
+    out[used] = 0;
+    for (t = 0; out[t]; t++)
+        if (out[t] == '\n' || out[t] == '\r') out[t] = ' '; /* one log line */
+    if (!ended) {
+        kill(-pid, SIGKILL);
+        waitpid(pid, &st, 0);
+        snprintf(why, cap, "no end in %d s", WRAPPER_TEST_SEC);
+        return -1;
+    }
+    if (strstr(out, WRAPPER_TEST_OK) && strstr(out, "usage: am")) return 0;
+    snprintf(why, cap, "%s (exit %d): %.120s", !strstr(out, WRAPPER_TEST_OK) ? "nemesis did not run from it"
+             : "the VM did not start", WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st), out);
+    return -1;
+}
+
 /* Idempotent. The first run keeps the real binary as app_process.real.
  * .real reaches storage (temp, fsync, rename, fsync dir) before the script replaces app_process:
- * a reset without sync must never leave the script in front of an empty or short .real (#120). */
+ * a reset without sync must never leave the script in front of an empty or short .real (#120).
+ * The script is run before it replaces app_process and again from there (wrapper_test): a chain
+ * that cannot start the VM never waits for the next boot's zygote. */
 int lp_wrapper_install(void) {
     char tmp[MAX_PATH], cur[sizeof(WRAPPER_TEXT) + 8];
     if (!path_exists(WRAPPER)) return -1;
@@ -1235,13 +1317,36 @@ int lp_wrapper_install(void) {
     if (!is_file(WRAPPER_REAL)) return -1;
     snprintf(tmp, sizeof(tmp), "%s.nemesis-new", WRAPPER);
     if (write_file(tmp, WRAPPER_TEXT, 0755) != 0 || chmod(tmp, 0755) != 0 ||
-        chown(tmp, 0, 2000) != 0 || fsync_path(tmp) != 0 || rename(tmp, WRAPPER) != 0) {
+        chown(tmp, 0, 2000) != 0 || fsync_path(tmp) != 0) {
         log_msg("livepatch: wrapper write failed errno=%d", errno);
         unlink(tmp);
         return -1;
     }
-    fsync_path("/system/bin");
-    log_msg("livepatch: wrapper installed");
+    {
+        char why[200];
+        if (wrapper_test(tmp, why, sizeof(why)) != 0) {
+            log_msg("livepatch: wrapper not installed, its test failed: %s", why);
+            unlink(tmp);
+            return -1;
+        }
+        if (rename(tmp, WRAPPER) != 0) {
+            log_msg("livepatch: wrapper write failed errno=%d", errno);
+            unlink(tmp);
+            return -1;
+        }
+        fsync_path("/system/bin");
+        if (wrapper_test(WRAPPER, why, sizeof(why)) != 0) {
+            /* .real is what app_process was (stock, or the next wrapper): it goes back in front.
+             * shortcut: the next watchdog start tries (and tests) again, two VM runs a boot; add a
+             * give-up flag if a unit is ever seen failing every time. */
+            int back = rename(WRAPPER_REAL, WRAPPER) == 0;
+            fsync_path("/system/bin");
+            log_msg("livepatch: wrapper test failed in place: %s; %s", why,
+                    back ? "app_process put back" : "app_process could not be put back");
+            return -1;
+        }
+    }
+    log_msg("livepatch: wrapper installed and tested");
     return 0;
 }
 
@@ -2356,7 +2461,9 @@ int cmd_livepatch(int argc, char **argv) {
     return 1;
 }
 
-int cmd_boot_apply(void) {
+int cmd_boot_apply(int test) {
+    /* The wrapper's test run (wrapper_test): nemesis ran from it. No counters, no mounts. */
+    if (test) return puts(WRAPPER_TEST_OK) < 0;
     if (geteuid() != 0) return 0;
     return lp_boot_apply();
 }
