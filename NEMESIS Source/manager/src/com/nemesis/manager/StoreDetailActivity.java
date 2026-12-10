@@ -125,8 +125,12 @@ public class StoreDetailActivity extends Activity {
             reload();
             return;
         }
-        StoreList.Entry e = entry;
-        Intent i = DialogActivity.storeIntent(this, e);
+        startActivity(installIntent(this, entry));
+    }
+
+    /** The Install or Update popup for a resolved row; the Store's row buttons use it too. */
+    static Intent installIntent(android.content.Context c, StoreList.Entry e) {
+        Intent i = DialogActivity.storeIntent(c, e);
         // An incompatible package gets the risk popup from either tab, update or not.
         if (e.compat == StoreList.NONE) {
             i.putExtra("nemesis_mode", "confirm_risk");
@@ -136,7 +140,7 @@ public class StoreDetailActivity extends Activity {
         } else {
             i.putExtra("nemesis_mode", "confirm_store_install");
         }
-        startActivity(i);
+        return i;
     }
 
     private void onUninstall() {

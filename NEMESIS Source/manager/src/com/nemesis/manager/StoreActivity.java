@@ -4,9 +4,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.SystemClock;
 import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,6 +29,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,10 +37,22 @@ import java.util.Map;
  *  Exported through the stick flow, so extras never name a path: the list is read
  *  from the mounted stick with usb-info. A stick with one package shows that one. */
 public class StoreActivity extends Activity {
-    private static final int GREEN = 0xFF6FBF73;
     private static final int YELLOW = 0xFFE3C565;
     private static final int RED = 0xFFD9685F;
-    private static final int PLAIN = 0xFFB6C1C8;
+    private static final int POLL_MS = 700;
+
+    /** A section heading in the list: Updates (with Update all), Installed, Available. */
+    private static final class Section {
+        String title;
+        /** Updates not already downloading or installing: Update all shows for two or more. */
+        int updates;
+    }
+
+    /** What is happening to a package now: downloading, waiting, installing. pct: -2 no bar, -1 sweep. */
+    private static final class Work {
+        String text = "";
+        int pct = -2;
+    }
 
     private boolean usbTab;
     private boolean usbOk;
@@ -47,9 +64,16 @@ public class StoreActivity extends Activity {
     private List<StoreList.Entry> onlineRows = new ArrayList<StoreList.Entry>();
     private List<StoreList.Entry> all = new ArrayList<StoreList.Entry>();
     private List<StoreList.Entry> shown = new ArrayList<StoreList.Entry>();
+    /** shown, cut into sections: Section and StoreList.Entry objects. */
+    private List<Object> items = new ArrayList<Object>();
+    /** id to what is happening to it, from the downloads and the install queue. */
+    private Map<String, Work> working = new HashMap<String, Work>();
+    private final Handler handler = new Handler();
+    private boolean polling;
+    private boolean reloadAfter;
     private boolean showAll;
+    /** Newest first, or A to Z. */
     private boolean byDate = true;
-    private boolean ascending;
     private volatile int loadGen;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
@@ -104,7 +128,8 @@ public class StoreActivity extends Activity {
         lv.setEmptyView(findViewById(R.id.empty));
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos < shown.size()) open(shown.get(pos));
+                if (pos < items.size() && items.get(pos) instanceof StoreList.Entry)
+                    open((StoreList.Entry) items.get(pos));
             }
         });
         click(R.id.tab_usb, new Runnable() {
@@ -123,10 +148,9 @@ public class StoreActivity extends Activity {
                 refresh();
             }
         });
-        click(R.id.sort_dir, new Runnable() {
+        click(R.id.search_clear, new Runnable() {
             public void run() {
-                ascending = !ascending;
-                refresh();
+                ((EditText) findViewById(R.id.search)).setText("");
             }
         });
         click(R.id.show_all, new Runnable() {
@@ -163,6 +187,78 @@ public class StoreActivity extends Activity {
         if (findViewById(R.id.search) == null) return;
         StoreIcons.changed = iconIn;
         load(false);
+        polling = true;
+        handler.removeCallbacks(poll);
+        handler.post(poll);
+    }
+
+    @Override
+    protected void onPause() {
+        polling = false;
+        handler.removeCallbacks(poll);
+        super.onPause();
+    }
+
+    /** Rows of packages on their way in or out show it; one that just finished is read again. */
+    private final Runnable poll = new Runnable() {
+        public void run() {
+            if (!polling || isFinishing()) return;
+            Map<String, Work> now = readWorking();
+            boolean left = false;
+            for (String id : working.keySet()) if (!now.containsKey(id)) left = true;
+            boolean changed = !sig(now).equals(sig(working));
+            working = now;
+            // A load already running may have read pkg-list before the install ended: load again after it.
+            if (left && busy) reloadAfter = true;
+            if (left && !busy) load(false);
+            else if (changed) refresh();
+            handler.postDelayed(this, POLL_MS);
+        }
+    };
+
+    private static String sig(Map<String, Work> m) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Work> e : new java.util.TreeMap<String, Work>(m).entrySet())
+            sb.append(e.getKey()).append('\t').append(e.getValue().text).append('\t').append(e.getValue().pct).append('\n');
+        return sb.toString();
+    }
+
+    private Map<String, Work> readWorking() {
+        Map<String, Work> m = new HashMap<String, Work>();
+        try {
+            for (Downloads.Item it : Downloads.items(this)) {
+                if (it.state != Downloads.DL) continue; // failed or waiting on the user: Package Manager says why
+                Work w = new Work();
+                if (it.done) {
+                    w.text = getString(R.string.queued);
+                } else if (!it.started) {
+                    w.text = getString(R.string.waiting_download);
+                } else {
+                    long cur = it.prog[0], max = it.prog[1];
+                    w.pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
+                    String eta = max > 0 ? Eta.download(this, it.group + "-" + it.idx, cur, max) : null;
+                    w.text = Eta.join(NowLine.strip(getString(R.string.downloading)) + (max > 0 ? " " + w.pct + "%" : ""), eta);
+                }
+                m.put(it.id, w);
+            }
+            for (Queue.Job j : Queue.list()) {
+                if (!j.active() || "repair".equals(j.action)) continue;
+                Work w = new Work();
+                boolean un = "uninstall".equals(j.action);
+                if ("running".equals(j.state)) {
+                    w.pct = NowLine.percent(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
+                    String eta = Eta.job(this, new File(Queue.SESSION), "job:" + j.seq);
+                    w.text = Eta.join(NowLine.strip(getString(un ? R.string.uninstalling : R.string.installing))
+                            + (w.pct >= 0 ? " " + w.pct + "%" : ""), eta);
+                } else {
+                    w.text = getString(un ? R.string.queued_uninstall : R.string.queued);
+                }
+                m.put(j.id, w);
+            }
+        } catch (Throwable t) {
+            CrashLog.note("update.log", "store status: " + t);
+        }
+        return m;
     }
 
     @Override
@@ -349,6 +445,11 @@ public class StoreActivity extends Activity {
 
     private void loaded() {
         busy = false;
+        if (reloadAfter) {
+            reloadAfter = false;
+            load(false);
+            return;
+        }
         if (!usbTab && !onlineOk && usbOk) usbTab = true;
         List<StoreList.Entry> both = new ArrayList<StoreList.Entry>(usbRows);
         both.addAll(onlineRows);
@@ -455,18 +556,19 @@ public class StoreActivity extends Activity {
     private void refresh() {
         String q = ((EditText) findViewById(R.id.search)).getText().toString();
         boolean loading = usbTab ? !usbLoaded : !onlineLoaded;
-        shown = StoreList.view(all, q, showAll, byDate, ascending);
+        shown = StoreList.view(all, q, showAll, byDate, !byDate);
+        items = sections(shown);
         spin();
         adapter.notifyDataSetChanged();
-        tab(R.id.tab_usb, usbTab);
-        tab(R.id.tab_online, !usbTab);
+        tab(R.id.tab_usb, usbTab, R.string.tab_usb, usbLoaded && usbOk ? usbRows.size() : 0);
+        tab(R.id.tab_online, !usbTab, R.string.tab_online, onlineLoaded && onlineOk ? onlineRows.size() : 0);
+        findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         findViewById(R.id.loading_spin).setVisibility(loading ? View.VISIBLE : View.GONE);
         // Why the tab is empty, in place of the old popup.
         ((TextView) findViewById(R.id.empty_text)).setText(loading ? R.string.store_retrieving : usbTab
                 ? (usbMounted ? R.string.usb_no_packages : R.string.no_usb)
                 : (onlineOk ? R.string.empty_store : R.string.store_offline));
         ((Button) findViewById(R.id.sort_field)).setText(byDate ? R.string.sort_date : R.string.sort_name);
-        ((Button) findViewById(R.id.sort_dir)).setText(ascending ? R.string.sort_asc : R.string.sort_desc);
         Button more = (Button) findViewById(R.id.show_all);
         int hidden = StoreList.hiddenCount(all);
         more.setVisibility(hidden > 0 ? View.VISIBLE : View.GONE);
@@ -474,8 +576,93 @@ public class StoreActivity extends Activity {
                 : getString(R.string.show_all).replace("%d", String.valueOf(hidden)));
     }
 
-    private void tab(int id, boolean on) {
-        ((Button) findViewById(id)).setTextColor(on ? 0xFFFFFFFF : 0xFF62797F);
+    private void tab(int id, boolean on, int label, int count) {
+        Button b = (Button) findViewById(id);
+        b.setTextColor(on ? 0xFFFFFFFF : 0xFF62797F);
+        b.setText(count > 0 ? getString(R.string.tab_count).replace("%s", getString(label))
+                .replace("%d", String.valueOf(count)) : getString(label));
+    }
+
+    /** Updates first, then Installed, then Available, each in the chosen order. A lone Installed or
+     *  Available list gets no heading; Updates always has one, for Update all. */
+    private List<Object> sections(List<StoreList.Entry> rows) {
+        List<StoreList.Entry> up = new ArrayList<StoreList.Entry>(), have = new ArrayList<StoreList.Entry>(),
+                rest = new ArrayList<StoreList.Entry>();
+        for (int i = 0; i < rows.size(); i++) {
+            StoreList.Entry e = rows.get(i);
+            (StoreList.isUpdate(e) ? up : e.isInstalled ? have : rest).add(e);
+        }
+        int parts = (up.isEmpty() ? 0 : 1) + (have.isEmpty() ? 0 : 1) + (rest.isEmpty() ? 0 : 1);
+        List<Object> out = new ArrayList<Object>();
+        if (!up.isEmpty()) {
+            Section s = new Section();
+            s.title = getString(R.string.sec_store_updates).replace("%d", String.valueOf(up.size()));
+            // Update all counts what it will take: both tabs, the same rule as PkgUpdates, nothing on its way in.
+            List<StoreList.Entry> both = new ArrayList<StoreList.Entry>(usbRows);
+            both.addAll(onlineRows);
+            List<StoreList.Entry> able = StoreList.updates(both);
+            java.util.Set<String> onWay = Downloads.busy(this);
+            for (int i = 0; i < able.size(); i++) if (!onWay.contains(able.get(i).id)) s.updates++;
+            out.add(s);
+            out.addAll(up);
+        }
+        if (!have.isEmpty()) {
+            if (parts > 1) out.add(section(R.string.sec_store_installed));
+            out.addAll(have);
+        }
+        if (!rest.isEmpty()) {
+            if (parts > 1) out.add(section(R.string.sec_store_available));
+            out.addAll(rest);
+        }
+        return out;
+    }
+
+    private Section section(int title) {
+        Section s = new Section();
+        s.title = getString(title);
+        return s;
+    }
+
+    /** Install or Update from the row. An online row gets its descriptor first, as its page would. */
+    private void installFrom(final StoreList.Entry e) {
+        if (e.localZip.length() > 0 || e.url.length() > 0) {
+            startActivity(StoreDetailActivity.installIntent(this, e));
+            return;
+        }
+        final StoreList.Entry c = e.copy();
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok;
+                try {
+                    resolveOnline(StoreActivity.this, c);
+                    ok = c.url.length() > 0 && c.compat != StoreList.UNKNOWN;
+                } catch (Throwable t) {
+                    CrashLog.note("update.log", "descriptor " + c.name + ": " + t);
+                    ok = false;
+                }
+                final boolean good = ok;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (isFinishing()) return;
+                        if (good) startActivity(StoreDetailActivity.installIntent(StoreActivity.this, c));
+                        else open(e);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static String mb(long bytes) {
+        return String.format(java.util.Locale.US, bytes < 1048576 ? "%.0f KB" : "%.1f MB",
+                bytes < 1048576 ? Math.max(1, bytes / 1024.0) : bytes / 1048576.0);
+    }
+
+    /** The coloured words before the description when the unit does not fully match, or null. */
+    private String compatLabel(StoreList.Entry e) {
+        int shade = StoreList.shade(e);
+        if (shade == StoreList.NONE) return getString(R.string.compat_none);
+        if (shade != StoreList.PARTIAL) return null;
+        return e.legacy && e.compat == StoreList.FULL ? getString(R.string.legacy_short) : getString(R.string.compat_partial);
     }
 
     private void open(StoreList.Entry e) {
@@ -510,24 +697,51 @@ public class StoreActivity extends Activity {
 
     private final class RowAdapter extends BaseAdapter {
         public int getCount() {
-            return shown.size();
+            return items.size();
         }
 
         public Object getItem(int pos) {
-            return shown.get(pos);
+            return items.get(pos);
         }
 
         public long getItemId(int pos) {
             return pos;
         }
 
+        @Override
+        public int getViewTypeCount() {
+            return 2;
+        }
+
+        @Override
+        public int getItemViewType(int pos) {
+            return items.get(pos) instanceof Section ? 0 : 1;
+        }
+
+        @Override
+        public boolean isEnabled(int pos) {
+            return !(items.get(pos) instanceof Section);
+        }
+
         public View getView(int pos, View convert, ViewGroup parent) {
-            View v = convert != null ? convert
-                    : LayoutInflater.from(StoreActivity.this).inflate(R.layout.store_row, parent, false);
-            StoreList.Entry e = shown.get(pos);
-            TextView t = (TextView) v.findViewById(R.id.row_title);
-            TextView s = (TextView) v.findViewById(R.id.row_summary);
-            t.setText(e.name);
+            LayoutInflater inf = LayoutInflater.from(StoreActivity.this);
+            Object o = items.get(pos);
+            if (o instanceof Section) {
+                final Section sec = (Section) o;
+                View v = convert != null ? convert : inf.inflate(R.layout.store_header, parent, false);
+                ((TextView) v.findViewById(R.id.row_title)).setText(sec.title);
+                Button all = (Button) v.findViewById(R.id.row_action);
+                all.setVisibility(sec.updates > 1 ? View.VISIBLE : View.GONE);
+                all.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View b) {
+                        startActivity(DialogActivity.updateAllIntent(StoreActivity.this, sec.updates));
+                    }
+                });
+                return v;
+            }
+            final StoreList.Entry e = (StoreList.Entry) o;
+            View v = convert != null ? convert : inf.inflate(R.layout.store_row, parent, false);
+            ((TextView) v.findViewById(R.id.row_title)).setText(e.name);
             String icon = e.favicon;
             if (icon.length() == 0 && e.iconUrl.length() > 0) {
                 File f = StoreIcons.file(StoreActivity.this, e.iconUrl);
@@ -540,15 +754,48 @@ public class StoreActivity extends Activity {
                 }
             }
             Icons.set((android.widget.ImageView) v.findViewById(R.id.row_icon), icon);
-            v.findViewById(R.id.row_installed_col).setVisibility(e.isInstalled ? View.VISIBLE : View.GONE);
-            ((TextView) v.findViewById(R.id.row_installed_ver)).setText(e.installed);
-            boolean newer = e.isInstalled && UpdateRule.compare(e.version, e.installed) > 0;
-            v.findViewById(R.id.row_update_col).setVisibility(newer ? View.VISIBLE : View.GONE);
-            ((TextView) v.findViewById(R.id.row_update_ver)).setText(e.version);
-            int shade = StoreList.shade(e);
-            t.setTextColor(shade == StoreList.FULL ? GREEN : shade == StoreList.PARTIAL ? YELLOW
-                    : shade == StoreList.NONE ? RED : PLAIN);
-            s.setText(e.legacy ? getString(R.string.legacy_short) + " • " + e.shortDesc : e.shortDesc);
+
+            Work w = working.get(e.id);
+            TextView s = (TextView) v.findViewById(R.id.row_summary);
+            SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
+            if (w != null) {
+                s.setText(w.text);
+                bar.setVisibility(w.pct == -2 ? View.GONE : View.VISIBLE);
+                bar.setPct(w.pct);
+            } else {
+                bar.setVisibility(View.GONE);
+                String label = compatLabel(e);
+                if (label == null) {
+                    s.setText(e.shortDesc);
+                } else {
+                    SpannableStringBuilder sb = new SpannableStringBuilder(label);
+                    sb.setSpan(new ForegroundColorSpan(StoreList.shade(e) == StoreList.NONE ? RED : YELLOW),
+                            0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    if (e.shortDesc.length() > 0) sb.append(" · ").append(e.shortDesc);
+                    s.setText(sb);
+                }
+            }
+            s.setVisibility(s.getText().length() > 0 ? View.VISIBLE : View.GONE);
+
+            boolean update = StoreList.isUpdate(e);
+            TextView ver = (TextView) v.findViewById(R.id.row_version);
+            ver.setText(update ? getString(R.string.version_arrow).replace("%o", e.installed).replace("%n", e.version)
+                    : e.isInstalled ? e.installed : e.version);
+            v.findViewById(R.id.row_check).setVisibility(e.isInstalled && !update ? View.VISIBLE : View.GONE);
+            TextView size = (TextView) v.findViewById(R.id.row_size);
+            size.setText(e.size > 0 ? mb(e.size) : "");
+            size.setVisibility(e.size > 0 && !(e.isInstalled && !update) ? View.VISIBLE : View.GONE);
+
+            Button act = (Button) v.findViewById(R.id.row_action);
+            boolean can = w == null && !e.locked && e.compat != StoreList.UNKNOWN && e.compat != StoreList.NONE
+                    && (update || !e.isInstalled);
+            act.setText(update ? R.string.update : R.string.install);
+            act.setVisibility(can ? View.VISIBLE : View.INVISIBLE);
+            act.setOnClickListener(can ? new View.OnClickListener() {
+                public void onClick(View b) {
+                    installFrom(e);
+                }
+            } : null);
             return v;
         }
     }

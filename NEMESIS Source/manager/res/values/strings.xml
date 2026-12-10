@@ -38,10 +38,16 @@
     <string name="tab_usb">USB</string>
     <string name="tab_online">Online</string>
     <string name="search_hint">Search</string>
-    <string name="sort_date">Date</string>
-    <string name="sort_name">Name</string>
-    <string name="sort_asc">Ascending</string>
-    <string name="sort_desc">Descending</string>
+    <string name="search_clear">Clear search</string>
+    <string name="tab_count" formatted="false">%s · %d</string>
+    <string name="sec_store_updates">Updates · %d</string>
+    <string name="sec_store_installed">Installed</string>
+    <string name="sec_store_available">Available</string>
+    <string name="compat_none">Not for this car</string>
+    <string name="compat_partial">Partly compatible</string>
+    <string name="version_arrow" formatted="false">%o → %n</string>
+    <string name="sort_date">Newest</string>
+    <string name="sort_name">A–Z</string>
     <string name="show_all">Show all (%d more)</string>
     <string name="show_full_only">Compatible only</string>
     <string name="empty_store">No packages to show.</string>
@@ -127,6 +133,14 @@
     <string name="pkg_updates_many">Updates are ready to be installed for %d packages.</string>
     <string name="confirm_deps" formatted="false">\"%n\" needs these packages:%s\n\nInstall them, then \"%n\"?</string>
     <string name="deps_update_from"> (update from %s)</string>
+    <string name="update_all">Update all</string>
+    <string name="update_all_busy">These updates are already downloading or installing.</string>
+    <string name="now_waiting">%d waiting to install</string>
+    <string name="update_all_one">Update 1 package?</string>
+    <string name="update_all_many">Update %d packages?</string>
+    <string name="update_all_deps" formatted="false">These packages are needed too:%s\n\nInstall them and update?</string>
+    <string name="update_all_skipped" formatted="false">Not updated, open each one to see why:%s</string>
+    <string name="update_all_none" formatted="false">None of these can be updated now, open each one to see why:%s</string>
     <string name="deps_unmet" formatted="false">\"%n\" needs these packages:%s\n\nInstall or update them from Package Store or a USB drive, then try again.</string>
     <string name="install_conflict" formatted="false">\"%n\" is incompatible with these installed packages. Uninstall them first:%s</string>
     <string name="update_blocked" formatted="false">This version of \"%n\" does not fit other installed packages that need it. Update or uninstall them first:%s</string>
@@ -177,6 +191,13 @@
     <string name="waiting_download">Waiting to download…</string>
     <string name="download_interrupted">The download was interrupted. Press Continue to download it again.</string>
     <string name="queued">Waiting to install…</string>
+    <string name="eta_almost">Almost done</string>
+    <string name="eta_under_min">Less than a minute remaining</string>
+    <string name="eta_approx">Approximately %s remaining</string>
+    <string name="eta_min_one">1 minute</string>
+    <string name="eta_min">%d minutes</string>
+    <string name="eta_hour_one">1 hour</string>
+    <string name="eta_hour">%d hours</string>
     <string name="queued_uninstall">Waiting to uninstall…</string>
     <string name="interrupted">The install was interrupted. Press Continue to install it again.</string>
     <string name="interrupted_unclean">The install was interrupted while its script was running. The head unit may be in an unclean state: check it manually before you continue.</string>

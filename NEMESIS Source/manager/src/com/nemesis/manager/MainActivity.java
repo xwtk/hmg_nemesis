@@ -177,9 +177,26 @@ public class MainActivity extends Activity {
     private void bindPackages() {
         ListView lv = (ListView) findViewById(R.id.list);
         lv.setEmptyView(findViewById(R.id.empty));
-        findViewById(R.id.pm_status).setOnClickListener(new View.OnClickListener() {
+        View.OnClickListener pm = new View.OnClickListener() {
             public void onClick(View v) {
                 DialogActivity.openPm(MainActivity.this, null);
+            }
+        };
+        findViewById(R.id.pm_status).setOnClickListener(pm);
+        findViewById(R.id.pm_now_box).setOnClickListener(pm);
+        // Long press: the package's Store page, for its changelog, an update or Uninstall.
+        lv.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            public boolean onItemLongClick(AdapterView<?> p, View v, int pos, long id) {
+                if (pos < 0 || pos >= packages.size()) return false;
+                TwoLineAdapter.Row r = packages.get(pos);
+                if (r.key.length() == 0) return false;
+                Intent i = new Intent(MainActivity.this, StoreDetailActivity.class);
+                i.putExtra("store_id", r.key);
+                i.putExtra("store_name", r.title);
+                i.putExtra("store_short", "");
+                i.putExtra("store_published", "");
+                startActivity(i);
+                return true;
             }
         });
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -208,6 +225,15 @@ public class MainActivity extends Activity {
         badge(R.id.pm_updates, PkgUpdates.lastCount);
         badge(R.id.pm_progress, active);
         badge(R.id.pm_interrupted, stopped);
+        View box = findViewById(R.id.pm_now_box);
+        if (box == null) return;
+        NowLine.Now now = NowLine.read(this);
+        box.setVisibility(now != null ? View.VISIBLE : View.GONE);
+        if (now == null) return;
+        ((TextView) findViewById(R.id.pm_now)).setText(now.brief);
+        SweepBar bar = (SweepBar) findViewById(R.id.pm_now_bar);
+        bar.setVisibility(now.pct == -2 ? View.GONE : View.VISIBLE);
+        bar.setPct(now.pct);
     }
 
     private void badge(int id, int n) {

@@ -279,7 +279,7 @@ public class PackageManagerActivity extends Activity {
             r.summary = getString(R.string.downloading);
             long cur = it.prog[0], max = it.prog[1];
             r.pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
-            r.count = max > 0 ? r.pct + "%" : mb(cur);
+            r.count = max > 0 ? Eta.join(r.pct + "%", Eta.download(this, it.group + "-" + it.idx, cur, max)) : mb(cur);
         }
         return r;
     }
@@ -311,6 +311,7 @@ public class PackageManagerActivity extends Activity {
                     : versions.containsKey(j.id) ? R.string.updating : R.string.installing);
             r.pct = -1;
             progress(r, Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
+            r.count = Eta.join(r.count, Eta.job(this, new File(Queue.SESSION), "job:" + j.seq));
         }
         return r;
     }

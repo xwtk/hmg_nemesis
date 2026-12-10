@@ -46,6 +46,8 @@ public class DialogActivity extends Activity {
     private String targetName;
     /** Steps of a Store job waiting for the user's yes. */
     private List<StoreList.Entry> pending;
+    /** Update all: one download group per package, dependencies first in each. */
+    private List<List<StoreList.Entry>> pendingGroups;
     private boolean storeRisk;
     private static final int COUNTDOWN_SEC = 15;
     private int countdown;
@@ -244,7 +246,12 @@ public class DialogActivity extends Activity {
             onStoreYes();
             return;
         }
-        if ("pkg_updates".equals(mode)) {
+        if ("confirm_update_all".equals(mode)) {
+            int count = intent.getIntExtra("nemesis_count", 0);
+            msg.setText(count == 1 ? getString(R.string.update_all_one)
+                    : getString(R.string.update_all_many).replace("%d", String.valueOf(count)));
+            confirm = true;
+        } else if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
             msg.setText(count == 1 ? getString(R.string.pkg_updates_one)
                     : getString(R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
@@ -537,8 +544,13 @@ public class DialogActivity extends Activity {
             Ui.close(this);
             return;
         }
+        if ("confirm_update_all".equals(mode)) {
+            onUpdateAll();
+            return;
+        }
         if ("confirm_deps".equals(mode)) {
-            runJob(pending);
+            if (pendingGroups != null) runGroups(pendingGroups);
+            else runJob(pending);
             return;
         }
         // A stick's confirm_risk is the handler's question: it does the install.
@@ -747,6 +759,7 @@ public class DialogActivity extends Activity {
         runOnUiThread(new Runnable() {
             public void run() {
                 pending = queue;
+                pendingGroups = null;
                 go("confirm_deps", ask);
             }
         });
@@ -777,6 +790,106 @@ public class DialogActivity extends Activity {
         if (conflicts != null) return named(R.string.install_conflict, name, conflicts);
         String dependents = namesAfter(out, "dependent ");
         return dependents == null ? null : named(R.string.update_blocked, name, dependents);
+    }
+
+    /** The Store's Update all: every update found now, each planned as one Update press would be.
+     *  A package that cannot be updated (conflict, missing need, blacklisted) is left out and named. */
+    static Intent updateAllIntent(Context c, int count) {
+        Intent i = new Intent(c, DialogActivity.class);
+        i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_count", count);
+        return i;
+    }
+
+    private void onUpdateAll() {
+        showProgress(getString(R.string.working));
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    planUpdateAll();
+                } catch (Throwable t) {
+                    CrashLog.note("update.log", "update all: " + t);
+                    goOnUi("result_fail", null, null, null);
+                }
+            }
+        }).start();
+    }
+
+    private void planUpdateAll() {
+        List<StoreList.Entry> updates = PkgUpdates.find(this).updates;
+        int busyCount = 0;
+        java.util.Set<String> claimed = Downloads.busy(this);
+        final List<List<StoreList.Entry>> groups = new ArrayList<List<StoreList.Entry>>();
+        List<String> skipped = new ArrayList<String>();
+        List<String> extra = new ArrayList<String>();
+        for (int n = 0; n < updates.size(); n++) {
+            StoreList.Entry main = updates.get(n);
+            if (claimed.contains(main.id)) {
+                busyCount++;
+                continue;
+            }
+            // A stick's zip: installed packages may not take this version (Update would say so).
+            if (main.localZip.length() > 0
+                    && blockedMessage(Cli.exec("pkg-info", main.localZip).out, main.name) != null) {
+                skipped.add(main.name);
+                continue;
+            }
+            if (blacklisted(main) != null) {
+                skipped.add(main.name);
+                continue;
+            }
+            DepPlan plan = DepPlan.of(main.id, main.depends, PkgUpdates.source(this));
+            boolean bad = !plan.conflicts.isEmpty() || !plan.missing.isEmpty();
+            for (int k = plan.steps.size() - 1; k >= 0 && !bad; k--) {
+                StoreList.Entry d = plan.steps.get(k);
+                if (claimed.contains(d.id) || d.id.equals(main.id)) plan.steps.remove(k);
+                else if (blacklisted(d) != null) bad = true;
+            }
+            if (bad) {
+                skipped.add(main.name);
+                continue;
+            }
+            List<StoreList.Entry> g = new ArrayList<StoreList.Entry>(plan.steps);
+            g.add(main);
+            for (int k = 0; k < g.size(); k++) claimed.add(g.get(k).id);
+            for (int k = 0; k < plan.steps.size(); k++) {
+                StoreList.Entry d = plan.steps.get(k);
+                String line = (d.name + " " + d.version).trim();
+                if (d.isInstalled) line += getString(R.string.deps_update_from).replace("%s", d.installed);
+                extra.add(line);
+            }
+            groups.add(g);
+        }
+        if (groups.isEmpty()) {
+            goOnUi("result_fail", skipped.isEmpty() ? getString(busyCount > 0 ? R.string.update_all_busy : R.string.updates_empty)
+                    : getString(R.string.update_all_none).replace("%s", bullets(skipped)), null, null);
+            return;
+        }
+        final String left = skipped.isEmpty() ? null
+                : getString(R.string.update_all_skipped).replace("%s", bullets(skipped));
+        if (extra.isEmpty()) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (left != null) Ui.toast(DialogActivity.this, left);
+                    runGroups(groups);
+                }
+            });
+            return;
+        }
+        final String ask = getString(R.string.update_all_deps).replace("%s", bullets(extra))
+                + (left != null ? "\n\n" + left : "");
+        runOnUiThread(new Runnable() {
+            public void run() {
+                pendingGroups = groups;
+                go("confirm_deps", ask);
+            }
+        });
+    }
+
+    private void runGroups(List<List<StoreList.Entry>> groups) {
+        for (int k = 0; k < groups.size(); k++) Downloads.start(this, groups.get(k), false);
+        openPm(this, null);
+        Ui.close(this);
     }
 
     /** Dependencies first, the package last: downloads hand each zip to the queue in that order. */
@@ -991,6 +1104,7 @@ public class DialogActivity extends Activity {
     private void clearUiFiles() {
         new File(sessionDir, "ui.status").delete();
         new File(sessionDir, "ui.progress").delete();
+        new File(sessionDir, "ui.eta").delete();
         new File(sessionDir, "ui.error").delete();
     }
 
@@ -1015,6 +1129,11 @@ public class DialogActivity extends Activity {
             }
         }
         applyProgress(readUiFile("ui.progress"));
+        View countV = findViewById(R.id.progress_count);
+        if (countV != null && countV.getVisibility() == View.VISIBLE) {
+            String eta = Eta.job(this, new File(sessionDir), "dialog:" + progressBase);
+            if (eta != null) ((TextView) countV).setText(Eta.join(((TextView) countV).getText().toString(), eta));
+        }
     }
 
     private void applyProgress(String line) {

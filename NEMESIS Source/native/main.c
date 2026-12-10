@@ -37,7 +37,7 @@ static void usage(void) {
     fprintf(stderr,
             "nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n"
             "nemesis uninstall [--force] <package-id>\n"
-            "nemesis ui status|progress|error|clear ...\n"
+            "nemesis ui status|progress|error|eta|clear ...\n"
             "nemesis pkg-list\n"
             "nemesis pkg-info <zip|package-id>\n"
             "nemesis compat <zip|package-id>\n"

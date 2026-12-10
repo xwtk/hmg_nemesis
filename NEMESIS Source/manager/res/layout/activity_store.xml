@@ -33,21 +33,36 @@
                 android:minWidth="100dp"
                 android:layout_width="wrap_content"
                 android:layout_height="56dp" />
-            <EditText
-                android:id="@+id/search"
-                android:hint="@string/search_hint"
-                android:background="@drawable/search_bg"
-                android:textSize="21sp"
-                android:textColor="#ffb6c1c8"
-                android:textColorHint="#ff62797f"
-                android:singleLine="true"
-                android:inputType="text"
-                android:imeOptions="actionDone|flagNoExtractUi"
+            <FrameLayout
                 android:layout_marginLeft="12dp"
                 android:layout_marginRight="12dp"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
-                android:layout_weight="1" />
+                android:layout_weight="1">
+                <EditText
+                    android:id="@+id/search"
+                    android:hint="@string/search_hint"
+                    android:background="@drawable/search_bg"
+                    android:textSize="21sp"
+                    android:textColor="#ffb6c1c8"
+                    android:textColorHint="#ff62797f"
+                    android:singleLine="true"
+                    android:inputType="text"
+                    android:imeOptions="actionDone|flagNoExtractUi"
+                    android:paddingRight="56dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+                <ImageButton
+                    android:id="@+id/search_clear"
+                    android:src="@drawable/ic_close"
+                    android:background="@null"
+                    android:scaleType="center"
+                    android:contentDescription="@string/search_clear"
+                    android:visibility="gone"
+                    android:layout_gravity="right|center_vertical"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp" />
+            </FrameLayout>
             <Button
                 android:id="@+id/show_all"
                 android:textSize="21sp"
@@ -60,14 +75,6 @@
                 android:layout_height="56dp" />
             <Button
                 android:id="@+id/sort_field"
-                android:textSize="21sp"
-                android:textColor="@color/title_btn_text"
-                android:background="@drawable/co_bt_title"
-                android:minWidth="100dp"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp" />
-            <Button
-                android:id="@+id/sort_dir"
                 android:textSize="21sp"
                 android:textColor="@color/title_btn_text"
                 android:background="@drawable/co_bt_title"
@@ -141,8 +148,8 @@
                     android:textColor="#ff62797f"
                     android:gravity="center"
                     android:lineSpacingMultiplier="1.2"
-                    android:paddingLeft="160dp"
-                    android:paddingRight="160dp"
+                    android:paddingLeft="48dp"
+                    android:paddingRight="48dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
             </LinearLayout>

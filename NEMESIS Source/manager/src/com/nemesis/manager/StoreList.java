@@ -255,7 +255,13 @@ final class StoreList {
         if (query == null || query.trim().length() == 0) return true;
         String q = query.trim().toLowerCase(Locale.US);
         return e.name.toLowerCase(Locale.US).contains(q)
-                || e.shortDesc.toLowerCase(Locale.US).contains(q);
+                || e.shortDesc.toLowerCase(Locale.US).contains(q)
+                || e.id.toLowerCase(Locale.US).contains(q);
+    }
+
+    /** Installed, not locked, and this row is newer: the Store lists it under Updates. */
+    static boolean isUpdate(Entry e) {
+        return e.isInstalled && !e.locked && UpdateRule.compare(e.version, e.installed) > 0;
     }
 
     /** Rows hidden by the default filter: known and not fully compatible. */

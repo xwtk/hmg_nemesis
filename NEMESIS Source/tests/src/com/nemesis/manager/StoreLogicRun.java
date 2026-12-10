@@ -148,6 +148,21 @@ public class StoreLogicRun {
         check(StoreList.matches(e, "navig"), "description");
         check(!StoreList.matches(e, "radio"), "no match");
         check(StoreList.matches(e, "  "), "blank matches all");
+        e.id = "nav.maps";
+        check(StoreList.matches(e, "NAV.M"), "package id");
+        StoreList.Entry u = row("U", "", StoreList.FULL);
+        u.isInstalled = true;
+        u.installed = "1.0.6";
+        u.version = "1.0.7";
+        check(StoreList.isUpdate(u), "newer than installed is an update");
+        u.locked = true;
+        check(!StoreList.isUpdate(u), "locked is not");
+        u.locked = false;
+        u.version = "1.0.6";
+        check(!StoreList.isUpdate(u), "same version is not");
+        u.isInstalled = false;
+        u.version = "1.0.7";
+        check(!StoreList.isUpdate(u), "not installed is not");
     }
 
     private static List<StoreList.Entry> sample() {
