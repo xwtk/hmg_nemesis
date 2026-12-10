@@ -142,7 +142,7 @@ static long long file_size(const char *p) {
 
 static long long data_free(void) {
     struct statfs fs;
-    if (statfs("/data", &fs) != 0) return 1LL << 40;
+    if (statfs(LP_OUT, &fs) != 0) return 1LL << 40; /* outputs, work and cache share LP_OUT's partition */
     return (long long)fs.f_bavail * fs.f_bsize;
 }
 
@@ -1891,7 +1891,7 @@ static void union_list(char *dst, size_t cap, const char *add) {
 }
 
 static void lp_tmp_wipe(void) {
-    rm_rf(LP_TMP);
+    rm_contents(LP_TMP); /* not rm_rf: tmp may be a link into storage */
     mkdir_p(LP_TMP, 0700);
 }
 
@@ -2237,7 +2237,7 @@ int lp_check(const ini_file *ini, const char *id) {
     if (n < 0) return 1;
     for (i = 0; i < n; i++) need += file_size(tg[i].t);
     if (data_free() < need) {
-        fprintf(stderr, "Not enough space on /data\n");
+        fprintf(stderr, "Not enough space for LivePatch outputs\n");
         return 1;
     }
     return 0;
@@ -2358,5 +2358,6 @@ int cmd_livepatch(int argc, char **argv) {
 
 int cmd_boot_apply(void) {
     if (geteuid() != 0) return 0;
+    storage_up(); /* the outputs are under it; this can run before any other NEMESIS process */
     return lp_boot_apply();
 }

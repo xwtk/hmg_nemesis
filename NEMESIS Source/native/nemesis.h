@@ -58,6 +58,9 @@
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
+/* apps, logs and LivePatch's bulk are links into this bind of /oem_data/nemesis (storage.c). */
+#define STORAGE_DIR NEMESIS_ROOT "/storage"
+#define STORAGE_SRC "/oem_data/nemesis"
 
 #define MAX_PATH 512
 #define MAX_LINE 1024
@@ -118,6 +121,9 @@ int path_exists(const char *path);
 int copy_file(const char *src, const char *dst, mode_t mode);
 int copy_tree(const char *src, const char *dst);
 int rm_rf(const char *path);
+int rm_contents(const char *path);
+int storage_up(void);
+void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int append_file(const char *path, const char *data);

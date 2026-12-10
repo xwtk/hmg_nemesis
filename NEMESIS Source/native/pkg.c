@@ -1653,6 +1653,7 @@ int cmd_wipe(int argc, char **argv) {
     fprintf(stdout, "wipe step remove\n");
     fflush(stdout);
     /* No log_msg past this point: it would recreate /data/nemesis. */
+    storage_wipe();
     rm_rf(NEMESIS_ROOT);
     rm_rf(NEMESIS_TMP);
     purge_manager_dalvik();
