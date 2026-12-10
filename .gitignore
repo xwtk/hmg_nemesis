@@ -50,3 +50,6 @@ NEMESIS Source/tests/qb_runtime.stock.sh
 NEMESIS Source/usb_bundle/ota_package*.tar
 NEMESIS Source/usb_bundle/verify_tars.sh
 
+
+# CI and release build output (.github/scripts/build_all.sh)
+/dist/

@@ -1,0 +1,52 @@
+name: Set up the NEMESIS build toolchain
+description: >
+  JDK 17, Android NDK r21e (native/Makefile), Android platforms 30 and 34 with build-tools 34
+  (aapt, d8, zipalign), the Debian smali/dexlib2 jars the porter builds against (JAVA_LIBS),
+  mksh (the unit's shell) and p7zip. Exports NDK, ANDROID_JAR_MANAGER, ANDROID_JAR_PORTER and
+  JAVA_LIBS, and puts build-tools on PATH.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Debian packages
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends smali mksh p7zip-full binutils zip > /dev/null
+        for j in smali baksmali dexlib2 smali-util antlr3-runtime stringtemplate; do
+          test -f "/usr/share/java/$j.jar" || { echo "::error::/usr/share/java/$j.jar missing"; ls /usr/share/java; exit 1; }
+        done
+        echo "JAVA_LIBS=/usr/share/java" >> "$GITHUB_ENV"
+
+    - name: Cache the Android NDK r21e
+      id: ndk-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/android-ndk-r21e
+        key: android-ndk-r21e-linux-x86_64
+
+    - name: Android SDK packages
+      shell: bash
+      env:
+        NDK_HIT: ${{ steps.ndk-cache.outputs.cache-hit }}
+        NDK_DIR: ${{ runner.temp }}/android-ndk-r21e
+      run: |
+        SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
+        SM=$SDK/cmdline-tools/latest/bin/sdkmanager
+        PKGS=("platforms;android-30" "platforms;android-34" "build-tools;34.0.0")
+        [ "$NDK_HIT" = true ] || PKGS+=("ndk;21.4.7075529")
+        yes | "$SM" --install "${PKGS[@]}" > /dev/null
+        if [ "$NDK_HIT" != true ]; then
+          rm -rf "$NDK_DIR" && cp -a "$SDK/ndk/21.4.7075529" "$NDK_DIR"
+        fi
+        test -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi19-clang"
+        {
+          echo "NDK=$NDK_DIR"
+          echo "ANDROID_JAR_MANAGER=$SDK/platforms/android-30/android.jar"
+          echo "ANDROID_JAR_PORTER=$SDK/platforms/android-34/android.jar"
+        } >> "$GITHUB_ENV"
+        echo "$SDK/build-tools/34.0.0" >> "$GITHUB_PATH"

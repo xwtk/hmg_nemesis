@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint and version checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Workflow lint (actionlint)
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+
+      - name: Python syntax
+        run: git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+
+      - name: Head-unit scripts (mksh, unit commands only)
+        run: |
+          sudo apt-get install -y -qq mksh > /dev/null
+          python3 "NEMESIS Source/tests/hu_script_check.py"
+
+      - name: Version and changelog
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          META=.github/scripts/release_meta.py
+          VER=$(python3 "$META" version)
+          echo "NEMESIS_VERSION $VER"
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ]; then
+            git fetch -q origin main --tags
+            OLD=$(git show "origin/main:NEMESIS Source/native/nemesis.h" | sed -n 's/.*NEMESIS_VERSION "\(.*\)".*/\1/p')
+            if [ "$OLD" != "$VER" ]; then
+              echo "Version change $OLD -> $VER: merging this releases v$VER"
+              python3 "$META" changelog "$VER" > /dev/null
+              if git rev-parse -q --verify "refs/tags/v$VER" > /dev/null; then
+                echo "::error::tag v$VER already exists"; exit 1
+              fi
+              if [ "$(printf '%s\n%s\n' "$OLD" "$VER" | sort -V | tail -1)" != "$VER" ]; then
+                echo "::error::$VER is not newer than $OLD"; exit 1
+              fi
+            fi
+          fi
+          case "$REF_NAME" in
+            release/nemesis-*)
+              WANT=${REF_NAME#release/nemesis-}
+              [ "$WANT" = "$VER" ] || echo "::warning::branch is for $WANT but NEMESIS_VERSION is $VER (bump native/nemesis.h before merging)"
+              python3 "$META" changelog "$WANT" > /dev/null || echo "::warning::README changelog has no '### $WANT' section yet"
+              ;;
+          esac
+
+  build:
+    name: Build and host tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-nemesis
+
+      - name: Build everything (test-signed)
+        env:
+          OUT: ${{ github.workspace }}/dist
+        run: |
+          # A stand-in for the stock USB template (only its scaffold is kept), to exercise the USB builder.
+          T=$(mktemp -d)
+          mkdir -p "$T/s/usb_news" && echo ci > "$T/s/update.info" && echo ci > "$T/s/usb_news/news.txt"
+          tar -C "$T/s" -cf "$T/template.tar" ./update.info ./usb_news
+          USB_TEMPLATE="$T/template.tar" bash .github/scripts/build_all.sh
+
+      - name: Host tests (make test-meta test-hooks)
+        working-directory: NEMESIS Source
+        env:
+          ANDROID_JAR: ${{ env.ANDROID_JAR_MANAGER }}
+        run: make test-meta test-hooks
+
+      - name: Porter unit tests
+        working-directory: NEMESIS Source
+        run: bash tests/porter_unit_test.sh
+
+      - name: compat.sh rules
+        working-directory: NEMESIS Source
+        run: bash tests/compat_test.sh
+
+      - name: Generated head-unit scripts
+        run: python3 "NEMESIS Source/tests/hu_script_check.py" --built
+
+      - name: Update zip contents
+        run: |
+          VER=$(python3 .github/scripts/release_meta.py version)
+          Z=dist/nemesis-update-$VER.zip
+          unzip -l "$Z"
+          for f in MD5SUMS NEMESIS.data core/nemesis core/NEMESIS.apk core/porter.jar core/porter.out scripts/migrate.sh scripts/compat.sh; do
+            unzip -l "$Z" "$f" > /dev/null || { echo "::error::$f missing from $Z"; exit 1; }
+          done
+          (cd "$(mktemp -d)" && unzip -q "$GITHUB_WORKSPACE/$Z" && md5sum -c MD5SUMS --quiet)
+          grep -qx "path=nemesis-update-$VER.zip" dist/NEMESIS.data
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemesis-ci-${{ github.sha }}-TEST-SIGNED
+          path: dist/
+          retention-days: 14
