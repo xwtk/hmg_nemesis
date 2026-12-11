@@ -24,21 +24,28 @@ static void svc_log_path(char *out, size_t cap, const char *qname) {
     snprintf(out, cap, "%s/%s/%s.log", NEMESIS_LOGS, id, local);
 }
 
-/* Package scripts append their own `$LOG` files with `>>`, and a service keeps
- * its stdout log open for life; neither fd is one we opened, so log_bound
- * truncates in place instead of renaming. */
-static void bound_package_logs(void) {
-    DIR *d = opendir(NEMESIS_ROOT);
+/* Bound every *.log directly in one directory. Together the two calls below
+ * cover the daemon and package logs in /data/nemesis and the livepatch job
+ * logs and usb-session.log in /data/nemesis/logs. Service logs sit one level
+ * deeper and are bounded per service by the poll. Those writers hold their own
+ * fd, so log_bound truncates in place instead of renaming. */
+static void bound_logs_in(const char *dir) {
+    DIR *d = opendir(dir);
     struct dirent *de;
     if (!d) return;
     while ((de = readdir(d))) {
         size_t len = strlen(de->d_name);
         char p[MAX_PATH];
         if (len < 4 || strcmp(de->d_name + len - 4, ".log") != 0) continue;
-        snprintf(p, sizeof(p), "%s/%s", NEMESIS_ROOT, de->d_name);
+        snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
         log_bound(p);
     }
     closedir(d);
+}
+
+static void bound_loose_logs(void) {
+    bound_logs_in(NEMESIS_ROOT);
+    bound_logs_in(NEMESIS_LOGS);
 }
 
 static int find_svc(const char *qname, svc_rec *out) {
@@ -364,7 +371,7 @@ int cmd_svcmgr(void) {
             }
         }
         free(list);
-        bound_package_logs();
+        bound_loose_logs();
         sleep(2);
     }
 }
