@@ -4,6 +4,11 @@
 
 #include <sys/stat.h>
 
+/* ensure_dirs (util.c) mounts NEMESIS storage; storage.c needs the unit. */
+int storage_up(void) {
+    return 0;
+}
+
 static int failed, passed;
 
 static void check(int ok, const char *what) {

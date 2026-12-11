@@ -950,7 +950,7 @@ int cmd_install(int argc, char **argv) {
     }
     if (compat != COMPAT_FULL)
         log_msg("install %s: compat=%s%s", id, compat_name(compat), accept_risk ? " (risk accepted)" : "");
-    snprintf(stage, sizeof(stage), "%s/stage/%s", NEMESIS_TMP, id);
+    snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, id);
     snprintf(stage_top, sizeof(stage_top), "%s", stage);
     rm_rf(stage);
     mkdir_p(stage, 0755);
@@ -1711,6 +1711,7 @@ int cmd_wipe(int argc, char **argv) {
     fprintf(stdout, "wipe step remove\n");
     fflush(stdout);
     /* No log_msg past this point: it would recreate /data/nemesis. */
+    storage_wipe();
     rm_rf(NEMESIS_ROOT);
     rm_rf(NEMESIS_TMP);
     purge_manager_dalvik();

@@ -22,9 +22,14 @@ On-disk data:
 
 | Path | Survives reboot? | Use |
 |------|------------------|-----|
-| `/data/nemesis/` | Yes | Packages, `packages.db`, `services.db`, socket, logs, pidfiles, USB session reply |
-| `/data/nemesis/apps/*` | Yes | Unpacked package trees |
-| `/data/local/tmp/nemesis/` | **No** (cleared on reboot) | Staging for zip extract / uninstall hooks only. Recreated when needed. |
+| `/data/nemesis/` | Yes | `nemesis.log`, `packages.db`, `services.db`, socket, pidfiles, install queue, USB session reply |
+| `/data/nemesis/apps/*` | Yes | Unpacked package trees (on `oem_data`, see below) |
+| `/data/nemesis/logs/` | Yes | Service, LivePatch, porter and Manager logs (on `oem_data`) |
+| `/data/nemesis/queue-zips/`, `/data/nemesis/stage/` | Yes | Zips waiting in the install queue, and the package being extracted (on `oem_data`) |
+| `/data/nemesis/storage/` | Yes | `/oem_data/nemesis` mounted here |
+| `/data/local/tmp/nemesis/` | Yes | Uninstall hooks and small temporary files. Recreated when needed. |
+
+`/data` is 1 GiB on these units and shared with every app, so the bulky parts live on the 3 GiB `oem_data` partition. At boot NEMESIS checks that `/oem_data/nemesis` belongs to root and that nobody else can write to it, mounts it on `/data/nemesis/storage`, and `apps`, `logs`, `queue-zips`, `stage` and LivePatch's `out`, `pkg`, `work`, `cache` and `tmp` are links into it. An install therefore needs room on `/data` only for the APKs Android installs. Existing folders are copied over at boot before Android starts, never while Android or LivePatch is running: after an update, that is the reboot that follows it. LivePatch's folders move together or stay on `/data` together. Paths do not change for packages or scripts. A folder that fails the check (any app can rename entries in `/oem_data`) is moved aside to `/oem_data/nemesis.bad-<time>` and a new one is made; packages then have to be installed again. If `oem_data` does not mount, NEMESIS logs it, LivePatch leaves the stock files in place, and package files are missing until it does. To list a linked folder with `ls`, end the path with `/` (`ls -la /data/nemesis/apps/`). A factory reset wipes `/data` and `oem_data` alike. Versions before 1.17.4 do not mount `oem_data`, so going back to one leaves package files and LivePatch outputs unreachable.
 
 Stock applications, the launcher, and Engineering Mode are not modified.
 

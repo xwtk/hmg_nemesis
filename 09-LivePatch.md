@@ -50,7 +50,7 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 | `Name clash with <pkg>: <name>` | Both packages add a class or member with the same name, and it cannot be renamed |
 | `<app>: no override for <method>` | The package's code does not fit this firmware's build of the app |
 | `<file>: patching failed: <reason>` | An `exec` tool failed. The reason is the last line it printed |
-| `Not enough space on /data` | Checked before any work starts |
+| `Not enough space for LivePatch outputs` | Checked before any work starts, on the partition the outputs live on (`oem_data` since 1.17.4) |
 | `[patch.N]: <target> matches no file` | A required target is missing on this firmware |
 | `<file>: <pkg> already replaces it` | Another package already has a `[file.N]` on the same target |
 | `<file>: a replacement file must come first in the chain (<pkg> changes it)` | A `[file.N]` would go on top of another package's `[patch.N]` |

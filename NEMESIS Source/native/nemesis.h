@@ -60,6 +60,12 @@
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
+/* Queued zips and the install stage are bulky: they live in storage, the job files and locks do not. */
+#define QUEUE_ZIPS NEMESIS_ROOT "/queue-zips"
+#define STAGE_DIR NEMESIS_ROOT "/stage"
+/* apps, logs and LivePatch's bulk are links into this bind of /oem_data/nemesis (storage.c). */
+#define STORAGE_DIR NEMESIS_ROOT "/storage"
+#define STORAGE_SRC "/oem_data/nemesis"
 
 #define MAX_PATH 512
 #define MAX_LINE 1024
@@ -126,6 +132,9 @@ int path_exists(const char *path);
 int copy_file(const char *src, const char *dst, mode_t mode);
 int copy_tree(const char *src, const char *dst);
 int rm_rf(const char *path);
+int rm_contents(const char *path);
+int storage_up(void);
+void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int append_file(const char *path, const char *data);
@@ -257,6 +266,8 @@ int cmd_livepatch(int argc, char **argv);
 int cmd_boot_apply(int test);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
+int lp_any_bound(void);
+int system_server_running(void);
 int stock_app_process(const char *path);
 int lp_wrapper_remove(void);
 int lp_check(const ini_file *ini, const char *id);

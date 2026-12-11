@@ -148,6 +148,7 @@ int ensure_dirs(void) {
      * with INSTALL_FAILED_INVALID_URI. */
     umask(0);
     mkdir_p(NEMESIS_ROOT, 0755);
+    storage_up();
     mkdir_p(NEMESIS_APPS, 0755);
     mkdir_p(NEMESIS_TMP, 0755);
     mkdir_p(NEMESIS_LOGS, 0755);
@@ -520,8 +521,6 @@ int copy_tree(const char *src, const char *dst) {
 }
 
 int rm_rf(const char *path) {
-    DIR *d;
-    struct dirent *de;
     struct stat st;
     if (!path || !*path || !strcmp(path, "/") || !strcmp(path, "/data")) return -1;
     if (lstat(path, &st) != 0) return 0;
@@ -529,11 +528,16 @@ int rm_rf(const char *path) {
         unlink(path);
         return 0;
     }
-    d = opendir(path);
-    if (!d) {
-        rmdir(path);
-        return 0;
-    }
+    rm_contents(path);
+    rmdir(path);
+    return 0;
+}
+
+/* Empties a directory, or the one a link points to; the link itself stays (storage.c). */
+int rm_contents(const char *path) {
+    DIR *d = opendir(path);
+    struct dirent *de;
+    if (!d) return -1;
     while ((de = readdir(d))) {
         char child[MAX_PATH];
         if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
@@ -541,7 +545,6 @@ int rm_rf(const char *path) {
         rm_rf(child);
     }
     closedir(d);
-    rmdir(path);
     return 0;
 }
 
