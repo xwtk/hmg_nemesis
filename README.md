@@ -93,6 +93,7 @@ OR
 - **`nemesis remount rw --bypass-livepatch` also lifts single files.** It used to take down only the folder overlays, so a file LivePatch serves on its own (for example a `featurexml.cfg` from a wildcard target) stayed read-only. `remount ro` puts it back unless the script changed it; then it stays as written until the next boot rebuilds its patch.
 - **Logs no longer grow without limit.** `nemesis.log`, every service log and the LivePatch job logs keep at most 2 MB, plus the previous 2 MB as `<name>.log.1`. **Copy to USB** includes the `.1` files. If the partition is so full that the older copy cannot be saved, the log is emptied anyway to free the space.
 - **LivePatch's `app_process` wrapper is test-run before it is trusted.** Before and after it replaces `app_process`, NEMESIS runs the whole chain zygote will run (the script, `nemesis`, the stock binary, Dalvik) and keeps the stock `app_process` if any part fails, so a unit where the chain can't start Android no longer finds out at the next boot. See [09 - LivePatch](09-LivePatch.md).
+- **Use built-in modem for network services now also covers package apps.** While it is off, the Android apps NEMESIS packages install, and NEMESIS Manager, cannot use the car's modem; Wi-Fi and hotspots work as before. Package services and scripts are not covered yet. See [03 - Debugging Execution Interface](03-Debugging-Execution-Interface.md).
 
 ### 1.17.3
 

@@ -20,7 +20,7 @@
     <string name="auto_launch">Auto-launch</string>
     <string name="auto_launch_sum">Apps opened when Android starts and when the screen comes back on</string>
     <string name="use_telematics">Use built-in modem for network services</string>
-    <string name="use_telematics_sum">By default NEMESIS does not use internet connection for its network services from built-in modem to prevent possible connectivity restrictions</string>
+    <string name="use_telematics_sum">By default NEMESIS and the apps its packages install do not use the built-in modem\'s internet connection, to prevent possible connectivity restrictions</string>
     <string name="confirm_modem">Are you sure you want to enable this feature? This may cause your vehicle\'s modem to be banned by the manufacturer as data usage is monitored.</string>
     <string name="check_updates">Check for updates</string>
     <string name="checking_updates">Checking for updates for NEMESIS</string>

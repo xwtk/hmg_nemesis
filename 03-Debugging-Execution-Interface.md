@@ -116,7 +116,9 @@ The background check runs on the Update Monitor's hourly tick and only goes out 
 
 ### 3.3 Which connection Manager uses
 
-All of Manager's traffic (Store, downloads, update checks) goes through one check. By default it allows Wi-Fi and a USB or Bluetooth hotspot, and blocks the head unit's SIM connection. **Settings → Use built-in modem for network services** lifts the block. A blocked attempt shows the usual connection popup and adds a line to `/data/nemesis/logs/manager/network.log` with the connection type and interface. The check goes by Android's connection type, then by the default route's interface: `wlan*`, `bnep*`, `usb*` and `rndis*` pass, anything else is blocked. It covers Manager only. A package's own network use is up to the package.
+All of Manager's traffic (Store, downloads, update checks) goes through one check. By default it allows Wi-Fi and a USB or Bluetooth hotspot, and blocks the head unit's SIM connection. **Settings → Use built-in modem for network services** lifts the block. A blocked attempt shows the usual connection popup and adds a line to `/data/nemesis/logs/manager/network.log` with the connection type and interface. The check goes by Android's connection type, then by the default route's interface: `wlan*`, `bnep*`, `usb*` and `rndis*` pass, anything else is blocked.
+
+The same switch covers the Android apps that packages install (their `[app.N]` with `kind=apk`) and Manager itself, in the kernel. While it is off, the watchdog keeps firewall rules that reject those apps' traffic on the modem's interfaces (`rmnet*`, `ppp*` and the other names above), for IPv4 and IPv6; Wi-Fi and hotspots are not affected. It checks every 10 seconds, so a change of the switch, an install or an uninstall applies within that time, and rules the stock firewall removed come back. The NEMESIS log says which app uids are covered (`modem: 2 app(s) kept off the built-in modem`). Package services, hooks and scripts that run as root or `system` are not covered yet, and DNS lookups still go through Android's resolver.
 
 ### 3.4 Recovery with Android down
 
