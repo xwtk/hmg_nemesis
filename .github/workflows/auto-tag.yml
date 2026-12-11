@@ -1,0 +1,55 @@
+name: Auto-tag
+
+# When a push to main changes NEMESIS_VERSION to one that has no tag yet, tag that commit
+# v<NEMESIS_VERSION> and run the release. Off unless the repository variable NEMESIS_AUTO_TAG is
+# "true" (Settings > Secrets and variables > Actions > Variables); without it, tag by hand.
+# A tag pushed with the workflow token does not start release.yml by itself, so it is called here.
+on:
+  push:
+    branches: [main]
+    paths: ["NEMESIS Source/native/nemesis.h"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: vars.NEMESIS_AUTO_TAG == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: tag
+        run: |
+          META=.github/scripts/release_meta.py
+          VER=$(python3 "$META" version)
+          TAG=v$VER
+          git fetch -q --tags origin
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG already exists; nothing to do"; exit 0
+          fi
+          if ! python3 "$META" changelog "$VER" > /dev/null; then
+            echo "::warning::NEMESIS_VERSION is $VER but the README changelog has no '### $VER' section: not tagging"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "NEMESIS $VER" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tagged $GITHUB_SHA as $TAG"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit
