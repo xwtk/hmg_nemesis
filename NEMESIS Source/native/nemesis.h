@@ -232,6 +232,7 @@ int svc_remove_prefix(const char *id);
 int db_lock(const char *lock_path);
 void db_unlock(int fd);
 int db_write(const char *path, const char *text);
+int write_whole(const char *path, const char *text, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);

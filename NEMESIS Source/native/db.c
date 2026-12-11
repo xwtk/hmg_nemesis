@@ -37,24 +37,29 @@ static int same_text(const char *path, const char *text, size_t len) {
 }
 
 /* A temp file beside it, synced, then renamed over it: a reader opens the old file or the new one, never
- * one cut short, and power loss leaves one of the two. The same text is not written again. */
-int db_write(const char *path, const char *text) {
+ * one cut short, and power loss leaves one of the two (a full partition: the old one). The same text is
+ * not written again, only given its mode. */
+int write_whole(const char *path, const char *text, mode_t mode) {
     char tmp[MAX_PATH];
     size_t len = strlen(text);
     FILE *f;
     int bad;
-    if (same_text(path, text, len)) return 0;
+    if (same_text(path, text, len)) return chmod(path, mode);
     snprintf(tmp, sizeof(tmp), "%s.%d.new", path, (int)getpid());
     f = fopen(tmp, "w");
     if (!f) return -1;
     bad = fwrite(text, 1, len, f) != len;
     bad |= fflush(f) != 0;
     bad |= fsync(fileno(f)) != 0;
-    bad |= fchmod(fileno(f), 0644) != 0;
+    bad |= fchmod(fileno(f), mode) != 0;
     bad |= fclose(f) != 0;
     if (bad || rename(tmp, path) != 0) {
         unlink(tmp);
         return -1;
     }
     return 0;
+}
+
+int db_write(const char *path, const char *text) {
+    return write_whole(path, text, 0644);
 }

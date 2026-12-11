@@ -1489,8 +1489,9 @@ static void seed_core(const char *id, const char *name, const char *svc,
     mkdir_p(svcdir, 0755);
     snprintf(meta, sizeof(meta), "%s/NEMESIS.data", root);
     snprintf(sh, sizeof(sh), "%s/%s.sh", svcdir, svc);
-    write_file(meta, meta_text, 0644);
-    write_file(sh, script, 0755);
+    /* Runs on every boot and every pkg-list: a truncating rewrite on a full partition left these empty. */
+    write_whole(meta, meta_text, 0644);
+    write_whole(sh, script, 0755);
     memset(&ini, 0, sizeof(ini));
     ini_load_mem(&ini, meta_text);
     register_services(&ini, id, root);
