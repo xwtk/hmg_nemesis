@@ -22,8 +22,10 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1">
+        <!-- left, not start: a name or summary in Arabic lines up at the left too. -->
         <TextView
             android:id="@+id/row_title"
+            android:gravity="left"
             android:textSize="26sp"
             android:textColor="@color/list_title"
             android:singleLine="true"
@@ -40,6 +42,7 @@
                 android:textSize="22sp"
                 android:textColor="@color/list_summary"
                 android:layout_width="0dp"
+                android:gravity="left"
                 android:layout_height="wrap_content"
                 android:layout_weight="1" />
             <TextView
