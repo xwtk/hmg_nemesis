@@ -171,7 +171,7 @@ static int move_one(const char *rel, mode_t mode, int keep, int try_move) {
 
 int storage_up(void) {
     static int done;
-    int lk, fd, i, try_move, rc = 0;
+    int lk, fd, i, tried, try_move, rc = 0;
     if (done || geteuid() != 0) return done ? 0 : -1;
     mkdir_p(NEMESIS_ROOT, 0755);
     lk = open(STORAGE_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -203,13 +203,16 @@ int storage_up(void) {
     chmod(NEMESIS_ROOT "/livepatch", 0711);
     mkdir_p(STORAGE_DIR "/livepatch", 0711);
     chmod(STORAGE_DIR "/livepatch", 0711);
-    try_move = !path_exists(STORAGE_TRIED);
+    /* Copies run only before Android and LivePatch are up (watchdog start, first boot-apply). Live, the
+     * old livepatch/out removed after the copy would empty farms bound from it, and an update that
+     * runs this binary and then rolls back would leave links an older binary cannot follow. */
+    tried = path_exists(STORAGE_TRIED);
+    try_move = !tried && !system_server_running() && !lp_any_bound();
+    if (!tried && !try_move) log_msg("storage: Android or LivePatch is up; moving to /oem_data waits for the next boot");
     for (i = 0; i < N_MOVED; i++)
         if (move_one(MOVED[i].rel, MOVED[i].mode, MOVED[i].keep, try_move) != 0) rc = -1;
-    if (try_move) {
-        rm_rf(NEMESIS_TMP "/stage"); /* before 1.17.4 installs were staged here; only leftovers remain */
-        write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
-    }
+    if (try_move) rm_rf(NEMESIS_TMP "/stage"); /* before 1.17.4 installs were staged here; only leftovers remain */
+    if (!tried) write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
     done = 1;
 out:
     if (lk >= 0) close(lk);

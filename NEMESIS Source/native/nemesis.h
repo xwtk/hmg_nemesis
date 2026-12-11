@@ -247,6 +247,8 @@ int cmd_livepatch(int argc, char **argv);
 int cmd_boot_apply(void);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
+int lp_any_bound(void);
+int system_server_running(void);
 int stock_app_process(const char *path);
 int lp_wrapper_remove(void);
 int lp_check(const ini_file *ini, const char *id);

@@ -390,6 +390,18 @@ static void lp_unmount_all(void) {
     }
 }
 
+/* Any table target bound or farmed right now: its source in livepatch/out is in use. */
+int lp_any_bound(void) {
+    static lp_row rows[LP_MAX];
+    char d[MAX_PATH];
+    int i, n = lp_load(rows, LP_MAX);
+    for (i = 0; i < n; i++) {
+        parent_of(rows[i].target, d, sizeof(d));
+        if (lp_mounted(rows[i].target) || dir_farmed(d)) return 1;
+    }
+    return 0;
+}
+
 /* ---- boot ---- */
 
 static void lp_boot_write(const char *bid, int tries, int zy) {

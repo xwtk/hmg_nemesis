@@ -689,7 +689,7 @@ static long mono_sec(void) {
 
 /* MountService lives in system_server. sys.boot_completed alone is no proof: NEMESIS clears it for
  * every APK install (pm_install_apk) while Android is up. */
-static int system_server_running(void) {
+int system_server_running(void) {
     DIR *d = opendir("/proc");
     struct dirent *de;
     int found = 0;
