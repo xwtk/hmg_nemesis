@@ -70,6 +70,9 @@
 /* A log past this many bytes is rotated in place; the previous content is kept
  * as `<path>.1`, so a log costs at most two files of this size. */
 #define LOG_MAX_BYTES (1024 * 1024)
+/* After a failed rotation (for example a full /data), wait this long before
+ * trying the copy again. */
+#define LOG_RETRY_SEC 30
 #define USB_PROMPT_SEC 60
 #define META_SHORT_MAX 64
 #define META_DETAIL_MAX 256
