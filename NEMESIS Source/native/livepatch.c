@@ -1083,29 +1083,39 @@ static int aside_has(const char *dir) { return aside_load() && line_in(aside_buf
 
 int lp_aside_active(void) { return is_file(LP_ASIDE); }
 
-/* Takes every farm down and lists its dir in LP_ASIDE; a second call adds to the list. */
+static int aside_add(const char *line) {
+    size_t o = strlen(aside_buf);
+    if (line_in(aside_buf, line) || o + strlen(line) + 2 >= sizeof(aside_buf)) return 0;
+    snprintf(aside_buf + o, sizeof(aside_buf) - o, "%s\n", line);
+    return 1;
+}
+
+/* Takes every single-file bind and every farm down and lists each target or dir in LP_ASIDE;
+ * a second call adds to the list. Binds first: one below a farm also sits on the farm's stock/ path. */
 void lp_step_aside(const char *why) {
     static lp_row rows[LP_MAX];
     char d[MAX_PATH];
     int i, n = lp_load(rows, LP_MAX), added = 0;
     if (!aside_load()) aside_buf[0] = 0;
     for (i = 0; i < n; i++) {
-        size_t o = strlen(aside_buf);
+        if (!lp_mounted(rows[i].target)) continue;
+        single_unbind(rows[i].target);
+        added += aside_add(rows[i].target);
+    }
+    for (i = 0; i < n; i++) {
         parent_of(rows[i].target, d, sizeof(d));
         if (!dir_farmed(d)) continue;
         unfarm(d);
-        if (!line_in(aside_buf, d) && o + strlen(d) + 2 < sizeof(aside_buf)) {
-            snprintf(aside_buf + o, sizeof(aside_buf) - o, "%s\n", d);
-            added++;
-        }
+        added += aside_add(d);
     }
     if (added) {
         write_atomic(LP_ASIDE, aside_buf);
-        log_msg("livepatch: farms stepped aside for %s", why);
+        log_msg("livepatch: stepped aside for %s", why);
     }
 }
 
-/* Rebuilds the farms lp_step_aside took down, from the real directories as the writer left them. */
+/* Rebuilds the farms and single binds lp_step_aside took down, from the real files as the writer
+ * left them: a target the writer changed stays stock (row_ok). */
 void lp_step_back(const char *why) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
@@ -1116,7 +1126,7 @@ void lp_step_back(const char *why) {
     lower_on();
     for (i = 0; i < n; i++) {
         parent_of(rows[i].target, d, sizeof(d));
-        ok[i] = line_in(aside_buf, d) && row_ok(&rows[i]);
+        ok[i] = (line_in(aside_buf, d) || line_in(aside_buf, rows[i].target)) && row_ok(&rows[i]);
     }
     lower_off();
     for (i = 0; i < n; i++) {
@@ -1124,12 +1134,17 @@ void lp_step_back(const char *why) {
         if (line_in(aside_buf, d) && !dir_farmed(d) && farm_dir(d, rows, n, ok) != 0)
             log_msg("livepatch: farm over %s not rebuilt; the next boot tries again", d);
     }
+    for (i = 0; i < n; i++) {
+        parent_of(rows[i].target, d, sizeof(d));
+        if (ok[i] && line_in(aside_buf, rows[i].target) && !dir_farmed(d) && !lp_mounted(rows[i].target))
+            single_bind(&rows[i]);
+    }
     /* binds below a farmed dir also go on its stock/ path, which the unfarm took with it */
     for (i = 0; i < n; i++)
         if (lp_mounted(rows[i].target) && under_farm(rows[i].target, sp, sizeof(sp)) && !lp_mounted(sp))
             lp_bind(rows[i].output, sp);
     unlink(LP_ASIDE);
-    log_msg("livepatch: farms back after %s", why);
+    log_msg("livepatch: back after %s", why);
 }
 
 /* Runs as root from the app_process wrapper, before the zygote. Never fails the boot. */
@@ -1175,7 +1190,7 @@ static int lp_boot_apply(void) {
         ok[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
         if (lp_mounted(rows[i].target) || dir_farmed(d)) continue; /* zygote restart: already applied */
-        if (aside_has(d)) continue;
+        if (aside_has(d) || aside_has(rows[i].target)) continue;
         ok[i] = row_ok(&rows[i]);
     }
     lower_off();
