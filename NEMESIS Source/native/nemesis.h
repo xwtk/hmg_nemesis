@@ -58,6 +58,9 @@
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
+/* Queued zips and the install stage are bulky: they live in storage, the job files and locks do not. */
+#define QUEUE_ZIPS NEMESIS_ROOT "/queue-zips"
+#define STAGE_DIR NEMESIS_ROOT "/stage"
 /* apps, logs and LivePatch's bulk are links into this bind of /oem_data/nemesis (storage.c). */
 #define STORAGE_DIR NEMESIS_ROOT "/storage"
 #define STORAGE_SRC "/oem_data/nemesis"

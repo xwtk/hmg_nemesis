@@ -28,6 +28,8 @@ static const struct {
     {"livepatch/work", 0700, 1},
     {"livepatch/cache", 0700, 0}, /* refilled on demand; its hardlinks to out/ would double on a copy */
     {"livepatch/tmp", 0700, 0},
+    {"queue-zips", 0755, 1},
+    {"stage", 0755, 0},
 };
 #define N_MOVED (int)(sizeof(MOVED) / sizeof(MOVED[0]))
 
@@ -204,7 +206,10 @@ int storage_up(void) {
     try_move = !path_exists(STORAGE_TRIED);
     for (i = 0; i < N_MOVED; i++)
         if (move_one(MOVED[i].rel, MOVED[i].mode, MOVED[i].keep, try_move) != 0) rc = -1;
-    if (try_move) write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
+    if (try_move) {
+        rm_rf(NEMESIS_TMP "/stage"); /* before 1.17.4 installs were staged here; only leftovers remain */
+        write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
+    }
     done = 1;
 out:
     if (lk >= 0) close(lk);

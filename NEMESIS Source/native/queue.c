@@ -40,7 +40,7 @@ typedef struct {
 } qjob;
 
 static void job_path(char *out, size_t cap, int seq, const char *ext) {
-    snprintf(out, cap, "%s/%08d.%s", QUEUE_DIR, seq, ext);
+    snprintf(out, cap, "%s/%08d.%s", strcmp(ext, "zip") ? QUEUE_DIR : QUEUE_ZIPS, seq, ext);
 }
 
 static void kv_copy(char *dst, size_t cap, const char *line, const char *key) {
@@ -95,6 +95,8 @@ static void job_remove(int seq) {
         job_path(p, sizeof(p), seq, ext[i]);
         unlink(p);
     }
+    snprintf(p, sizeof(p), "%s/%08d.zip", QUEUE_DIR, seq); /* queued before 1.17.4 */
+    unlink(p);
 }
 
 /* Job seqs in ascending order; returns the count. */
@@ -628,10 +630,11 @@ static int queue_add(int argc, char **argv) {
     }
     if (load_zip_meta(zip, &ini, &m) != 0) return 1;
     ini_free(&ini);
-    /* The zip, its extracted copy, and room for the install itself. */
-    if (statfs(NEMESIS_ROOT, &fs) == 0 &&
+    /* The zip, its extracted copy, and room for the install itself: all on NEMESIS storage. */
+    mkdir_p(QUEUE_ZIPS, 0755);
+    if (statfs(QUEUE_ZIPS, &fs) == 0 &&
         (unsigned long long)fs.f_bavail * fs.f_bsize < (unsigned long long)st.st_size * 3) {
-        fprintf(stderr, "not enough free space in /data for %s\n", m.id);
+        fprintf(stderr, "not enough free space in NEMESIS storage for %s\n", m.id);
         return 6;
     }
     seq = job_alloc();

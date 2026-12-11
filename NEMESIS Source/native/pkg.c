@@ -894,7 +894,7 @@ int cmd_install(int argc, char **argv) {
     }
     if (compat != COMPAT_FULL)
         log_msg("install %s: compat=%s%s", id, compat_name(compat), accept_risk ? " (risk accepted)" : "");
-    snprintf(stage, sizeof(stage), "%s/stage/%s", NEMESIS_TMP, id);
+    snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, id);
     snprintf(stage_top, sizeof(stage_top), "%s", stage);
     rm_rf(stage);
     mkdir_p(stage, 0755);

@@ -255,7 +255,7 @@ nemesis install --update /storage/usb0/packages/my.tool.zip
 
 **Manager:** **Package Store** installs from the portal or a USB stick (a `type=list` stick, or a `type=install` stick, which shows its one package). Anything installed by any path appears in **My Packages**, which has Launch and Uninstall on the package's screen.
 
-**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one opens **Package Manager** on that package. Package Manager lists Available updates, In progress, Interrupted and Installed. Its rows show the script's status line and a progress bar. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to `/data` first, so pulling the stick does not break the install.
+**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one opens **Package Manager** on that package. Package Manager lists Available updates, In progress, Interrupted and Installed. Its rows show the script's status line and a progress bar. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to NEMESIS storage (`/data/nemesis/queue-zips`, on `oem_data`) first, so pulling the stick does not break the install.
 
 ```sh
 nemesis queue add [--accept-risk] [--move] <zip>   # prints "queued <seq> <id>"
@@ -291,7 +291,7 @@ Locked packages print `package is locked` and stay. Wipe NEMESIS removes everyth
 4. Refuse an update that would break an installed dependent (exit 21).
 5. Refuse unmet dependencies (exit 22) and packages excluded with `!` (exit 23).
 6. Refuse an `incompatible` package unless `--accept-risk` is passed (exit 20).
-7. Extract to `/data/local/tmp/nemesis/stage/<id>` (zip-slip `..` members are not applied).
+7. Extract to `/data/nemesis/stage/<id>`, on `oem_data` (zip-slip `..` members are not applied).
 8. `preinstall` → LivePatch space check and porting (exit 25 / 26) → copy tree to `/data/nemesis/apps/<id>/` → `pm install` APKs → LivePatch commit → register services → write `packages.db` → `postinstall` → start services. A `preinstall` that refuses therefore shows its own message before LivePatch reads any target.
 9. An update first removes the old version (its `preuninstall`, `pm uninstall`, `postuninstall`), then runs step 8. Its LivePatch entries keep their place in each chain. If the new version then fails, the old version's patches are taken off too, so nothing stays mounted for a package that is gone.
 
