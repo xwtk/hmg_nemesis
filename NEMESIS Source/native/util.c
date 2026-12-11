@@ -319,6 +319,54 @@ int append_file(const char *path, const char *data) {
     return 0;
 }
 
+/* Copy the last `budget` bytes of `path` into `tmp`. Returns 0 on success, or
+ * the errno of the failing call (EIO for a short write that set no errno). */
+static int copy_tail(const char *path, const char *tmp, size_t budget) {
+    char buf[8192];
+    struct stat st;
+    int in, out, err = 0;
+    in = open(path, O_RDONLY);
+    if (in < 0) return errno;
+    if (fstat(in, &st) != 0) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    /* Keep the newest bytes. A failed seek would copy the wrong end, so stop. */
+    if (st.st_size > (off_t)budget &&
+        lseek(in, st.st_size - (off_t)budget, SEEK_SET) == (off_t)-1) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    out = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    for (;;) {
+        size_t want = budget < sizeof(buf) ? budget : sizeof(buf);
+        ssize_t n;
+        if (!want) break;
+        n = read(in, buf, want);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            err = errno;
+            break;
+        }
+        if (n == 0) break;
+        if (write(out, buf, (size_t)n) != n) {
+            err = errno ? errno : EIO;
+            break;
+        }
+        budget -= (size_t)n;
+    }
+    close(in);
+    close(out);
+    return err;
+}
+
 /* Move the last LOG_MAX_BYTES of a log to `<path>.1` (replacing the old one)
  * and empty the live file in place. Truncating rather than renaming is what
  * lets a writer that already holds the file open -- a service's stdout, a
@@ -326,59 +374,27 @@ int append_file(const char *path, const char *data) {
  * no longer names.
  *
  * Returns 0 only when the copy finished and the live file was emptied. On any
- * error (no space for the copy, a short write, a failed seek) both the live log
- * and the previous `<path>.1` are left untouched: a log that stays over the cap
- * is recoverable, a log or history emptied before the copy is saved is not. */
+ * error (a short write, a failed seek, no space) both the live log and the
+ * previous `<path>.1` are left untouched: a log that stays over the cap is
+ * recoverable, a log or history emptied before the copy is saved is not. */
 static int rotate_prev(const char *path, int fd) {
     char prev[MAX_PATH + 8];
     char tmp[MAX_PATH + 8];
-    char buf[8192];
-    size_t budget = LOG_MAX_BYTES;
-    struct stat st;
-    int in, out, ok = 0;
+    int err;
     snprintf(prev, sizeof(prev), "%s.1", path);
     snprintf(tmp, sizeof(tmp), "%s.1.tmp", path);
-    in = open(path, O_RDONLY);
-    if (in < 0) return -1;
-    if (fstat(in, &st) != 0) {
-        close(in);
-        return -1;
+    err = copy_tail(path, tmp, LOG_MAX_BYTES);
+    if (err == ENOSPC) {
+        /* A full /data is the case this rotation exists to relieve, and the
+         * temp copy needs room the old history is holding. Drop <path>.1 and
+         * try once more: a live log that stays over the cap is worse than
+         * losing the previous copy. */
+        unlink(prev);
+        err = copy_tail(path, tmp, LOG_MAX_BYTES);
     }
-    /* Keep the newest bytes. A failed seek would copy the wrong end, so stop. */
-    if (st.st_size > (off_t)budget &&
-        lseek(in, st.st_size - (off_t)budget, SEEK_SET) == (off_t)-1) {
-        close(in);
-        return -1;
-    }
-    out = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (out < 0) {
-        close(in);
-        return -1;
-    }
-    for (;;) {
-        size_t want = budget < sizeof(buf) ? budget : sizeof(buf);
-        ssize_t n;
-        if (!want) {
-            ok = 1;
-            break;
-        }
-        n = read(in, buf, want);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
-        if (n == 0) {
-            ok = 1;
-            break;
-        }
-        if (write(out, buf, (size_t)n) != n) break;
-        budget -= (size_t)n;
-    }
-    close(in);
-    close(out);
     /* Replace <path>.1 only once the new copy is complete, so a failed
      * rotation cannot destroy the previous history either. */
-    if (!ok || rename(tmp, prev) != 0) {
+    if (err || rename(tmp, prev) != 0) {
         unlink(tmp);
         return -1;
     }
@@ -402,7 +418,10 @@ int log_append(const char *path, const char *data) {
     if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) {
         /* A failed rotation leaves the log over the cap. Keep the line, and
          * wait before trying the copy again, so a full /data is not asked for
-         * a megabyte per line. `now < retry_at` also covers a clock step back. */
+         * a megabyte per line. `now < retry_at` also covers a clock step back.
+         * One deadline per process is enough: a log written by two processes
+         * still has each of them throttled, and the Supervisor poll bounds the
+         * rest. */
         time_t now = time(NULL);
         if (now >= retry_at && rotate_prev(path, fd) != 0)
             retry_at = now + LOG_RETRY_SEC;
