@@ -88,6 +88,8 @@ public class StoreDetailActivity extends Activity {
     private void show(StoreList.Entry e, boolean loading, boolean bad) {
         entry = e;
         failed = bad;
+        // A Store row's icon is remembered by id; a stick's zip names its own.
+        Ui.showTitleIcon(this, e.favicon.length() > 0 ? e.favicon : Icons.forId(e.id));
         StringBuilder sb = new StringBuilder(getString(R.string.package_id).replace("%s", e.id == null ? "" : e.id));
         if (e.version.length() > 0) sb.append('\n').append(getString(R.string.version_line).replace("%s", e.version));
         if (e.isInstalled && e.installed.length() > 0) {
