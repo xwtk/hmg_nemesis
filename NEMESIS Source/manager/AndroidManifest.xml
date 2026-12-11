@@ -18,6 +18,8 @@
         android:icon="@drawable/ic_launcher"
         android:theme="@style/Hkmc"
         android:allowBackup="false">
+        <!-- Android 8 and later hold an app that targets 19 to 1.86:1; the head unit's screen is 2.67:1. KitKat ignores this. -->
+        <meta-data android:name="android.max_aspect" android:value="4.0" />
         <activity
             android:name=".MainActivity"
             android:label="@string/app_name"

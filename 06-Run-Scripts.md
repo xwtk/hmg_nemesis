@@ -34,7 +34,7 @@ The Handler is the locked `usb-handler` service. It loops:
 | `install` | required, relative zip | Yes/No, then `nemesis install` | **Installs without a dialog** |
 | `update` | required, relative zip | Yes/No, then `nemesis update`. Same or older than the running core: a message, no prompt. | **Updates without a dialog** |
 | `open` | optional | Starts Manager | Skipped (no UI) |
-| `list` | not used | Opens the Package Store on the stick's list | Waits for Android |
+| `list` | not used | Opens the Store on the stick's list | Waits for Android |
 
 Anything else → “Invalid package descriptor”.
 

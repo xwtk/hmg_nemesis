@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Store or Package Manager row's name: brighter than the description under it. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:color="#ffffffff" />
+    <item android:state_activated="true" android:color="#ffffffff" />
+    <item android:state_selected="true" android:color="#ffffffff" />
+    <item android:color="#ffdfe6e9" />
+</selector>

@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
@@ -17,6 +18,11 @@ public class StoreDetailActivity extends Activity {
     private StoreList.Entry entry;
     private int gen;
     private boolean failed;
+    /** Its install or removal while one runs or waits (poll), else null. */
+    private StoreActivity.Work work;
+    private String workSig;
+    private final Handler handler = new Handler();
+    private boolean polling;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,6 +70,54 @@ public class StoreDetailActivity extends Activity {
         super.onResume();
         if (findViewById(R.id.log_text) == null) return;
         reload();
+        polling = true;
+        handler.removeCallbacks(poll);
+        handler.post(poll);
+    }
+
+    @Override
+    protected void onPause() {
+        polling = false;
+        // Read afresh on return: a job that ended meanwhile must not flash its old progress.
+        work = null;
+        workSig = null;
+        handler.removeCallbacks(poll);
+        super.onPause();
+    }
+
+    /** Follows the queue as the Store's list does; when the work ends the page is read again. */
+    private final Runnable poll = new Runnable() {
+        public void run() {
+            if (!polling || isFinishing()) return;
+            String id = entry != null ? entry.id : null;
+            StoreActivity.Work w = id == null || id.length() == 0 ? null
+                    : StoreActivity.readWorking(StoreDetailActivity.this).get(id);
+            String sig = w == null ? null : w.text + "\t" + w.pct;
+            if (sig == null ? workSig != null : !sig.equals(workSig)) {
+                boolean ended = workSig != null && sig == null;
+                workSig = sig;
+                work = w;
+                if (ended) reload();
+                else showWork();
+            }
+            handler.postDelayed(this, 700);
+        }
+    };
+
+    /** While it installs or is removed, the progress stands where the buttons were. */
+    private void showWork() {
+        View box = findViewById(R.id.work_box);
+        if (work == null) {
+            box.setVisibility(View.GONE);
+            return;
+        }
+        findViewById(R.id.btn_a).setVisibility(View.GONE);
+        findViewById(R.id.btn_b).setVisibility(View.GONE);
+        box.setVisibility(View.VISIBLE);
+        ((TextView) findViewById(R.id.work_text)).setText(work.text);
+        SweepBar bar = (SweepBar) findViewById(R.id.work_bar);
+        bar.setVisibility(work.pct == -2 ? View.GONE : View.VISIBLE);
+        bar.setPct(work.pct);
     }
 
     private void reload() {
@@ -126,6 +180,14 @@ public class StoreDetailActivity extends Activity {
         b.setText(R.string.uninstall);
         // Removing needs nothing from the portal, so a failed fetch does not hide it.
         b.setVisibility(!loading && e.isInstalled && !e.locked && (known || bad) ? View.VISIBLE : View.GONE);
+        // The gap between the buttons only when both show, so a lone one stays centred.
+        android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) a.getLayoutParams();
+        int gap = b.getVisibility() == View.VISIBLE ? Math.round(16 * getResources().getDisplayMetrics().density) : 0;
+        if (lp.rightMargin != gap) {
+            lp.rightMargin = gap;
+            a.setLayoutParams(lp);
+        }
+        showWork();
     }
 
     private void onInstall() {
@@ -133,8 +195,12 @@ public class StoreDetailActivity extends Activity {
             reload();
             return;
         }
-        StoreList.Entry e = entry;
-        Intent i = DialogActivity.storeIntent(this, e);
+        startActivity(installIntent(this, entry));
+    }
+
+    /** The Install or Update popup for a resolved row; the Store's row buttons use it too. */
+    static Intent installIntent(android.content.Context c, StoreList.Entry e) {
+        Intent i = DialogActivity.storeIntent(c, e);
         // An incompatible package gets the risk popup from either tab, update or not.
         if (e.compat == StoreList.NONE) {
             i.putExtra("nemesis_mode", "confirm_risk");
@@ -144,7 +210,7 @@ public class StoreDetailActivity extends Activity {
         } else {
             i.putExtra("nemesis_mode", "confirm_store_install");
         }
-        startActivity(i);
+        return i;
     }
 
     private void onUninstall() {

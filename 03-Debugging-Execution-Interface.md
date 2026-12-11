@@ -11,7 +11,7 @@ NEMESIS Manager app can be opened from USB or from a shell.
 | Piece | Path / identity | Role |
 |-------|-----------------|------|
 | CLI | `/system/xbin/nemesis` | Command entry for packages, services, logs, wipe, and a root shell |
-| Manager | `/system/app/NEMESIS.apk` (`com.nemesis.manager/.MainActivity`) | My Packages, Package Store, Android Apps, Settings, services, logs |
+| Manager | `/system/app/NEMESIS.apk` (`com.nemesis.manager/.MainActivity`) | My Packages, Store, Android Apps, Settings, services, logs |
 | Watchdog | `nemesis watchdog` | Started at cold boot and QuickBoot; keeps the rest of the stack up |
 | Service manager | `nemesis svcmgr` | Starts and restarts registered package services |
 | USB Handler | Locked package `usb-handler` | Watches the USB mount and reads **`NEMESIS.data`** |
@@ -80,7 +80,7 @@ The home screen has two columns. **My Packages** on the left scrolls vertically 
 | Screen | Action |
 |-----|--------|
 | My Packages (tap a row) | Package details, Launch, Uninstall. Launch shows a message only if it fails. |
-| Package Store | Online and USB packages. Search, sort by date or name, compatibility colours, Install, Update, Uninstall. |
+| Store | Online and USB packages. Search, sort by date or name, compatibility colours, Install, Update, Uninstall. |
 | Android Apps | Installed Android apps. Ticks choose which apps start automatically after Android comes up. |
 | Settings | Trigger button, Auto-launch, Use built-in modem for network services, Check for updates, Reboot, Wipe NEMESIS |
 | Services | List, Start, Stop (`<package-id>/<local-name>`) |
@@ -90,7 +90,7 @@ The home screen has two columns. **My Packages** on the left scrolls vertically 
 
 Close is on the title bar. Package and service screens add Launch / Uninstall or Start / Stop on the bottom bar.
 
-### 3.1 Package Store
+### 3.1 Store
 
 Store colours:
 
@@ -149,6 +149,7 @@ nemesis service start|status|stop|list <package-id>/<name>
 nemesis log dump|logcat|dmesg|service <package-id>/<name>
 nemesis livepatch status|safe on|off|repair <id>|discard <id>|selftest
 nemesis prop get <key> | set <key> <value> | del <key>
+nemesis health          # safe=<0-3> (0 packages on, 1 safe mode on, 2 boot loop, 3 framework restarts), last=<id>|<name>, service=<package-id>/<name> per failed service
 nemesis wipe --confirm [--no-reboot]
 nemesis version
 nemesis watchdog | svcmgr | usb-handler | ping

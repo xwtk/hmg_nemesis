@@ -56,6 +56,16 @@ final class Downloads {
     private Downloads() {
     }
 
+    private static long lastGroup;
+
+    /** A group id no other request has: Update all starts several in the same millisecond, and the id
+     *  names their files and ties their failures together. */
+    private static synchronized long newGroup() {
+        for (Item it : ITEMS) lastGroup = Math.max(lastGroup, it.group);
+        lastGroup = Math.max(lastGroup + 1, System.currentTimeMillis());
+        return lastGroup;
+    }
+
     static List<Item> items(Context c) {
         load(c);
         return new ArrayList<Item>(ITEMS);
@@ -70,7 +80,7 @@ final class Downloads {
     /** steps in install order; the last is what the user asked for, and only it takes risk. */
     static void start(Context c, List<StoreList.Entry> steps, boolean risk) {
         load(c);
-        long g = System.currentTimeMillis();
+        long g = newGroup();
         List<Item> mine = new ArrayList<Item>();
         for (int k = 0; k < steps.size(); k++) {
             StoreList.Entry e = steps.get(k);

@@ -62,10 +62,25 @@ public class MainActivity extends Activity {
     /** The plain list that stands in for the two columns if the layout fails. */
     private boolean fallback;
     private boolean resumed;
+    /** The health row's last answer; null hides the row (not asked yet, or nemesis did not answer). */
+    private Health.State health;
+    private long healthAt;
+    private boolean healthBusy;
+    private static final long HEALTH_MS = 30000;
+    /** What showNow last drew, and the row it added for a package that is not installed yet. */
+    private String nowSig = "";
+    private TwoLineAdapter.Row nowRow;
+    private String nowId;
+    /** The installed package showNow moved to the top, and the place it came from. */
+    private TwoLineAdapter.Row nowMoved;
+    private int nowFrom;
+    /** Installed packages in My Packages, for the count beside its title; -1 until the list has loaded. */
+    private int installed = -1;
     private final Runnable statusPoll = new Runnable() {
         public void run() {
             if (!resumed) return;
             showStatus();
+            if (android.os.SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) reloadHealth();
             handler.postDelayed(this, 1000);
         }
     };
@@ -120,6 +135,7 @@ public class MainActivity extends Activity {
         if (fallback) return;
         reloadPackages();
         reloadApps();
+        healthAt = 0;
         handler.removeCallbacks(statusPoll);
         handler.post(statusPoll);
     }
@@ -177,9 +193,34 @@ public class MainActivity extends Activity {
     private void bindPackages() {
         ListView lv = (ListView) findViewById(R.id.list);
         lv.setEmptyView(findViewById(R.id.empty));
-        findViewById(R.id.pm_status).setOnClickListener(new View.OnClickListener() {
+        View.OnClickListener pm = new View.OnClickListener() {
             public void onClick(View v) {
                 DialogActivity.openPm(MainActivity.this, null);
+            }
+        };
+        findViewById(R.id.pm_status).setOnClickListener(pm);
+        View hb = findViewById(R.id.health_box);
+        if (hb != null) {
+            hb.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    onHealth();
+                }
+            });
+            hb.setClickable(false);
+        }
+        // Long press: the package's Store page, for its changelog, an update or Uninstall.
+        lv.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            public boolean onItemLongClick(AdapterView<?> p, View v, int pos, long id) {
+                if (pos < 0 || pos >= packages.size()) return false;
+                TwoLineAdapter.Row r = packages.get(pos);
+                if (r.key.length() == 0) return false;
+                Intent i = new Intent(MainActivity.this, StoreDetailActivity.class);
+                i.putExtra("store_id", r.key);
+                i.putExtra("store_name", r.title);
+                i.putExtra("store_short", "");
+                i.putExtra("store_published", "");
+                startActivity(i);
+                return true;
             }
         });
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -187,6 +228,11 @@ public class MainActivity extends Activity {
                 if (pos < 0 || pos >= packages.size()) return;
                 String key = packages.get(pos).key;
                 if (key.length() == 0) return;
+                if (packages.get(pos).doing != null) {
+                    // Its progress, and a package still arriving has no page of its own yet.
+                    DialogActivity.openPm(MainActivity.this, key);
+                    return;
+                }
                 Intent i = new Intent(MainActivity.this, PackageActivity.class);
                 i.putExtra("nemesis_id", key);
                 startActivity(i);
@@ -208,6 +254,146 @@ public class MainActivity extends Activity {
         badge(R.id.pm_updates, PkgUpdates.lastCount);
         badge(R.id.pm_progress, active);
         badge(R.id.pm_interrupted, stopped);
+        showNow(NowLine.read(this));
+    }
+
+    /** The package being downloaded, installed or uninstalled shows it on its own row: what is happening in
+     *  place of the summary, a bar under it, and a download icon while it arrives. Its row leads the list for
+     *  as long as it runs; one not installed yet gets a row there. */
+    private void showNow(NowLine.Now now) {
+        if (packageList == null) return;
+        String id = now != null && now.id != null && now.id.length() > 0 ? now.id : null;
+        String sig = id == null ? "" : id + "|" + now.doing + "|" + now.pct;
+        if (sig.equals(nowSig)) return;
+        nowSig = sig;
+        String before = nowId;
+        nowId = id;
+        for (int i = packages.size() - 1; i >= 0; i--) {
+            TwoLineAdapter.Row r = packages.get(i);
+            if (r == nowRow) packages.remove(i);
+            r.doing = null;
+            r.pct = -2;
+            r.iconRes = 0;
+        }
+        nowRow = null;
+        // An installed package that was moved to the top goes back to its place.
+        if (nowMoved != null && packages.remove(nowMoved)) packages.add(Math.min(nowFrom, packages.size()), nowMoved);
+        nowMoved = null;
+        if (id != null) {
+            TwoLineAdapter.Row at = null;
+            for (int i = 0; i < packages.size() && at == null; i++) {
+                if (!id.equals(packages.get(i).key)) continue;
+                at = packages.get(i);
+                // What is running leads the list, where it is seen without scrolling.
+                if (i > 0) {
+                    nowMoved = at;
+                    nowFrom = i;
+                    packages.remove(i);
+                    packages.add(0, at);
+                }
+            }
+            if (at == null) {
+                at = new TwoLineAdapter.Row(now.name != null && now.name.length() > 0 ? now.name : id, "", id, false);
+                at.icon = "";
+                nowRow = at;
+                packages.add(0, at);
+            }
+            at.doing = now.doing;
+            at.pct = now.pct;
+            at.iconRes = now.incoming ? R.drawable.ic_download : 0;
+        }
+        packageList.notifyDataSetChanged();
+        // That package's work ended: it is installed now, or gone, and the list and the count follow.
+        if (before != null && !before.equals(id)) reloadPackages();
+    }
+
+    /** Asks nemesis off the main thread; the row keeps its last answer meanwhile. */
+    private void reloadHealth() {
+        if (healthBusy) return;
+        healthBusy = true;
+        healthAt = android.os.SystemClock.elapsedRealtime();
+        new Thread(new Runnable() {
+            public void run() {
+                final Health.State s = Health.parse(Cli.run("health"), Health.repairs(Queue.list()));
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        healthBusy = false;
+                        health = s;
+                        showHealth();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** The first thing that needs attention, and a tap opens its fix; no row when all is well. */
+    private void showHealth() {
+        View box = findViewById(R.id.health_box);
+        TextView title = (TextView) findViewById(R.id.health_title);
+        TextView desc = (TextView) findViewById(R.id.health_desc);
+        if (box == null || title == null || desc == null) return;
+        Health.State s = health;
+        showCount();
+        boolean show = s != null && s.kind != Health.OK;
+        box.setVisibility(show ? View.VISIBLE : View.GONE);
+        box.setClickable(show);
+        if (!show) return;
+        if (s.kind == Health.SAFE) {
+            title.setText(R.string.health_safe);
+            desc.setText(R.string.health_safe_sum);
+        } else if (s.kind == Health.REPAIR) {
+            title.setText(R.string.health_repair);
+            desc.setText(s.repairs.size() == 1 ? s.repairs.get(0)
+                    : getString(R.string.health_count_packages, s.repairs.size()));
+        } else if (s.kind == Health.SERVICE) {
+            int n = s.services.size();
+            title.setText(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n));
+            desc.setText(join(s.services));
+        }
+    }
+
+    /** "7 Loaded", small beside My Packages; nothing while the list loads, fails or is empty, and nothing in
+     *  safe mode, where the packages are installed and not loaded. */
+    private void showCount() {
+        TextView t = (TextView) findViewById(R.id.pm_count);
+        boolean safe = health != null && health.kind == Health.SAFE;
+        if (t != null) t.setText(installed > 0 && !safe ? getString(R.string.pm_count, installed) : "");
+    }
+
+    private static String join(java.util.List<String> names) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < names.size(); i++) sb.append(i > 0 ? ", " : "").append(names.get(i));
+        return sb.toString();
+    }
+
+    private void onHealth() {
+        Health.State s = health;
+        if (s == null || s.kind == Health.OK) return;
+        if (s.kind == Health.REPAIR) {
+            // Package Manager lists each one under Interrupted, with Continue and Delete.
+            DialogActivity.openPm(this, null);
+            return;
+        }
+        if (s.kind == Health.SERVICE && s.services.size() > 1) {
+            startActivity(new Intent(this, ServiceActivity.class));
+            return;
+        }
+        Intent ask = new Intent(this, DialogActivity.class);
+        if (s.kind == Health.SERVICE) {
+            String name = s.services.get(0);
+            ask.putExtra("nemesis_mode", "health_service");
+            ask.putExtra("nemesis_id", name);
+            ask.putExtra("nemesis_message", getString(R.string.health_service_q).replace("%s", name));
+        } else {
+            String text = getString(s.safe == 1 ? R.string.health_safe_manual
+                    : s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
+            if (s.safe != 1 && s.lastName.length() > 0)
+                text += "\n\n" + getString(R.string.health_safe_last).replace("%s", s.lastName);
+            ask.putExtra("nemesis_mode", "health_safe");
+            ask.putExtra("health_safe", s.safe);
+            ask.putExtra("nemesis_message", text);
+        }
+        startActivity(ask);
     }
 
     private void badge(int id, int n) {
@@ -228,12 +414,22 @@ public class MainActivity extends Activity {
                         if (lv == null) return;
                         packages.clear();
                         packages.addAll(next);
+                        int n = 0;
+                        for (int i = 0; i < next.size(); i++) if (next.get(i).key.length() > 0) n++;
+                        // A lone row without a key is nemesis's error text, not an empty list.
+                        installed = n == 0 && !next.isEmpty() ? -1 : n;
+                        nowRow = null;
+                        nowMoved = null;
+                        nowSig = "";
+                        showCount();
                         if (packageList != null) {
                             packageList.notifyDataSetChanged();
+                            showNow(NowLine.read(MainActivity.this));
                             return;
                         }
                         packageList = new TwoLineAdapter(MainActivity.this, packages, true);
                         lv.setAdapter(packageList);
+                        showNow(NowLine.read(MainActivity.this));
                     }
                 });
                 // After the list shows: launcher stubs from a 1.17.3 test build go.

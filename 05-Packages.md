@@ -186,7 +186,7 @@ mode=restart
 
 Scripts must be `#!/system/bin/sh` and toolbox-only. Prefer `nemesis remount rw` / `nemesis remount ro` to change `/system`. Toolbox `mount -o remount,rw /system` returns `Operation not permitted` on this unit even as uid 0 (the kernel refuses a remount that would drop `nosuid`). Hooks and `nemesis root` put `/data/nemesis/bin` first on `PATH`, so a bare `mount -o remount,rw /system` in a hook is wrapped. You can still `export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin` for other tools.
 
-Before installing or updating from a USB drive or the Package Store, NEMESIS Manager asks the user to confirm a package that may get past LivePatch: with descriptor `version` 1.2 or earlier, a script line with `remount rw`; from 1.3, a `remount` line with `--bypass-livepatch`. Comment lines, `.md`, `.txt`, `.html` and `.data` files, and binaries are not read. `nemesis pkg-info <zip>` shows the result as `syswrite=1`. `nemesis install` on the command line does not ask, and neither does an update from a stick while Android is down.
+Before installing or updating from a USB drive or the Store, NEMESIS Manager asks the user to confirm a package that may get past LivePatch: with descriptor `version` 1.2 or earlier, a script line with `remount rw`; from 1.3, a `remount` line with `--bypass-livepatch`. Comment lines, `.md`, `.txt`, `.html` and `.data` files, and binaries are not read. `nemesis pkg-info <zip>` shows the result as `syswrite=1`. `nemesis install` on the command line does not ask, and neither does an update from a stick while Android is down.
 
 Worked examples in the source tree: `examples/package-hello/`, `examples/package-hello-v2/` (`mode=background` on v2), `packages/usb-handler/`, `packages/adb-tcp/`, `packages/wireless-projection/`.
 
@@ -230,7 +230,7 @@ packages/my.tool.zip
 
 `path` must be relative (no `/`, no `..`, no shell metacharacters). Insert the stick. If Android is up, confirm install. If the id exists, you get an update prompt. If Android is down, the stick waits for Android unless its root also has `NEMESIS.emergency`.
 
-**USB package list:** `type=list` opens the Package Store on the stick's own list. Each row is a section:
+**USB package list:** `type=list` opens the Store on the stick's own list. Each row is a section:
 
 ```ini
 [nemesis]
@@ -253,9 +253,9 @@ nemesis install /storage/usb0/packages/my.tool.zip
 nemesis install --update /storage/usb0/packages/my.tool.zip
 ```
 
-**Manager:** **Package Store** installs from the portal or a USB stick (a `type=list` stick, or a `type=install` stick, which shows its one package). Anything installed by any path appears in **My Packages**, which has Launch and Uninstall on the package's screen.
+**Manager:** **Store** installs from the portal or a USB stick (a `type=list` stick, or a `type=install` stick, which shows its one package). Anything installed by any path appears in **My Packages**, which has Launch and Uninstall on the package's screen.
 
-**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one opens **Package Manager** on that package. Package Manager lists Available updates, In progress, Interrupted and Installed. Its rows show the script's status line and a progress bar. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to `/data` first, so pulling the stick does not break the install.
+**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one opens **Package Manager** on that package. Package Manager lists Updates, In progress, Interrupted and Installed. Its rows show the script's status line and a progress bar. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to `/data` first, so pulling the stick does not break the install.
 
 ```sh
 nemesis queue add [--accept-risk] [--move] <zip>   # prints "queued <seq> <id>"

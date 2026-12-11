@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uninstall: the Store's red, so it does not read as the page's main action. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:color="#33d9685f" />
+    <item android:state_pressed="true" android:color="#ffffffff" />
+    <item android:color="#ffd9685f" />
+</selector>

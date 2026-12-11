@@ -149,6 +149,21 @@ public class StoreLogicRun {
         check(StoreList.matches(e, "navig"), "description");
         check(!StoreList.matches(e, "radio"), "no match");
         check(StoreList.matches(e, "  "), "blank matches all");
+        e.id = "nav.maps";
+        check(StoreList.matches(e, "NAV.M"), "package id");
+        StoreList.Entry u = row("U", "", StoreList.FULL);
+        u.isInstalled = true;
+        u.installed = "1.0.6";
+        u.version = "1.0.7";
+        check(StoreList.isUpdate(u), "newer than installed is an update");
+        u.locked = true;
+        check(!StoreList.isUpdate(u), "locked is not");
+        u.locked = false;
+        u.version = "1.0.6";
+        check(!StoreList.isUpdate(u), "same version is not");
+        u.isInstalled = false;
+        u.version = "1.0.7";
+        check(!StoreList.isUpdate(u), "not installed is not");
     }
 
     private static List<StoreList.Entry> sample() {
@@ -181,7 +196,8 @@ public class StoreLogicRun {
 
     private static void reasonsAndInstalled() {
         String out = "compat=partial\ndep-missing a\nos=any\nos X not in Y\nmodel m not in n\n";
-        check("Software X not in Y\nCar model m not in n".equals(StoreList.reasons(out)), "readable reasons only");
+        check("Made for software Y. This unit runs X.\nMade for n. This car is m.".equals(StoreList.reasons(out)), "readable reasons only");
+        check("Software odd".equals(StoreList.reasons("os odd\n")), "an unknown reason wording stays as it came");
         check("".equals(StoreList.reasons(null)), "no reasons");
         java.util.Map<String, String> m = StoreList.parseInstalled("a|A|0|tool|1.2|desc\nb|B|1|tool||\nbad\n");
         check("1.2".equals(m.get("a")) && "".equals(m.get("b")) && m.size() == 2, "pkg-list versions");
@@ -285,7 +301,7 @@ public class StoreLogicRun {
         rows.get(2).compat = StoreList.FULL;
         StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nos X not in A, B\n--\n");
         check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");
-        check(rows.get(1).compat == StoreList.NONE && "Software X not in A, B".equals(rows.get(1).reasons), "second verdict");
+        check(rows.get(1).compat == StoreList.NONE && "Made for software A, B. This unit runs X.".equals(rows.get(1).reasons), "second verdict");
         check(rows.get(2).compat == StoreList.FULL, "a row with no block keeps its verdict");
     }
 

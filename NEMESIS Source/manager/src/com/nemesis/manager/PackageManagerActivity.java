@@ -10,7 +10,6 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -36,6 +35,8 @@ public class PackageManagerActivity extends Activity {
         int section;
         String title = "";
         String summary = "";
+        /** The summary with a drawn arrow (update rows); null shows summary as typed. */
+        CharSequence styled;
         String count = "";
         /** Installed rows: the version, in its own column as in the Store. */
         String version = "";
@@ -210,7 +211,8 @@ public class PackageManagerActivity extends Activity {
             r.entry = e;
             r.id = e.id;
             r.title = e.name;
-            r.summary = e.installed + " > " + e.version + (e.changelog.length() > 0 ? "\n" + e.changelog : "");
+            r.summary = getString(R.string.version_arrow).replace("%o", e.installed).replace("%n", e.version) + (e.changelog.length() > 0 ? "\n" + e.changelog : "");
+            r.styled = ArrowSpan.join(e.installed, e.version).append(e.changelog.length() > 0 ? "\n" + e.changelog : "");
             r.icon = e.favicon.length() > 0 ? e.favicon : Icons.forId(e.id);
             ups.add(r);
         }
@@ -244,8 +246,8 @@ public class PackageManagerActivity extends Activity {
         Row h = new Row();
         h.kind = HEAD;
         h.section = s;
-        h.title = (open[s] ? "-  " : "+  ") + getString(SECTIONS[s])
-                + (items.isEmpty() ? "" : "  (" + items.size() + ")");
+        h.title = (open[s] ? "\u2212  " : "+  ") + getString(SECTIONS[s])
+                + (items.isEmpty() ? "" : " · " + items.size());
         out.add(h);
         if (open[s]) out.addAll(items);
     }
@@ -280,10 +282,11 @@ public class PackageManagerActivity extends Activity {
         } else if (!it.started) {
             r.summary = getString(R.string.waiting_download);
         } else {
-            r.summary = getString(R.string.downloading);
+            // Without its dots beside a percent, as the Store's row says it.
+            r.summary = NowLine.strip(getString(R.string.downloading));
             long cur = it.prog[0], max = it.prog[1];
             r.pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
-            r.count = max > 0 ? r.pct + "%" : mb(cur);
+            r.count = max > 0 ? Eta.join(r.pct + "%", Eta.download(this, it.group + "-" + it.idx, cur, max)) : mb(cur);
         }
         return r;
     }
@@ -315,6 +318,8 @@ public class PackageManagerActivity extends Activity {
                     : versions.containsKey(j.id) ? R.string.updating : R.string.installing);
             r.pct = -1;
             progress(r, Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
+            r.count = Eta.join(r.count, Eta.job(this, new File(Queue.SESSION), "job:" + j.seq));
+            if (r.count.length() > 0) r.summary = NowLine.strip(r.summary);
         }
         return r;
     }
@@ -373,7 +378,7 @@ public class PackageManagerActivity extends Activity {
     /** The row's button and its X or Delete icon. */
     private void bindActions(View v, final Row r) {
         Button act = (Button) v.findViewById(R.id.row_action);
-        ImageButton x = (ImageButton) v.findViewById(R.id.row_x);
+        Button x = (Button) v.findViewById(R.id.row_x);
         act.setVisibility(View.GONE);
         x.setVisibility(View.GONE);
         act.setOnClickListener(null);
@@ -408,7 +413,7 @@ public class PackageManagerActivity extends Activity {
             }
             // Once handed to the queue the zip is not ours to cancel.
             if (stopped || !it.done) {
-                x.setImageResource(stopped ? android.R.drawable.ic_menu_delete : R.drawable.ic_close);
+                x.setText(stopped ? R.string.remove : R.string.cancel);
                 x.setVisibility(View.VISIBLE);
                 x.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View b) {
@@ -433,7 +438,7 @@ public class PackageManagerActivity extends Activity {
                 });
             }
             if (!"running".equals(j.state)) {
-                x.setImageResource(j.active() ? R.drawable.ic_close : android.R.drawable.ic_menu_delete);
+                x.setText(j.active() ? R.string.cancel : R.string.remove);
                 x.setVisibility(View.VISIBLE);
                 x.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View b) {
@@ -479,7 +484,7 @@ public class PackageManagerActivity extends Activity {
             Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
             ((TextView) v.findViewById(R.id.row_title)).setText(r.title);
             TextView s = (TextView) v.findViewById(R.id.row_summary);
-            s.setText(r.summary);
+            s.setText(r.styled != null ? r.styled : r.summary);
             s.setVisibility(r.summary.length() > 0 ? View.VISIBLE : View.GONE);
             TextView c = (TextView) v.findViewById(R.id.row_count);
             c.setText(r.count);
