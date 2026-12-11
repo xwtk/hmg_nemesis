@@ -91,6 +91,7 @@ OR
 - **Package Manager shows the same updates as the Package Store.** One package whose details could not be fetched used to hide every online update in Package Manager; now only that package is left out. The Store marks a package as having an update by the same rule Package Manager uses, so a locked or incompatible newer version is not shown in one and missing from the other.
 - **Uninstalling a package removes its logs.** Its service logs (and its entries on the Logs page), its LivePatch log and its porter reports are deleted. An update keeps them.
 - **`nemesis remount rw --bypass-livepatch` also lifts single files.** It used to take down only the folder overlays, so a file LivePatch serves on its own (for example a `featurexml.cfg` from a wildcard target) stayed read-only. `remount ro` puts it back unless the script changed it; then it stays as written until the next boot rebuilds its patch.
+- **Logs no longer grow without limit.** `nemesis.log`, every service log and the LivePatch job logs keep at most 2 MB, plus the previous 2 MB as `<name>.log.1`. **Copy to USB** includes the `.1` files. If the partition is so full that the older copy cannot be saved, the log is emptied anyway to free the space.
 
 ### 1.17.3
 

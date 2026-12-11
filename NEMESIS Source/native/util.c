@@ -319,8 +319,10 @@ int append_file(const char *path, const char *data) {
     return 0;
 }
 
-/* Copy the last `budget` bytes of `path` into `tmp`. Returns 0 on success, or
- * the errno of the failing call (EIO for a short write that set no errno). */
+/* Copy `path` from `budget` bytes before its end up to EOF into `tmp`: lines a
+ * service appends (unlocked) during the copy are kept too, since the caller
+ * empties the file next. Returns 0 on success, or the errno of the failing call
+ * (EIO for a short write that set no errno). */
 static int copy_tail(const char *path, const char *tmp, size_t budget) {
     char buf[8192];
     struct stat st;
@@ -346,10 +348,8 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
         return err;
     }
     for (;;) {
-        size_t want = budget < sizeof(buf) ? budget : sizeof(buf);
         ssize_t n, w;
-        if (!want) break;
-        n = read(in, buf, want);
+        n = read(in, buf, sizeof(buf));
         if (n < 0) {
             if (errno == EINTR) continue;
             err = errno;
@@ -363,7 +363,6 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
             err = w < 0 ? errno : EIO;
             break;
         }
-        budget -= (size_t)n;
     }
     close(in);
     close(out);
@@ -376,10 +375,11 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
  * shell `>>` -- keep appending from offset 0 instead of writing to a file it
  * no longer names.
  *
- * Returns 0 only when the copy finished and the live file was emptied. On any
- * error (a short write, a failed seek, no space) both the live log and the
- * previous `<path>.1` are left untouched: a log that stays over the cap is
- * recoverable, a log or history emptied before the copy is saved is not. */
+ * Returns 0 when the live file was emptied. A failed seek or a short write
+ * leaves both the live log and `<path>.1` untouched. No space is different:
+ * a full partition (/data for nemesis.log, oem_data for the rest) is what
+ * this rotation exists to relieve, so `<path>.1` goes first, and if even
+ * then the copy does not fit, the live log is emptied without one. */
 static int rotate_prev(const char *path, int fd) {
     char prev[MAX_PATH + 8];
     char tmp[MAX_PATH + 8];
@@ -388,12 +388,12 @@ static int rotate_prev(const char *path, int fd) {
     snprintf(tmp, sizeof(tmp), "%s.1.tmp", path);
     err = copy_tail(path, tmp, LOG_MAX_BYTES);
     if (err == ENOSPC) {
-        /* A full /data is the case this rotation exists to relieve, and the
-         * temp copy needs room the old history is holding. Drop <path>.1 and
-         * try once more: a live log that stays over the cap is worse than
-         * losing the previous copy. */
         unlink(prev);
         err = copy_tail(path, tmp, LOG_MAX_BYTES);
+        if (err == ENOSPC) {
+            unlink(tmp);
+            return ftruncate(fd, 0);
+        }
     }
     /* Replace <path>.1 only once the new copy is complete, so a failed
      * rotation cannot destroy the previous history either. */
@@ -407,6 +407,16 @@ static int rotate_prev(const char *path, int fd) {
     return ftruncate(fd, 0);
 }
 
+/* After a failed rotation, wait before copying again, so a full partition is
+ * not asked for a megabyte per line or per Supervisor poll. `now < retry_at`
+ * also covers a clock step back. One deadline per process is enough: each
+ * writer process, and the Supervisor, is throttled on its own. */
+static void rotate_throttled(const char *path, int fd) {
+    static time_t retry_at;
+    time_t now = time(NULL);
+    if (now >= retry_at && rotate_prev(path, fd) != 0) retry_at = now + LOG_RETRY_SEC;
+}
+
 /* Append a line to a log, rotating it first when it has grown too large. Every
  * native writer of a log comes through here, so the lock on the log itself
  * serialises them; no separate lock file is needed. */
@@ -414,20 +424,12 @@ int log_append(const char *path, const char *data) {
     int fd;
     size_t len = data ? strlen(data) : 0;
     struct stat st;
-    static time_t retry_at;
     fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd < 0) return -1;
     flock(fd, LOCK_EX);
     if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) {
-        /* A failed rotation leaves the log over the cap. Keep the line, and
-         * wait before trying the copy again, so a full /data is not asked for
-         * a megabyte per line. `now < retry_at` also covers a clock step back.
-         * One deadline per process is enough: a log written by two processes
-         * still has each of them throttled, and the Supervisor poll bounds the
-         * rest. */
-        time_t now = time(NULL);
-        if (now >= retry_at && rotate_prev(path, fd) != 0)
-            retry_at = now + LOG_RETRY_SEC;
+        /* A failed rotation leaves the log over the cap. Keep the line. */
+        rotate_throttled(path, fd);
     }
     if (len && write(fd, data, len) != (ssize_t)len) {
         flock(fd, LOCK_UN);
@@ -450,7 +452,7 @@ void log_bound(const char *path) {
     fd = open(path, O_WRONLY | O_APPEND);
     if (fd < 0) return;
     flock(fd, LOCK_EX);
-    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_prev(path, fd);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_throttled(path, fd);
     flock(fd, LOCK_UN);
     close(fd);
 }
