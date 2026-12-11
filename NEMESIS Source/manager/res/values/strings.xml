@@ -20,7 +20,7 @@
     <string name="auto_launch">Auto-launch</string>
     <string name="auto_launch_sum">Apps opened when Android starts and when the screen comes back on</string>
     <string name="use_telematics">Use built-in modem for network services</string>
-    <string name="use_telematics_sum">By default NEMESIS does not use internet connection for its network services from built-in modem to prevent possible connectivity restrictions</string>
+    <string name="use_telematics_sum">By default NEMESIS and the apps its packages install do not use the built-in modem\'s internet connection, to prevent possible connectivity restrictions</string>
     <string name="confirm_modem">Are you sure you want to enable this feature? This may cause your vehicle\'s modem to be banned by the manufacturer as data usage is monitored.</string>
     <string name="storage">Storage</string>
     <string name="storage_sum">NEMESIS storage: %1$s free of %2$s. Android data: %3$s free of %4$s</string>
@@ -47,6 +47,11 @@
     <string name="sort_desc">Descending</string>
     <string name="show_all">Show all (%d more)</string>
     <string name="show_full_only">Compatible only</string>
+    <!-- The same four on an 8-inch unit's narrower top bar. -->
+    <string name="sort_asc_short">Asc</string>
+    <string name="sort_desc_short">Desc</string>
+    <string name="show_all_short">All (+%d)</string>
+    <string name="show_full_only_short">Compatible</string>
     <string name="empty_store">No packages to show.</string>
     <string name="install">Install</string>
     <string name="installed_tag">installed</string>

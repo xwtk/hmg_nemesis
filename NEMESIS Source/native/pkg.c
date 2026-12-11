@@ -24,28 +24,6 @@ static int pkg_id_ok(const char *id) {
     return 1;
 }
 
-static int parse_pkg_line(const char *line, pkg_rec *p) {
-    char buf[MAX_LINE];
-    char *a, *b, *c, *d;
-    snprintf(buf, sizeof(buf), "%s", line);
-    a = buf;
-    b = strchr(a, '|');
-    if (!b) return -1;
-    *b++ = 0;
-    c = strchr(b, '|');
-    if (!c) return -1;
-    *c++ = 0;
-    d = strchr(c, '|');
-    if (!d) return -1;
-    *d++ = 0;
-    memset(p, 0, sizeof(*p));
-    snprintf(p->id, sizeof(p->id), "%s", a);
-    snprintf(p->name, sizeof(p->name), "%s", b);
-    p->locked = atoi(c);
-    snprintf(p->types, sizeof(p->types), "%s", d);
-    return p->id[0] ? 0 : -1;
-}
-
 int pkg_list_load(pkg_rec **out, int *n) {
     FILE *f;
     char line[MAX_LINE];
@@ -60,7 +38,7 @@ int pkg_list_load(pkg_rec **out, int *n) {
         size_t L = strlen(line);
         while (L && (line[L - 1] == '\n' || line[L - 1] == '\r')) line[--L] = 0;
         if (!line[0] || line[0] == '#') continue;
-        if (parse_pkg_line(line, &p) != 0) continue;
+        if (meta_pkg_line(line, &p) != 0) continue;
         if (cnt >= cap) {
             cap = cap ? cap * 2 : 8;
             list = realloc(list, (size_t)cap * sizeof(pkg_rec));
@@ -88,22 +66,33 @@ int pkg_find(const char *id, pkg_rec *out) {
     return found ? 0 : -1;
 }
 
+/* DB_LOCK around a read, change and write of packages.db or services.db, so one process can't write back
+ * a list loaded before another one's change. */
+static int db_hold(void) {
+    int fd = db_lock(DB_LOCK);
+    if (fd < 0) log_msg("db lock not held: %s", strerror(errno));
+    return fd;
+}
+
 int pkg_save_all(pkg_rec *list, int n) {
-    FILE *f;
+    size_t cap = (size_t)n * (sizeof(pkg_rec) + 16) + 1, used = 0;
+    char *text;
     int i;
     mkdir_p(NEMESIS_ROOT, 0755);
-    f = fopen(PACKAGES_DB, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) {
-        fprintf(f, "%s|%s|%d|%s\n", list[i].id, list[i].name, list[i].locked, list[i].types);
-    }
-    fclose(f);
-    return 0;
+    text = malloc(cap);
+    if (!text) return -1;
+    text[0] = 0;
+    for (i = 0; i < n; i++)
+        used += snprintf(text + used, cap - used, "%s|%s|%d|%s\n", list[i].id, list[i].name, list[i].locked,
+                         list[i].types);
+    i = db_write(PACKAGES_DB, text);
+    free(text);
+    return i;
 }
 
 int pkg_upsert(const pkg_rec *p) {
     pkg_rec *list = NULL;
-    int n = 0, i, found = 0;
+    int n = 0, i, found = 0, lk = db_hold();
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         if (!strcmp(list[i].id, p->id)) {
@@ -118,12 +107,13 @@ int pkg_upsert(const pkg_rec *p) {
     }
     i = pkg_save_all(list, n);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
 int pkg_remove(const char *id) {
     pkg_rec *list = NULL;
-    int n = 0, i, w = 0;
+    int n = 0, i, w = 0, lk = db_hold();
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         if (!strcmp(list[i].id, id)) continue;
@@ -131,6 +121,7 @@ int pkg_remove(const char *id) {
     }
     i = pkg_save_all(list, w);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
@@ -182,21 +173,24 @@ int svc_list_load(svc_rec **out, int *n) {
 }
 
 int svc_save_all(svc_rec *list, int n) {
-    FILE *f;
+    size_t cap = (size_t)n * (sizeof(svc_rec) + 16) + 1, used = 0;
+    char *text;
     int i;
     mkdir_p(NEMESIS_ROOT, 0755);
-    f = fopen(SERVICES_DB, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) {
-        fprintf(f, "%s|%s|%s|%s|%s\n", list[i].qname, list[i].kind, list[i].path, list[i].uid, list[i].mode);
-    }
-    fclose(f);
-    return 0;
+    text = malloc(cap);
+    if (!text) return -1;
+    text[0] = 0;
+    for (i = 0; i < n; i++)
+        used += snprintf(text + used, cap - used, "%s|%s|%s|%s|%s\n", list[i].qname, list[i].kind, list[i].path,
+                         list[i].uid, list[i].mode);
+    i = db_write(SERVICES_DB, text);
+    free(text);
+    return i;
 }
 
 int svc_remove_prefix(const char *id) {
     svc_rec *list = NULL;
-    int n = 0, i, w = 0;
+    int n = 0, i, w = 0, lk = db_hold();
     char prefix[MAX_ID + 2];
     snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
@@ -209,6 +203,7 @@ int svc_remove_prefix(const char *id) {
     }
     i = svc_save_all(list, w);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
@@ -422,6 +417,31 @@ static int android_pkg_id(const ini_file *ini, const char *sec, char *out, size_
     return safe_pkg_name(tmp, out, cap);
 }
 
+/* The Android package name of every installed package's [app.N] kind=apk, one per line (modem.c). */
+void pkg_android_apps(char *out, size_t cap) {
+    pkg_rec *list = NULL;
+    int n = 0, i, j;
+    size_t o = 0;
+    out[0] = 0;
+    pkg_list_load(&list, &n);
+    for (i = 0; i < n; i++) {
+        char meta[MAX_PATH];
+        ini_file ini;
+        snprintf(meta, sizeof(meta), "%s/%s/NEMESIS.data", NEMESIS_APPS, list[i].id);
+        if (!is_file(meta) || ini_load(&ini, meta) != 0) continue;
+        for (j = 0; j < 32; j++) {
+            char sec[32], apkid[160];
+            const char *kind;
+            snprintf(sec, sizeof(sec), "app.%d", j);
+            kind = ini_has_section(&ini, sec) ? ini_get(&ini, sec, "kind") : NULL;
+            if (!kind || strcmp(kind, "apk") || android_pkg_id(&ini, sec, apkid, sizeof(apkid)) != 0) continue;
+            if (o + strlen(apkid) + 2 <= cap) o += (size_t)snprintf(out + o, cap - o, "%s\n", apkid);
+        }
+        ini_free(&ini);
+    }
+    free(list);
+}
+
 static int shell_quoted_ok(const char *s) {
     if (!s || !*s) return 0;
     if (strchr(s, '\'') || strchr(s, '\n') || strchr(s, '\r')) return 0;
@@ -553,6 +573,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
     svc_rec *list = NULL;
     int n = 0, i, w;
     char prefix[MAX_ID + 2];
+    int lk = db_hold();
     snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
     w = 0;
@@ -589,6 +610,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
     }
     i = svc_save_all(list, n);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
@@ -644,6 +666,39 @@ static int run_named_hook(const ini_file *ini, const char *root, const char *key
     if (!hook_path(script, sizeof(script), root, rel)) return 0;
     log_msg("hook %s -> %s", key, script);
     return run_hook_script(ini, script, root, key);
+}
+
+/* After an uninstall (not an update): the package's service logs (the Logs page's rows),
+ * its LivePatch job log and porter reports. Call once id is unregistered. */
+static void remove_pkg_logs(const char *id) {
+    char p[MAX_PATH], pre[MAX_ID + 16];
+    pkg_rec *list = NULL;
+    int n = 0, i;
+    DIR *d;
+    struct dirent *e;
+    snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, id);
+    rm_rf(p);
+    snprintf(p, sizeof(p), "%s/overrides/%s", NEMESIS_LOGS, id);
+    rm_rf(p);
+    snprintf(p, sizeof(p), "%s/livepatch-%s.log", NEMESIS_LOGS, id);
+    unlink(p);
+    /* porter-<id>-<app>.json: "porter-a-" also starts the reports of an installed "a-b" */
+    snprintf(pre, sizeof(pre), "porter-%s-", id);
+    pkg_list_load(&list, &n);
+    d = opendir(NEMESIS_LOGS);
+    while (d && (e = readdir(d)) != NULL) {
+        size_t k = strlen(e->d_name);
+        if (strncmp(e->d_name, pre, strlen(pre)) || k < 5 || strcmp(e->d_name + k - 5, ".json")) continue;
+        for (i = 0; i < n; i++) {
+            size_t l = strlen(list[i].id);
+            if (l > strlen(id) && !strncmp(e->d_name + 7, list[i].id, l) && e->d_name[7 + l] == '-') break;
+        }
+        if (i < n) continue;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, e->d_name);
+        unlink(p);
+    }
+    if (d) closedir(d);
+    free(list);
 }
 
 /* force: carry on when preuninstall or pm uninstall fails. Without it the
@@ -707,6 +762,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     rm_rf(root);
     pkg_remove(id);
     lp_finish_remove(id);
+    remove_pkg_logs(id);
     log_msg("uninstalled %s", id);
     return 0;
 }
@@ -1243,7 +1299,7 @@ int cmd_compat(const char *arg) {
 
 /*
  * id|name|locked|types|package-version|short-desc|favicon. The first four fields
- * are what 1.15 Managers read; short-desc is percent-encoded (% | CR LF).
+ * are what 1.15 Managers read; name and short-desc are percent-encoded (% | CR LF).
  */
 int cmd_pkg_list(void) {
     pkg_rec *list = NULL;
@@ -1252,12 +1308,14 @@ int cmd_pkg_list(void) {
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         pkg_meta m;
-        char esc[META_SHORT_MAX * 12 + 1];
+        char esc[META_SHORT_MAX * 12 + 1], name[MAX_NAME * 3];
         if (installed_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
         char fav[MAX_PATH];
+        /* The descriptor's name first: older versions cut a name at its bar when they rewrote the record. */
+        meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));
         meta_escape_field(m.short_desc, esc, sizeof(esc));
         favicon_file(&m, NULL, fav, sizeof(fav));
-        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, list[i].name, list[i].locked, list[i].types,
+        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, name, list[i].locked, list[i].types,
                m.pkg_ver, esc, fav);
     }
     free(list);

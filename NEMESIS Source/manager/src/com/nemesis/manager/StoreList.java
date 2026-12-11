@@ -237,13 +237,18 @@ final class StoreList {
         }
     }
 
+    /** The one rule for "this row updates an installed package": the Store's marker, its badge and Package Manager. */
+    static boolean isUpdate(Entry e) {
+        return e.isInstalled && !e.locked && e.compat != NONE && e.compat != UNKNOWN
+                && UpdateRule.compare(e.version, e.installed) > 0;
+    }
+
     /** The row a package would be updated from: newest per id, the stick's on a tie. */
     static List<Entry> updates(List<Entry> rows) {
         Map<String, Entry> best = new java.util.LinkedHashMap<String, Entry>();
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
-            if (!e.isInstalled || e.locked || e.compat == NONE || e.compat == UNKNOWN) continue;
-            if (UpdateRule.compare(e.version, e.installed) <= 0) continue;
+            if (!isUpdate(e)) continue;
             Entry had = best.get(e.id);
             int c = had == null ? 1 : UpdateRule.compare(e.version, had.version);
             if (c > 0 || (c == 0 && had.localZip.length() == 0 && e.localZip.length() > 0)) best.put(e.id, e);

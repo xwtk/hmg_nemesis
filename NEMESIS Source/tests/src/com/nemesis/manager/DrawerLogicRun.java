@@ -4,7 +4,7 @@ package com.nemesis.manager;
 public class DrawerLogicRun {
     private static int failed;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
         defaults();
         aNewInstallStartsWithTheManager();
         roundTrip();
@@ -12,6 +12,8 @@ public class DrawerLogicRun {
         sixAtMostNoTwiceValidIds();
         movesKeepTheRest();
         movesStopAtTheEnds();
+        installedIdsFromPkgList();
+        goneOnlyTheUninstalled();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " drawer checks");
             System.exit(1);
@@ -84,6 +86,37 @@ public class DrawerLogicRun {
         check(!c.move("c", 1), "the last cannot go down");
         check(!c.move("x", -1) && !c.move("b", 0), "an id not in, or no move, changes nothing");
         check("a,b,c".equals(ids(c)), "order unchanged: " + ids(c));
+    }
+
+    private static void installedIdsFromPkgList() {
+        java.util.Set<String> s = DrawerConfig.installed(
+                "usb-handler|USB Handler|1|service|||\r\neq.engine|EQ Engine|0|application|1.2|An equalizer|/x.png\n"
+                        + "nemesis: warning\n\nwifi|Wi%7CFi|0|application\n");
+        check(s != null && s.size() == 3 && s.contains("usb-handler") && s.contains("eq.engine") && s.contains("wifi"),
+                "every listed id, the core ones too: " + s);
+        check(DrawerConfig.installed(null) == null && DrawerConfig.installed("") == null
+                && DrawerConfig.installed("nemesis: not found\n") == null && DrawerConfig.installed("a|b\n") == null,
+                "no line at all is a failed read");
+    }
+
+    private static void goneOnlyTheUninstalled() throws java.io.IOException {
+        java.io.File apps = java.nio.file.Files.createTempDirectory("apps").toFile();
+        new java.io.File(apps, "misread").mkdir();
+        java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("kept", "core"));
+        String m = "com.nemesis.manager";
+        DrawerConfig c = DrawerConfig.parse("shortcuts=" + m + ",kept,gone,app:com.example.maps,misread,also.gone\n");
+        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, m, apps);
+        check("[gone, also.gone]".equals(gone.toString()),
+                "only the unlisted with no folder; not the Manager, an Android app or a listed one: " + gone);
+        check(c.shortcuts.removeAll(gone) && (m + ",kept,app:com.example.maps,misread").equals(ids(c)),
+                "the rest keep their order: " + ids(c));
+        check(DrawerConfig.gone(c.shortcuts, listed, m, apps).isEmpty(), "nothing more the second time");
+        listed.add("gone");
+        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, m, apps).toString()),
+                "listed again on the second read: it stays");
+        check(c.add("p1") && c.add("p2"), "the freed places take new shortcuts");
+        new java.io.File(apps, "misread").delete();
+        apps.delete();
     }
 
     private static String ids(DrawerConfig c) {
