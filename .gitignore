@@ -34,7 +34,7 @@ NEMESIS Source/packages/carplay.session/
 NEMESIS Source/packages/door-volume/
 NEMESIS Source/packages/hu-logger/
 NEMESIS Source/packages/voicehandler-vr-gates/
-# Moved to their own repositories (05-Packages.md); old checkouts still hold their private files.
+# Moved to their own repositories (see the Phone Projection wiki page); old checkouts still hold their private files.
 NEMESIS Source/packages/enhanced.projection/
 NEMESIS Source/packages/projection.*/
 NEMESIS Source/packages/wireless-projection/

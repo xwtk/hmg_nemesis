@@ -1,146 +1,91 @@
 # NEMESIS
 
-Own your car, to its fullest.
+**Own your car, to its fullest.**
 
-Browse and download packages in the [NEMESIS Package Store](https://xwtk.cloud/services/nemesis#package-store). The [NEMESIS website](https://xwtk.cloud/services/nemesis) also has the Discord link.
+NEMESIS is a Debugging Execution Interface for Android-based Gen5W (ccNC) head units in Hyundai, Kia and Genesis cars. It installs packages and runs privileged commands, so you can add features the stock system doesn't offer.
 
-### **Support NEMESIS development and research**
+[![Latest release](https://img.shields.io/github/v/release/xwtk/hmg_nemesis?style=for-the-badge&label=Latest%20release&color=FAFAFA&labelColor=555)](https://github.com/xwtk/hmg_nemesis/releases/latest)
+[![Wiki](https://img.shields.io/badge/Documentation-Wiki-FAFAFA?style=for-the-badge&logo=github&logoColor=black)](https://github.com/xwtk/hmg_nemesis/wiki)
+[![Package Store](https://img.shields.io/badge/Package%20Store-xwtk.cloud-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#package-store)
+[![License: AGPL 3.0](https://img.shields.io/badge/License-AGPL%203.0-FAFAFA?style=for-the-badge)](LICENSE)
 
-You may pledge a small amount to help cover research costs for Gen5W systems as well as NEMESIS development. It is completely optional and is considered as a gratitude for the done work.
+> [!CAUTION]
+> You are fully responsible for anything you do to your car and its components. Every procedure here carries some risk, and if this software doesn't suit your components, parts of your car may stop working properly.
 
-[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/xwtk)
-[![Donate via xwtk.Portal](https://img.shields.io/badge/Donate%20via%20xwtk.Portal-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#donate)
+## Getting started
 
-## **Warning**
+1. **Check compatibility.** You need an Android-based Gen5W head unit whose version contains **S5W_M** (General Settings › SW Info), on firmware **250818 or later**. **S5W_L** is not supported.
+2. **Install.** Download the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest) and follow the [Installation guide](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#installation) on the wiki.
+3. **Add packages.** Browse the [NEMESIS Package Store](https://xwtk.cloud/services/nemesis#package-store), or [submit your own](https://github.com/xwtk/hmg_nemesis/wiki/Submit-a-Package).
 
-NEMESIS is subject to GNU AGPL 3.0 License, get to know more [here](LICENSE).
+> [!TIP]
+> To open NEMESIS once it is installed, press the NAV button three times or swipe down from the top of the screen. Already on NEMESIS 1.16 or later? [Update](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#updating-nemesis) from a USB drive or with **Settings › Check for updates** in NEMESIS Manager.
 
-You bear complete responsibility for any procedure with your car and its components, it is important to understand that there is always risk associated with procedures described in this and associated documents in this repository, your car functionality may be heavily impacted if this software is not compatible with your components.
+## Documentation
 
-## Packages
+Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
-Discover packages to install on your car in the [NEMESIS Package Store](https://xwtk.cloud/services/nemesis#package-store). Made one of your own? [Submit it to the store](08-Submit-a-Package.md).
+| Section | Pages |
+|---------|-------|
+| **Getting started** | [Compatibility](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#compatibility) · [Installation](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#installation) · [Updating](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#updating-nemesis) · [Safety](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#safety) |
+| **Using NEMESIS** | [Debugging Execution Interface](https://github.com/xwtk/hmg_nemesis/wiki/Debugging-Execution-Interface) · [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages) · [Run Scripts](https://github.com/xwtk/hmg_nemesis/wiki/Run-Scripts) · [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch) |
+| **Native packages** | [Phone Projection](https://github.com/xwtk/hmg_nemesis/wiki/Phone-Projection) |
+| **Store and publishing** | [Cloud Store API](https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API) · [Submit a Package](https://github.com/xwtk/hmg_nemesis/wiki/Submit-a-Package) |
+| **Internals** | [DSP OTA Entrypoint](https://github.com/xwtk/hmg_nemesis/wiki/Entrypoint-DSP-OTA) · [USB Update Entrypoint](https://github.com/xwtk/hmg_nemesis/wiki/Entrypoint-USB-Update) · [Install Internals](https://github.com/xwtk/hmg_nemesis/wiki/Install-Internals) |
 
-## Compatibility Check
+> [!IMPORTANT]
+> Only the **Internals** pages describe the entrypoints and the on-disk install. Don't use them with advanced LLMs that may have safeguards enabled. The other pages assume NEMESIS is already on the head unit and treat it as a Debugging Execution Interface for packages and privileged commands, so they don't trigger safeguards.
 
-For your car to be compatible with NEMESIS, it has to:
-
-1. Have an Android based Gen5W HU (version must have S5W_M in it in General Settings > SW Info). S5W_L is not supported, it is a fundamentally different hardware and software combination.
-2. Have a fairly recent version of S5W_M firmware (250818 or later has been confirmed to work).
-
-## Installation Guidance
-
-First of all, I want to express my sinecere gratitude to users sin and toxuin from Gen5W/ccNC community Discord, they have done massive contributions to the new installation architecture so NEMESIS is now available to pretty much all Gen5W head units.
-
-Because of this, we now have 2 methods available for installation, the first method is the Update OTA method which has been the way of installing NEMESIS from the beginning (option 1), the second method requires slightly more work, but it does not depend on OTA update capabilities of the car.
-
-
-## **Quick Installation Guidance (Option 1)**
-
-| Step | Guidance |
-| ---- | -------- |
-| 1 | Download the `ota_package.tar` asset from the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest) onto your computer. |
-| 2 | Prepare an exFAT or FAT32 formatted blank USB drive. |
-| 3 | Copy the downloaded tar file onto the USB, do not extract or repack the archive file. |
-| 4 | Insert into the car's HU USB port, messages such as "No Supported Files" are expected. |
-| 5 | Navigate to Engineering Mode (use web to search on how to do so), open USB Copy, select Update DSP |
-| 6 | Tap on Update OTA (existence of this doesn't mean your car has OTA support), if you see a loading animation come up on the status bar in the top right, everything is going as planned. Wait for installation to complete and the HU to restart. |
-
-
-## **Quick Installation Guidance (Option 2)**
-
-| Step | Guidance |
-| ---- | -------- |
-| 1 | Download the `nemesis-usb-update-package.7z` asset from the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest) onto your computer. |
-| 2 | Prepare an exFAT or FAT32 formatted blank USB drive. |
-| 3 | Extract (not copy the 7z file) the contents of the downloaded 7z file onto the root of the USB, so the .tar files and such are in the USB, not inside a folder or anywhere else, root means the USB drive itself when you open it (I can't believe I have to clarify this). |
-| 4 | Insert into the car's HU USB port, messages such as "No Supported Files" are expected, wait for at least 15 seconds. |
-| 5 | Keep the USB connected, restart the HU, this can be done by pressing the reset pinhole for example. |
-| 6 | Wait for boot to complete, and wait for "No Supported Files" message to appear again, wait for at least 5 seconds. |
-| 7 | Remove the USB and restart the HU. |
-| 8 | Wait for boot to complete, you may see an Updating screen popup briefly, if so, then the entrypoint has been achieved. Wait for the buttons in the disclaimer screen to become available, then proceed to the home screen. |
-| 9 | **DO NOT OPERATE THE HU**, wait for a few seconds for NEMESIS Installation Interface to popup. |
-| 10 | Proceed with installation. |
-
-**Note**
-
-There maybe a case when the install is stuck at Please Wait message, this may happen if the installer fails to automatically reboot your HU, in that case, wait at least 15 seconds after seeing the message, and reboot the HU manually.
-
-### **If you decide to not proceed with the installation**
-
-If you have mistakenly closed the installer, NEMESIS Installation Interface will popup on every HU boot, you can restart the HU to see it again. Press Decline in the interface to remove the installer and restore the system to factory state.
-
-### How do I know NEMESIS is installed?
-
-Press NAV button three times or swipe down from the top of the screen to reveal the NEMESIS drawer. Or use a USB with a Manager Open command package, check documentation for more information.
-
-## Updating NEMESIS
-
-### **1.15 and earlier**
-
-| **Step** | **Description** |
-|----------|-----------------|
-| 1 | Follow **Quick Installation Guidance** procedures for updating to 1.16, no need to uninstall 1.15. |
-
-### **1.16 and later**
-
-| **Step** | **Description** |
-|----------|-----------------|
-| 1 | From the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest), download the `nemesis-update-<version>.zip` asset and the `NEMESIS.data` next to it, then copy both to the root of a blank exFAT or FAT32 USB drive. Do not extract the zip or put them in a folder. |
-| 2 | Insert the USB drive into the car's HU USB port with Android running. |
-| 3 | Choose **Yes** when NEMESIS asks to update. The HU restarts when the update is done. |
-
-OR
-
-**Settings → Check for updates** in NEMESIS Manager does the same over the internet, once the update is on the portal. You may additionally get a popup saying new update is ready to be installed, that is the automatic update doing its job.
-
-## **Changelog**
+## Changelog
 
 ### 1.17.3
 
 - **A dependency already on its way is not installed twice.** Installing a package whose dependency is still downloading or waiting in the queue from an earlier request no longer adds that dependency again. Store requests go to the install queue in the order they were made, so the dependency installs first.
 - **Progress while a LivePatch `exec` tool runs** (for example the dexopt steps of Projection cluster TBT). The bar used to stand still until each file was done; it now moves while the tool works.
-- **Warning before packages that get past LivePatch.** Installing or updating from a USB drive or the Package Store now asks first when a package's scripts contain `nemesis remount rw` (descriptor `version` 1.2 and earlier) or `nemesis remount rw --bypass-livepatch` (1.3 and later). See [05 - Packages](05-Packages.md).
-- **LivePatch dex patches on builds their pack was not made on.** A method replaced by an override no longer fails the reference check for lines the patch wrote and the override replaced. Overrides' own references must exist on the build. See [09 - LivePatch](09-LivePatch.md#builds-the-pack-was-not-made-on-1173).
+- **Warning before packages that get past LivePatch.** Installing or updating from a USB drive or the Package Store now asks first when a package's scripts contain `nemesis remount rw` (descriptor `version` 1.2 and earlier) or `nemesis remount rw --bypass-livepatch` (1.3 and later). See [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages).
+- **LivePatch dex patches on builds their pack was not made on.** A method replaced by an override no longer fails the reference check for lines the patch wrote and the override replaced. Overrides' own references must exist on the build. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch#builds-the-pack-was-not-made-on-1173).
 - **Constants' notes no longer stop a port.** The unit's baksmali writes a note after some numeric constants (`# 0.67f`) that a PC's may not, so a pack made on a PC could report a stock method as changed on the unit (for example `e/a/i.<init> differs` with Enhanced Phone Projection on CEEV CAN 250818). Bodies and references that only differ by those notes now match. Existing packs and overrides keep working as they are.
 - **An override's constructor that the target doesn't have stops the port.** An override that builds a class the pack's build doesn't have, or whose name means a different class on the target, could come out calling a constructor that doesn't exist and still report success. Constructor and `invoke-direct` calls are now checked on the target (#142).
 - **Porter on Windows, and constants such as `0x7fffffff`** (#157). `porter pack` no longer stops with "does not survive smali a/baksmali d" on Windows, where baksmali's text came back with CR LF line ends; fingerprint packs made there now hash the same text as the unit. A `0x7f` constant whose type byte is not one of the APK's resource types (for example `Integer.MAX_VALUE`) is no longer reported as a resource with no counterpart in the target APK.
 - **Porter unit tests:** `tests/porter_unit_test.sh`.
-- **Older packages can uninstall again with LivePatch packages installed.** A package with descriptor `version` below 1.2 predates LivePatch and writes `/system` from its hooks, for example to remove its APK from `/system/app` on uninstall. When a LivePatch package had added a file to the same folder, that folder stayed read-only after `nemesis remount rw`, so the hook failed and the uninstall (or update) was refused. For these hooks a plain `remount rw` now also takes LivePatch's read-only folders down, and NEMESIS puts them back when the hook ends. Packages at 1.2 or newer keep the old rule. See [09 - LivePatch](09-LivePatch.md).
-- **`nemesis` from `adb shell`.** adbd starts its shell unable to mount, even as root, so installs, the install queue, LivePatch and `remount` failed there. `nemesis` now notices this and runs the command through its root daemon, so they work the same as from the Manager. See [03 - Debugging](03-Debugging-Execution-Interface.md).
+- **Older packages can uninstall again with LivePatch packages installed.** A package with descriptor `version` below 1.2 predates LivePatch and writes `/system` from its hooks, for example to remove its APK from `/system/app` on uninstall. When a LivePatch package had added a file to the same folder, that folder stayed read-only after `nemesis remount rw`, so the hook failed and the uninstall (or update) was refused. For these hooks a plain `remount rw` now also takes LivePatch's read-only folders down, and NEMESIS puts them back when the hook ends. Packages at 1.2 or newer keep the old rule. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch).
+- **`nemesis` from `adb shell`.** adbd starts its shell unable to mount, even as root, so installs, the install queue, LivePatch and `remount` failed there. `nemesis` now notices this and runs the command through its root daemon, so they work the same as from the Manager. See [Debugging Execution Interface](https://github.com/xwtk/hmg_nemesis/wiki/Debugging-Execution-Interface).
 - **Shortcut drawer** (Manager › Settings, on by default). Pull down from the top edge of any screen, CarPlay and Android Auto included, for shortcuts to up to 6 packages or Android apps installed in `/data`. The gear opens its settings: which packages and in what order, the pull area, and when it closes.
 - **First-start questions** (block OTA updates, disable SELinux) are asked one after another until each is answered once, in the popup or in Settings, and each ends with a note that Settings can change it. The OTA question no longer disappears a moment after the Manager is opened with the trigger button. The first time Android comes up after NEMESIS is installed or updated, the Manager opens by itself and asks the open questions in turn, so they no longer wait until it is opened. If a reboot interrupted package work, Package Manager's resume question comes first and the questions follow on the next boot.
-- **What's new.** Packages can set `changelog`, one line on what the version changed, shown under an update in Package Manager and on the details screens. Older NEMESIS ignores it. See [05 - Packages](05-Packages.md).
+- **What's new.** Packages can set `changelog`, one line on what the version changed, shown under an update in Package Manager and on the details screens. Older NEMESIS ignores it. See [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages).
 - **Clear log** (Manager › Logs) empties the selected log (NEMESIS, logcat, or one service's) after asking.
 - **Logs.** The selected log reads top to bottom and opens scrolled to its newest line, without the wait big logs had; only the last 128 KB of the NEMESIS log or a service's log is loaded. **Copy to USB** says "Copied" only once the files are on the stick, so a stick pulled right away no longer has empty (0 B) logs.
-- **Faster Package Store.** The online list appears as soon as the catalog arrives, with compatibility worked out for all rows at once, and icons follow. It is kept when you leave the Store or switch tabs, and a new refresh button (its arrow turns while anything is loading) fetches it again; otherwise it is fetched anew after 30 minutes. A store server whose catalog has no `depends` is still asked package by package, with the list already on screen. See [07 - Cloud Store API](07-Cloud-Store-API.md#store-catalog).
+- **Faster Package Store.** The online list appears as soon as the catalog arrives, with compatibility worked out for all rows at once, and icons follow. It is kept when you leave the Store or switch tabs, and a new refresh button (its arrow turns while anything is loading) fetches it again; otherwise it is fetched anew after 30 minutes. A store server whose catalog has no `depends` is still asked package by package, with the list already on screen. See [Cloud Store API](https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API#store-catalog).
+
+<details>
+<summary><b>Earlier versions</b> (1.16 – 1.17.2)</summary>
 
 ### 1.17.2
 
 - **Safer `app_process` replacement** ([#117](https://github.com/xwtk/hmg_nemesis/issues/117), [#120](https://github.com/xwtk/hmg_nemesis/issues/120)). LivePatch now writes `app_process.real` all the way to storage before it puts its start-up script in front of it, so losing power right after an install can no longer leave the unit unable to start Android. The script is installed only over a stock `app_process`, `.real` is always copied fresh from it, and nothing is changed when both files are already modified.
-- **USB sticks with Android down.** The head unit only mounts USB sticks when Android asks for it. Now, once Android has been down for about 20 seconds and its system service is not running, NEMESIS mounts the stick itself (FAT32, exFAT or NTFS). If the USB port was left in device mode, which turns off USB power, NEMESIS switches it back to host mode first. Only a stick with `NEMESIS.emergency` is acted on. See [06 - Run Scripts](06-Run-Scripts.md).
+- **USB sticks with Android down.** The head unit only mounts USB sticks when Android asks for it. Now, once Android has been down for about 20 seconds and its system service is not running, NEMESIS mounts the stick itself (FAT32, exFAT or NTFS). If the USB port was left in device mode, which turns off USB power, NEMESIS switches it back to host mode first. Only a stick with `NEMESIS.emergency` is acted on. See [Run Scripts](https://github.com/xwtk/hmg_nemesis/wiki/Run-Scripts).
 - **The install queue no longer hangs** after a package's hook starts a background program ([#123](https://github.com/xwtk/hmg_nemesis/issues/123)). That program kept the queue's lock open, so the next install waited forever until it was stopped.
 - **Hook order.** `preinstall` now runs before LivePatch ports the package, so a package that refuses to install says so right away instead of after the port. Uninstall runs `preuninstall` before re-porting the other packages, and restarts the package's services if the re-port fails. An update whose new version fails no longer leaves the old version's patches mounted.
 - **Block OTA updates** now also turns off OTAClient's start-up receiver, connection and service, not only its periodic check. A block set by 1.17.1 or earlier is extended once Android is up.
-- **Fingerprint packs (descriptor version 1.3).** A LivePatch dex patch can now ship without any of the stock app's code: a fingerprint of the stock app plus only the edited lines. Such a pack is about a quarter of the size and ports the same as the full pack. Build one with `tools/porter.sh pack --fp`, or convert an existing pack with `tools/porter.sh convert`. A package that carries one must declare `version=1.3`, so older NEMESIS refuses it. See [09 - LivePatch](09-LivePatch.md#35-the-dex-engine).
-- **Safe mode docs.** Inserting a USB stick does not turn LivePatch safe mode on by itself. To recover a unit, the emergency stick's script runs `nemesis livepatch safe on`; see [09 - LivePatch](09-LivePatch.md#4-safe-mode).
+- **Fingerprint packs (descriptor version 1.3).** A LivePatch dex patch can now ship without any of the stock app's code: a fingerprint of the stock app plus only the edited lines. Such a pack is about a quarter of the size and ports the same as the full pack. Build one with `tools/porter.sh pack --fp`, or convert an existing pack with `tools/porter.sh convert`. A package that carries one must declare `version=1.3`, so older NEMESIS refuses it. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch#35-the-dex-engine).
+- **Safe mode docs.** Inserting a USB stick does not turn LivePatch safe mode on by itself. To recover a unit, the emergency stick's script runs `nemesis livepatch safe on`; see [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch#4-safe-mode).
 
 ### 1.17.1
 
-- **NEMESIS 1.17 and later refuse to install** over HMG-API older than 1.1.0-rc.10, or, without HMG-API, over a modified `app_process`. The installer, the troubleshooter and the core update show why in a popup and change nothing. On a unit that already has NEMESIS 1.17, the popup also warns not to uninstall that HMG-API before updating it, as that would render the HU inoperable. See [04 - Install and Uninstall](04-Install-and-Uninstall.md#units-nemesis-117-and-later-refuse).
+- **NEMESIS 1.17 and later refuse to install** over HMG-API older than 1.1.0-rc.10, or, without HMG-API, over a modified `app_process`. The installer, the troubleshooter and the core update show why in a popup and change nothing. On a unit that already has NEMESIS 1.17, the popup also warns not to uninstall that HMG-API before updating it, as that would render the HU inoperable. See [Install and Uninstall](https://github.com/xwtk/hmg_nemesis/wiki/Install-Internals#units-nemesis-117-and-later-refuse).
 - **Blacklist.** Package Manager refuses package versions known to break this NEMESIS, with a popup naming the package and its version. 1.17.1 blocks HMG-API 1.1.0-rc.9 and older (`hmgapi` package-version 1.0.99.9 and lower). `nemesis blacklist` prints the list.
 - **Package Store** shows "Retrieving data…" with a spinner until the list has fully loaded, instead of the connection error. The connection error is now laid out on separate lines.
 - **LivePatch safe mode** no longer turns on after a single Android restart.
 - **`nemesis remount rw --bypass-livepatch`** lets a script outside NEMESIS write folders LivePatch serves read-only, such as `/system/lib` with Enhanced Projection installed. The next `nemesis remount ro` or boot puts LivePatch's view back. Packages use `[file.N]`, and tools that manage files hand them to LivePatch where they can, because safe mode and uninstall can't undo files written to `/system` directly.
 - **"LivePatch engine missing".** The 1.17 USB update package didn't install the LivePatch engine, and neither did the 1.17 in-app update on a unit coming from 1.16.x (the older updater skips the engine files). LivePatch packages with a dex patch then failed to install. The 1.17.1 USB package installs the engine, and the 1.17.1 update installs it from any 1.16.x or 1.17.
 - **NEMESIS uninstall** from USB puts Android's start-up file back again. When the `nemesis` binary was already gone, the 1.17 script left NEMESIS's start-up script in place, because the head unit's `mv` rejects `-f`.
-- **Tools that manage files, such as HMG-API,** can hand their results to LivePatch instead of writing `/system`. A package with `livepatch-first=1` puts its `[file.N]` outputs under every other package's patches, and `nemesis livepatch stock` gives the stock bytes under any output. HMG-API needs its own support for this; see [09 - LivePatch](09-LivePatch.md#38-tools-that-manage-files-themselves-livepatch-first).
+- **Tools that manage files, such as HMG-API,** can hand their results to LivePatch instead of writing `/system`. A package with `livepatch-first=1` puts its `[file.N]` outputs under every other package's patches, and `nemesis livepatch stock` gives the stock bytes under any output. HMG-API needs its own support for this; see [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch#38-tools-that-manage-files-themselves-livepatch-first).
 - A `[file.N]` refused because another package is on the same file now names that package.
 - **Sources.** A fresh clone builds and passes its host tests again: `enhanced.projection/native/converter.c` is back, and the build and tests skip the parts that are not published (listed in `.gitignore`). `projection.tbt` is removed; `enhanced.projection` replaces it.
 
 ### 1.17
 
-- **LivePatch.** Packages can change stock files and system properties without writing `/system`. The patched copy lives on `/data` and is mounted over the stock file at boot, and uninstall brings stock back at once. Several packages can patch the same file. Conflicts are refused at install, and a safe mode boots stock after repeated failed boots. See [09 - LivePatch](09-LivePatch.md).
+- **LivePatch.** Packages can change stock files and system properties without writing `/system`. The patched copy lives on `/data` and is mounted over the stock file at boot, and uninstall brings stock back at once. Several packages can patch the same file. Conflicts are refused at install, and a safe mode boots stock after repeated failed boots. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch).
 - **Packages.** `adb.tcp`, `wireless.projection`, `voicehandler.vr-gates`, `carplay.session` and `enhanced.projection` now use LivePatch. Uninstall their 1.x release before installing the new one.
 - **Install queue.** Installs and uninstalls now run one at a time from a queue, so a USB stick can be removed as soon as its packages are queued. A job cut off by a power loss or restart can be continued or deleted. If a script was running when the job stopped, the Manager warns that the head unit may need checking. CLI: `nemesis queue add|uninstall|resume|delete|list`.
 - **Package Manager.** A new screen with Available updates, In progress, Interrupted and Installed sections replaces the Updates screen. It shows live install progress and lists the packages on a connected USB drive. When the queue is done, it counts down a single restart for everything that needs one, LivePatch packages included.
@@ -215,25 +160,23 @@ OR
 - **Package descriptors `version=1.1`.** New keys: `type`, `package-version`, `short-desc`, `os`, `models` and `depends`. `version=1.0` descriptors still work. A package cannot be uninstalled while another one depends on it.
 - **Manager.** New layout: My Packages, Package Store, Android Apps and Settings. Root certificates ship with it so HTTPS works on the unit. Settings has a Reboot button. Running a script package shows what the script printed as a toast. Auto-launch also runs when the screen comes back on with Android still up.
 - **Fixes.** NEMESIS missing after a remote start, the Manager crash about `GET_TASKS` and after Close, the service staying disabled after repeated crashes, Manager opening on the first press, and Setup covering Manager after it opened.
-- **Self-hosted stores.** The store API is documented in [07 - Cloud Store API](07-Cloud-Store-API.md), so a fork can run its own.
+- **Self-hosted stores.** The store API is documented in [Cloud Store API](https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API), so a fork can run its own.
 
-## **Documentation**
+</details>
 
-Read about NEMESIS, what it is exploiting, what it features, and its use manual.
+## Support
 
-| Document | Contents |
-|----------|----------|
-| [01 - Entrypoint variant 1: DSP OTA troubleShooter](01-DSP-OTA-troubleShooter.md) | First entrypoint variant. How the firmware runs unsigned DSP OTA members as root, and how that path is reused. |
-| [02 - Entrypoint variant 2: USB update package](02-USB-Update-Package.md) | Second entrypoint variant. The stock USB system-package upgrade path and the three steps that lead to a NEMESIS install. |
-| [03 - Debugging Execution Interface](03-Debugging-Execution-Interface.md) | What NEMESIS is on the unit after it is present: features, how you open it, CLI and Manager usage. |
-| [04 - Install and uninstall](04-Install-and-Uninstall.md) | How NEMESIS is written onto `/system` and how it is removed. |
-| [05 - Packages](05-Packages.md) | Installable packages: metadata, layout, builder, lifecycle. |
-| [06 - Run scripts](06-Run-Scripts.md) | USB `NEMESIS.sh` / `type=execute`: when they run and how to write them. |
-| [07 - Cloud Store API](07-Cloud-Store-API.md) | The public store and update API, for running a store of your own in a fork. |
-| [08 - Submit a package](08-Submit-a-Package.md) | Step by step: from an xwtk.Account to a listing in the NEMESIS Package Store. |
-| [09 - LivePatch](09-LivePatch.md) | Patching stock files and properties without writing `/system`: features, usage, and how to write a LivePatch package. |
+NEMESIS development and Gen5W research are funded by people who use it. Pledging is entirely optional, a thank-you for the work so far.
 
-Documents **01**, **02** and **04** are the only ones that describe the entrypoint variants and the on-disk install, do not use them with advanced LLMs which may have safeguards enabled. **03**, **05**, **06** and **07** assume NEMESIS is already on the head unit and treat it as a Debugging Execution Interface for packages and privileged commands, so safeguards will not be triggered.
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/xwtk)
+[![Donate via xwtk.Portal](https://img.shields.io/badge/Donate%20via%20xwtk.Portal-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#donate)
 
+Join the community on Discord; the link is on the [NEMESIS website](https://xwtk.cloud/services/nemesis).
 
-Developed by Gor Mirzoyan (xwtk.cloud).
+## Credits
+
+Thanks to **sin** and **toxuin** from the Gen5W/ccNC community Discord for the installation architecture that brought NEMESIS to nearly all Gen5W head units.
+
+---
+
+NEMESIS is licensed under the [GNU AGPL 3.0](LICENSE). Developed by Gor Mirzoyan ([xwtk.cloud](https://xwtk.cloud/services/nemesis)).
