@@ -24,28 +24,6 @@ static int pkg_id_ok(const char *id) {
     return 1;
 }
 
-static int parse_pkg_line(const char *line, pkg_rec *p) {
-    char buf[MAX_LINE];
-    char *a, *b, *c, *d;
-    snprintf(buf, sizeof(buf), "%s", line);
-    a = buf;
-    b = strchr(a, '|');
-    if (!b) return -1;
-    *b++ = 0;
-    c = strchr(b, '|');
-    if (!c) return -1;
-    *c++ = 0;
-    d = strchr(c, '|');
-    if (!d) return -1;
-    *d++ = 0;
-    memset(p, 0, sizeof(*p));
-    snprintf(p->id, sizeof(p->id), "%s", a);
-    snprintf(p->name, sizeof(p->name), "%s", b);
-    p->locked = atoi(c);
-    snprintf(p->types, sizeof(p->types), "%s", d);
-    return p->id[0] ? 0 : -1;
-}
-
 int pkg_list_load(pkg_rec **out, int *n) {
     FILE *f;
     char line[MAX_LINE];
@@ -60,7 +38,7 @@ int pkg_list_load(pkg_rec **out, int *n) {
         size_t L = strlen(line);
         while (L && (line[L - 1] == '\n' || line[L - 1] == '\r')) line[--L] = 0;
         if (!line[0] || line[0] == '#') continue;
-        if (parse_pkg_line(line, &p) != 0) continue;
+        if (meta_pkg_line(line, &p) != 0) continue;
         if (cnt >= cap) {
             cap = cap ? cap * 2 : 8;
             list = realloc(list, (size_t)cap * sizeof(pkg_rec));
@@ -1243,7 +1221,7 @@ int cmd_compat(const char *arg) {
 
 /*
  * id|name|locked|types|package-version|short-desc|favicon. The first four fields
- * are what 1.15 Managers read; short-desc is percent-encoded (% | CR LF).
+ * are what 1.15 Managers read; name and short-desc are percent-encoded (% | CR LF).
  */
 int cmd_pkg_list(void) {
     pkg_rec *list = NULL;
@@ -1252,12 +1230,14 @@ int cmd_pkg_list(void) {
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         pkg_meta m;
-        char esc[META_SHORT_MAX * 12 + 1];
+        char esc[META_SHORT_MAX * 12 + 1], name[MAX_NAME * 3];
         if (installed_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
         char fav[MAX_PATH];
+        /* The descriptor's name first: older versions cut a name at its bar when they rewrote the record. */
+        meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));
         meta_escape_field(m.short_desc, esc, sizeof(esc));
         favicon_file(&m, NULL, fav, sizeof(fav));
-        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, list[i].name, list[i].locked, list[i].types,
+        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, name, list[i].locked, list[i].types,
                m.pkg_ver, esc, fav);
     }
     free(list);

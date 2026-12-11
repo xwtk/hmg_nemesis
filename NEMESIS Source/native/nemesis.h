@@ -179,6 +179,7 @@ int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
 void meta_escape_field(const char *in, char *out, size_t cap);
+int meta_pkg_line(const char *line, pkg_rec *p);
 int ver_valid(const char *v);
 int ver_cmp(const char *a, const char *b);
 int dep_spec_match(const char *spec, const char *have);

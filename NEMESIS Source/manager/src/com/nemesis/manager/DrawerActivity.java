@@ -75,7 +75,6 @@ public class DrawerActivity extends Activity {
                 next.put(m[0], row(m[1], m[3], m[0], m[2])); // always there, so first
                 for (TwoLineAdapter.Row r : PackageActivity.parseList(out)) {
                     if (!open.contains(r.key)) continue;
-                    r.title = PackageActivity.unescape(r.title); // as the drawer's tiles
                     next.put(r.key, r);
                 }
                 // Android apps installed in /data, after the packages; the key is also the icon.
