@@ -329,12 +329,12 @@ int cmd_svcmgr(void) {
         }
         svc_list_load(&list, &n);
         for (i = 0; i < n; i++) {
-            if (!strcmp(list[i].mode, "once")) continue;
             {
                 char lp[MAX_PATH];
                 svc_log_path(lp, sizeof(lp), list[i].qname);
                 log_bound(lp);
             }
+            if (!strcmp(list[i].mode, "once")) continue;
             if (svc_proc_ok(&list[i])) {
                 /* A crash loop can look alive between two polls. Only a
                  * process that stayed up clears the count. */
