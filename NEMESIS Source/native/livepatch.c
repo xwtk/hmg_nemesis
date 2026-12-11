@@ -29,6 +29,7 @@
 #define LP_LOWER LP_DIR "/lower"
 #define LP_FARM LP_DIR "/farm"
 #define LP_SWAPJOB LP_DIR "/swap.job"
+#define LP_WRAPPER_DONE LP_DIR "/wrapper-version"
 #define LP_SWAP QUEUE_DIR "/swap"
 #define LP_ASIDE LP_DIR "/aside"
 /* the unit's own porter overrides: <id>/<app>/<key>.smali, for builds a package's pack has none for */
@@ -1336,9 +1337,11 @@ int lp_wrapper_install(void) {
             unlink(tmp);
             return -1;
         }
-    } else if (!stock_app_process(WRAPPER_REAL)) {
-        /* Neither is stock: the script would run something unknown. Leave app_process as it is. */
-        log_msg("livepatch: app_process and app_process.real are both modified, wrapper not installed");
+    } else {
+        /* app_process is another tool's binary and .real is already there: replacing app_process
+         * would delete that tool, and a modified .real would run something unknown. Leave both. */
+        log_msg("livepatch: app_process was replaced by another tool (app_process.real %s), wrapper not installed",
+                stock_app_process(WRAPPER_REAL) ? "is stock" : "is modified too");
         return -1;
     }
     if (!is_file(WRAPPER_REAL)) return -1;
@@ -1363,9 +1366,7 @@ int lp_wrapper_install(void) {
         }
         fsync_path("/system/bin");
         if (wrapper_test(WRAPPER, why, sizeof(why)) != 0) {
-            /* .real is what app_process was (stock, or the next wrapper): it goes back in front.
-             * shortcut: the next watchdog start tries (and tests) again, two VM runs a boot; add a
-             * give-up flag if a unit is ever seen failing every time. */
+            /* .real is what app_process was (stock, or the next wrapper): it goes back in front. */
             int back = rename(WRAPPER_REAL, WRAPPER) == 0;
             fsync_path("/system/bin");
             log_msg("livepatch: wrapper test failed in place: %s; %s", why,
@@ -1375,6 +1376,17 @@ int lp_wrapper_install(void) {
     }
     log_msg("livepatch: wrapper installed and tested");
     return 0;
+}
+
+/* The watchdog's part of an install or update: the first start of each NEMESIS version installs
+ * (and tests) the wrapper, once. A failed test is not retried until the next version;
+ * `nemesis livepatch wrapper` runs it again by hand. A reset mid-test leaves no mark, so it reruns. */
+void lp_wrapper_first_start(void) {
+    char v[32];
+    if (read_file(LP_WRAPPER_DONE, v, sizeof(v)) > 0 && !strcmp(v, NEMESIS_VERSION "\n")) return;
+    lp_wrapper_install();
+    mkdir_p(LP_DIR, 0711);
+    write_file(LP_WRAPPER_DONE, NEMESIS_VERSION "\n", 0644);
 }
 
 int lp_wrapper_remove(void) {
