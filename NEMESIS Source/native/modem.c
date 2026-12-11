@@ -139,6 +139,11 @@ void modem_tick(void) {
     char want[sizeof(applied[0])];
     long now = mono_now();
     size_t o = 0;
+    static int booted;
+    /* KitKat's iptables takes no lock: writing while netd sets up its chains at boot can silently drop
+     * netd's rules, which netd never restores. Start once Android has finished booting; stay on after
+     * (NEMESIS clears sys.boot_completed for a moment around every pm install). */
+    if (!booted && !(booted = framework_up())) return;
     if (now < next) return;
     next = now + MODEM_SEC;
     if (!modem_allowed()) n = wanted_uids(uids);

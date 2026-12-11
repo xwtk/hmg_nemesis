@@ -45,6 +45,11 @@ int log_msg(const char *fmt, ...) {
     return 0;
 }
 
+static int booted;
+int framework_up(void) {
+    return booted;
+}
+
 void pkg_android_apps(char *out, size_t cap) {
     char p[600];
     snprintf(p, sizeof(p), "%s/apps", dir);
@@ -81,6 +86,11 @@ int main(void) {
     put("apps", "com.a\ncom.sys\ncom.missing\ncom.a\n");
 
     modem_tick();
+    check(!dump(0, "NEM_MODEM_APPS")[0] && !strstr(dump(0, "OUTPUT"), "NEM_MODEM"),
+          "nothing written before Android finished booting (netd is setting up its own rules)");
+    booted = 1;
+    modem_tick();
+    booted = 0; /* NEMESIS clears sys.boot_completed around pm install; that must not take the rules down */
     check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL, "modem off: OUTPUT jumps to NEM_MODEM");
     check(strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o rmnet+ -j NEM_MODEM_APPS") != NULL
               && strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o ppp+ -j NEM_MODEM_APPS") != NULL,
