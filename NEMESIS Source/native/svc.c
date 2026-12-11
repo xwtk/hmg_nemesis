@@ -467,7 +467,7 @@ int cmd_watchdog(void) {
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
-        lp_wrapper_install();
+        lp_wrapper_first_start();
         for (;;) {
             reap_children();
             if (!pidfile_is(SM_PIDFILE, "svcmgr")) {

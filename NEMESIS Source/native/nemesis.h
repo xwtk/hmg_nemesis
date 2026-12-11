@@ -267,6 +267,7 @@ int cmd_livepatch(int argc, char **argv);
 int cmd_boot_apply(int test);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
+void lp_wrapper_first_start(void);
 int lp_any_bound(void);
 int system_server_running(void);
 int stock_app_process(const char *path);
