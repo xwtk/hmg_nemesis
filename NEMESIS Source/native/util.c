@@ -38,7 +38,7 @@ int log_msg(const char *fmt, ...) {
     }
     fputs(line, stderr);
     mkdir_p(NEMESIS_ROOT, 0755);
-    append_file(NEMESIS_LOGFILE, line);
+    log_append(NEMESIS_LOGFILE, line);
     chmod(NEMESIS_LOGFILE, 0666);
     return 0;
 }
@@ -317,6 +317,142 @@ int append_file(const char *path, const char *data) {
     if (len) write(fd, data, len);
     close(fd);
     return 0;
+}
+
+/* Copy the last `budget` bytes of `path` into `tmp`. Returns 0 on success, or
+ * the errno of the failing call (EIO for a short write that set no errno). */
+static int copy_tail(const char *path, const char *tmp, size_t budget) {
+    char buf[8192];
+    struct stat st;
+    int in, out, err = 0;
+    in = open(path, O_RDONLY);
+    if (in < 0) return errno;
+    if (fstat(in, &st) != 0) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    /* Keep the newest bytes. A failed seek would copy the wrong end, so stop. */
+    if (st.st_size > (off_t)budget &&
+        lseek(in, st.st_size - (off_t)budget, SEEK_SET) == (off_t)-1) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    out = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        err = errno;
+        close(in);
+        return err;
+    }
+    for (;;) {
+        size_t want = budget < sizeof(buf) ? budget : sizeof(buf);
+        ssize_t n, w;
+        if (!want) break;
+        n = read(in, buf, want);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            err = errno;
+            break;
+        }
+        if (n == 0) break;
+        w = write(out, buf, (size_t)n);
+        if (w != n) {
+            /* A short write sets no errno. Do not read a stale one and mistake
+             * it for ENOSPC, which would drop <path>.1 for no reason. */
+            err = w < 0 ? errno : EIO;
+            break;
+        }
+        budget -= (size_t)n;
+    }
+    close(in);
+    close(out);
+    return err;
+}
+
+/* Move the last LOG_MAX_BYTES of a log to `<path>.1` (replacing the old one)
+ * and empty the live file in place. Truncating rather than renaming is what
+ * lets a writer that already holds the file open -- a service's stdout, a
+ * shell `>>` -- keep appending from offset 0 instead of writing to a file it
+ * no longer names.
+ *
+ * Returns 0 only when the copy finished and the live file was emptied. On any
+ * error (a short write, a failed seek, no space) both the live log and the
+ * previous `<path>.1` are left untouched: a log that stays over the cap is
+ * recoverable, a log or history emptied before the copy is saved is not. */
+static int rotate_prev(const char *path, int fd) {
+    char prev[MAX_PATH + 8];
+    char tmp[MAX_PATH + 8];
+    int err;
+    snprintf(prev, sizeof(prev), "%s.1", path);
+    snprintf(tmp, sizeof(tmp), "%s.1.tmp", path);
+    err = copy_tail(path, tmp, LOG_MAX_BYTES);
+    if (err == ENOSPC) {
+        /* A full /data is the case this rotation exists to relieve, and the
+         * temp copy needs room the old history is holding. Drop <path>.1 and
+         * try once more: a live log that stays over the cap is worse than
+         * losing the previous copy. */
+        unlink(prev);
+        err = copy_tail(path, tmp, LOG_MAX_BYTES);
+    }
+    /* Replace <path>.1 only once the new copy is complete, so a failed
+     * rotation cannot destroy the previous history either. */
+    if (err || rename(tmp, prev) != 0) {
+        unlink(tmp);
+        return -1;
+    }
+    chmod(prev, 0644);
+    /* The caller holds this fd under lock; emptying the file keeps any other
+     * writer's O_APPEND fd (a service's stdout, a shell `>>`) on offset 0. */
+    return ftruncate(fd, 0);
+}
+
+/* Append a line to a log, rotating it first when it has grown too large. Every
+ * native writer of a log comes through here, so the lock on the log itself
+ * serialises them; no separate lock file is needed. */
+int log_append(const char *path, const char *data) {
+    int fd;
+    size_t len = data ? strlen(data) : 0;
+    struct stat st;
+    static time_t retry_at;
+    fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return -1;
+    flock(fd, LOCK_EX);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) {
+        /* A failed rotation leaves the log over the cap. Keep the line, and
+         * wait before trying the copy again, so a full /data is not asked for
+         * a megabyte per line. `now < retry_at` also covers a clock step back.
+         * One deadline per process is enough: a log written by two processes
+         * still has each of them throttled, and the Supervisor poll bounds the
+         * rest. */
+        time_t now = time(NULL);
+        if (now >= retry_at && rotate_prev(path, fd) != 0)
+            retry_at = now + LOG_RETRY_SEC;
+    }
+    if (len && write(fd, data, len) != (ssize_t)len) {
+        flock(fd, LOCK_UN);
+        close(fd);
+        return -1;
+    }
+    flock(fd, LOCK_UN);
+    close(fd);
+    return 0;
+}
+
+/* Bound a log another process writes with its own fd (a service's stdout, a
+ * script's `>>`). Those writers take no lock, so only the Supervisor calls
+ * this; truncating in place keeps their append fd usable. */
+void log_bound(const char *path) {
+    struct stat st;
+    int fd;
+    if (!path || !*path) return;
+    if (stat(path, &st) != 0 || st.st_size <= LOG_MAX_BYTES) return;
+    fd = open(path, O_WRONLY | O_APPEND);
+    if (fd < 0) return;
+    flock(fd, LOCK_EX);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_prev(path, fd);
+    flock(fd, LOCK_UN);
+    close(fd);
 }
 
 int copy_file(const char *src, const char *dst, mode_t mode) {
