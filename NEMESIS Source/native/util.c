@@ -347,7 +347,7 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
     }
     for (;;) {
         size_t want = budget < sizeof(buf) ? budget : sizeof(buf);
-        ssize_t n;
+        ssize_t n, w;
         if (!want) break;
         n = read(in, buf, want);
         if (n < 0) {
@@ -356,8 +356,11 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
             break;
         }
         if (n == 0) break;
-        if (write(out, buf, (size_t)n) != n) {
-            err = errno ? errno : EIO;
+        w = write(out, buf, (size_t)n);
+        if (w != n) {
+            /* A short write sets no errno. Do not read a stale one and mistake
+             * it for ENOSPC, which would drop <path>.1 for no reason. */
+            err = w < 0 ? errno : EIO;
             break;
         }
         budget -= (size_t)n;
