@@ -1337,9 +1337,11 @@ int lp_wrapper_install(void) {
             unlink(tmp);
             return -1;
         }
-    } else if (!stock_app_process(WRAPPER_REAL)) {
-        /* Neither is stock: the script would run something unknown. Leave app_process as it is. */
-        log_msg("livepatch: app_process and app_process.real are both modified, wrapper not installed");
+    } else {
+        /* app_process is another tool's binary and .real is already there: replacing app_process
+         * would delete that tool, and a modified .real would run something unknown. Leave both. */
+        log_msg("livepatch: app_process was replaced by another tool (app_process.real %s), wrapper not installed",
+                stock_app_process(WRAPPER_REAL) ? "is stock" : "is modified too");
         return -1;
     }
     if (!is_file(WRAPPER_REAL)) return -1;
