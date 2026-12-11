@@ -21,6 +21,8 @@
 #define NEMESIS_PATH "/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin"
 #define PACKAGES_DB "/data/nemesis/packages.db"
 #define SERVICES_DB "/data/nemesis/services.db"
+/* Held while packages.db or services.db is read, changed and written (db.c). */
+#define DB_LOCK "/data/nemesis/db.lock"
 #define PIDS_DIR "/data/nemesis/pids"
 #define SESSION_DIR "/data/nemesis/usb-session"
 /* Live install/uninstall UI, written by hooks via `nemesis ui`, polled by the
@@ -206,6 +208,12 @@ int pkg_remove(const char *id);
 int svc_list_load(svc_rec **out, int *n);
 int svc_save_all(svc_rec *list, int n);
 int svc_remove_prefix(const char *id);
+
+/* db.c */
+int db_lock(const char *lock_path);
+void db_unlock(int fd);
+int db_write(const char *path, const char *text);
+
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
 int cmd_ui(int argc, char **argv);

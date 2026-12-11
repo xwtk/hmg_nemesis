@@ -66,22 +66,33 @@ int pkg_find(const char *id, pkg_rec *out) {
     return found ? 0 : -1;
 }
 
+/* DB_LOCK around a read, change and write of packages.db or services.db, so one process can't write back
+ * a list loaded before another one's change. */
+static int db_hold(void) {
+    int fd = db_lock(DB_LOCK);
+    if (fd < 0) log_msg("db lock not held: %s", strerror(errno));
+    return fd;
+}
+
 int pkg_save_all(pkg_rec *list, int n) {
-    FILE *f;
+    size_t cap = (size_t)n * (sizeof(pkg_rec) + 16) + 1, used = 0;
+    char *text;
     int i;
     mkdir_p(NEMESIS_ROOT, 0755);
-    f = fopen(PACKAGES_DB, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) {
-        fprintf(f, "%s|%s|%d|%s\n", list[i].id, list[i].name, list[i].locked, list[i].types);
-    }
-    fclose(f);
-    return 0;
+    text = malloc(cap);
+    if (!text) return -1;
+    text[0] = 0;
+    for (i = 0; i < n; i++)
+        used += snprintf(text + used, cap - used, "%s|%s|%d|%s\n", list[i].id, list[i].name, list[i].locked,
+                         list[i].types);
+    i = db_write(PACKAGES_DB, text);
+    free(text);
+    return i;
 }
 
 int pkg_upsert(const pkg_rec *p) {
     pkg_rec *list = NULL;
-    int n = 0, i, found = 0;
+    int n = 0, i, found = 0, lk = db_hold();
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         if (!strcmp(list[i].id, p->id)) {
@@ -96,12 +107,13 @@ int pkg_upsert(const pkg_rec *p) {
     }
     i = pkg_save_all(list, n);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
 int pkg_remove(const char *id) {
     pkg_rec *list = NULL;
-    int n = 0, i, w = 0;
+    int n = 0, i, w = 0, lk = db_hold();
     pkg_list_load(&list, &n);
     for (i = 0; i < n; i++) {
         if (!strcmp(list[i].id, id)) continue;
@@ -109,6 +121,7 @@ int pkg_remove(const char *id) {
     }
     i = pkg_save_all(list, w);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
@@ -160,21 +173,24 @@ int svc_list_load(svc_rec **out, int *n) {
 }
 
 int svc_save_all(svc_rec *list, int n) {
-    FILE *f;
+    size_t cap = (size_t)n * (sizeof(svc_rec) + 16) + 1, used = 0;
+    char *text;
     int i;
     mkdir_p(NEMESIS_ROOT, 0755);
-    f = fopen(SERVICES_DB, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) {
-        fprintf(f, "%s|%s|%s|%s|%s\n", list[i].qname, list[i].kind, list[i].path, list[i].uid, list[i].mode);
-    }
-    fclose(f);
-    return 0;
+    text = malloc(cap);
+    if (!text) return -1;
+    text[0] = 0;
+    for (i = 0; i < n; i++)
+        used += snprintf(text + used, cap - used, "%s|%s|%s|%s|%s\n", list[i].qname, list[i].kind, list[i].path,
+                         list[i].uid, list[i].mode);
+    i = db_write(SERVICES_DB, text);
+    free(text);
+    return i;
 }
 
 int svc_remove_prefix(const char *id) {
     svc_rec *list = NULL;
-    int n = 0, i, w = 0;
+    int n = 0, i, w = 0, lk = db_hold();
     char prefix[MAX_ID + 2];
     snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
@@ -187,6 +203,7 @@ int svc_remove_prefix(const char *id) {
     }
     i = svc_save_all(list, w);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
@@ -531,6 +548,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
     svc_rec *list = NULL;
     int n = 0, i, w;
     char prefix[MAX_ID + 2];
+    int lk = db_hold();
     snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
     w = 0;
@@ -567,6 +585,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
     }
     i = svc_save_all(list, n);
     free(list);
+    db_unlock(lk);
     return i;
 }
 
