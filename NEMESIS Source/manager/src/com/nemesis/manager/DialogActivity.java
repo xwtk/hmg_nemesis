@@ -130,8 +130,11 @@ public class DialogActivity extends Activity {
         View card = findViewById(R.id.popup_card);
         if (card == null || card.getLayoutParams() == null) return;
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = (int) (dm.widthPixels * 0.46f);
-        int cap = Ui.dp(this, 640);
+        // 90% of the screen, at most 590dp: about what a 1920x720 unit's card has always been. A
+        // 1280x720 (8-inch) unit is just as tall, so with the same card it wraps the same lines and
+        // the message fits there too. Only a screen under 655dp wide gets a narrower card.
+        int width = (int) (dm.widthPixels * 0.9f);
+        int cap = Ui.dp(this, 590);
         if (width > cap) width = cap;
         if (width < 1) width = cap;
         card.setMinimumWidth(0);

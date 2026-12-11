@@ -14,7 +14,7 @@ Installed layout:
 
 ```text
 /data/nemesis/apps/<id>/          unpacked tree
-/data/nemesis/packages.db         id|name|locked|types|package-version|short-desc
+/data/nemesis/packages.db         id|name|locked|types (a name may hold a |)
 /data/nemesis/services.db         registered services
 ```
 

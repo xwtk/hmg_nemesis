@@ -21,6 +21,8 @@
 #define NEMESIS_PATH "/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin"
 #define PACKAGES_DB "/data/nemesis/packages.db"
 #define SERVICES_DB "/data/nemesis/services.db"
+/* Held while packages.db or services.db is read, changed and written (db.c). */
+#define DB_LOCK "/data/nemesis/db.lock"
 #define PIDS_DIR "/data/nemesis/pids"
 #define SESSION_DIR "/data/nemesis/usb-session"
 /* Live install/uninstall UI, written by hooks via `nemesis ui`, polled by the
@@ -67,6 +69,12 @@
 #define RESTART_LIMIT 5
 /* A restarted service that stays up this long is healthy again. */
 #define SVC_STABLE_SEC 10
+/* A log past this many bytes is rotated in place; the previous content is kept
+ * as `<path>.1`, so a log costs at most two files of this size. */
+#define LOG_MAX_BYTES (2 * 1024 * 1024)
+/* After a failed rotation (for example a full partition), wait this long before
+ * trying the copy again. */
+#define LOG_RETRY_SEC 30
 #define USB_PROMPT_SEC 60
 #define META_SHORT_MAX 64
 #define META_DETAIL_MAX 256
@@ -121,6 +129,8 @@ int rm_rf(const char *path);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int append_file(const char *path, const char *data);
+int log_append(const char *path, const char *data);
+void log_bound(const char *path);
 int remount_system(int rw);
 int run_cmd(const char *cmd);
 /* Combined stdout+stderr in out. Returns the process exit status. */
@@ -179,6 +189,7 @@ int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
 void meta_escape_field(const char *in, char *out, size_t cap);
+int meta_pkg_line(const char *line, pkg_rec *p);
 int ver_valid(const char *v);
 int ver_cmp(const char *a, const char *b);
 int dep_spec_match(const char *spec, const char *have);
@@ -207,6 +218,12 @@ void modem_tick(void);
 int svc_list_load(svc_rec **out, int *n);
 int svc_save_all(svc_rec *list, int n);
 int svc_remove_prefix(const char *id);
+
+/* db.c */
+int db_lock(const char *lock_path);
+void db_unlock(int fd);
+int db_write(const char *path, const char *text);
+
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
 int cmd_ui(int argc, char **argv);
@@ -237,7 +254,7 @@ void md5_str_hex(const char *s, char out[33]);
 int cmd_service(int argc, char **argv);
 int cmd_watchdog(void);
 int cmd_livepatch(int argc, char **argv);
-int cmd_boot_apply(void);
+int cmd_boot_apply(int test);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
 int stock_app_process(const char *path);

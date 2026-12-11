@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log clean
 
 all: native porter manager packages examples
 
@@ -17,6 +17,16 @@ test-meta:
 	mkdir -p out
 	cc -Wall -Wextra -o out/meta_host_test tests/meta_host_test.c native/ini.c native/meta.c
 	./out/meta_host_test
+
+test-db:
+	mkdir -p out
+	cc -Wall -Wextra -o out/db_host_test tests/db_host_test.c native/db.c
+	./out/db_host_test
+
+test-log:
+	mkdir -p out
+	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c
+	./out/log_host_test
 
 manager:
 	$(MAKE) -C manager
