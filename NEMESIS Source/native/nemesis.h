@@ -252,7 +252,7 @@ void md5_str_hex(const char *s, char out[33]);
 int cmd_service(int argc, char **argv);
 int cmd_watchdog(void);
 int cmd_livepatch(int argc, char **argv);
-int cmd_boot_apply(void);
+int cmd_boot_apply(int test);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
 int stock_app_process(const char *path);
