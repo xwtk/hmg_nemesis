@@ -164,13 +164,20 @@ final class StoreList {
         String[] lines = out == null ? new String[0] : out.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String ln = lines[i].trim();
-            String text = ln.startsWith("os ") ? "Software " + ln.substring(3)
-                    : ln.startsWith("model ") ? "Car model " + ln.substring(6) : null;
+            String text = ln.startsWith("os ") ? reason(ln.substring(3), "Made for software ", ". This unit runs ", "Software ")
+                    : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ") : null;
             if (text == null) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(text);
         }
         return sb.toString();
+    }
+
+    /** "X not in Y" (meta.c) as "Made for Y. This unit runs X."; any other wording as it came. */
+    private static String reason(String rest, String made, String has, String plain) {
+        int at = rest.indexOf(" not in ");
+        if (at <= 0) return plain + rest;
+        return made + rest.substring(at + 8).trim().replace(",", ", ").replace(",  ", ", ") + has + rest.substring(0, at) + ".";
     }
 
     private static final Map<String, String> NAMES = new HashMap<String, String>();
@@ -294,7 +301,8 @@ final class StoreList {
         if (query == null || query.trim().length() == 0) return true;
         String q = query.trim().toLowerCase(Locale.US);
         return e.name.toLowerCase(Locale.US).contains(q)
-                || e.shortDesc.toLowerCase(Locale.US).contains(q);
+                || e.shortDesc.toLowerCase(Locale.US).contains(q)
+                || e.id.toLowerCase(Locale.US).contains(q);
     }
 
     /** Rows hidden by the default filter: known and not fully compatible. */

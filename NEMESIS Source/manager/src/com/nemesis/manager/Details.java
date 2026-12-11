@@ -61,8 +61,10 @@ final class Details {
         TextView t = (TextView) a.findViewById(R.id.badge_compat);
         int color = compat == StoreList.NONE ? StoreActivity.RED
                 : compat == StoreList.PARTIAL || legacy ? StoreActivity.YELLOW : StoreActivity.GREEN;
+        // An old descriptor's "full" says nothing: the list's own words for it.
         t.setText(compat == StoreList.NONE ? R.string.compat_none
-                : color == StoreActivity.YELLOW ? R.string.compat_partial : R.string.compat_full);
+                : compat == StoreList.PARTIAL ? R.string.compat_partial
+                : legacy ? R.string.legacy_short : R.string.compat_full);
         t.setTextColor(color);
         if (color == StoreActivity.GREEN) check(t, color);
         else t.setCompoundDrawables(null, null, null, null);
@@ -106,7 +108,7 @@ final class Details {
             return;
         }
         TextView t = (TextView) a.findViewById(R.id.fact_id);
-        t.setText(id);
+        t.setText(a.getString(R.string.package_id).replace("%s", id));
         t.setVisibility(View.VISIBLE);
     }
 
@@ -172,7 +174,10 @@ final class Details {
         }
         TextView t = (TextView) a.findViewById(R.id.log_text);
         t.setText(bullets(t, text));
-        a.findViewById(R.id.about_title).setVisibility(titled && text.length() > 0 ? View.VISIBLE : View.GONE);
+        // An empty TextView still takes a line: gone, so Requires follows What's new directly.
+        boolean has = text.trim().length() > 0;
+        t.setVisibility(has ? View.VISIBLE : View.GONE);
+        a.findViewById(R.id.about_title).setVisibility(titled && has ? View.VISIBLE : View.GONE);
     }
 
     /** depends=: what it needs, then what it cannot be installed with. */

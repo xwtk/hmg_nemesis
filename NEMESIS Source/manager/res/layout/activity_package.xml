@@ -140,33 +140,64 @@
                             style="@style/details_list" />
                     </LinearLayout>
                 </ScrollView>
+                <!-- A line between the text and the buttons, so faded text does not look cut off. -->
+                <View
+                    android:background="#ff2a3135"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp" />
                 <LinearLayout
                     android:orientation="horizontal"
                     android:gravity="center"
                     android:background="@drawable/co_bg_bottom"
                     android:layout_width="match_parent"
-                    android:layout_height="60dp">
+                    android:layout_height="80dp">
                     <Button
                         android:id="@+id/btn_a"
                         android:layout_width="wrap_content"
-                        android:layout_height="60dp"
+                        android:layout_height="56dp"
                         android:minWidth="120dp"
                         android:textSize="21sp"
                         android:textColor="@color/title_btn_text"
                         android:background="@drawable/co_bt_title"
                         android:paddingLeft="18dp"
                         android:paddingRight="18dp"
-                        android:layout_marginRight="8dp" />
+                        android:layout_marginRight="16dp" />
                     <Button
                         android:id="@+id/btn_b"
                         android:layout_width="wrap_content"
-                        android:layout_height="60dp"
+                        android:layout_height="56dp"
                         android:minWidth="120dp"
                         android:textSize="21sp"
-                        android:textColor="@color/title_btn_text"
+                        android:textColor="@color/danger_btn_text"
                         android:background="@drawable/co_bt_title"
                         android:paddingLeft="18dp"
                         android:paddingRight="18dp" />
+                    <!-- A Store package on its way in or out: what the Store's row says, in place of the buttons. -->
+                    <LinearLayout
+                        android:id="@+id/work_box"
+                        android:orientation="vertical"
+                        android:gravity="center_vertical"
+                        android:visibility="gone"
+                        android:paddingLeft="24dp"
+                        android:paddingRight="24dp"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+                        <TextView
+                            android:id="@+id/work_text"
+                            android:textSize="21sp"
+                            android:textColor="#ffb6c1c8"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                        <com.nemesis.manager.SweepBar
+                            android:id="@+id/work_bar"
+                            android:visibility="gone"
+                            android:layout_marginTop="8dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

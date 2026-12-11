@@ -17,6 +17,11 @@ final class TwoLineAdapter extends BaseAdapter {
         boolean locked;
         /** Favicon path; "" shows the generic app icon, null shows no icon at all. */
         String icon;
+        /** Work on this package now: `doing` stands in for the summary over a bar at pct (-1 a sweep, -2 no bar),
+         *  and iconRes, when set, for the icon. null when nothing runs. */
+        String doing;
+        int pct = -2;
+        int iconRes;
 
         Row(String title, String summary, String key, boolean locked) {
             this.title = title;
@@ -88,15 +93,23 @@ final class TwoLineAdapter extends BaseAdapter {
         android.widget.ImageView icon = (android.widget.ImageView) v.findViewById(R.id.row_icon);
         if (icon != null) {
             icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
-            if (r.icon != null) Icons.set(icon, r.icon);
+            if (r.icon != null && r.doing != null && r.iconRes != 0) icon.setImageResource(r.iconRes);
+            else if (r.icon != null) Icons.set(icon, r.icon);
+        }
+        View bar = v.findViewById(R.id.row_bar);
+        if (bar instanceof SweepBar) {
+            boolean show = r.doing != null && r.pct != -2;
+            bar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) ((SweepBar) bar).setPct(r.pct);
         }
         TextView s = (TextView) v.findViewById(R.id.row_summary);
         if (s != null) {
-            if (r.summary == null || r.summary.length() == 0) {
+            String sum = r.doing != null ? r.doing : r.summary;
+            if (sum == null || sum.length() == 0) {
                 s.setVisibility(View.GONE);
             } else {
                 s.setVisibility(View.VISIBLE);
-                s.setText(r.summary);
+                s.setText(sum);
                 if (oneLine) clip(s);
                 s.setTextColor(on ? 0xFFFFFFFF : 0xFF888888);
             }

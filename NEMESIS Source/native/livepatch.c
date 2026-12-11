@@ -16,6 +16,8 @@
 #define LP_TABLE LP_DIR "/table"
 #define LP_BOOT LP_DIR "/boot"
 #define LP_SAFE LP_DIR "/safe"
+/* "<boot id> <2|3>": this boot runs stock because of a boot loop (2) or framework restarts (3). */
+#define LP_SAFEBOOT LP_DIR "/safeboot"
 #define LP_DAMAGED LP_DIR "/damaged"
 #define LP_OUT LP_DIR "/out"
 #define LP_STOCKB LP_DIR "/stock"
@@ -831,6 +833,90 @@ static void cache_forget(const char *kind, const char *name) {
     }
 }
 
+/* md5: the stock file's, read once ("-" for a new file). left_*: steps still to run, for the time estimate. */
+typedef struct {
+    char t[MAX_PATH];
+    long long size;
+    char md5[33];
+    int left_tool, left_dex;
+} lp_tgt;
+
+/* ---- time remaining: seconds per MB of stock file for each kind of step, learned on this unit ---- */
+
+#define LP_TIMING LP_DIR "/timing"
+
+/* -1: not timed yet on this unit. */
+static double rate_tool = -1, rate_dex = -1;
+static lp_tgt *eta_tg;
+static int eta_n;
+
+static double mono_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/* A small file still costs a tool start and a dexopt: it counts as 1 MB. */
+static double tgt_mb(const lp_tgt *g) {
+    double mb = g->size / 1048576.0;
+    return mb < 1 ? 1 : mb;
+}
+
+static void rates_load(void) {
+    char buf[128], *p;
+    rate_tool = rate_dex = -1;
+    if (read_file(LP_TIMING, buf, sizeof(buf)) <= 0) return;
+    if ((p = strstr(buf, "tool ")) != NULL) rate_tool = strtod(p + 5, NULL);
+    if ((p = strstr(buf, "dex ")) != NULL) rate_dex = strtod(p + 4, NULL);
+    if (!(rate_tool > 0 && rate_tool < 3600)) rate_tool = -1;
+    if (!(rate_dex > 0 && rate_dex < 3600)) rate_dex = -1;
+}
+
+/* One finished step: the rate moves 30% of the way to what it took, the first one sets it. */
+static void rate_note(int dex, double sec, const lp_tgt *g) {
+    char line[96];
+    double r = sec / tgt_mb(g), *p = dex ? &rate_dex : &rate_tool;
+    if (!(r > 0 && r < 3600)) return;
+    *p = *p < 0 ? r : *p * 0.7 + r * 0.3;
+    snprintf(line, sizeof(line), "tool %.3f\ndex %.3f\n", rate_tool, rate_dex);
+    write_atomic(LP_TIMING, line);
+}
+
+/* ui.eta: the time (epoch seconds) the porting should end, so the Manager counts down between steps.
+ * Removed while a step kind still to run has never been timed on this unit. */
+static void eta_write(void) {
+    char line[32];
+    double s = 0;
+    int i;
+    for (i = 0; i < eta_n; i++) {
+        const lp_tgt *g = &eta_tg[i];
+        if ((g->left_tool > 0 && rate_tool < 0) || (g->left_dex > 0 && rate_dex < 0)) {
+            unlink(UI_ETA);
+            return;
+        }
+        if (g->left_tool > 0) s += g->left_tool * rate_tool * tgt_mb(g);
+        if (g->left_dex > 0) s += g->left_dex * rate_dex * tgt_mb(g);
+    }
+    if (s < 1) {
+        unlink(UI_ETA);
+        return;
+    }
+    snprintf(line, sizeof(line), "%ld\n", (long)time(NULL) + (long)(s + 0.5));
+    /* by rename: the Manager polls it, and a half-written file reads as "no estimate" */
+    if (write_file(UI_ETA ".tmp", line, 0644) == 0 && rename(UI_ETA ".tmp", UI_ETA) != 0) unlink(UI_ETA ".tmp");
+}
+
+/* The step that ran is no longer left. */
+static void eta_step_done(lp_tgt *g, int dex, double sec) {
+    if (!g) return;
+    rate_note(dex, sec, g);
+    if (dex && g->left_dex > 0) g->left_dex--;
+    if (!dex && g->left_tool > 0) g->left_tool--;
+    eta_write();
+}
+
+static lp_tgt *eta_cur;
+
 /* ---- progress + status line ---- */
 
 static int ui_pct = -1;
@@ -1185,9 +1271,14 @@ static int lp_boot_apply(void) {
     if (safe) {
         log_msg("livepatch: safe mode (%s), tries=%d zygote=%d",
                 safe == 1 ? "safe file" : safe == 2 ? "boot loop" : "framework restarts", tries, zy);
+        if (safe > 1) {
+            snprintf(buf, sizeof(buf), "%s %d\n", bid, safe);
+            write_atomic(LP_SAFEBOOT, buf);
+        }
         lp_unmount_all();
         return 0;
     }
+    unlink(LP_SAFEBOOT);
     lp_props_boot();
     /* A swap the user postponed, or a zygote restart before it ran: the table has the new outputs. */
     unbind_lines(LP_SWAP);
@@ -1667,6 +1758,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
     mode_t mode = 0644;
     int k, rc, own = 0;
     long off;
+    double t0;
     snprintf(cur, sizeof(cur), "%s", is_new ? "" : stockp);
     if (!is_new && stat(stockp, &st) == 0) mode = st.st_mode & 0777;
     for (k = 0; k < n; k++) {
@@ -1693,7 +1785,9 @@ static int build_target(const char *id, const char *target, const char *stockp, 
                      s->dir, s->path, s->args, cur, nxt, logf);
             if (stat(logf, &st) != 0) st.st_size = 0;
             off = (long)st.st_size;
+            t0 = mono_sec();
             rc = run_tool(cmd, b, sp);
+            if (rc == 0 || rc == 10) eta_step_done(eta_cur, 0, mono_sec() - t0);
             if (rc == 10) continue; /* already patched: pass-through */
             if (rc != 0 || !is_file(nxt)) {
                 char why[300];
@@ -1705,7 +1799,9 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             snprintf(cur, sizeof(cur), "%s", nxt);
             own = 1;
         } else {
+            t0 = mono_sec();
             if (dex_step(id, ch, k, n, target, stockp, cur, nxt, logf, b, sp, detail, dcap) != 0) return -1;
+            eta_step_done(eta_cur, 1, mono_sec() - t0);
             snprintf(cur, sizeof(cur), "%s", nxt);
             own = 1;
         }
@@ -1887,7 +1983,6 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
 
 /* ---- targets of a package ---- */
 
-typedef struct { char t[MAX_PATH]; long long size; } lp_tgt;
 
 static int tgt_add(lp_tgt *v, int n, int cap, const char *t) {
     int i;
@@ -2046,13 +2141,36 @@ static void job_log(const char *id, char *out, size_t cap) {
 
 enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 
+/* Target g's chain before (och) and after (nch) the job, and their keys (80 and 16 bytes); the stock md5 is read
+ * once, into g. extra: the new package's staged dir, or NULL. Returns the new chain's length. */
+static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, const char *extra, int mode,
+                      lp_step *och, int *onp, lp_step *nch, char *okey, char *over, char *nkey, char *nver) {
+    char sv[MAX_PATH], ostock[33] = "";
+    int on, nn, j;
+    if (!g->md5[0]) {
+        stock_view(g->t, sv, sizeof(sv));
+        if (!is_file(sv)) snprintf(g->md5, sizeof(g->md5), "-");
+        else md5_file_hex(sv, g->md5);
+    }
+    for (j = 0; j < nr; j++)
+        if (!strcmp(rows[j].target, g->t)) snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+    on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX);
+    if (mode == MODE_INSTALL) nn = chain_for(g->t, id, extra, 0, nch, CHAIN_MAX);
+    else if (mode == MODE_UNINSTALL) nn = chain_for(g->t, id, NULL, 0, nch, CHAIN_MAX);
+    else nn = chain_for(g->t, NULL, NULL, 0, nch, CHAIN_MAX);
+    *onp = on;
+    chain_key(och, ostock[0] ? on : 0, ostock, okey, 80, over, 16);
+    chain_key(nch, nn, g->md5, nkey, 80, nver, 16);
+    return nn;
+}
+
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt, no cache. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode) {
     static lp_row rows[LP_MAX];
     static lp_tgt tg[LP_MAX];
     static lp_step och[CHAIN_MAX], nch[CHAIN_MAX];
-    char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], smd5[33], wo[MAX_PATH];
+    char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], wo[MAX_PATH];
     char lbl[MAX_NAME];
     int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0;
     long long total = 0, done = 0;
@@ -2108,28 +2226,48 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         tg[i].size = file_size(sv);
         if (!tg[i].size) tg[i].size = 4096;
         total += tg[i].size;
+        tg[i].md5[0] = 0;
+        tg[i].left_tool = tg[i].left_dex = 0;
     }
     plan_load(id);
+    /* The time estimate: which targets will really run their steps, by the same tests as below. */
+    rates_load();
+    eta_tg = tg;
+    eta_n = nt;
+    eta_cur = NULL;
+    for (i = 0; i < nt; i++) {
+        char nkey[80], okey[80], nver[16], over[16], hit[MAX_PATH];
+        int on, nn = tgt_chains(&tg[i], rows, nr, id, has_new ? sdir : NULL, mode, och, &on, nch, okey, over, nkey, nver), skip = 0;
+        if (!strcmp(nkey, "-") || (mode != MODE_REPAIR && !strcmp(nkey, okey))) continue;
+        for (j = 0; j < pn; j++)
+            if (!strcmp(plan[j].target, tg[i].t) && !strcmp(plan[j].nkey, nkey) && !strcmp(plan[j].state, "done")) {
+                work_out(id, tg[i].t, wo, sizeof(wo));
+                if (is_file(wo)) skip = 1;
+            }
+        if (mode != MODE_REPAIR) {
+            cpath("out", nkey, hit, sizeof(hit));
+            if (is_file(hit)) skip = 1;
+        }
+        if (skip) continue;
+        for (k = 0; k < nn; k++) {
+            if (nch[k].kind == 1) tg[i].left_tool++;
+            else if (nch[k].kind == 2) tg[i].left_dex++;
+        }
+    }
+    eta_write();
     for (i = 0; i < nt; i++) {
         const char *t = tg[i].t;
-        char nkey[80], okey[80], nver[16], over[16], ostock[33] = "", detail[400] = "";
+        char nkey[80], okey[80], nver[16], over[16], detail[400] = "";
         int on, nn, is_new, pi = -1;
         double base = total ? 100.0 * done / total : 0, span = total ? 100.0 * tg[i].size / total : 0;
         lp_plan *l;
+        /* every target before this one is done, taken from the cache, or left as it was */
+        for (j = 0; j < i; j++) tg[j].left_tool = tg[j].left_dex = 0;
+        if (i) eta_write();
         done += tg[i].size;
         stock_view(t, sv, sizeof(sv));
         is_new = !is_file(sv);
-        if (is_new) snprintf(smd5, sizeof(smd5), "-");
-        else md5_file_hex(sv, smd5);
-        for (j = 0; j < nr; j++)
-            if (!strcmp(rows[j].target, t)) snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
-        on = chain_for(t, NULL, NULL, 1, och, CHAIN_MAX);
-        if (mode == MODE_INSTALL) {
-            nn = chain_for(t, id, has_new ? sdir : NULL, 0, nch, CHAIN_MAX);
-        } else if (mode == MODE_UNINSTALL) nn = chain_for(t, id, NULL, 0, nch, CHAIN_MAX);
-        else nn = chain_for(t, NULL, NULL, 0, nch, CHAIN_MAX);
-        chain_key(och, ostock[0] ? on : 0, ostock, okey, sizeof(okey), over, sizeof(over));
-        chain_key(nch, nn, smd5, nkey, sizeof(nkey), nver, sizeof(nver));
+        nn = tgt_chains(&tg[i], rows, nr, id, has_new ? sdir : NULL, mode, och, &on, nch, okey, over, nkey, nver);
         if (mode != MODE_REPAIR && !strcmp(nkey, okey)) {
             ui_bar(base + span);
             continue;
@@ -2199,6 +2337,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 status_set(nch[k].dir, t, st, NULL);
             }
         }
+        eta_cur = &tg[i];
         if (build_target(id, t, is_new ? "" : (stock_view(t, sv, sizeof(sv)), sv), is_new, nch, nn, wo, logf, base, span,
                          detail, sizeof(detail)) != 0) {
             ui_fixed = 0;
@@ -2226,6 +2365,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         ui_bar(base + span);
     }
 out:
+    unlink(UI_ETA);
+    eta_tg = NULL;
+    eta_n = 0;
+    eta_cur = NULL;
     lower_off();
     porter_stop();
     return rc;
@@ -2513,6 +2656,49 @@ static void pm_settings_rescue(void) {
         log_msg("restored %s from its backup: the last write failed (is /data full?)", PM_SETTINGS);
     else
         log_msg("cannot restore %s from its backup errno=%d", PM_SETTINGS, errno);
+}
+
+/* Why LivePatch is off: 0 it is on, 1 safe mode was turned on (stays until `safe off`), 2 Android failed to
+ * start more than twice, 3 the framework restarted more than three times. 2 and 3 last for this boot only.
+ * `safe off` answers 0 at once, though what `safe on` unmounted comes back at the next zygote start. */
+static int lp_safe_state(void) {
+    char buf[200], bid[64] = "", old[64] = "";
+    int why = 0;
+    if (path_exists(LP_SAFE)) return 1;
+    if (read_file(LP_SAFEBOOT, buf, sizeof(buf)) <= 0 || sscanf(buf, "%63s %d", old, &why) != 2) return 0;
+    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
+    bid[strcspn(bid, "\n")] = 0;
+    return !strcmp(old, bid) && (why == 2 || why == 3) ? why : 0;
+}
+
+/* nemesis health: what the Manager's home screen says about the unit. Reads only.
+ *   safe=<0-3>          see lp_safe_state
+ *   last=<id>|<name>    after a failed start (2, 3): the package whose folder changed last, a hint at the one to
+ *                       suspect and no more
+ *   service=<qname>     one line per service that was given up on */
+int cmd_health(void) {
+    int safe = lp_safe_state();
+    printf("safe=%d\n", safe);
+    if (safe > 1) {
+        pkg_rec *list = NULL;
+        char dir[MAX_PATH];
+        struct stat st;
+        time_t best = 0;
+        int n = 0, i, at = -1;
+        pkg_list_load(&list, &n);
+        for (i = 0; i < n; i++) {
+            if (list[i].locked) continue;
+            snprintf(dir, sizeof(dir), "%s/%s", NEMESIS_APPS, list[i].id);
+            if (stat(dir, &st) != 0 || (at >= 0 && st.st_mtime <= best)) continue;
+            best = st.st_mtime;
+            at = i;
+        }
+        if (at >= 0) printf("last=%s|%s\n", list[at].id, list[at].name);
+        free(list);
+    }
+    svc_health_print();
+    fflush(stdout);
+    return 0;
 }
 
 int cmd_boot_apply(int test) {

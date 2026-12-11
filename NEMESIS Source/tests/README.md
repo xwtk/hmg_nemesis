@@ -6,7 +6,8 @@ Host tests run on a Linux PC with `make test-meta test-db test-hooks`. They need
 |------|----------------|
 | `meta_host_test.c` | `NEMESIS.data` parser (`make test-meta`) |
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
-| `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Package Store logic (needs a JDK) |
+| `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
+| `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
 | `pkg_live_snapshot.sh` | `adb.toggle` example hooks and `adbctl.sh`, in a private namespace |
 | `pkg_livepatch_check.py` | LivePatch packages: every `[patch]`/`[file]` points at a shipped file, no hook writes `/system`, head-unit scripts call only commands the unit has |

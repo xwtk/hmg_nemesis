@@ -27,7 +27,7 @@
             android:id="@+id/row_title"
             android:gravity="left"
             android:textSize="26sp"
-            android:textColor="@color/list_title"
+            android:textColor="@color/row_title"
             android:singleLine="true"
             android:ellipsize="end"
             android:layout_width="match_parent"
@@ -82,12 +82,17 @@
         android:layout_marginLeft="12dp"
         android:layout_width="wrap_content"
         android:layout_height="56dp" />
-    <ImageButton
+    <!-- Cancel a download or queued job, or Remove one that stopped. -->
+    <Button
         android:id="@+id/row_x"
+        android:textSize="21sp"
+        android:textColor="@color/title_btn_text"
         android:background="@drawable/co_bt_title"
-        android:scaleType="center"
+        android:minWidth="120dp"
         android:focusable="false"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
         android:layout_marginLeft="8dp"
-        android:layout_width="64dp"
+        android:layout_width="wrap_content"
         android:layout_height="56dp" />
 </LinearLayout>

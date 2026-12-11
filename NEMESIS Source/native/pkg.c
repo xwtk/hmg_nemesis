@@ -5,6 +5,7 @@
 #include <strings.h>
 #include <sys/system_properties.h>
 #include <sys/xattr.h>
+#include <time.h>
 
 static int pkg_id_ok(const char *id) {
     size_t i, n;
@@ -1061,13 +1062,15 @@ void ui_reset(void) {
     unlink(UI_STATUS);
     unlink(UI_PROGRESS);
     unlink(UI_ERROR);
+    unlink(UI_ETA);
 }
 
 /* Hooks report install/uninstall progress the Manager popup polls:
  *   nemesis ui status <text>                 (one line under "Installing…")
  *   nemesis ui progress <type> <max> <cur>   (type 0=percent, 1=count)
  *   nemesis ui error <text>                  (shown if the op fails)
- *   nemesis ui clear                         (wipe all three)
+ *   nemesis ui eta <seconds>                 (time left from now; 0 or empty removes it)
+ *   nemesis ui clear                         (wipe all four)
  * An empty status/error text clears that one file. */
 int cmd_ui(int argc, char **argv) {
     const char *sub = argc > 0 ? argv[0] : "";
@@ -1100,11 +1103,29 @@ int cmd_ui(int argc, char **argv) {
         snprintf(line, sizeof(line), "%ld %ld %ld\n", type, max, cur);
         return write_file(UI_PROGRESS, line, 0644) == 0 ? 0 : 1;
     }
+    if (!strcmp(sub, "eta")) {
+        char line[32], *e;
+        long sec = argc > 1 && argv[1][0] ? strtol(argv[1], &e, 10) : 0;
+        if (argc > 1 && argv[1][0] && *e) {
+            fprintf(stderr, "ui eta: seconds must be an integer\n");
+            return 1;
+        }
+        if (sec <= 0) {
+            unlink(UI_ETA);
+            return 0;
+        }
+        snprintf(line, sizeof(line), "%ld\n", (long)time(NULL) + sec);
+        /* by rename, as livepatch.c eta_write: the Manager polls it */
+        if (write_file(UI_ETA ".tmp", line, 0644) != 0) return 1;
+        if (rename(UI_ETA ".tmp", UI_ETA) == 0) return 0;
+        unlink(UI_ETA ".tmp");
+        return 1;
+    }
     if (!strcmp(sub, "clear")) {
         ui_reset();
         return 0;
     }
-    fprintf(stderr, "usage: nemesis ui status|progress|error|clear ...\n");
+    fprintf(stderr, "usage: nemesis ui status|progress|error|eta|clear ...\n");
     return 1;
 }
 

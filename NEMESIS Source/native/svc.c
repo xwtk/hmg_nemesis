@@ -254,6 +254,19 @@ int svc_status(const char *qname) {
     return 0;
 }
 
+/* nemesis health: "service=<qname>" for each service that died too often and is no longer restarted. */
+void svc_health_print(void) {
+    svc_rec *list = NULL;
+    int n = 0, i;
+    svc_list_load(&list, &n);
+    for (i = 0; i < n; i++) {
+        if (svc_locked(list[i].qname) || svc_fails(list[i].qname) < RESTART_LIMIT) continue;
+        if (svc_proc_ok(&list[i]) && svc_pid(list[i].qname) > 0) continue;
+        printf("service=%s\n", list[i].qname);
+    }
+    free(list);
+}
+
 int cmd_service(int argc, char **argv) {
     const char *op, *name;
     if (argc < 1) {
