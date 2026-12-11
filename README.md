@@ -86,6 +86,12 @@ OR
 
 ## **Changelog**
 
+### 1.17.4
+
+- **Package Manager shows the same updates as the Package Store.** One package whose details could not be fetched used to hide every online update in Package Manager; now only that package is left out. The Store marks a package as having an update by the same rule Package Manager uses, so a locked or incompatible newer version is not shown in one and missing from the other.
+- **Uninstalling a package removes its logs.** Its service logs (and its entries on the Logs page), its LivePatch log and its porter reports are deleted. An update keeps them.
+- **`nemesis remount rw --bypass-livepatch` also lifts single files.** It used to take down only the folder overlays, so a file LivePatch serves on its own (for example a `featurexml.cfg` from a wildcard target) stayed read-only. `remount ro` puts it back unless the script changed it; then it stays as written until the next boot rebuilds its patch.
+
 ### 1.17.3
 
 - **A dependency already on its way is not installed twice.** Installing a package whose dependency is still downloading or waiting in the queue from an earlier request no longer adds that dependency again. Store requests go to the install queue in the order they were made, so the dependency installs first.
