@@ -22,6 +22,9 @@
     <string name="use_telematics">Use built-in modem for network services</string>
     <string name="use_telematics_sum">By default NEMESIS does not use internet connection for its network services from built-in modem to prevent possible connectivity restrictions</string>
     <string name="confirm_modem">Are you sure you want to enable this feature? This may cause your vehicle\'s modem to be banned by the manufacturer as data usage is monitored.</string>
+    <string name="storage">Storage</string>
+    <string name="storage_sum">NEMESIS storage: %1$s free of %2$s. Android data: %3$s free of %4$s</string>
+    <string name="storage_off">NEMESIS storage is not mounted, so packages use Android data. Android data: %1$s free of %2$s</string>
     <string name="check_updates">Check for updates</string>
     <string name="checking_updates">Checking for updates for NEMESIS</string>
     <string name="downloading">Downloading…</string>

@@ -88,7 +88,7 @@ OR
 
 ### 1.17.4
 
-- **Package files, logs and LivePatch outputs move to the `oem_data` partition.** `/data` on these units is only 1 GiB and is shared with every app; `oem_data` has 3 GiB that stock uses little of. On the first boot with this version, `apps`, `logs` and LivePatch's `out`, `pkg` and `work` are copied to `/oem_data/nemesis`, and `/data/nemesis/...` paths become links into it, so packages and scripts keep using the same paths. LivePatch's cache is started fresh there. Small state (`nemesis.log`, databases, the install queue) stays on `/data`. A factory reset wipes both partitions alike. See [03 - Debugging Execution Interface](03-Debugging-Execution-Interface.md).
+- **Package files, logs and LivePatch outputs move to the `oem_data` partition.** `/data` on these units is only 1 GiB and is shared with every app; `oem_data` has 3 GiB that stock uses little of. On the first boot with this version, `apps`, `logs` and LivePatch's `out`, `pkg` and `work` are copied to `/oem_data/nemesis`, and `/data/nemesis/...` paths become links into it, so packages and scripts keep using the same paths. LivePatch's cache is started fresh there. Small state (`nemesis.log`, databases, the install queue) stays on `/data`. A factory reset wipes both partitions alike. Manager → Settings → Storage shows the free space on NEMESIS storage and on Android's `/data`. See [03 - Debugging Execution Interface](03-Debugging-Execution-Interface.md).
 
 ### 1.17.3
 
