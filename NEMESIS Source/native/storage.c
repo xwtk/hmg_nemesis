@@ -169,9 +169,27 @@ static int move_one(const char *rel, mode_t mode, int keep, int try_move) {
     return 0;
 }
 
+/* Room on /oem_data for every LivePatch folder still to copy, together (move_one checks one at a time). */
+static int lp_fits(void) {
+    char p[MAX_PATH];
+    struct stat st;
+    struct statfs fs;
+    long long need = 0;
+    int i;
+    for (i = 0; i < N_MOVED; i++) {
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_ROOT, MOVED[i].rel);
+        if (!strncmp(MOVED[i].rel, "livepatch/", 10) && MOVED[i].keep && lstat(p, &st) == 0 && S_ISDIR(st.st_mode))
+            need += tree_bytes(p);
+    }
+    if (!need) return 1;
+    if (statfs(STORAGE_DIR, &fs) == 0 && (long long)fs.f_bavail * fs.f_bsize >= need + (64LL << 20)) return 1;
+    log_msg("storage: no room on /oem_data for LivePatch (%lld bytes), it stays on /data", need);
+    return 0;
+}
+
 int storage_up(void) {
     static int done;
-    int lk, fd, i, tried, try_move, rc = 0;
+    int lk, fd, i, tried, try_move, lp_skip = 0, lp_checked = 0, rc = 0;
     if (done || geteuid() != 0) return done ? 0 : -1;
     mkdir_p(NEMESIS_ROOT, 0755);
     lk = open(STORAGE_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -209,8 +227,21 @@ int storage_up(void) {
     tried = path_exists(STORAGE_TRIED);
     try_move = !tried && !system_server_running() && !lp_any_bound();
     if (!tried && !try_move) log_msg("storage: Android or LivePatch is up; moving to /oem_data waits for the next boot");
-    for (i = 0; i < N_MOVED; i++)
-        if (move_one(MOVED[i].rel, MOVED[i].mode, MOVED[i].keep, try_move) != 0) rc = -1;
+    for (i = 0; i < N_MOVED; i++) {
+        /* LivePatch renames and hard-links between its folders, so they share one partition: once one
+         * stays on /data (no room, a failed copy, or a boot that does not copy), the rest stay too. */
+        int lp = !strncmp(MOVED[i].rel, "livepatch/", 10);
+        if (lp && lp_skip) continue;
+        if (lp && try_move && !lp_checked++ && !lp_fits()) {
+            lp_skip = 1;
+            rc = -1;
+            continue;
+        }
+        if (move_one(MOVED[i].rel, MOVED[i].mode, MOVED[i].keep, try_move) != 0) {
+            rc = -1;
+            if (lp) lp_skip = 1;
+        }
+    }
     if (try_move) rm_rf(NEMESIS_TMP "/stage"); /* before 1.17.4 installs were staged here; only leftovers remain */
     if (!tried) write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
     done = 1;

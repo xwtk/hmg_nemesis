@@ -2370,6 +2370,11 @@ int cmd_livepatch(int argc, char **argv) {
 
 int cmd_boot_apply(void) {
     if (geteuid() != 0) return 0;
-    storage_up(); /* the outputs are under it; this can run before any other NEMESIS process */
+    /* The outputs are under it; this can run before any other NEMESIS process. With oem_data missing
+     * they cannot be reached: stock files stay, and nothing is marked damaged for the next boot. */
+    if (storage_up() != 0 && !is_dir(LP_OUT)) {
+        log_msg("livepatch: outputs unreachable (oem_data not mounted), stock files kept this boot");
+        return 0;
+    }
     return lp_boot_apply();
 }

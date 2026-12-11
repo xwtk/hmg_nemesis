@@ -52,5 +52,7 @@ if [ -f "$QB_RUNTIME" ] && grep -q "$NEMESIS_QB_MARKER" "$QB_RUNTIME" 2>/dev/nul
     cp -f "$_tmp" "$QB_RUNTIME" && chmod 644 "$QB_RUNTIME"
     rm -f "$_tmp"
 fi
-rm -rf /data/nemesis /data/local/tmp/nemesis
+# Package files, logs and LivePatch outputs live on oem_data (1.17.4+), mounted under /data/nemesis.
+umount /data/nemesis/storage 2>/dev/null
+rm -rf /data/nemesis /data/local/tmp/nemesis /oem_data/nemesis /oem_data/nemesis.bad-*
 reboot
