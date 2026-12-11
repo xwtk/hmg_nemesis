@@ -38,7 +38,7 @@ int log_msg(const char *fmt, ...) {
     }
     fputs(line, stderr);
     mkdir_p(NEMESIS_ROOT, 0755);
-    append_file(NEMESIS_LOGFILE, line);
+    log_append(NEMESIS_LOGFILE, line);
     chmod(NEMESIS_LOGFILE, 0666);
     return 0;
 }
@@ -317,6 +317,77 @@ int append_file(const char *path, const char *data) {
     if (len) write(fd, data, len);
     close(fd);
     return 0;
+}
+
+/* Move the last LOG_MAX_BYTES of a log to `<path>.1` (replacing the old one)
+ * and empty the live file in place. Truncating rather than renaming is what
+ * lets a writer that already holds the file open -- a service's stdout, a
+ * shell `>>` -- keep appending from offset 0 instead of writing to a file it
+ * no longer names. */
+static void rotate_prev(const char *path, int fd) {
+    char prev[MAX_PATH + 8];
+    char buf[8192];
+    size_t budget = LOG_MAX_BYTES;
+    struct stat st;
+    int in, out;
+    ssize_t n;
+    snprintf(prev, sizeof(prev), "%s.1", path);
+    in = open(path, O_RDONLY);
+    if (in < 0) return;
+    if (fstat(in, &st) == 0 && st.st_size > (off_t)budget)
+        lseek(in, st.st_size - (off_t)budget, SEEK_SET);
+    out = open(prev, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        close(in);
+        return;
+    }
+    while (budget && (n = read(in, buf, budget < sizeof(buf) ? budget : sizeof(buf))) > 0) {
+        if (write(out, buf, (size_t)n) != n) break;
+        budget -= (size_t)n;
+    }
+    close(in);
+    close(out);
+    chmod(prev, 0644);
+    /* The caller holds this fd under lock; emptying the file keeps any other
+     * writer's O_APPEND fd (a service's stdout, a shell `>>`) on offset 0. */
+    ftruncate(fd, 0);
+}
+
+/* Append a line to a log, rotating it first when it has grown too large. Every
+ * native writer of a log comes through here, so the lock on the log itself
+ * serialises them; no separate lock file is needed. */
+int log_append(const char *path, const char *data) {
+    int fd;
+    size_t len = data ? strlen(data) : 0;
+    struct stat st;
+    fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return -1;
+    flock(fd, LOCK_EX);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_prev(path, fd);
+    if (len && write(fd, data, len) != (ssize_t)len) {
+        flock(fd, LOCK_UN);
+        close(fd);
+        return -1;
+    }
+    flock(fd, LOCK_UN);
+    close(fd);
+    return 0;
+}
+
+/* Bound a log another process writes with its own fd (a service's stdout, a
+ * script's `>>`). Those writers take no lock, so only the Supervisor calls
+ * this; truncating in place keeps their append fd usable. */
+void log_bound(const char *path) {
+    struct stat st;
+    int fd;
+    if (!path || !*path) return;
+    if (stat(path, &st) != 0 || st.st_size <= LOG_MAX_BYTES) return;
+    fd = open(path, O_WRONLY | O_APPEND);
+    if (fd < 0) return;
+    flock(fd, LOCK_EX);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_prev(path, fd);
+    flock(fd, LOCK_UN);
+    close(fd);
 }
 
 int copy_file(const char *src, const char *dst, mode_t mode) {

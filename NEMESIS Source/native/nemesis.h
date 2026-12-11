@@ -67,6 +67,9 @@
 #define RESTART_LIMIT 5
 /* A restarted service that stays up this long is healthy again. */
 #define SVC_STABLE_SEC 10
+/* A log past this many bytes is rotated in place; the previous content is kept
+ * as `<path>.1`, so a log costs at most two files of this size. */
+#define LOG_MAX_BYTES (1024 * 1024)
 #define USB_PROMPT_SEC 60
 #define META_SHORT_MAX 64
 #define META_DETAIL_MAX 256
@@ -121,6 +124,8 @@ int rm_rf(const char *path);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int append_file(const char *path, const char *data);
+int log_append(const char *path, const char *data);
+void log_bound(const char *path);
 int remount_system(int rw);
 int run_cmd(const char *cmd);
 /* Combined stdout+stderr in out. Returns the process exit status. */

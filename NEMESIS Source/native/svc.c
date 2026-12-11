@@ -1,5 +1,6 @@
 #include "nemesis.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -21,6 +22,23 @@ static void svc_log_path(char *out, size_t cap, const char *qname) {
     snprintf(out, cap, "%s/%s", NEMESIS_LOGS, id);
     mkdir_p(out, 0755);
     snprintf(out, cap, "%s/%s/%s.log", NEMESIS_LOGS, id, local);
+}
+
+/* Package scripts append their own `$LOG` files with `>>`, and a service keeps
+ * its stdout log open for life; neither fd is one we opened, so log_bound
+ * truncates in place instead of renaming. */
+static void bound_package_logs(void) {
+    DIR *d = opendir(NEMESIS_ROOT);
+    struct dirent *de;
+    if (!d) return;
+    while ((de = readdir(d))) {
+        size_t len = strlen(de->d_name);
+        char p[MAX_PATH];
+        if (len < 4 || strcmp(de->d_name + len - 4, ".log") != 0) continue;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_ROOT, de->d_name);
+        log_bound(p);
+    }
+    closedir(d);
 }
 
 static int find_svc(const char *qname, svc_rec *out) {
@@ -305,6 +323,11 @@ int cmd_svcmgr(void) {
         svc_list_load(&list, &n);
         for (i = 0; i < n; i++) {
             if (!strcmp(list[i].mode, "once")) continue;
+            {
+                char lp[MAX_PATH];
+                svc_log_path(lp, sizeof(lp), list[i].qname);
+                log_bound(lp);
+            }
             if (svc_proc_ok(&list[i])) {
                 /* A crash loop can look alive between two polls. Only a
                  * process that stayed up clears the count. */
@@ -341,6 +364,7 @@ int cmd_svcmgr(void) {
             }
         }
         free(list);
+        bound_package_logs();
         sleep(2);
     }
 }
