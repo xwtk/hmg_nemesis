@@ -242,7 +242,10 @@ int storage_up(void) {
             if (lp) lp_skip = 1;
         }
     }
-    if (try_move) rm_rf(NEMESIS_TMP "/stage"); /* before 1.17.4 installs were staged here; only leftovers remain */
+    {
+        struct stat ls; /* a 1.17.3 stage's leftovers; pkg.c keeps a link to STAGE_DIR here */
+        if (try_move && lstat(NEMESIS_TMP "/stage", &ls) == 0 && S_ISDIR(ls.st_mode)) rm_rf(NEMESIS_TMP "/stage");
+    }
     if (!tried) write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
     done = 1;
 out:
