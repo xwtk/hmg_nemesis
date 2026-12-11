@@ -2488,10 +2488,26 @@ int cmd_livepatch(int argc, char **argv) {
     return 1;
 }
 
+/* With /data full, PackageManager fails to write packages.xml and leaves only packages-backup.xml.
+ * Stock 4.4 reads the backup on the next boot; this HKMC build deletes both and starts over, so
+ * every app gets a new uid and its data is erased. Put the backup back before system_server runs
+ * (never while it does: a backup beside a packages.xml it is writing is not the newer one). */
+#define PM_SETTINGS "/data/system/packages.xml"
+#define PM_BACKUP "/data/system/packages-backup.xml"
+static void pm_settings_rescue(void) {
+    struct stat st;
+    if (stat(PM_BACKUP, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size == 0 || system_server_running()) return;
+    if (rename(PM_BACKUP, PM_SETTINGS) == 0)
+        log_msg("restored %s from its backup: the last write failed (is /data full?)", PM_SETTINGS);
+    else
+        log_msg("cannot restore %s from its backup errno=%d", PM_SETTINGS, errno);
+}
+
 int cmd_boot_apply(int test) {
     /* The wrapper's test run (wrapper_test): nemesis ran from it. No counters, no mounts. */
     if (test) return puts(WRAPPER_TEST_OK) < 0;
     if (geteuid() != 0) return 0;
+    pm_settings_rescue();
     /* The outputs are under it; this can run before any other NEMESIS process. With oem_data missing
      * they cannot be reached: stock files stay, and nothing is marked damaged for the next boot. */
     if (storage_up() != 0 && !is_dir(LP_OUT)) {

@@ -62,6 +62,15 @@ static void test_write(void) {
     check(!strcmp(buf, "a|A|0|application\nb|B|0|service\n"), "it holds the new text");
     check(db_write(path, "") == 0 && slurp(path, buf, sizeof(buf)) == 0, "an empty list is written too");
     check(temp_files_left() == 0, "no temp file is left");
+    /* seed_core's service script: its own mode, and an unchanged script is only given that mode back. */
+    snprintf(path, sizeof(path), "%s/svc.sh", dir);
+    check(write_whole(path, "#!/system/bin/sh\n", 0755) == 0 && stat(path, &a) == 0 && (a.st_mode & 0777) == 0755,
+          "write_whole sets the mode it is given");
+    chmod(path, 0600);
+    check(write_whole(path, "#!/system/bin/sh\n", 0755) == 0 && stat(path, &b) == 0 && a.st_ino == b.st_ino &&
+              (b.st_mode & 0777) == 0755,
+          "unchanged text keeps the file and gets its mode back");
+    unlink(path);
 }
 
 /* A writer swaps two lists as fast as it can; every read must be one of them, whole. */
