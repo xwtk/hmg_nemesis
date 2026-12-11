@@ -9,6 +9,15 @@ NEMESIS is a Debugging Execution Interface for Android-based Gen5W (ccNC) head u
 [![Package Store](https://img.shields.io/badge/Package%20Store-xwtk.cloud-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#package-store)
 [![License: AGPL 3.0](https://img.shields.io/badge/License-AGPL%203.0-FAFAFA?style=for-the-badge)](LICENSE)
 
+## Support
+
+NEMESIS development and Gen5W research are funded by people who use it. Pledging is entirely optional, a thank-you for the work so far.
+
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/xwtk)
+[![Donate via xwtk.Portal](https://img.shields.io/badge/Donate%20via%20xwtk.Portal-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#donate)
+
+Join the community on Discord; the link is on the [NEMESIS website](https://xwtk.cloud/services/nemesis).
+
 > [!CAUTION]
 > You are fully responsible for anything you do to your car and its components. Every procedure here carries some risk, and if this software doesn't suit your components, parts of your car may stop working properly.
 
@@ -163,15 +172,6 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 - **Self-hosted stores.** The store API is documented in [Cloud Store API](https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API), so a fork can run its own.
 
 </details>
-
-## Support
-
-NEMESIS development and Gen5W research are funded by people who use it. Pledging is entirely optional, a thank-you for the work so far.
-
-[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/xwtk)
-[![Donate via xwtk.Portal](https://img.shields.io/badge/Donate%20via%20xwtk.Portal-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#donate)
-
-Join the community on Discord; the link is on the [NEMESIS website](https://xwtk.cloud/services/nemesis).
 
 ## Credits
 
