@@ -173,6 +173,37 @@ final class StoreList {
         return sb.toString();
     }
 
+    private static final Map<String, String> NAMES = new HashMap<String, String>();
+
+    /** Names the catalog and pkg-list gave, for a details page that lists ids. */
+    static synchronized void rememberName(String id, String name) {
+        if (id != null && id.length() > 0 && name != null && name.length() > 0) NAMES.put(id, name);
+    }
+
+    static synchronized String nameOf(String id) {
+        String n = NAMES.get(id);
+        return n == null ? id : n;
+    }
+
+    /** Reverses nemesis pkg-list percent-encoding (%25 %7C %0A %0D). Here so the host test has it. */
+    static String unescape(String s) {
+        if (s.indexOf('%') < 0) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c == '%' && k + 2 < s.length()) {
+                try {
+                    sb.append((char) Integer.parseInt(s.substring(k + 1, k + 3), 16));
+                    k += 2;
+                    continue;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
     /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon. */
     static Map<String, String> parseInstalled(String text) {
         Map<String, String> out = new HashMap<String, String>();
@@ -190,7 +221,10 @@ final class StoreList {
         String[] lines = pkgList == null ? new String[0] : pkgList.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) have.put(f[0].trim(), f);
+            if (f.length >= 5 && f[0].trim().length() > 0) {
+                have.put(f[0].trim(), f);
+                rememberName(f[0].trim(), unescape(f[1].trim()));
+            }
         }
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);

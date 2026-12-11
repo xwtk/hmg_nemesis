@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A package's details: the left pane. This size is the 8-inch units' (853 dp wide). -->
+    <dimen name="details_side">290dp</dimen>
+</resources>

@@ -146,6 +146,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
             </LinearLayout>
+            <!-- Fades at an edge with more rows past it, as the details page's text does. -->
             <ListView
                 android:id="@+id/list"
                 android:layout_width="match_parent"
@@ -153,6 +154,8 @@
                 android:divider="@drawable/co_bg_list_line"
                 android:dividerHeight="1dp"
                 android:listSelector="@drawable/co_list_selector"
+                android:requiresFadingEdge="vertical"
+                android:fadingEdgeLength="40dp"
                 android:cacheColorHint="#00000000" />
         </FrameLayout>
     </LinearLayout>

@@ -7,6 +7,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
+import java.io.File;
+
 /** One Store package: its details, Install or Update, and Uninstall. Resolved again on
  *  every resume, so the buttons are right after an install or uninstall popup. */
 public class StoreDetailActivity extends Activity {
@@ -50,6 +52,9 @@ public class StoreDetailActivity extends Activity {
         e.published = i.getStringExtra("store_published");
         String cl = i.getStringExtra("store_changelog");
         e.changelog = cl == null ? "" : cl;
+        // The list's version until the descriptor answers, so "What's new" names it at once.
+        String v = i.getStringExtra("store_version");
+        e.version = v == null ? "" : v;
         e.path = path;
         return e;
     }
@@ -90,32 +95,33 @@ public class StoreDetailActivity extends Activity {
         failed = bad;
         // A Store row's icon is remembered by id; a stick's zip names its own.
         Ui.showTitleIcon(this, e.favicon.length() > 0 ? e.favicon : Icons.forId(e.id));
-        StringBuilder sb = new StringBuilder(getString(R.string.package_id).replace("%s", e.id == null ? "" : e.id));
-        if (e.version.length() > 0) sb.append('\n').append(getString(R.string.version_line).replace("%s", e.version));
-        if (e.isInstalled && e.installed.length() > 0) {
-            sb.append('\n').append(getString(R.string.installed_version).replace("%s", e.installed));
-        }
-        if (e.published.length() > 0) {
-            sb.append('\n').append(getString(R.string.published_on)
-                    .replace("%s", e.published.substring(0, Math.min(10, e.published.length()))));
-        }
-        if (e.changelog.length() > 0) sb.append('\n').append(getString(R.string.changelog_line).replace("%s", e.changelog));
-        String desc = e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
-        if (desc.length() > 0) sb.append("\n\n").append(desc);
-        if (loading) sb.append("\n\n").append(getString(R.string.loading_details));
-        if (bad) sb.append("\n\n").append(getString(R.string.details_failed));
-        ((TextView) findViewById(R.id.log_text)).setText(sb);
-        TextView warn = (TextView) findViewById(R.id.warning);
+        Details d = new Details(this);
+        if (e.isInstalled) d.installed(e.installed);
+        d.compat(e.compat, e.legacy);
+        d.fact(R.string.fact_version, e.version);
+        d.fact(R.string.fact_published, e.published.length() > 0 ? Details.date(e.published) : "");
+        // A stick's zip has no catalog size: the file's own.
+        d.fact(R.string.fact_size, Details.size(e.size > 0 ? e.size
+                : e.localZip.length() > 0 ? new File(e.localZip).length() : -1));
+        d.id(e.id);
         // Says why a row is yellow or red: it is the text the car itself compared.
         String why = e.compat != StoreList.FULL ? e.reasons : "";
         String legacy = e.legacy ? getString(R.string.legacy_warning) : "";
-        warn.setText(legacy.length() > 0 && why.length() > 0 ? legacy + "\n" + why : legacy + why);
-        warn.setVisibility(e.legacy || why.length() > 0 ? View.VISIBLE : View.GONE);
+        d.warning(legacy.length() > 0 && why.length() > 0 ? legacy + "\n" + why : legacy + why,
+                e.compat == StoreList.NONE ? StoreActivity.RED : StoreActivity.YELLOW);
+        d.lead(e.shortDesc);
+        d.whatsNew(e.version, e.changelog);
+        String desc = e.detailedDesc.equals(e.shortDesc) ? "" : e.detailedDesc;
+        d.about(loading ? getString(R.string.loading_details) : bad ? getString(R.string.details_failed) : desc,
+                !loading && !bad);
+        if (!loading) d.depends(e.depends);
+        d.done();
         boolean known = e.compat != StoreList.UNKNOWN && !e.locked;
         boolean differs = e.isInstalled && UpdateRule.compare(e.version, e.installed) != 0;
         Button a = (Button) findViewById(R.id.btn_a);
         Button b = (Button) findViewById(R.id.btn_b);
-        a.setText(bad ? R.string.retry : differs ? R.string.update : R.string.install);
+        if (bad || !differs) a.setText(bad ? R.string.retry : R.string.install);
+        else a.setText(getString(R.string.update_to).replace("%s", e.version));
         a.setVisibility(!loading && (bad || known && (!e.isInstalled || differs)) ? View.VISIBLE : View.GONE);
         b.setText(R.string.uninstall);
         // Removing needs nothing from the portal, so a failed fetch does not hide it.

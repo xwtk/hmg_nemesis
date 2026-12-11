@@ -32,9 +32,9 @@ import java.util.Map;
  *  Exported through the stick flow, so extras never name a path: the list is read
  *  from the mounted stick with usb-info. A stick with one package shows that one. */
 public class StoreActivity extends Activity {
-    private static final int GREEN = 0xFF6FBF73;
-    private static final int YELLOW = 0xFFE3C565;
-    private static final int RED = 0xFFD9685F;
+    static final int GREEN = 0xFF6FBF73;
+    static final int YELLOW = 0xFFE3C565;
+    static final int RED = 0xFFD9685F;
     private static final int PLAIN = 0xFFB6C1C8;
     /** dp: a narrower screen is an 8-inch unit's (1280x720 is 853dp wide, 1920x720 is 1280dp). */
     private static final int NARROW_DP = 1000;
@@ -504,6 +504,7 @@ public class StoreActivity extends Activity {
         i.putExtra("store_short", e.shortDesc);
         i.putExtra("store_published", e.published);
         i.putExtra("store_changelog", e.changelog);
+        i.putExtra("store_version", e.version);
         if (usbTab) {
             i.putExtra("store_root", usbRoot);
             i.putExtra("store_path", e.path);
@@ -519,6 +520,7 @@ public class StoreActivity extends Activity {
         i.putExtra("store_short", e.shortDesc);
         i.putExtra("store_published", e.published);
         i.putExtra("store_changelog", e.changelog);
+        i.putExtra("store_version", e.version);
         String tail = "/" + e.path;
         if (e.localZip.length() > tail.length() && e.localZip.endsWith(tail)) {
             i.putExtra("store_root", e.localZip.substring(0, e.localZip.length() - tail.length()));
