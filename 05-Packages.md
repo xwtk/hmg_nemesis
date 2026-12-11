@@ -291,7 +291,7 @@ Locked packages print `package is locked` and stay. Wipe NEMESIS removes everyth
 4. Refuse an update that would break an installed dependent (exit 21).
 5. Refuse unmet dependencies (exit 22) and packages excluded with `!` (exit 23).
 6. Refuse an `incompatible` package unless `--accept-risk` is passed (exit 20).
-7. Extract to `/data/nemesis/stage/<id>`, on `oem_data` (zip-slip `..` members are not applied).
+7. Extract to `/data/nemesis/stage/<id>`, on `oem_data` (zip-slip `..` members are not applied). Until 1.17.3 the stage was `/data/local/tmp/nemesis/stage/<id>`. That path is now a link to the new one, so an old version's `preuninstall` that looks there for the incoming version during an update still finds it.
 8. `preinstall` → LivePatch space check and porting (exit 25 / 26) → copy tree to `/data/nemesis/apps/<id>/` → `pm install` APKs → LivePatch commit → register services → write `packages.db` → `postinstall` → start services. A `preinstall` that refuses therefore shows its own message before LivePatch reads any target.
 9. An update first removes the old version (its `preuninstall`, `pm uninstall`, `postuninstall`), then runs step 8. Its LivePatch entries keep their place in each chain. If the new version then fails, the old version's patches are taken off too, so nothing stays mounted for a package that is gone.
 

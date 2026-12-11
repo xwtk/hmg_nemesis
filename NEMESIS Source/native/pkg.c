@@ -952,6 +952,16 @@ int cmd_install(int argc, char **argv) {
         log_msg("install %s: compat=%s%s", id, compat_name(compat), accept_risk ? " (risk accepted)" : "");
     snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, id);
     snprintf(stage_top, sizeof(stage_top), "%s", stage);
+    {
+        /* Up to 1.17.3 the stage was NEMESIS_TMP/stage, and an old version's preuninstall may look
+         * there for the new one to tell an update from an uninstall: keep that path working. */
+        struct stat ls;
+        if (lstat(NEMESIS_TMP "/stage", &ls) != 0 || !S_ISLNK(ls.st_mode)) {
+            rm_rf(NEMESIS_TMP "/stage");
+            if (symlink(STAGE_DIR, NEMESIS_TMP "/stage") != 0)
+                log_msg("install %s: no link at %s/stage errno=%d", id, NEMESIS_TMP, errno);
+        }
+    }
     rm_rf(stage);
     mkdir_p(stage, 0755);
     if (zip_extract(zip, stage) != 0) {
