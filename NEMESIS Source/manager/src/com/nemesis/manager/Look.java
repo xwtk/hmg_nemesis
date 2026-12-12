@@ -2,21 +2,22 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
+import java.nio.ByteBuffer;
+
 /** The Manager's surfaces, drawn instead of shipped as images: the colours come from the day or night
- *  resources, and nothing is stretched. */
+ *  resources, and nothing with an edge is stretched. */
 final class Look {
     private Look() {
     }
@@ -165,18 +166,21 @@ final class Look {
         }
     }
 
-    /** Behind a row or a section's name: a light from its foot while it is pressed or selected, and the
-     *  line that ends it. */
+    /** Behind a row or a section's name: a soft light from its foot while it is pressed or selected, and the
+     *  line that ends it, which fades out at both ends under the selected one. */
     static final class Glow extends Drawable {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int color, line, accent, warn;
+        /** The light's shape, the same for all: stretched to each one's size and drawn in its colour. */
+        private static Bitmap light;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final int line, accent, warn;
         private final float dp;
         private boolean on, pressed, banner;
 
         /** line: a colour resource, 0 for none. */
         Glow(Context c, int line) {
             Resources res = c.getResources();
-            color = res.getColor(R.color.glow);
+            glow.setColor(res.getColor(R.color.glow));
             accent = res.getColor(R.color.accent);
             warn = res.getColor(R.color.warn_ground);
             this.line = line == 0 ? 0 : res.getColor(line);
@@ -195,16 +199,29 @@ final class Look {
             invalidateSelf();
         }
 
+        /** Strongest along the middle of the foot, and eased to nothing at the top and both sides. */
+        private static Bitmap light() {
+            if (light != null) return light;
+            int w = 128, h = 48;
+            byte[] a = new byte[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    a[y * w + x] = (byte) Math.round(255 * ease(y / (h - 1f)) * ease(Math.min(x, w - 1 - x) / (w * 0.46f)));
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
+            b.copyPixelsFromBuffer(ByteBuffer.wrap(a));
+            return light = b;
+        }
+
+        private static float ease(float t) {
+            return t >= 1 ? 1 : t * t * (3 - 2 * t);
+        }
+
         @Override
         protected void onBoundsChange(Rect b) {
             if (b.isEmpty()) return;
-            // Sized to end just inside the sides and the top, not with a stop: KitKat's GPU path ignores one here.
-            RadialGradient g = new RadialGradient(0, 0, 1, color, color & 0xFFFFFF, Shader.TileMode.CLAMP);
-            Matrix m = new Matrix();
-            m.setScale(b.width() * 0.45f, b.height() * 0.94f);
-            m.postTranslate(b.exactCenterX(), b.bottom);
-            g.setLocalMatrix(m);
-            glow.setShader(g);
+            int none = accent & 0xFFFFFF;
+            foot.setShader(new LinearGradient(b.left + 8 * dp, 0, b.right - 8 * dp, 0, new int[] {none, accent, accent, none},
+                    new float[] {0, 0.2f, 0.8f, 1}, Shader.TileMode.CLAMP));
         }
 
         @Override
@@ -214,10 +231,9 @@ final class Look {
                 p.setColor(warn);
                 c.drawRect(b, p);
             }
-            if (on || pressed) c.drawRect(b, glow);
+            if (on || pressed) c.drawBitmap(light(), null, b, glow);
             if (on) {
-                p.setColor(accent);
-                c.drawRect(b.left + 12 * dp, b.bottom - 2 * dp, b.right - 12 * dp, b.bottom, p);
+                c.drawRect(b.left + 8 * dp, b.bottom - 2 * dp, b.right - 8 * dp, b.bottom, foot);
             } else if (line != 0) {
                 p.setColor(line);
                 c.drawRect(b.left, b.bottom - Math.max(1, (int) dp), b.right, b.bottom, p);
