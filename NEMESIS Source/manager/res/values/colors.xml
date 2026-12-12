@@ -2,4 +2,6 @@
 <resources>
     <color name="text_title_bar">#ff62797f</color>
     <color name="hkmc_bg">#ff1a1d1e</color>
+    <!-- The Store's installed check: the list highlight's blue. -->
+    <color name="installed_mark">#ff0abddb</color>
 </resources>

@@ -182,10 +182,21 @@ public class LogActivity extends Activity {
         boolean any = false;
         copyTree(new File("/data/nemesis/logs"), dst);
         copyTree(new File("/data/local/tmp/nemesis/logs"), dst);
-        if (copyFile(new File("/data/nemesis/nemesis.log"),
-                new File(dst, "nemesis.log"))) any = true;
         if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log"),
                 new File(dst, "nemesis.log.tmp"))) any = true;
+        if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"),
+                new File(dst, "nemesis.log.tmp.1"))) any = true;
+        /* The live daemon log, its rotated copy, and the package logs sit
+         * beside logs/, not under it, so the tree walks above skip them. */
+        File[] flat = new File("/data/nemesis").listFiles();
+        if (flat != null) {
+            for (int i = 0; i < flat.length; i++) {
+                String n = flat[i].getName();
+                if (!flat[i].isFile()) continue;
+                if (!n.endsWith(".log") && !n.endsWith(".log.1")) continue;
+                copyFile(flat[i], new File(dst, n));
+            }
+        }
         if (dst.isDirectory() && dst.list() != null && dst.list().length > 0) any = true;
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
         return any;

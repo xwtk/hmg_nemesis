@@ -28,7 +28,9 @@ mkdir -p "$(dirname "$OUT")" 2>/dev/null || true
     grep -i NEMESIS /system/etc/qb_runtime.sh 2>/dev/null || echo "no qb_runtime hook"
     echo ""
     echo "--- data ---"
-    ls -la /data/nemesis /data/nemesis/apps /data/local/tmp/nemesis 2>&1
+    ls -la /data/nemesis /data/nemesis/apps/ /data/local/tmp/nemesis 2>&1
+    grep /data/nemesis/storage /proc/mounts || echo "storage not mounted"
+    df /data /oem_data 2>&1
     echo ""
     echo "--- usb ---"
     for _u in /storage/usb0 /storage/usb1 /storage/usb2 /storage/usb3; do

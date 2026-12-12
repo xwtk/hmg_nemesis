@@ -1,7 +1,11 @@
 package com.nemesis.manager;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Shortcut drawer settings as key=value lines (on, shortcuts, edge, area, handle, close). Host-tested. */
 final class DrawerConfig {
@@ -71,6 +75,31 @@ final class DrawerConfig {
         if (at < 0 || by == 0 || to < 0 || to >= shortcuts.size()) return false;
         shortcuts.add(to, shortcuts.remove(at));
         return true;
+    }
+
+    /** Of ticked, the packages that look uninstalled: pkg-list has no line for them and their folder in apps
+     *  (native NEMESIS_APPS) is gone. An update keeps its line, so an updated package stays. keep (the
+     *  Manager's own) and Android apps are not NEMESIS packages. */
+    static Set<String> gone(List<String> ticked, Set<String> installed, String keep, File apps) {
+        Set<String> out = new LinkedHashSet<String>();
+        for (String id : ticked)
+            if (!id.equals(keep) && !id.startsWith(APP) && !installed.contains(id) && !new File(apps, id).exists())
+                out.add(id);
+        return out;
+    }
+
+    static final File APPS = new File("/data/nemesis/apps");
+
+    /** The ids pkg-list lists, the locked core ones too. null when it gave no line at all: it always lists
+     *  NEMESIS's core packages, so that is a failed read (NEMESIS still starting), not a unit with none. */
+    static Set<String> installed(String pkgList) {
+        Set<String> ids = new HashSet<String>();
+        if (pkgList != null) for (String l : pkgList.split("\n")) {
+            l = l.trim();
+            String[] p = l.split("\\|", -1);
+            if (!l.startsWith("nemesis:") && p.length >= 3 && p[0].length() > 0) ids.add(p[0]);
+        }
+        return ids.isEmpty() ? null : ids;
     }
 
     /** Before an Android app's package name in the list, as Icons.APP: a NEMESIS id can look the same. */

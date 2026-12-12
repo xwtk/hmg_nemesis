@@ -19,9 +19,11 @@ import android.view.WindowManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Shortcut drawer: a pull area along a screen edge (DrawerStrip) and the card it pulls out (DrawerShade). */
 public class DrawerService extends Service implements DrawerShade.Host, DrawerStrip.Puller {
@@ -151,18 +153,19 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private void listPackages() {
         if (listing) return;
         listing = true;
+        final List<String> ticked = new ArrayList<String>(config.shortcuts);
         io.post(new Runnable() {
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
-                boolean ok = false;
+                Set<String> ids = null;
                 try {
                     String out = Cli.run("pkg-list");
-                    ok = answered(out);
+                    ids = DrawerConfig.installed(out);
                     for (String[] p : Stubs.packages(out == null ? "" : out)) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
-                final boolean read = ok;
+                final boolean read = ids != null;
                 main.post(new Runnable() {
                     public void run() {
                         listing = false;
@@ -173,18 +176,33 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                         apply();
                     }
                 });
+                if (!read) return;
+                final Set<String> gone = uninstalled(DrawerService.this, ticked, ids);
+                if (gone.isEmpty()) return;
+                main.post(new Runnable() {
+                    public void run() {
+                        if (!running || !config.shortcuts.removeAll(gone)) return;
+                        CrashLog.note("drawer.log", "uninstalled, unticked: " + gone);
+                        save(DrawerService.this, config);
+                        apply();
+                    }
+                });
             }
         });
     }
 
-    /** pkg-list always lists NEMESIS's locked core packages, so no row at all is a failed read, not a
-     *  unit with nothing to open (as PackageActivity.parseList). */
-    static boolean answered(String pkgList) {
-        if (pkgList != null) for (String l : pkgList.split("\n")) {
-            l = l.trim();
-            if (!l.startsWith("nemesis:") && l.split("\\|", -1).length >= 3) return true;
-        }
-        return false;
+    /** The ticked packages uninstalled since (DrawerConfig.gone), when a second pkg-list a second later
+     *  misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come back
+     *  short, and an update has the package's folder away meanwhile. Off the main thread. */
+    static Set<String> uninstalled(Context c, List<String> ticked, Set<String> installed) {
+        String keep = manager(c)[0];
+        Set<String> gone = DrawerConfig.gone(ticked, installed, keep, DrawerConfig.APPS);
+        if (gone.isEmpty()) return gone;
+        android.os.SystemClock.sleep(1000);
+        Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
+        if (again == null) return new HashSet<String>();
+        gone.retainAll(DrawerConfig.gone(ticked, again, keep, DrawerConfig.APPS));
+        return gone;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {

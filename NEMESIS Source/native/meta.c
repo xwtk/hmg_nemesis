@@ -389,3 +389,27 @@ void meta_escape_field(const char *in, char *out, size_t cap) {
     }
     out[o] = 0;
 }
+
+/* A packages.db line: id|name|locked|types. A name can hold a bar (some Store packages' do) and an
+ * id cannot, so the id ends at the first bar and locked and types are the last two fields. */
+int meta_pkg_line(const char *line, pkg_rec *p) {
+    char buf[MAX_LINE];
+    char *a, *b, *c, *d;
+    snprintf(buf, sizeof(buf), "%s", line);
+    a = buf;
+    b = strchr(a, '|');
+    d = strrchr(a, '|');
+    if (!b || d == b) return -1;
+    *d++ = 0;
+    c = strrchr(a, '|');
+    if (c == b) return -1;
+    *b++ = 0;
+    *c++ = 0;
+    if (!*a || strlen(a) >= sizeof(p->id)) return -1;
+    memset(p, 0, sizeof(*p));
+    memcpy(p->id, a, strlen(a));
+    snprintf(p->name, sizeof(p->name), "%s", b);
+    p->locked = atoi(c);
+    snprintf(p->types, sizeof(p->types), "%s", d);
+    return 0;
+}

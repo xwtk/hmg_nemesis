@@ -217,6 +217,9 @@ public class StoreLogicRun {
         check(u.size() == 2, "only real updates");
         check("/usb/a.zip".equals(u.get(0).localZip), "the stick wins a tie");
         check("3.0".equals(u.get(1).version), "newest wins");
+        // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
+        check(!StoreList.isUpdate(red) && !StoreList.isUpdate(locked) && StoreList.isUpdate(u.get(1)),
+                "Store marker matches Package Manager");
     }
 
     private static StoreList.Entry dep(String id, String ver, String depends) {

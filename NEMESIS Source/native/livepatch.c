@@ -31,6 +31,7 @@
 #define LP_LOWER LP_DIR "/lower"
 #define LP_FARM LP_DIR "/farm"
 #define LP_SWAPJOB LP_DIR "/swap.job"
+#define LP_WRAPPER_DONE LP_DIR "/wrapper-version"
 #define LP_SWAP QUEUE_DIR "/swap"
 #define LP_ASIDE LP_DIR "/aside"
 /* the unit's own porter overrides: <id>/<app>/<key>.smali, for builds a package's pack has none for */
@@ -52,7 +53,11 @@ static const char WRAPPER_TEXT[] =
     "case \" $* \" in\n"
     "*\" --zygote \"*) [ -z \"$NO_ADDR_COMPAT_LAYOUT_FIXUP\" ] && [ -x " BIN_PATH " ] && " BIN_PATH " boot-apply ;;\n"
     "esac\n"
+    "[ -n \"$NEMESIS_WRAPPER_TEST\" ] && " BIN_PATH " boot-apply --test\n"
     "exec " WRAPPER_REAL " \"$@\"\n";
+/* What `boot-apply --test` prints; wrapper_test looks for it. */
+#define WRAPPER_TEST_OK "nemesis: wrapper test ok"
+#define WRAPPER_TEST_SEC 120
 
 /* ---- SHA-1 (chain keys) ---- */
 
@@ -144,7 +149,7 @@ static long long file_size(const char *p) {
 
 static long long data_free(void) {
     struct statfs fs;
-    if (statfs("/data", &fs) != 0) return 1LL << 40;
+    if (statfs(LP_OUT, &fs) != 0) return 1LL << 40; /* outputs, work and cache share LP_OUT's partition */
     return (long long)fs.f_bavail * fs.f_bsize;
 }
 
@@ -391,6 +396,18 @@ static void lp_unmount_all(void) {
         parent_of(rows[i].target, d, sizeof(d));
         if (dir_farmed(d)) unfarm(d);
     }
+}
+
+/* Any table target bound or farmed right now: its source in livepatch/out is in use. */
+int lp_any_bound(void) {
+    static lp_row rows[LP_MAX];
+    char d[MAX_PATH];
+    int i, n = lp_load(rows, LP_MAX);
+    for (i = 0; i < n; i++) {
+        parent_of(rows[i].target, d, sizeof(d));
+        if (lp_mounted(rows[i].target) || dir_farmed(d)) return 1;
+    }
+    return 0;
 }
 
 /* ---- boot ---- */
@@ -1130,29 +1147,39 @@ static int aside_has(const char *dir) { return aside_load() && line_in(aside_buf
 
 int lp_aside_active(void) { return is_file(LP_ASIDE); }
 
-/* Takes every farm down and lists its dir in LP_ASIDE; a second call adds to the list. */
+static int aside_add(const char *line) {
+    size_t o = strlen(aside_buf);
+    if (line_in(aside_buf, line) || o + strlen(line) + 2 >= sizeof(aside_buf)) return 0;
+    snprintf(aside_buf + o, sizeof(aside_buf) - o, "%s\n", line);
+    return 1;
+}
+
+/* Takes every single-file bind and every farm down and lists each target or dir in LP_ASIDE;
+ * a second call adds to the list. Binds first: one below a farm also sits on the farm's stock/ path. */
 void lp_step_aside(const char *why) {
     static lp_row rows[LP_MAX];
     char d[MAX_PATH];
     int i, n = lp_load(rows, LP_MAX), added = 0;
     if (!aside_load()) aside_buf[0] = 0;
     for (i = 0; i < n; i++) {
-        size_t o = strlen(aside_buf);
+        if (!lp_mounted(rows[i].target)) continue;
+        single_unbind(rows[i].target);
+        added += aside_add(rows[i].target);
+    }
+    for (i = 0; i < n; i++) {
         parent_of(rows[i].target, d, sizeof(d));
         if (!dir_farmed(d)) continue;
         unfarm(d);
-        if (!line_in(aside_buf, d) && o + strlen(d) + 2 < sizeof(aside_buf)) {
-            snprintf(aside_buf + o, sizeof(aside_buf) - o, "%s\n", d);
-            added++;
-        }
+        added += aside_add(d);
     }
     if (added) {
         write_atomic(LP_ASIDE, aside_buf);
-        log_msg("livepatch: farms stepped aside for %s", why);
+        log_msg("livepatch: stepped aside for %s", why);
     }
 }
 
-/* Rebuilds the farms lp_step_aside took down, from the real directories as the writer left them. */
+/* Rebuilds the farms and single binds lp_step_aside took down, from the real files as the writer
+ * left them: a target the writer changed stays stock (row_ok). */
 void lp_step_back(const char *why) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
@@ -1163,7 +1190,7 @@ void lp_step_back(const char *why) {
     lower_on();
     for (i = 0; i < n; i++) {
         parent_of(rows[i].target, d, sizeof(d));
-        ok[i] = line_in(aside_buf, d) && row_ok(&rows[i]);
+        ok[i] = (line_in(aside_buf, d) || line_in(aside_buf, rows[i].target)) && row_ok(&rows[i]);
     }
     lower_off();
     for (i = 0; i < n; i++) {
@@ -1171,12 +1198,17 @@ void lp_step_back(const char *why) {
         if (line_in(aside_buf, d) && !dir_farmed(d) && farm_dir(d, rows, n, ok) != 0)
             log_msg("livepatch: farm over %s not rebuilt; the next boot tries again", d);
     }
+    for (i = 0; i < n; i++) {
+        parent_of(rows[i].target, d, sizeof(d));
+        if (ok[i] && line_in(aside_buf, rows[i].target) && !dir_farmed(d) && !lp_mounted(rows[i].target))
+            single_bind(&rows[i]);
+    }
     /* binds below a farmed dir also go on its stock/ path, which the unfarm took with it */
     for (i = 0; i < n; i++)
         if (lp_mounted(rows[i].target) && under_farm(rows[i].target, sp, sizeof(sp)) && !lp_mounted(sp))
             lp_bind(rows[i].output, sp);
     unlink(LP_ASIDE);
-    log_msg("livepatch: farms back after %s", why);
+    log_msg("livepatch: back after %s", why);
 }
 
 /* Runs as root from the app_process wrapper, before the zygote. Never fails the boot. */
@@ -1222,7 +1254,7 @@ static int lp_boot_apply(void) {
         ok[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
         if (lp_mounted(rows[i].target) || dir_farmed(d)) continue; /* zygote restart: already applied */
-        if (aside_has(d)) continue;
+        if (aside_has(d) || aside_has(rows[i].target)) continue;
         ok[i] = row_ok(&rows[i]);
     }
     lower_off();
@@ -1256,9 +1288,87 @@ static int fsync_path(const char *path) {
     return r;
 }
 
+/* init's own environment (init.environ.rc: BOOTCLASSPATH, ANDROID_ROOT…) for what this process
+ * lacks: a watchdog started from adb or the Manager may not have it, and the VM needs it. */
+static void init_environ(void) {
+    static char rc[8192];
+    char *line, *save = NULL;
+    if (read_file("/init.environ.rc", rc, sizeof(rc)) <= 0) return;
+    for (line = strtok_r(rc, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char name[64], value[4096];
+        if (sscanf(line, " export %63s %4095s", name, value) == 2) setenv(name, value, 0);
+    }
+}
+
+/* Runs `script` the way it will be run, through to Dalvik: the script, nemesis from it
+ * (boot-apply --test), exec of .real, the linker and libraries, the VM starting `am`, which prints
+ * its usage. 0 when both answers come back within WRAPPER_TEST_SEC; otherwise why says what's missing. */
+static int wrapper_test(const char *script, char *why, size_t cap) {
+    char out[4096];
+    size_t used = 0;
+    int p[2], st = 0, t, ended = 0;
+    pid_t pid;
+    if (pipe(p) != 0) {
+        snprintf(why, cap, "pipe errno=%d", errno);
+        return -1;
+    }
+    pid = fork();
+    if (pid < 0) {
+        snprintf(why, cap, "fork errno=%d", errno);
+        close(p[0]);
+        close(p[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        char *argv[] = {(char *)script, (char *)"/system/bin", (char *)"com.android.commands.am.Am", NULL};
+        setpgid(0, 0);
+        close(p[0]);
+        dup2(p[1], 1);
+        dup2(p[1], 2);
+        if (p[1] > 2) close(p[1]);
+        init_environ();
+        setenv("CLASSPATH", "/system/framework/am.jar", 1);
+        setenv("NEMESIS_WRAPPER_TEST", "1", 1);
+        unsetenv("NO_ADDR_COMPAT_LAYOUT_FIXUP"); /* .real's own re-exec through app_process is part of the run */
+        execv(script, argv);
+        _exit(127);
+    }
+    close(p[1]);
+    fcntl(p[0], F_SETFL, O_NONBLOCK);
+    for (t = 0; t <= WRAPPER_TEST_SEC * 10; t++) {
+        char buf[512];
+        ssize_t n;
+        while ((n = read(p[0], buf, sizeof(buf))) > 0)
+            if (used + 1 < sizeof(out)) {
+                size_t take = (size_t)n < sizeof(out) - 1 - used ? (size_t)n : sizeof(out) - 1 - used;
+                memcpy(out + used, buf, take);
+                used += take;
+            }
+        if (ended) break; /* one last read after the exit */
+        if (waitpid(pid, &st, WNOHANG) == pid) ended = 1;
+        else usleep(100000);
+    }
+    close(p[0]);
+    out[used] = 0;
+    for (t = 0; out[t]; t++)
+        if (out[t] == '\n' || out[t] == '\r') out[t] = ' '; /* one log line */
+    if (!ended) {
+        kill(-pid, SIGKILL);
+        waitpid(pid, &st, 0);
+        snprintf(why, cap, "no end in %d s", WRAPPER_TEST_SEC);
+        return -1;
+    }
+    if (strstr(out, WRAPPER_TEST_OK) && strstr(out, "usage: am")) return 0;
+    snprintf(why, cap, "%s (exit %d): %.120s", !strstr(out, WRAPPER_TEST_OK) ? "nemesis did not run from it"
+             : "the VM did not start", WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st), out);
+    return -1;
+}
+
 /* Idempotent. The first run keeps the real binary as app_process.real.
  * .real reaches storage (temp, fsync, rename, fsync dir) before the script replaces app_process:
- * a reset without sync must never leave the script in front of an empty or short .real (#120). */
+ * a reset without sync must never leave the script in front of an empty or short .real (#120).
+ * The script is run before it replaces app_process and again from there (wrapper_test): a chain
+ * that cannot start the VM never waits for the next boot's zygote. */
 int lp_wrapper_install(void) {
     char tmp[MAX_PATH], cur[sizeof(WRAPPER_TEXT) + 8];
     if (!path_exists(WRAPPER)) return -1;
@@ -1278,22 +1388,56 @@ int lp_wrapper_install(void) {
             unlink(tmp);
             return -1;
         }
-    } else if (!stock_app_process(WRAPPER_REAL)) {
-        /* Neither is stock: the script would run something unknown. Leave app_process as it is. */
-        log_msg("livepatch: app_process and app_process.real are both modified, wrapper not installed");
+    } else {
+        /* app_process is another tool's binary and .real is already there: replacing app_process
+         * would delete that tool, and a modified .real would run something unknown. Leave both. */
+        log_msg("livepatch: app_process was replaced by another tool (app_process.real %s), wrapper not installed",
+                stock_app_process(WRAPPER_REAL) ? "is stock" : "is modified too");
         return -1;
     }
     if (!is_file(WRAPPER_REAL)) return -1;
     snprintf(tmp, sizeof(tmp), "%s.nemesis-new", WRAPPER);
     if (write_file(tmp, WRAPPER_TEXT, 0755) != 0 || chmod(tmp, 0755) != 0 ||
-        chown(tmp, 0, 2000) != 0 || fsync_path(tmp) != 0 || rename(tmp, WRAPPER) != 0) {
+        chown(tmp, 0, 2000) != 0 || fsync_path(tmp) != 0) {
         log_msg("livepatch: wrapper write failed errno=%d", errno);
         unlink(tmp);
         return -1;
     }
-    fsync_path("/system/bin");
-    log_msg("livepatch: wrapper installed");
+    {
+        char why[200];
+        if (wrapper_test(tmp, why, sizeof(why)) != 0) {
+            log_msg("livepatch: wrapper not installed, its test failed: %s", why);
+            unlink(tmp);
+            return -1;
+        }
+        if (rename(tmp, WRAPPER) != 0) {
+            log_msg("livepatch: wrapper write failed errno=%d", errno);
+            unlink(tmp);
+            return -1;
+        }
+        fsync_path("/system/bin");
+        if (wrapper_test(WRAPPER, why, sizeof(why)) != 0) {
+            /* .real is what app_process was (stock, or the next wrapper): it goes back in front. */
+            int back = rename(WRAPPER_REAL, WRAPPER) == 0;
+            fsync_path("/system/bin");
+            log_msg("livepatch: wrapper test failed in place: %s; %s", why,
+                    back ? "app_process put back" : "app_process could not be put back");
+            return -1;
+        }
+    }
+    log_msg("livepatch: wrapper installed and tested");
     return 0;
+}
+
+/* The watchdog's part of an install or update: the first start of each NEMESIS version installs
+ * (and tests) the wrapper, once. A failed test is not retried until the next version;
+ * `nemesis livepatch wrapper` runs it again by hand. A reset mid-test leaves no mark, so it reruns. */
+void lp_wrapper_first_start(void) {
+    char v[32];
+    if (read_file(LP_WRAPPER_DONE, v, sizeof(v)) > 0 && !strcmp(v, NEMESIS_VERSION "\n")) return;
+    lp_wrapper_install();
+    mkdir_p(LP_DIR, 0711);
+    write_file(LP_WRAPPER_DONE, NEMESIS_VERSION "\n", 0644);
 }
 
 int lp_wrapper_remove(void) {
@@ -2057,7 +2201,7 @@ static void union_list(char *dst, size_t cap, const char *add) {
 }
 
 static void lp_tmp_wipe(void) {
-    rm_rf(LP_TMP);
+    rm_contents(LP_TMP); /* not rm_rf: tmp may be a link into storage */
     mkdir_p(LP_TMP, 0700);
 }
 
@@ -2665,7 +2809,7 @@ int lp_check(const ini_file *ini, const char *id) {
     if (n < 0) return 1;
     for (i = 0; i < n; i++) need += file_size(tg[i].t);
     if (data_free() < need) {
-        fprintf(stderr, "Not enough space on /data\n");
+        fprintf(stderr, "Not enough space for LivePatch outputs\n");
         return 1;
     }
     return 0;
@@ -2784,7 +2928,31 @@ int cmd_livepatch(int argc, char **argv) {
     return 1;
 }
 
-int cmd_boot_apply(void) {
+/* With /data full, PackageManager fails to write packages.xml and leaves only packages-backup.xml.
+ * Stock 4.4 reads the backup on the next boot; this HKMC build deletes both and starts over, so
+ * every app gets a new uid and its data is erased. Put the backup back before system_server runs
+ * (never while it does: a backup beside a packages.xml it is writing is not the newer one). */
+#define PM_SETTINGS "/data/system/packages.xml"
+#define PM_BACKUP "/data/system/packages-backup.xml"
+static void pm_settings_rescue(void) {
+    struct stat st;
+    if (stat(PM_BACKUP, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size == 0 || system_server_running()) return;
+    if (rename(PM_BACKUP, PM_SETTINGS) == 0)
+        log_msg("restored %s from its backup: the last write failed (is /data full?)", PM_SETTINGS);
+    else
+        log_msg("cannot restore %s from its backup errno=%d", PM_SETTINGS, errno);
+}
+
+int cmd_boot_apply(int test) {
+    /* The wrapper's test run (wrapper_test): nemesis ran from it. No counters, no mounts. */
+    if (test) return puts(WRAPPER_TEST_OK) < 0;
     if (geteuid() != 0) return 0;
+    pm_settings_rescue();
+    /* The outputs are under it; this can run before any other NEMESIS process. With oem_data missing
+     * they cannot be reached: stock files stay, and nothing is marked damaged for the next boot. */
+    if (storage_up() != 0 && !is_dir(LP_OUT)) {
+        log_msg("livepatch: outputs unreachable (oem_data not mounted), stock files kept this boot");
+        return 0;
+    }
     return lp_boot_apply();
 }

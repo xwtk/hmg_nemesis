@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
@@ -61,6 +62,14 @@ final class Ui {
     static void showCredit(Activity a) {
         View v = a.findViewById(R.id.title_bar_credit);
         if (v != null) v.setVisibility(View.VISIBLE);
+    }
+
+    /** A package's own screens: its icon before its name. */
+    static void showTitleIcon(Activity a, String path) {
+        ImageView v = (ImageView) a.findViewById(R.id.title_bar_icon);
+        if (v == null) return;
+        Icons.set(v, path);
+        v.setVisibility(View.VISIBLE);
     }
 
     static String versionName(Context c) {

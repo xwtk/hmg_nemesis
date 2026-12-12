@@ -30,6 +30,7 @@ public class DrawerActivity extends Activity {
     /** id to its row in the Manager's package list, for those with something to open (Stubs.packages),
      *  after the Manager's own; then the Android apps in /data (DrawerConfig.APP). */
     private Map<String, TwoLineAdapter.Row> pkgs;
+    private boolean listing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,10 +65,13 @@ public class DrawerActivity extends Activity {
     protected void onResume() {
         super.onResume();
         bind();
-        if (pkgs != null || "area".equals(page) || "close".equals(page)) return;
+        // Each time it shows: a package updated or uninstalled while this page was behind another shows as it is now.
+        if (listing || "area".equals(page) || "close".equals(page)) return;
+        listing = true;
         new Thread(new Runnable() {
             public void run() {
                 String out = Cli.run("pkg-list");
+                final Set<String> installed = DrawerConfig.installed(out);
                 Set<String> open = new HashSet<String>();
                 for (String[] p : Stubs.packages(out)) open.add(p[0]);
                 final Map<String, TwoLineAdapter.Row> next = new LinkedHashMap<String, TwoLineAdapter.Row>();
@@ -75,7 +79,6 @@ public class DrawerActivity extends Activity {
                 next.put(m[0], row(m[1], m[3], m[0], m[2])); // always there, so first
                 for (TwoLineAdapter.Row r : PackageActivity.parseList(out)) {
                     if (!open.contains(r.key)) continue;
-                    r.title = PackageActivity.unescape(r.title); // as the drawer's tiles
                     next.put(r.key, r);
                 }
                 // Android apps installed in /data, after the packages; the key is also the icon.
@@ -85,9 +88,22 @@ public class DrawerActivity extends Activity {
                 }
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
+                        listing = false;
+                        // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
+                        if (isFinishing() || installed == null && pkgs != null) return;
                         pkgs = next;
                         bind();
+                    }
+                });
+                if (installed == null) return;
+                final Set<String> gone = DrawerService.uninstalled(DrawerActivity.this,
+                        DrawerService.load(DrawerActivity.this).shortcuts, installed);
+                if (gone.isEmpty()) return;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        DrawerConfig c = DrawerService.load(DrawerActivity.this);
+                        if (c.shortcuts.removeAll(gone)) DrawerService.save(DrawerActivity.this, c);
+                        if (!isFinishing()) bind();
                     }
                 });
             }
@@ -118,7 +134,8 @@ public class DrawerActivity extends Activity {
         }
         if ("shortcuts".equals(page)) {
             if (pkgs == null) return;
-            // ticked first, in drawer order (the arrows move them); one since uninstalled stays so it can be unticked
+            // ticked first, in drawer order (the arrows move them); an uninstalled package was unticked when the
+            // list was read, while an Android app since uninstalled stays so it can be unticked
             int shown = 0, place = 0;
             for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
             for (String id : c.shortcuts) {
