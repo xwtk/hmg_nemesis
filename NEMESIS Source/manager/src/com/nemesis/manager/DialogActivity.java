@@ -423,8 +423,10 @@ public class DialogActivity extends Activity {
             text = R.string.update;
         } else if ("confirm_execute".equals(mode)) {
             text = R.string.run;
-        } else if ("confirm_open".equals(mode) || "wifi_warn".equals(mode)) {
+        } else if ("confirm_open".equals(mode)) {
             text = R.string.launch;
+        } else if ("wifi_warn".equals(mode)) {
+            text = R.string.open;
         } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
             text = R.string.reboot;
         } else if ("health_service".equals(mode)) {
@@ -437,7 +439,7 @@ public class DialogActivity extends Activity {
             text = R.string.uninstall;
             look = Btn.RISK;
         } else if ("confirm_clear_log".equals(mode)) {
-            text = R.string.clear;
+            text = R.string.clear_log;
             look = Btn.RISK;
         } else if ("wipe2".equals(mode)) {
             text = R.string.wipe_short;

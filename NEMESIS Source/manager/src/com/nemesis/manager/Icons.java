@@ -1,6 +1,9 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
@@ -26,6 +29,8 @@ final class Icons {
 
     /** "app:" and a package name, in place of a favicon path: that app's own icon. */
     static final String APP = "app:";
+    /** "res:" and a drawable's number: one of the Manager's own. */
+    static final String RES = "res:";
     /** "url:" and an address: the catalog's icon, fetched when a row first needs it. */
     static final String URL = "url:";
 
@@ -44,10 +49,15 @@ final class Icons {
         }
         if (path != null && path.startsWith(APP)) {
             try {
-                d = c.getPackageManager().getApplicationIcon(path.substring(APP.length()));
+                d = ofApp(c.getPackageManager(), path.substring(APP.length()));
                 if (d instanceof BitmapDrawable) b = ((BitmapDrawable) d).getBitmap();
             } catch (Throwable ignored) {
             }
+        } else if (path != null && path.startsWith(RES)) {
+            b = ((BitmapDrawable) c.getResources().getDrawable(Integer.parseInt(path.substring(RES.length())))).getBitmap();
+            // Made for the old home screen: without their wide margin they are as big as the other icons.
+            int in = b.getWidth() / 10;
+            d = new BitmapDrawable(c.getResources(), Bitmap.createBitmap(b, in, in, b.getWidth() - 2 * in, b.getHeight() - 2 * in));
         } else if (path != null && path.length() > 0) {
             b = get(path);
             if (b != null) {
@@ -70,6 +80,17 @@ final class Icons {
         v.setBackgroundDrawable(plate ? Look.plate(c) : null);
         v.setPadding(pad, pad, pad, pad);
         v.setImageDrawable(d);
+    }
+
+    /** The app's icon, or its first screen's; null when it brought none, where Android would answer with its own. */
+    private static Drawable ofApp(PackageManager pm, String pkg) throws PackageManager.NameNotFoundException {
+        ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
+        int icon = a.icon;
+        if (icon == 0) {
+            Intent first = pm.getLaunchIntentForPackage(pkg);
+            if (first != null) icon = pm.getActivityInfo(first.getComponent(), 0).icon;
+        }
+        return icon == 0 ? null : pm.getDrawable(pkg, icon, a);
     }
 
     /** Opaque near the middle of each side: the picture has a background of its own. */

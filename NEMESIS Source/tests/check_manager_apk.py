@@ -131,17 +131,6 @@ def main() -> None:
                    "string/confirm_uninstall", "string/confirm_stop"):
         if needle not in strings:
             fail(f"missing string {needle}")
-    title = subprocess.check_output(
-        [AAPT, "dump", "xmltree", str(APK), "res/layout/title_bar.xml"],
-        text=True,
-        errors="replace",
-    )
-    mid = re.search(
-        r"(0x7f[0-9a-f]+) com\.nemesis\.manager:id/title_bar_credit",
-        strings,
-    )
-    if not mid or ("@" + mid.group(1)) not in title:
-        fail("title_bar missing title_bar_credit")
     for name in ("log_tools", "log_body", "store_tools", "store_body", "package_body", "list"):
         if "@string/close" in (ROOT / "manager" / "res" / "layout" / f"{name}.xml").read_text():
             fail(f"{name} has a second Close; Close belongs on the title bar only")

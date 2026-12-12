@@ -4,11 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
-import android.text.Spannable;
-import android.text.SpannableString;
-import android.text.style.AbsoluteSizeSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -85,13 +80,7 @@ abstract class Page extends Activity {
 
     private void bindBar(CharSequence title, boolean tools) {
         TextView brand = (TextView) findViewById(R.id.brand);
-        String name = getString(R.string.title), ver = Ui.narrow(this) ? "" : "  " + Ui.versionName(this);
-        SpannableString s = new SpannableString(name + ver);
-        int at = name.length(), end = s.length();
-        s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, at, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new AbsoluteSizeSpan(15, true), at, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.sub)), at, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        brand.setText(s);
+        brand.setText(SmallSpan.after(this, getString(R.string.title), Ui.narrow(this) ? "" : Ui.versionName(this), 15));
         brand.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 go(PACKAGES, null);

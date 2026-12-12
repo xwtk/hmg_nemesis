@@ -13,6 +13,8 @@
     <color name="section">#ff8aa1a7</color>
     <color name="risk">#ffe2463a</color>
     <color name="warn">#ffe9a23b</color>
+    <color name="warn_ground">#24e9a23b</color>
+    <color name="good">#ff72d98b</color>
     <color name="mark">#ffb6c1c8</color>
     <color name="track">#ff2a3438</color>
     <!-- Selected section and pressed rows; pressed buttons -->
@@ -27,6 +29,9 @@
     <color name="btn_bottom">#ff1d2225</color>
     <color name="btn_edge">#ff080b0c</color>
     <color name="btn_light">#12ffffff</color>
+    <color name="sunk_top">#ff0b0f10</color>
+    <color name="sunk_bottom">#ff13181a</color>
+    <color name="sunk_shade">#1f000000</color>
     <color name="close_top">#ff555c60</color>
     <color name="close_bottom">#ff2c3235</color>
     <color name="close_edge">#ff0b0e0f</color>

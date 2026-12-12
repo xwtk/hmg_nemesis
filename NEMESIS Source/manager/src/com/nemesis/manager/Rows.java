@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -116,13 +117,12 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         title.setText(r.title);
         if (kind == Row.NOTE) return v;
         if (kind == Row.HEAD) {
-            TextView act = text(v, R.id.row_act);
+            // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
-            act.setVisibility(has ? View.VISIBLE : View.GONE);
-            if (has) {
-                act.setText(r.acts.get(0).text);
-                press(act, v, r.acts.get(0).glyph, true);
-            }
+            v.getLayoutParams().height = Ui.dp(c, has ? 66 : 52);
+            title.setGravity(has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM);
+            title.setPadding(title.getPaddingLeft(), 0, 0, has ? 0 : Ui.dp(c, 11));
+            bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
         ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
@@ -135,6 +135,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         Btn act = (Btn) v.findViewById(R.id.row_act);
         bind(act, v, r, null, 0);
         if (kind == Row.PICK) return v;
+        ((Look.Glow) v.getBackground()).banner(r.banner);
         title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, r.icon == null ? 23 : 21);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));

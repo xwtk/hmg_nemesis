@@ -59,10 +59,13 @@ public class ToolsActivity extends Page {
 
     private void show() {
         List<Row> out = new ArrayList<Row>();
-        out.add(Row.tall(getString(R.string.engineering), getString(R.string.engineering_sum)).more(component("-n " + ENG_COMPONENT)));
-        out.add(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum)).more(component("-n " + DEALER_COMPONENT)));
+        out.add(Row.tall(getString(R.string.engineering), getString(R.string.engineering_sum))
+                .icon(Icons.RES + R.drawable.ic_home_engineering).more(component("-n " + ENG_COMPONENT)));
+        out.add(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum))
+                .icon(Icons.RES + R.drawable.ic_home_dealer).more(component("-n " + DEALER_COMPONENT)));
         if (hasWifi()) {
-            out.add(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum)).more(new Runnable() {
+            out.add(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum))
+                    .icon(Icons.RES + R.drawable.ic_home_wifi).more(new Runnable() {
                 public void run() {
                     openWifi();
                 }

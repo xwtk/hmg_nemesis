@@ -17,7 +17,7 @@
         android:layout_marginLeft="12dp" />
     <com.nemesis.manager.Btn
         android:id="@+id/btn_clear"
-        android:text="@string/clear"
+        android:text="@string/clear_log"
         style="@style/Btn.Small"
         android:layout_marginLeft="12dp" />
     <!-- 8-inch units: both of these in one menu -->

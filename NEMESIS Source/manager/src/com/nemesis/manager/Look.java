@@ -46,16 +46,17 @@ final class Look {
         return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, 8);
     }
 
-    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. */
+    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or the same
+     *  one sunk in: darker, in the shadow of its top edge, and lit along its foot. */
     static final class Bevel extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path outer = new Path(), inner = new Path();
         private final RectF r = new RectF();
-        private final int top, bottom, edge, light, press, accent;
+        private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade;
         private final float dp, radius;
         private float edgeW;
-        private Shader fill;
-        private boolean left = true, right = true, on, pressed;
+        private Shader fill, sunkFill;
+        private boolean left = true, right = true, sunk, pressed;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -64,7 +65,9 @@ final class Look {
             this.edge = res.getColor(edge);
             light = res.getColor(R.color.btn_light);
             press = res.getColor(R.color.press);
-            accent = res.getColor(R.color.accent);
+            sunkTop = res.getColor(R.color.sunk_top);
+            sunkBottom = res.getColor(R.color.sunk_bottom);
+            shade = res.getColor(R.color.sunk_shade);
             dp = res.getDisplayMetrics().density;
             radius = radiusDp < 0 ? radiusDp / 100 : radiusDp * dp;
             edgeW = dp;
@@ -78,10 +81,9 @@ final class Look {
             return this;
         }
 
-        /** The selected one of several: an accent line along its foot. */
-        void on(boolean v) {
-            if (on == v) return;
-            on = v;
+        void sunk(boolean v) {
+            if (sunk == v) return;
+            sunk = v;
             invalidateSelf();
         }
 
@@ -90,6 +92,7 @@ final class Look {
             shape(outer, b, 0);
             shape(inner, b, edgeW);
             fill = new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
+            sunkFill = new LinearGradient(0, b.top, 0, b.bottom, sunkTop, sunkBottom, Shader.TileMode.CLAMP);
         }
 
         private void shape(Path path, Rect b, float in) {
@@ -111,12 +114,16 @@ final class Look {
                 c.drawPath(outer, p);
             }
             p.setColor(0xFF000000);
-            p.setShader(fill);
+            p.setShader(sunk ? sunkFill : fill);
             c.drawPath(inner, p);
             p.setShader(null);
-            band(c, b.top, b.top + edgeW + dp, light);
+            if (sunk) {
+                for (int i = 1; i <= 3; i++) band(c, b.top, b.top + edgeW + i * dp, shade);
+                band(c, b.bottom - edgeW - dp, b.bottom, light);
+            } else {
+                band(c, b.top, b.top + edgeW + dp, light);
+            }
             if (pressed) band(c, b.top, b.bottom, press);
-            if (on) band(c, b.bottom - edgeW - 3 * dp, b.bottom, accent);
         }
 
         /** Part of the button in one colour. Its corners stay smooth, which clipping to the shape would not give. */
@@ -162,15 +169,16 @@ final class Look {
      *  line that ends it. */
     static final class Glow extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int color, line, accent;
+        private final int color, line, accent, warn;
         private final float dp;
-        private boolean on, pressed;
+        private boolean on, pressed, banner;
 
         /** line: a colour resource, 0 for none. */
         Glow(Context c, int line) {
             Resources res = c.getResources();
             color = res.getColor(R.color.glow);
             accent = res.getColor(R.color.accent);
+            warn = res.getColor(R.color.warn_ground);
             this.line = line == 0 ? 0 : res.getColor(line);
             dp = res.getDisplayMetrics().density;
         }
@@ -178,6 +186,12 @@ final class Look {
         void on(boolean v) {
             if (on == v) return;
             on = v;
+            invalidateSelf();
+        }
+
+        void banner(boolean v) {
+            if (banner == v) return;
+            banner = v;
             invalidateSelf();
         }
 
@@ -196,6 +210,10 @@ final class Look {
         @Override
         public void draw(Canvas c) {
             Rect b = getBounds();
+            if (banner) {
+                p.setColor(warn);
+                c.drawRect(b, p);
+            }
             if (on || pressed) c.drawRect(b, glow);
             if (on) {
                 p.setColor(accent);

@@ -21,7 +21,7 @@ public class Mark extends View {
         one = "one".equals(getTag());
         plain = getResources().getColor(R.color.mark);
         accent = getResources().getColor(R.color.accent);
-        tick = new Glyph(c, Glyph.CHECK, 22, plain, 3);
+        tick = new Glyph(c, Glyph.CHECK, 22, accent, 3);
     }
 
     void on(boolean v) {
@@ -35,7 +35,7 @@ public class Mark extends View {
         float dp = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight(), line = 2.5f * dp;
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(line);
-        p.setColor(one && on ? accent : plain);
+        p.setColor(on ? accent : plain);
         r.set(line / 2, line / 2, w - line / 2, h - line / 2);
         if (one) c.drawOval(r, p);
         else c.drawRoundRect(r, 4 * dp, 4 * dp, p);

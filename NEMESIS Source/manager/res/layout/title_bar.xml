@@ -45,17 +45,6 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1" />
-    <!-- My Packages only -->
-    <TextView
-        android:id="@+id/title_bar_credit"
-        android:text="@string/credit"
-        android:visibility="gone"
-        android:singleLine="true"
-        android:textColor="@color/sub"
-        android:textSize="17sp"
-        android:layout_marginRight="4dp"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content" />
     <ImageView
         android:id="@+id/btn_close"
         android:contentDescription="@string/close"

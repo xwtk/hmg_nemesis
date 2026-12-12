@@ -23,7 +23,7 @@ final class ArrowSpan extends ReplacementSpan {
     @Override
     public int getSize(Paint p, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
         if (fm != null) p.getFontMetricsInt(fm);
-        return Math.round(p.getTextSize() * 1.25f);
+        return Math.round(p.getTextSize() * 1.6f);
     }
 
     @Override
@@ -31,14 +31,14 @@ final class ArrowSpan extends ReplacementSpan {
         float em = p.getTextSize();
         p.getTextBounds("0", 0, 1, digit);
         float cy = y + (digit.top + digit.bottom) / 2f;
-        float x0 = x + em * 0.3f, x1 = x + em * 0.95f, h = em * 0.2f;
+        float x0 = x + em * 0.42f, x1 = x + em * 1.18f, h = em * 0.29f;
         Paint.Style style = p.getStyle();
         float width = p.getStrokeWidth();
         Paint.Cap cap = p.getStrokeCap();
         Paint.Join join = p.getStrokeJoin();
         boolean aa = p.isAntiAlias();
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1.5f, em * 0.085f));
+        p.setStrokeWidth(Math.max(1.5f, em * 0.105f));
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setAntiAlias(true);

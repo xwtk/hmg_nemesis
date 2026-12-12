@@ -84,14 +84,14 @@ Every page has the sections down its left side: **My Packages**, **Store**, **Se
 
 | Section | What is there |
 |-----|--------|
-| My Packages | In progress, Interrupted and Installed packages, with the time left where it is known. Locked core packages are not listed. A tap opens the package's page. The first row says when safe mode is on or a service was stopped, and a tap offers the fix. |
-| Store | Online and USB packages: Install, Update, Update all. See 3.1. |
-| Services | List, Start, Stop (`<package-id>/<local-name>`) |
-| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear** empties the selected log (NEMESIS, logcat, or one service's) after asking |
+| My Packages | In progress, Interrupted and Installed packages, with the time left where it is known, and the updates to be had while the head unit has a connection. Beside the title, how many packages are loaded. Locked core packages are not listed. A tap opens the package's page. The first row says when safe mode is on or a service was stopped, and a tap offers the fix. |
+| Store | Online and USB packages: Install, Update, Update All. See 3.1. |
+| Services | List with each one's state and PID, Start, Stop (`<package-id>/<local-name>`) |
+| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear Log** empties the selected log (NEMESIS, logcat, or one service's) after asking |
 | Settings | Trigger button, Auto-launch, Shortcut drawer, Use built-in modem for network services, Disable OTA system updates, Check for updates, Restart, Wipe NEMESIS |
-| Tools | Engineering menu, Dealership menu, Wi-Fi settings, USB ADB, Wireless ADB |
+| Tools | Engineering menu, Dealership menu, Wi-Fi settings, USB ADB, Wireless ADB, the other apps on the head unit |
 
-Close is on the title bar and leaves Manager from any page. A package's page has Open and Uninstall, its update, services and logs, what it requires and conflicts with, and when it was installed. Open shows a message only if it fails.
+Close is on the title bar and leaves Manager from any page. A package's page has Launch and Uninstall, its update, services and logs, what it requires and conflicts with, and when it was installed. Launch shows a message only if it fails.
 
 ### 3.1 Store
 
@@ -107,9 +107,9 @@ Packages that are not `full` are hidden until **Compatible only** is off. Instal
 
 Dependencies do not count here. They are checked when you install, and Manager offers to install anything missing that the USB drive or the portal has. See [05 - Packages](05-Packages.md).
 
-**Update all** asks once, then updates every package that can be updated, with whatever those need, and names the ones it leaves out. Manager checks for package updates once a day, and when the Store opens from a USB drive that has a package list, and offers a popup when it finds some. A download can be cancelled from its row in My Packages or from the package's page.
+**Update All** asks once, then updates every package that can be updated, with whatever those need, and names the ones it leaves out. Manager checks for package updates once a day, and when the Store opens from a USB drive that has a package list, and offers a popup when it finds some. A download can be cancelled from its row in My Packages or from the package's page.
 
-Featured and All read the catalog from xwtk.Portal. If the portal cannot be reached, the list says so, the refresh button shows a no-connection sign, and the Store opens on the USB tab if a stick with packages is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
+Featured and All read the catalog from xwtk.Portal. If the portal cannot be reached, a banner over both lists says so and what to turn on, the refresh button shows a no-connection sign, and the Store opens on the USB tab if a stick with packages is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
 
 ### 3.2 Checking for updates
 

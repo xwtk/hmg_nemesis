@@ -255,7 +255,7 @@ nemesis install --update /storage/usb0/packages/my.tool.zip
 
 **Manager:** **Store** installs from the portal or a USB stick (a `type=list` stick, or a `type=install` stick, which shows its one package). Anything installed by any path appears in **My Packages**, which has Launch and Uninstall on the package's screen.
 
-**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one has a row in **My Packages**, which lists In progress, Interrupted and Installed. The rows show the script's status line, a progress bar and the time left. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to NEMESIS storage (`/data/nemesis/queue-zips`, on `oem_data`) first, so pulling the stick does not break the install.
+**Queue:** Store installs, USB installs and Manager uninstalls go through one queue in `/data/nemesis/queue`, one job at a time. No progress popup appears: each one has a row in **My Packages**, which lists In progress, Interrupted, Updates and Installed. The rows show the script's status line, a progress bar and the time left. The Store downloads up to 3 packages at once, and each download has an X to cancel it. A zip on a USB stick is copied to NEMESIS storage (`/data/nemesis/queue-zips`, on `oem_data`) first, so pulling the stick does not break the install.
 
 ```sh
 nemesis queue add [--accept-risk] [--move] <zip>   # prints "queued <seq> <id>"

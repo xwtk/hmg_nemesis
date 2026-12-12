@@ -32,7 +32,8 @@
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
     <string name="store">Store</string>
-    <string name="store_offline">Can\'t reach the Store.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
+    <string name="store_offline">Can\'t reach the Store</string>
+    <string name="store_offline_sum">Connect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="store_retrieving">Loading…</string>
     <string name="refresh">Refresh</string>
     <string name="no_connection">No Connection</string>
@@ -70,7 +71,8 @@
     <string name="engineering">Engineering menu</string>
     <string name="dealer">Dealership menu</string>
     <string name="open_fail">Could not open that screen.</string>
-    <string name="launch">Open</string>
+    <string name="launch">Launch</string>
+    <string name="open">Open</string>
     <string name="uninstall">Uninstall</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
@@ -80,7 +82,7 @@
     <string name="empty_services">No installed package has a service.</string>
     <string name="copied">Copied to the USB drive.</string>
     <string name="copy_fail">Copy failed. Is a USB drive connected?</string>
-    <string name="clear_log">Clear this log</string>
+    <string name="clear_log">Clear Log</string>
     <string name="confirm_clear_log">Clear the \"%s\" log?\n\nThis can\'t be undone.</string>
     <string name="confirm_execute">Run the package on the USB drive?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install">Install the package on the USB drive?\n\nIt is compatible with this head unit.</string>
@@ -89,7 +91,7 @@
     <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
     <string name="review">Review</string>
-    <string name="confirm_open">Open NEMESIS Manager?</string>
+    <string name="confirm_open">Launch NEMESIS Manager?</string>
     <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
     <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>
     <string name="result_ok">Operation completed successfully.</string>
@@ -105,7 +107,6 @@
     <string name="confirm_uninstall">Uninstall \"%s\"?</string>
     <string name="confirm_stop">Stop \"%s\"?</string>
     <string name="title">NEMESIS</string>
-    <string name="credit">By Gor Mirzoyan (xwtk.cloud)</string>
     <string name="cancel">Cancel</string>
     <string name="view">View</string>
     <string name="not_now">Not now</string>
@@ -114,7 +115,7 @@
     <string name="pkg_updates_many">%d updates are available.</string>
     <string name="confirm_deps" formatted="false">Install \"%n\" and what it needs?\n\nThese packages are installed first:%s</string>
     <string name="deps_update_from"> (update from %s)</string>
-    <string name="update_all">Update all</string>
+    <string name="update_all">Update All</string>
     <string name="update_all_busy">Already updating.</string>
     <string name="update_all_one">Update 1 package?</string>
     <string name="update_all_many">Update %d packages?</string>
@@ -192,7 +193,10 @@
     <string name="reboot_busy">Restart the head unit now?\n\nPackages are still being installed. Restarting now interrupts them.</string>
     <string name="no_usb">No USB drive is connected.</string>
     <string name="usb_no_packages">No packages on the USB drive.</string>
-    <string name="pm_count">%d loaded</string>
+    <plurals name="loaded">
+        <item quantity="one">%d package loaded</item>
+        <item quantity="other">%d packages loaded</item>
+    </plurals>
     <string name="health_safe">Safe mode</string>
     <string name="health_safe_sum">Your packages\' system changes are off</string>
     <string name="health_service">Service stopped</string>
@@ -214,8 +218,6 @@
     <string name="run">Run</string>
     <string name="turn_on">Turn on</string>
     <string name="this_package">this package</string>
-    <!-- My Packages -->
-    <string name="available">%s available</string>
     <!-- Store -->
     <string name="tab_featured">Featured</string>
     <string name="tab_all">All</string>
@@ -293,7 +295,7 @@
     <string name="dealer_sum">The factory dealer screens</string>
     <string name="wifi_sum">Opening it turns off wireless projection until the next restart</string>
     <string name="adb_usb_on">On: USB accessories stay off until you turn this off</string>
-    <string name="apps">Apps</string>
+    <string name="apps">Other apps</string>
     <!-- Shortcut drawer -->
     <string name="drawer_on">Use the shortcut drawer</string>
     <string name="drawer_count">%1$d of %2$d</string>

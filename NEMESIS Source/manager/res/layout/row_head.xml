@@ -2,6 +2,7 @@
 <!-- A section's name, and sometimes one thing to do with all of it -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
+    android:gravity="center_vertical"
     android:layout_width="match_parent"
     android:layout_height="52dp">
     <TextView
@@ -17,15 +18,9 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1" />
-    <TextView
+    <com.nemesis.manager.Btn
         android:id="@+id/row_act"
-        android:gravity="bottom"
-        android:includeFontPadding="false"
-        android:textColor="@color/accent"
-        android:textSize="18sp"
-        android:paddingLeft="24dp"
-        android:paddingRight="@dimen/page_pad"
-        android:paddingBottom="11dp"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent" />
+        style="@style/Btn.Small"
+        android:layout_marginLeft="@dimen/gap"
+        android:layout_marginRight="@dimen/page_pad" />
 </LinearLayout>

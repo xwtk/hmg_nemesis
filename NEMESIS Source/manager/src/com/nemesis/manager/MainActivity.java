@@ -4,13 +4,7 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.AbsoluteSizeSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
-import android.view.View;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -20,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** My Packages, the Manager's first page: installs in progress, interrupted or failed ones, and what is
- *  installed. Every install, update and uninstall shows here; there are no progress popups. */
+/** My Packages, the Manager's first page: installs in progress, interrupted or failed ones, updates, and
+ *  what is installed. Every install, update and uninstall shows here; there are no progress popups. */
 public class MainActivity extends Page {
     private List<String[]> installed = new ArrayList<String[]>();
     /** id to installed version, from pkg-list. */
@@ -35,6 +29,8 @@ public class MainActivity extends Page {
     private long healthAt;
     private boolean healthBusy;
     private static final long HEALTH_MS = 30000;
+    /** There is a connection: without one no update is offered. */
+    private boolean online;
     private final Runnable refront = new Runnable() {
         public void run() {
             // A pause that ended in onResume was our own onNewIntent.
@@ -53,7 +49,6 @@ public class MainActivity extends Page {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, getString(R.string.my_packages), 0, R.layout.list)) return;
-        findViewById(R.id.title_bar_credit).setVisibility(View.VISIBLE);
         take(getIntent());
         FirstRun.next(this);
     }
@@ -103,7 +98,12 @@ public class MainActivity extends Page {
         if (rows == null) return;
         jobSig = null;
         healthAt = 0;
-        // The network part: once per visit, not per poll.
+        online = Portal.connected(this);
+        findUpdates();
+    }
+
+    /** Asks the portal: once per visit and when the connection comes back, not per poll. */
+    private void findUpdates() {
         new Thread(new Runnable() {
             public void run() {
                 PkgUpdates.find(MainActivity.this);
@@ -150,6 +150,9 @@ public class MainActivity extends Page {
             jobSig = sig.toString();
             loadInstalled();
         }
+        boolean now = Portal.connected(this);
+        if (now && !online) findUpdates();
+        online = now;
         if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
         rebuild();
     }
@@ -180,11 +183,9 @@ public class MainActivity extends Page {
         if (s == null || s.kind == Health.OK) return null;
         boolean safe = s.kind == Health.SAFE;
         final int n = s.services.size();
-        Row r = safe ? Row.tall(getString(R.string.health_safe), getString(R.string.health_safe_sum))
-                : Row.tall(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
+        Row r = safe ? Row.banner(getString(R.string.health_safe), getString(R.string.health_safe_sum))
+                : Row.banner(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
                         TextUtils.join(", ", s.services));
-        r.titleColor = R.color.warn;
-        r.warn = true;
         return r.tap(new Runnable() {
             public void run() {
                 if (s.kind == Health.SERVICE && n > 1) go(SERVICES, null);
@@ -212,45 +213,49 @@ public class MainActivity extends Page {
         startActivity(ask);
     }
 
-    /** "My Packages" and, small, how many are loaded: none in safe mode, where they are only installed. */
-    private void showCount() {
+    /** "My Packages" and how many are loaded: installed, and not cut off or damaged. Safe mode has its own row. */
+    private void showCount(int loaded) {
         boolean safe = health != null && health.kind == Health.SAFE;
-        String name = getString(R.string.my_packages);
-        SpannableString s = new SpannableString(name + (installed.isEmpty() || safe ? ""
-                : "   " + getString(R.string.pm_count, installed.size())));
-        int at = name.length(), end = s.length();
-        s.setSpan(new StyleSpan(Typeface.BOLD), 0, at, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new AbsoluteSizeSpan(17, true), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.sub)), at, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         ((TextView) findViewById(R.id.title_bar_text)).setTypeface(Typeface.DEFAULT);
-        title(s);
+        title(SmallSpan.after(this, getString(R.string.my_packages), loaded == 0 || safe ? ""
+                : getResources().getQuantityString(R.plurals.loaded, loaded, loaded), 18));
     }
 
     private void rebuild() {
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
         Jobs.rows(this, versions.keySet(), progress, stopped);
-        Set<String> busy = new HashSet<String>();
+        Set<String> busy = new HashSet<String>(), halted = new HashSet<String>();
+        // A refused or failed update leaves the old version loaded.
+        for (Queue.Job j : Queue.list())
+            if (!j.active() && ("repair".equals(j.action) || "interrupted".equals(j.state))) halted.add(j.id);
         for (List<Row> some : java.util.Arrays.asList(progress, stopped))
             for (Row r : some) {
                 busy.add(r.key);
                 if (versions.containsKey(r.key) || StoreActivity.known(r.key) != null) r.tap(page(r.key));
             }
-        showCount();
+        int loaded = 0;
+        List<Row> ups = new ArrayList<Row>();
+        for (String[] p : installed) {
+            if (!halted.contains(p[0])) loaded++;
+            StoreList.Entry up = !online || StoreActivity.noAnswer || busy.contains(p[0]) ? null
+                    : PkgUpdates.of(p[0], versions.get(p[0]));
+            if (up != null) ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
+        }
+        showCount(loaded);
         Row attention = healthRow();
         if (attention != null) next.add(attention);
         if (!progress.isEmpty()) next.add(Row.head(getString(R.string.sec_progress)));
         next.addAll(progress);
         if (!stopped.isEmpty()) next.add(Row.head(getString(R.string.sec_interrupted)));
         next.addAll(stopped);
+        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, ups.size(), true));
+        next.addAll(ups);
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())
             next.add(Row.head(getString(R.string.sec_installed) + " (" + installed.size() + ")"));
         for (String[] p : installed) {
-            StoreList.Entry up = busy.contains(p[0]) ? null : PkgUpdates.of(p[0], versions.get(p[0]));
             String have = versions.get(p[0]);
-            next.add(new Row(Row.ROW, p[0], p[1], p[2]).icon(p[3]).tap(page(p[0]))
-                    .value(up != null ? getString(R.string.available).replace("%s", up.version) : have == null ? "" : have,
-                            up != null ? R.color.accent : 0));
+            next.add(new Row(Row.ROW, p[0], p[1], p[2]).icon(p[3]).tap(page(p[0])).value(have == null ? "" : have, 0));
         }
         if (listed || !next.isEmpty()) rows.show(next);
         if (focusId == null) return;

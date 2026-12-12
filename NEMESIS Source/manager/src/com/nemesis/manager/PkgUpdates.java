@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.content.Intent;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,7 @@ final class PkgUpdates {
         boolean onlineFailed;
     }
 
-    /** Updates the last check saw, for the badge on Store and the versions in My Packages.
+    /** Updates the last check saw, for the badge on Store and the rows in My Packages.
      *  shortcut: none until a check runs in this process, cache to prefs if the badge must survive a restart. */
     private static volatile List<StoreList.Entry> last = new ArrayList<StoreList.Entry>();
     static volatile int lastCount;
@@ -35,10 +36,11 @@ final class PkgUpdates {
         lastCount = n;
     }
 
-    /** id's update, when the last check saw one newer than `have`. */
+    /** id's update, when the last check saw one newer than `have`; one on a stick needs the stick still in. */
     static StoreList.Entry of(String id, String have) {
         for (StoreList.Entry e : last)
-            if (e.id.equals(id) && have != null && UpdateRule.compare(e.version, have) > 0) return e;
+            if (e.id.equals(id) && have != null && UpdateRule.compare(e.version, have) > 0
+                    && (e.localZip.length() == 0 || new File(e.localZip).exists())) return e;
         return null;
     }
 
@@ -56,10 +58,12 @@ final class PkgUpdates {
         Map<String, String> have = StoreList.parseInstalled(Cli.run("pkg-list"));
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         List<StoreList.Entry> rows = StoreActivity.catalog(c);
+        boolean asked = false;
         for (int i = 0; i < rows.size(); i++) {
             StoreList.Entry e = rows.get(i);
             String v = have.get(e.id);
             if (v == null || UpdateRule.compare(e.version, v) <= 0) continue;
+            asked = true;
             try {
                 StoreActivity.resolveOnline(c, e);
                 out.add(e);
@@ -67,6 +71,8 @@ final class PkgUpdates {
                 CrashLog.note("update.log", "package update " + e.id + ": " + t);
             }
         }
+        // The catalog may have been the kept one: these are what tells whether the portal answers now.
+        if (asked) StoreActivity.noAnswer = out.isEmpty();
         return out;
     }
 

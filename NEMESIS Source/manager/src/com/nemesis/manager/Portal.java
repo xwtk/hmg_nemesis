@@ -153,7 +153,12 @@ final class Portal {
 
     /** The one gate for all of Manager's traffic: Wi-Fi or a hotspot, or Use built-in modem for network services. */
     private static void checkNetwork(Context c) throws IOException {
-        if (useTelematics(c)) return;
+        if (!connected(c)) throw new IOException("blocked by network policy");
+    }
+
+    /** There is a connection this traffic may use. The modem does not say, so with it allowed this is true. */
+    static boolean connected(Context c) {
+        if (useTelematics(c)) return true;
         int type = -1;
         try {
             NetworkInfo n = ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE))
@@ -169,7 +174,7 @@ final class Portal {
             lastNetwork = seen;
             CrashLog.note("network.log", seen);
         }
-        if (!ok) throw new IOException("blocked by network policy");
+        return ok;
     }
 
     private static volatile String lastNetwork;

@@ -21,10 +21,10 @@ public class Btn extends TextView {
         return this;
     }
 
-    /** The selected one of several. */
+    /** One of several like a switch: the selected one stands up, the others are pushed in and dimmer. */
     void on(boolean v) {
-        back.on(v);
-        look(v ? MAIN : PLAIN);
+        back.sunk(!v);
+        setTextColor(getResources().getColor(v ? R.color.accent : R.color.sub));
     }
 
     void ends(boolean left, boolean right) {

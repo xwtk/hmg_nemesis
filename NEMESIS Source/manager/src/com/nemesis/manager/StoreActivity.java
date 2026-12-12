@@ -64,9 +64,12 @@ public class StoreActivity extends Page {
     private volatile int loadGen;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
-    /** Loads asking the portal now, and whether the last one that did got no answer. */
+    /** Loads asking the portal now. */
     private int fetches;
-    private boolean offline;
+    /** There is a connection, as of the last poll. */
+    private boolean online;
+    /** The portal gave no answer when it was last asked. */
+    static volatile boolean noAnswer;
     /** A tab shows "Loading…" only until it first has something to say. */
     private boolean usbLoaded;
     private boolean onlineLoaded;
@@ -229,6 +232,7 @@ public class StoreActivity extends Page {
         super.onResume();
         if (rows == null) return;
         StoreIcons.changed = iconIn;
+        online = Portal.connected(this);
         load(false);
     }
 
@@ -244,22 +248,28 @@ public class StoreActivity extends Page {
     void poll() {
         super.poll();
         if (rows == null) return;
+        boolean now = Portal.connected(this);
+        if (now != online) {
+            online = now;
+            if (now) load(false);
+            else show();
+        }
         spin();
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
         Jobs.rows(this, have, under, new ArrayList<Row>());
-        Map<String, Row> now = new HashMap<String, Row>();
+        Map<String, Row> next = new HashMap<String, Row>();
         StringBuilder sig = new StringBuilder();
-        for (String id : Downloads.busy(this)) now.put(id, null);
+        for (String id : Downloads.busy(this)) next.put(id, null);
         for (Row r : under) {
-            now.put(r.key, r);
+            next.put(r.key, r);
             sig.append(r.looks());
         }
-        sig.append(now.keySet());
+        sig.append(next.keySet());
         if (sig.toString().equals(workSig)) return;
-        boolean ended = !now.keySet().containsAll(work.keySet());
-        work = now;
+        boolean ended = !next.keySet().containsAll(work.keySet());
+        work = next;
         workSig = sig.toString();
         if (ended) load(false);
         else show();
@@ -272,7 +282,9 @@ public class StoreActivity extends Page {
         synchronized (FETCH) {
             long age = asked - cachedAt;
             if (cache != null && (force ? age < 0 : age < CACHE_MS)) return cache;
+            noAnswer = true;
             List<StoreList.Entry> got = Portal.catalog(c);
+            noAnswer = false;
             cache = got;
             cachedAt = SystemClock.elapsedRealtime();
             checkedAt = System.currentTimeMillis();
@@ -294,8 +306,9 @@ public class StoreActivity extends Page {
     }
 
     /** Shows what is already known at once. The portal is asked only when there is no
-     *  catalog yet, the cached one is old, or the user presses refresh. */
-    private void load(final boolean force) {
+     *  catalog yet, the cached one is old, it gave no answer last time, or the user presses refresh. */
+    private void load(boolean refresh) {
+        final boolean force = refresh || noAnswer;
         final int gen = ++loadGen;
         busy = true;
         final List<StoreList.Entry> had = cache == null ? null : StoreList.copy(cache);
@@ -316,7 +329,6 @@ public class StoreActivity extends Page {
                         loadStick(gen, firstUsb);
                     }
                 });
-                boolean got = !ask;
                 try {
                     stick.start();
                     List<StoreList.Entry> rows = had;
@@ -329,7 +341,6 @@ public class StoreActivity extends Page {
                     if (ask) {
                         try {
                             rows = StoreList.copy(fetch(StoreActivity.this, force));
-                            got = true;
                             applyUnit(rows);
                             cache = rows;
                             showOnline(gen, rows);
@@ -343,13 +354,11 @@ public class StoreActivity extends Page {
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "store: " + t);
                 } finally {
-                    final boolean ok = got;
                     // Also when a newer load has taken over: that one may not have asked.
                     if (ask) ui(new Runnable() {
                         public void run() {
                             fetches--;
-                            offline = !ok;
-                            spin();
+                            show();
                         }
                     });
                     // Whatever happened above, the animation ends.
@@ -490,7 +499,7 @@ public class StoreActivity extends Page {
 
     private void spin() {
         View icon = findViewById(R.id.refresh_icon);
-        boolean none = offline && fetches == 0;
+        boolean none = offline() && fetches == 0;
         if (none != (icon.getTag() != null)) refreshIcon(none);
         if (none || !busy && fetches == 0 && StoreIcons.pending() == 0) {
             icon.clearAnimation();
@@ -502,6 +511,10 @@ public class StoreActivity extends Page {
             turn.setRepeatCount(Animation.INFINITE);
             icon.startAnimation(turn);
         }
+    }
+
+    private boolean offline() {
+        return !online || noAnswer || onlineLoaded && !onlineOk;
     }
 
     /** The refresh sign, or while the portal cannot be reached one that says so. */
@@ -625,8 +638,11 @@ public class StoreActivity extends Page {
         // Why the tab is empty
         empty(getText(loading ? R.string.store_retrieving : tab == USB
                 ? (!usbOk ? (usbMounted ? R.string.usb_no_packages : R.string.no_usb) : R.string.store_no_match)
-                : !onlineOk ? R.string.store_offline : q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
+                : q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
+        // The first load is still asking: it says so until it knows.
+        if (tab != USB && offline() && (onlineLoaded || !online))
+            out.add(Row.banner(getString(R.string.store_offline), getString(R.string.store_offline_sum)));
         if (tab == FEATURED) featured(out);
         else if (tab == ALL) all(out, ups, q);
         else stick(out, q);
@@ -667,24 +683,9 @@ public class StoreActivity extends Page {
     private void all(List<Row> out, List<StoreList.Entry> ups, String q) {
         List<StoreList.Entry> now = new ArrayList<StoreList.Entry>();
         for (StoreList.Entry e : ups) if (StoreList.matches(e, q) && !work.containsKey(e.id)) now.add(e);
-        if (!now.isEmpty()) {
-            Row head = Row.head(getString(R.string.sec_updates) + " (" + now.size() + ")");
-            final int count = now.size();
-            // It takes every update there is, so not over a search's few.
-            if (count > 1 && q.length() == 0) head.act(getString(R.string.update_all), Btn.MAIN, new Runnable() {
-                public void run() {
-                    startActivity(DialogActivity.updateAllIntent(StoreActivity.this, count));
-                }
-            });
-            out.add(head);
-        }
-        for (StoreList.Entry e : now) {
-            SpannableStringBuilder s = ArrowSpan.join(e.installed, e.version);
-            s.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.accent)), e.installed.length(), s.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (e.changelog.length() > 0) s.append(" · ").append(e.changelog);
-            out.add(act(new Row(Row.ROW, e.id, e.name, s).icon(icon(e)).tap(page(e, usbRoot)), e, false));
-        }
+        // Update All takes every update there is, so it is not over a search's few.
+        if (!now.isEmpty()) out.add(updateHead(this, now.size(), q.length() == 0));
+        for (StoreList.Entry e : now) out.add(updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot)));
         List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort < 2, sort == 1 || sort == 2);
         if (some.isEmpty()) {
             int held = compatible && now.isEmpty() ? StoreList.view(onlineRows, q, true, true, false).size() : 0;
@@ -701,6 +702,29 @@ public class StoreActivity extends Page {
         if (q.length() > 0) out.add(Row.head(getString(R.string.matching).replace("%s", q) + " (" + some.size() + ")"));
         else if (!now.isEmpty()) out.add(Row.head(getString(R.string.all_packages)));
         for (StoreList.Entry e : some) out.add(plain(e));
+    }
+
+    /** Over the updates, here and in My Packages: how many, and from two on one button for them all. */
+    static Row updateHead(final Page p, final int count, boolean all) {
+        Row head = Row.head(p.getString(R.string.sec_updates) + " (" + count + ")");
+        return count < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
+            public void run() {
+                p.startActivity(DialogActivity.updateAllIntent(p, count));
+            }
+        });
+    }
+
+    /** "4.0.0 -> 4.1.0 · what changed", the arrow drawn, and its Update button. */
+    static Row updateRow(final Page p, final StoreList.Entry e, String name, String have) {
+        SpannableStringBuilder s = ArrowSpan.join(have, e.version);
+        s.setSpan(new ForegroundColorSpan(p.getResources().getColor(R.color.accent)), have.length() + 1, s.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (e.changelog.length() > 0) s.append(" · ").append(e.changelog);
+        return new Row(Row.ROW, e.id, name, s).act(p.getString(R.string.update), Btn.MAIN, new Runnable() {
+            public void run() {
+                install(p, e);
+            }
+        });
     }
 
     /** A row of the whole list: nothing to press on it, only where the package stands. */
@@ -762,7 +786,7 @@ public class StoreActivity extends Page {
         String t = getString(newer ? R.string.update : R.string.install);
         return r.act(big && !newer ? Glyph.text(this, Glyph.GET, 22, t) : t, big || newer ? Btn.MAIN : Btn.PLAIN, new Runnable() {
             public void run() {
-                install(e);
+                install(StoreActivity.this, e);
             }
         });
     }
@@ -785,13 +809,13 @@ public class StoreActivity extends Page {
         return icon;
     }
 
-    private boolean asking;
+    private static volatile boolean asking;
 
     /** The question before an install. A catalog row has no address until its descriptor is read. */
-    private void install(final StoreList.Entry row) {
+    static void install(final Page p, final StoreList.Entry row) {
         if (asking) return;
         if (row.localZip.length() > 0) {
-            startActivity(PackageActivity.installIntent(this, row));
+            p.startActivity(PackageActivity.installIntent(p, row));
             return;
         }
         asking = true;
@@ -800,17 +824,17 @@ public class StoreActivity extends Page {
             public void run() {
                 boolean got = false;
                 try {
-                    resolveOnline(StoreActivity.this, e);
+                    resolveOnline(p, e);
                     got = true;
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
                 }
+                asking = false;
                 final boolean ok = got;
-                ui(new Runnable() {
+                p.ui(new Runnable() {
                     public void run() {
-                        asking = false;
-                        if (ok) startActivity(PackageActivity.installIntent(StoreActivity.this, e));
-                        else Ui.toast(StoreActivity.this, R.string.details_failed_sum);
+                        if (ok) p.startActivity(PackageActivity.installIntent(p, e));
+                        else Ui.toast(p, R.string.details_failed_sum);
                     }
                 });
             }

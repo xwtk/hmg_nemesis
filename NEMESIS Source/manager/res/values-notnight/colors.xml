@@ -12,6 +12,8 @@
     <color name="section">#ff4b6167</color>
     <color name="risk">#ffc93a2f</color>
     <color name="warn">#ff9a6200</color>
+    <color name="warn_ground">#1f9a6200</color>
+    <color name="good">#ff1d7f45</color>
     <color name="mark">#ff4f5e63</color>
     <color name="track">#ffd0d9dc</color>
     <color name="glow">#2900849f</color>
@@ -23,6 +25,9 @@
     <color name="btn_bottom">#ffe4e9eb</color>
     <color name="btn_edge">#ffb3c0c5</color>
     <color name="btn_light">#e6ffffff</color>
+    <color name="sunk_top">#ffd0d8db</color>
+    <color name="sunk_bottom">#ffdde3e6</color>
+    <color name="sunk_shade">#0d000000</color>
     <color name="close_top">#ffffffff</color>
     <color name="close_bottom">#ffd5dcdf</color>
     <color name="close_edge">#ffb3c0c5</color>

@@ -43,6 +43,8 @@ final class Row {
     Boolean box, radio;
     /** A sign on the right: more to open, or a warning. */
     boolean more, warn;
+    /** On a ground of the warning's colour. */
+    boolean banner;
     Runnable tap;
     /** At most one with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
@@ -66,6 +68,14 @@ final class Row {
     static Row tall(CharSequence title, CharSequence summary) {
         Row r = new Row(ROW, "", title, summary);
         r.tall = true;
+        return r;
+    }
+
+    /** What is wrong with the whole page, over its list. */
+    static Row banner(CharSequence title, CharSequence summary) {
+        Row r = tall(title, summary);
+        r.banner = r.warn = true;
+        r.titleColor = R.color.warn;
         return r;
     }
 
@@ -111,7 +121,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(more).append(warn)
+                .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(more).append(warn).append(banner)
                 .append(tap == null).append(titleColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         return sb.append('\n').toString();
