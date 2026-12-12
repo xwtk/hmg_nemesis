@@ -287,13 +287,19 @@ final class Learn {
         return n + Names.sig(s.substring(name.length()), cmap);
     }
 
-    int round() {
-        reverse();
-        rm = new HashSet<String>();
+    /** target members already taken: "tclass\0name+sig" of every mapped member */
+    private Set<String> claims() {
+        Set<String> s = new HashSet<String>();
         for (Map.Entry<String, String> e : mmap.entrySet()) {
             String[] cs = e.getKey().split("\0", -1);
-            rm.add(mk(Names.get(cmap, cs[0]), tkey(cs[1], e.getValue())));
+            s.add(mk(Names.get(cmap, cs[0]), tkey(cs[1], e.getValue())));
         }
+        return s;
+    }
+
+    int round() {
+        reverse();
+        rm = claims();
         int gained = 0;
         for (Map.Entry<String, String> ce : new ArrayList<Map.Entry<String, String>>(copy(cmap).entrySet())) {
             String ca = ce.getKey(), ct = ce.getValue();
@@ -457,6 +463,64 @@ final class Learn {
             if (bySimilarity() == 0)
                 return;
         }
+    }
+
+    /**
+     * Name hints a package ships (overrides/<app>/*.names, saveNames' format) for pairs Learn cannot find, such
+     * as a member renamed on one build whose body changed too. Called after run(). overrides/<app> goes to every
+     * build, so a hint only fills a gap: a class hint needs its ref class unpaired and its target class free; a
+     * member hint needs the member unpaired, its own name+sig missing from the paired target class (the port would
+     * say "method missing in target"), and the hinted target member present and free. Hinted pairs are not
+     * unified, since their bodies may differ; run() again spreads names through exact pairs. Returns how many were
+     * applied and adds each other hint, with why, to skipped.
+     */
+    int hints(Map<String, String> cls, Map<String, String> mem, List<String> skipped) {
+        int n = 0;
+        Set<String> tcls = new HashSet<String>(cmap.values());
+        for (Map.Entry<String, String> e : cls.entrySet()) {
+            String a = e.getKey(), t = e.getValue();
+            String why = !A.containsKey(a) ? "no such ref class"
+                    : !T.containsKey(t) ? "no such target class"
+                    : cmap.containsKey(a) ? "already paired with " + cmap.get(a)
+                    : tcls.contains(t) ? "target already paired" : null;
+            if (why != null) {
+                skipped.add("C " + a + " " + t + ": " + why);
+                continue;
+            }
+            cmap.put(a, t);
+            tcls.add(t);
+            n++;
+        }
+        Set<String> claimed = claims();
+        for (Map.Entry<String, String> e : mem.entrySet()) {
+            String key = e.getKey(), t = e.getValue();
+            int i = key.indexOf("->");
+            String c = i < 0 ? "" : key.substring(0, i), k = i < 0 ? "" : key.substring(i + 2);
+            Smali.Cls ac = A.get(c);
+            String tc = cmap.get(c), why = null, tk = null;
+            Smali.Cls tcl = tc == null ? null : T.get(tc);
+            if (ac == null || !ac.members().containsKey(k))
+                why = "no such ref member";
+            else if (mmap.containsKey(mk(c, k)))
+                why = "already paired with " + mmap.get(mk(c, k));
+            else if (tcl == null)
+                why = "ref class not paired";
+            else if (tcl.members().containsKey(tkey(k, Smali.name0(k))))
+                why = "the target has " + Smali.name0(k) + " itself";
+            else if (!tcl.members().containsKey(tk = tkey(k, t)))
+                why = "no such target member";
+            else if (claimed.contains(mk(tc, tk)))
+                why = "target already paired";
+            if (why != null) {
+                skipped.add("M " + key + " " + t + ": " + why);
+                continue;
+            }
+            mmap.put(mk(c, k), t);
+            done.add(mk(c, k));
+            claimed.add(mk(tc, tk));
+            n++;
+        }
+        return n;
     }
 
     /** learn(): {"cls": {...}, "mem": {...}} with sorted keys, as names.json is written */
