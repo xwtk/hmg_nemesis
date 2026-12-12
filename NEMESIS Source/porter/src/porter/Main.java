@@ -78,7 +78,9 @@ public final class Main {
             Map<String, Smali.Cls> P = Smali.loadTree(new File(u, "ref/patched/" + app + "_smali"));
             File tdir = new File(u, "tgt/" + tag + "/smali/" + app);
             Learn m = new Learn(A, Smali.loadTree(tdir));
-            m.run();
+            Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+            readHints(new File(u, "overrides/" + app), hc, hm);
+            learn(m, hc, hm);
             Py.writeText(new File(out, app + ".names.json"), Py.json(m.names(), 0));
             Map<String, String> res = resMap(new File(u, "tgt/ev6_usa/system/app/" + app + ".apk"),
                     new File(u, "tgt/" + tag + "/system/app/" + app + ".apk"));
@@ -134,14 +136,18 @@ public final class Main {
     /**
      * PORTER_CACHE=<dir>: Learn's answer for one (ref text, target text) pair. Keyed by content, so
      * packages with the same ref smali share it; entries are only deleted by LivePatch's cache trim.
+     * hints: readHints()' text, so a package's hints are part of the key.
      */
-    static File cacheFile(final String app, Map<String, String> ref, Map<String, String> tgt) throws IOException {
+    static File cacheFile(final String app, Map<String, String> ref, Map<String, String> tgt, String hints)
+            throws IOException {
         final String dir = System.getenv("PORTER_CACHE");
         if (dir == null)
             return null;
         try {
             java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-1");
             d.update("learn2".getBytes("UTF-8")); // bump when Learn's answer can change
+            if (!hints.isEmpty()) // without hints the key stays what it was, so units keep their cached names
+                d.update(("hints\0" + hints).getBytes("UTF-8"));
             List<Map<String, String>> sides = new ArrayList<Map<String, String>>();
             sides.add(new java.util.TreeMap<String, String>(ref)); // zip order must not change the key
             sides.add(new java.util.TreeMap<String, String>(tgt));
@@ -191,6 +197,47 @@ public final class Main {
         File tmp = new File(f.getPath() + ".tmp");
         Py.writeBytes(tmp, b.toString().getBytes("UTF-8"));
         tmp.renameTo(f);
+    }
+
+    /**
+     * overrides/<app>/*.names: name hints the package ships, in saveNames' format (C/M lines; END, blank and other
+     * lines are ignored, since people write these). Returns the files' text for cacheFile(), "" if none.
+     */
+    static String readHints(File dir, Map<String, String> cls, Map<String, String> mem) throws IOException {
+        String[] names = dir.list();
+        if (names == null)
+            return "";
+        java.util.Arrays.sort(names); // the cache key must not depend on listing order
+        StringBuilder raw = new StringBuilder();
+        for (String n : names) {
+            if (!n.endsWith(".names"))
+                continue;
+            String t = Py.readText(new File(dir, n));
+            raw.append(n).append('\0').append(t).append('\0');
+            for (String l : t.split("\n")) { // readText already made CRLF \n
+                String[] x = l.split("\t", 3);
+                if (x.length == 3 && x[0].equals("C"))
+                    cls.put(x[1], x[2]);
+                else if (x.length == 3 && x[0].equals("M"))
+                    mem.put(x[1], x[2]);
+            }
+        }
+        return raw.toString();
+    }
+
+    /** Learn, then the package's name hints where it left a gap, then Learn again to build on them; returns the hints not applied */
+    static List<String> learn(Learn m, Map<String, String> hc, Map<String, String> hm) {
+        m.run();
+        List<String> skipped = new ArrayList<String>();
+        if (hc.isEmpty() && hm.isEmpty())
+            return skipped;
+        int n = m.hints(hc, hm, skipped);
+        System.out.println("  name hints: " + n + " applied, " + skipped.size() + " not");
+        for (String s : skipped)
+            System.out.println("    hint not applied: " + s);
+        if (n > 0)
+            m.run();
+        return skipped;
     }
 
     /** baksmali's "# <double>" note on const lines comes out differently on Dalvik than on the JDK */
@@ -256,7 +303,8 @@ public final class Main {
                         + "] tgt[" + y.substring(Math.max(0, i - 40), Math.min(y.length(), i + 40)) + "]").replace("\n", "\\n");
             }
         System.out.println("  identical " + same.size() + "/" + stock.size() + (firstDiff == null ? "" : ", first differs: " + firstDiff));
-        File cache = cacheFile(app, stock, tgt);
+        Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+        File cache = cacheFile(app, stock, tgt, readHints(new File(pk, "overrides/" + app), hc, hm));
         stock = patched = null; // the unit's heap: drop the texts and Learn's caches before port
         long tp = System.currentTimeMillis();
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
@@ -266,7 +314,7 @@ public final class Main {
             Learn m = new Learn(A, fp ? Fp.learnTree(tgt) : Smali.fromTexts(tgt));
             if (System.getenv("PORTER_SEED") != null) // shortcut: not exact (neev_can_v14 PhoneProjection differs), off until proven
                 m.seed(same);
-            m.run();
+            learn(m, hc, hm);
             cls = m.clsMap();
             mem = m.memMap();
             m = null;
@@ -474,7 +522,8 @@ public final class Main {
         }
         Map<String, String> res = refRes(pk, app, apk);
         Map<String, Smali.Cls> P = Smali.fromTexts(patched);
-        File cache = cacheFile(app, stock, S);
+        Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+        File cache = cacheFile(app, stock, S, readHints(new File(pk, "overrides/" + app), hc, hm));
         stock = null;
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
         String how;
@@ -489,7 +538,7 @@ public final class Main {
             how = "learned";
             phase("matching names", 42.5, 42.5); // Learn has no ticks: the bar holds here
             Learn m = new Learn(A, fp ? Fp.learnTree(S) : Smali.fromTexts(S));
-            m.run();
+            learn(m, hc, hm);
             cls = m.clsMap();
             mem = m.memMap();
             m = null;

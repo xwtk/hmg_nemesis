@@ -154,6 +154,7 @@ A dex patch is ported onto the app as it is on that unit, so one package can wor
   ref/<app>.res            resource ids of that stock apk, one "type/name 0x7f..." per line
   patched/<app>/...smali   only the classes the patch changes or adds
   overrides/<app>/*.smali  per-method bodies for builds the automatic match cannot handle
+  overrides/<app>/*.names  name hints for members the automatic match cannot pair (see "Builds the pack was not made on")
 ```
 
 The pack is built on a computer with `porter pack`. Porter is the same dex engine NEMESIS runs on the unit, and its source is in `NEMESIS Source/porter/`. It needs a JDK, `d8`, and the Debian `smali`, `baksmali`, `antlr3` and `stringtemplate` jars in `/usr/share/java` (set `JAVA_LIBS` to use another folder). Build it once from `NEMESIS Source/`, then run it through `tools/porter.sh`:
@@ -205,6 +206,16 @@ A pack is written against one build. On another build, the port can stop for the
 | `<method>: target body differs from stock (no override <hash>.smali)` | The method the patch edits has another body on this build. | `<hash>.smali`: the whole method as the patch should leave it on this build, written in the pack's names. |
 | `<member> differs` | A member the patch's own lines reference has another body on this build. | Read the member on this build. If it means the same for the patch: an override of the method that references it, or, when the reference is in code the package adds (a new class, method or field), `<key>.ref`. The porter writes whichever fits as a template. |
 | `<member> missing (an override references it)` | An override refers to a member this build does not have. | Fix the override. |
+| `<method>: method missing in target` | The porter could not find the method on this build. Usually it was renamed and its body changed too, so neither the name nor the body matches. | A line in a `.names` file (below) that names it on this build. Install again: the report then names what else is needed, such as an override. |
+
+Name hints (1.17.4): any file ending in `.names` in the package's `overrides/<app>/`, one pair per line, separated by tabs, in the pack's names on the left:
+
+```text
+M	Lcom/example/HfDeviceBTCMService;->ar(Ljava/lang/String;)Z	ap
+C	Lcom/example/Iap2Service$1;	Lcom/example/b;
+```
+
+`M` names a method or field on this build (the new name only; its signature follows from the classes), and `C` names a class. Other lines are ignored. `overrides/<app>/` goes to every build, so a hint is used only where the porter left a gap. It is skipped when the porter already paired that member or class, when this build still has the member under its own name and signature, or when the named target does not exist or is already taken. The log lists each hint that was not used, with the reason, so one file can hold hints for several builds. A hint cannot change a signature: a method whose parameter types changed still needs another fix.
 
 From 1.17.3:
 
