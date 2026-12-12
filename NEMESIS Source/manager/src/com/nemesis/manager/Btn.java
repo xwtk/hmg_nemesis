@@ -23,7 +23,7 @@ public class Btn extends TextView {
 
     /** One of several like a switch: the selected one stands up, the others are pushed in and dimmer. */
     void on(boolean v) {
-        back.sunk(!v);
+        back.key(v);
         setTextColor(getResources().getColor(v ? R.color.accent : R.color.sub));
     }
 

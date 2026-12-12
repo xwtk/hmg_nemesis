@@ -49,6 +49,7 @@
     <string name="installed_tag">Installed</string>
     <string name="wifi">Wi-Fi</string>
     <string name="version_line">Version %s</string>
+    <string name="version_in">Installed %s</string>
     <string name="loading_details">Loading…</string>
     <string name="details_failed">Couldn\'t load the details</string>
     <string name="retry">Retry</string>
@@ -252,7 +253,6 @@
         <item quantity="other">%d services</item>
     </plurals>
     <!-- A package's page -->
-    <string name="update_to">Update to %s</string>
     <string name="in_store">In the Store: %s</string>
     <string name="on_stick">On the USB drive: %s</string>
     <string name="not_for_unit">Not for this head unit</string>
@@ -263,16 +263,19 @@
     <string name="community">Community package</string>
     <string name="about">About</string>
     <string name="whats_new">What\'s new</string>
+    <string name="whats_new_in">What\'s new in %s</string>
     <string name="published">Published</string>
+    <string name="size">Size</string>
+    <string name="package_id">Package ID</string>
+    <string name="fits">Compatible</string>
+    <string name="fit_unsure">Unconfirmed</string>
     <string name="needs">Requires</string>
     <string name="conflicts">Conflicts with</string>
     <string name="spec_newer">%s or newer</string>
     <string name="spec_older">%s or older</string>
     <string name="spec_range">%1$s to %2$s</string>
-    <string name="service">Service</string>
     <string name="log">Log</string>
-    <string name="log_empty">Empty</string>
-    <string name="log_last">Last written %s</string>
+    <string name="view_log">View Log</string>
     <!-- Services and logs -->
     <string name="running">Running</string>
     <string name="stopped">Stopped</string>

@@ -28,6 +28,10 @@
     <color name="sunk_top">#ffd0d8db</color>
     <color name="sunk_bottom">#ffdde3e6</color>
     <color name="sunk_shade">#0d000000</color>
+    <color name="key_top">#ffffffff</color>
+    <color name="key_mid">#fffcfdfd</color>
+    <color name="key_low">#ffe4eaec</color>
+    <color name="key_foot">#ffb9c5ca</color>
     <color name="close_top">#ffffffff</color>
     <color name="close_bottom">#ffd5dcdf</color>
     <color name="close_edge">#ffb3c0c5</color>

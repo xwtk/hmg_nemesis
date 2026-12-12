@@ -38,6 +38,7 @@ final class Icons {
         Context c = v.getContext();
         Drawable d = null;
         Bitmap b = null;
+        boolean plate = true;
         if (path != null && path.startsWith(URL)) {
             String url = path.substring(URL.length());
             File f = StoreIcons.file(c, url);
@@ -55,6 +56,7 @@ final class Icons {
             }
         } else if (path != null && path.startsWith(RES)) {
             b = ((BitmapDrawable) c.getResources().getDrawable(Integer.parseInt(path.substring(RES.length())))).getBitmap();
+            plate = false;
             // Made for the old home screen: without their wide margin they are as big as the other icons.
             int in = b.getWidth() / 10;
             d = new BitmapDrawable(c.getResources(), Bitmap.createBitmap(b, in, in, b.getWidth() - 2 * in, b.getHeight() - 2 * in));
@@ -66,7 +68,6 @@ final class Icons {
             }
         }
         int size = v.getLayoutParams().width, pad = 0;
-        boolean plate = true;
         if (d == null) {
             pad = size * 24 / 100;
             // At the size it is shown: scaled up it would be soft.
@@ -74,7 +75,7 @@ final class Icons {
             d = new Glyph(c, Glyph.APP, dp, c.getResources().getColor(R.color.sub), 1.8f);
         } else if (b != null && fills(b)) {
             plate = false;
-        } else {
+        } else if (plate) {
             pad = size * 3 / 100;
         }
         v.setBackgroundDrawable(plate ? Look.plate(c) : null);

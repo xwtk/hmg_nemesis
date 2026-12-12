@@ -41,6 +41,8 @@ final class Row {
     int pct = -2;
     /** A checkbox on the right, or the round mark of one choice of many on the left; null for none. */
     Boolean box, radio;
+    /** A pull area of the drawer to show in a picture of the screen, as edge/area; null for none. */
+    String area;
     /** A sign on the right: more to open, or a warning. */
     boolean more, warn;
     /** On a ground of the warning's colour. */
@@ -121,7 +123,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(more).append(warn).append(banner)
+                .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(area).append(more).append(warn).append(banner)
                 .append(tap == null).append(titleColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         return sb.append('\n').toString();

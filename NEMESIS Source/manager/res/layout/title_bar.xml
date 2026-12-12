@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Every page's title bar: the name over the sections, then the page's title, what the page puts
-     beside it (title_bar_tools), and close. -->
+     beside it, and close. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/title_bar"
     android:orientation="horizontal"
@@ -45,6 +45,12 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1" />
+    <!-- A package's page: to its log -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_log"
+        style="@style/Btn.Small"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
     <ImageView
         android:id="@+id/btn_close"
         android:contentDescription="@string/close"

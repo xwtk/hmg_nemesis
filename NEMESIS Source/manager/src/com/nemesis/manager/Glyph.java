@@ -176,6 +176,7 @@ final class Glyph extends Drawable {
     }
 
     private static final class Disc extends ReplacementSpan {
+        private static final int SIZE = 22;
         private final String text;
         private final float dp;
 
@@ -187,22 +188,15 @@ final class Glyph extends Drawable {
         @Override
         public int getSize(Paint p, CharSequence t, int start, int end, Paint.FontMetricsInt fm) {
             if (fm != null) p.getFontMetricsInt(fm);
-            return Math.round(30 * dp);
+            return Math.round((8 + Badge.width(text, SIZE)) * dp);
         }
 
         @Override
         public void draw(Canvas c, CharSequence t, int start, int end, float x, int top, int y, int bottom, Paint p) {
-            Paint on = new Paint(Paint.ANTI_ALIAS_FLAG);
-            Paint.FontMetrics fm = p.getFontMetrics();
-            float cx = x + 19 * dp, cy = y + (fm.ascent + fm.descent) / 2;
-            on.setColor(0xFFE2463A);
-            c.drawCircle(cx, cy, 11 * dp, on);
-            on.setColor(0xFFFFFFFF);
-            on.setTextSize(14 * dp);
-            on.setTextAlign(Paint.Align.CENTER);
-            on.setTypeface(Typeface.create(p.getTypeface(), Typeface.BOLD));
-            fm = on.getFontMetrics();
-            c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2, on);
+            // Level with the capitals beside it
+            Rect cap = new Rect();
+            p.getTextBounds("H", 0, 1, cap);
+            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, dp, Badge.UPDATE);
         }
     }
 

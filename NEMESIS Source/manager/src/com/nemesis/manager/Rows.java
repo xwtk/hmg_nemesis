@@ -151,6 +151,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
         mark(v, R.id.row_box, r.box);
         mark(v, R.id.row_radio, r.radio);
+        AreaPic pic = (AreaPic) v.findViewById(R.id.row_area);
+        pic.setVisibility(r.area == null ? View.GONE : View.VISIBLE);
+        if (r.area != null) pic.show(r.area, r.radio != null && r.radio);
         ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
         sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
         if (r.more || r.warn) {

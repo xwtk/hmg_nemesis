@@ -9,6 +9,8 @@
     <dimen name="tab_pad">18dp</dimen>
     <dimen name="card_w">299dp</dimen>
     <dimen name="card_icon">108dp</dimen>
+    <dimen name="fact_gap">40dp</dimen>
+    <dimen name="fact_text">18sp</dimen>
     <dimen name="pick_pad">22dp</dimen>
     <dimen name="pick_margin">20dp</dimen>
     <dimen name="pick_icon">84dp</dimen>

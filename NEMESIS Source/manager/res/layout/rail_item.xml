@@ -16,8 +16,9 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1" />
-    <TextView
+    <com.nemesis.manager.Badge
         android:id="@+id/rail_badge"
-        style="@style/Badge"
-        android:visibility="gone" />
+        android:visibility="gone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 </LinearLayout>

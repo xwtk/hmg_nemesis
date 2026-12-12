@@ -23,22 +23,24 @@ final class ArrowSpan extends ReplacementSpan {
     @Override
     public int getSize(Paint p, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
         if (fm != null) p.getFontMetricsInt(fm);
-        return Math.round(p.getTextSize() * 1.6f);
+        return Math.round(p.getTextSize() * 1.4f);
     }
 
     @Override
     public void draw(Canvas c, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint p) {
         float em = p.getTextSize();
         p.getTextBounds("0", 0, 1, digit);
-        float cy = y + (digit.top + digit.bottom) / 2f;
-        float x0 = x + em * 0.42f, x1 = x + em * 1.18f, h = em * 0.29f;
+        // On whole pixels, and as many of them above the line as below it: else one half of the head is
+        // drawn softer than the other and looks squashed.
+        int pen = Math.max(2, Math.round(em * 0.14f)), h = Math.round(em * 0.2f), x1 = Math.round(x + em * 0.98f);
+        float cy = y + Math.round(digit.exactCenterY() - pen / 2f) + pen / 2f, x0 = x + em * 0.42f;
         Paint.Style style = p.getStyle();
         float width = p.getStrokeWidth();
         Paint.Cap cap = p.getStrokeCap();
         Paint.Join join = p.getStrokeJoin();
         boolean aa = p.isAntiAlias();
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1.5f, em * 0.105f));
+        p.setStrokeWidth(pen);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setAntiAlias(true);

@@ -31,8 +31,11 @@ public class ChoiceActivity extends Page {
         if (AREA.equals(what)) {
             out.add(Row.note(getString(R.string.drawer_area_note)));
             for (String e : DrawerConfig.EDGES)
-                for (String a : DrawerConfig.AREAS)
-                    out.add(choice(DrawerActivity.areaLabel(this, e, a), e + "/" + a, c.edge + "/" + c.area));
+                for (String a : DrawerConfig.AREAS) {
+                    Row r = choice(DrawerActivity.areaLabel(this, e, a), e + "/" + a, c.edge + "/" + c.area);
+                    r.area = r.key;
+                    out.add(r);
+                }
         } else if (CLOSE.equals(what)) {
             out.add(Row.note(getString(R.string.drawer_close_note)));
             for (int s : DrawerConfig.CLOSES)

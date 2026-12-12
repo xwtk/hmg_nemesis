@@ -91,7 +91,7 @@ Every page has the sections down its left side: **My Packages**, **Store**, **Se
 | Settings | Trigger button, Auto-launch, Shortcut drawer, Use built-in modem for network services, Disable OTA system updates, Check for updates, Restart, Wipe NEMESIS |
 | Tools | Engineering menu, Dealership menu, Wi-Fi settings, USB ADB, Wireless ADB, the other apps on the head unit |
 
-Close is on the title bar and leaves Manager from any page. A package's page has Launch and Uninstall, its update, services and logs, what it requires and conflicts with, and when it was installed. Launch shows a message only if it fails.
+Close is on the title bar and leaves Manager from any page. A package's page has Update, Launch, Uninstall and View Log, which opens Logs at that package's log. It says which version is installed, how the package fits the head unit, what it requires and conflicts with, and at the foot when it was published and installed, its size, its id and where it comes from. Launch shows a message only if it fails.
 
 ### 3.1 Store
 
@@ -109,7 +109,7 @@ Dependencies do not count here. They are checked when you install, and Manager o
 
 **Update All** asks once, then updates every package that can be updated, with whatever those need, and names the ones it leaves out. Manager checks for package updates once a day, and when the Store opens from a USB drive that has a package list, and offers a popup when it finds some. A download can be cancelled from its row in My Packages or from the package's page.
 
-Featured and All read the catalog from xwtk.Portal. If the portal cannot be reached, a banner over both lists says so and what to turn on, the refresh button shows a no-connection sign, and the Store opens on the USB tab if a stick with packages is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
+Featured and All read the catalog from xwtk.Portal. If the portal cannot be reached, both show only a banner that says so and what to turn on, the Store has no number beside it, the refresh button shows a no-connection sign, and the Store opens on the USB tab if a stick with packages is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
 
 ### 3.2 Checking for updates
 

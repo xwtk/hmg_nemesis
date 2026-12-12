@@ -48,16 +48,18 @@ final class Look {
     }
 
     /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or the same
-     *  one sunk in: darker, in the shadow of its top edge, and lit along its foot. */
+     *  one sunk in: darker, in the shadow of its top edge, and lit along its foot. Or the one of
+     *  a switch that stands up: rounded off toward its foot, which is in shade. */
     static final class Bevel extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path outer = new Path(), inner = new Path();
         private final RectF r = new RectF();
         private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade;
+        private final int[] keyFill;
         private final float dp, radius;
         private float edgeW;
-        private Shader fill, sunkFill;
-        private boolean left = true, right = true, sunk, pressed;
+        private Shader fill, sunkFill, keyShade;
+        private boolean left = true, right = true, sunk, key, pressed;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -69,6 +71,8 @@ final class Look {
             sunkTop = res.getColor(R.color.sunk_top);
             sunkBottom = res.getColor(R.color.sunk_bottom);
             shade = res.getColor(R.color.sunk_shade);
+            keyFill = new int[] {res.getColor(R.color.key_top), res.getColor(R.color.key_mid), res.getColor(R.color.key_low),
+                    res.getColor(R.color.key_foot)};
             dp = res.getDisplayMetrics().density;
             radius = radiusDp < 0 ? radiusDp / 100 : radiusDp * dp;
             edgeW = dp;
@@ -82,9 +86,11 @@ final class Look {
             return this;
         }
 
-        void sunk(boolean v) {
-            if (sunk == v) return;
-            sunk = v;
+        /** One of a switch: the key, or the ground beside it. */
+        void key(boolean v) {
+            if (key == v && sunk == !v) return;
+            key = v;
+            sunk = !v;
             invalidateSelf();
         }
 
@@ -94,6 +100,7 @@ final class Look {
             shape(inner, b, edgeW);
             fill = new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
             sunkFill = new LinearGradient(0, b.top, 0, b.bottom, sunkTop, sunkBottom, Shader.TileMode.CLAMP);
+            keyShade = new LinearGradient(0, b.top, 0, b.bottom, keyFill, new float[] {0, 0.5f, 0.8f, 1}, Shader.TileMode.CLAMP);
         }
 
         private void shape(Path path, Rect b, float in) {
@@ -115,7 +122,7 @@ final class Look {
                 c.drawPath(outer, p);
             }
             p.setColor(0xFF000000);
-            p.setShader(sunk ? sunkFill : fill);
+            p.setShader(sunk ? sunkFill : key ? keyShade : fill);
             c.drawPath(inner, p);
             p.setShader(null);
             if (sunk) {

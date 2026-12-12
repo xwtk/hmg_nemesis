@@ -66,8 +66,6 @@ public class StoreActivity extends Page {
     private boolean busy;
     /** Loads asking the portal now. */
     private int fetches;
-    /** There is a connection, as of the last poll. */
-    private boolean online;
     /** The portal gave no answer when it was last asked. */
     static volatile boolean noAnswer;
     /** A tab shows "Loading…" only until it first has something to say. */
@@ -201,6 +199,7 @@ public class StoreActivity extends Page {
             usbLaunchCheck = true;
         } else if (OPEN_ALL.equals(i.getStringExtra("open"))) {
             tab = ALL;
+            firstLoad = true;
         }
     }
 
@@ -232,7 +231,6 @@ public class StoreActivity extends Page {
         super.onResume();
         if (rows == null) return;
         StoreIcons.changed = iconIn;
-        online = Portal.connected(this);
         load(false);
     }
 
@@ -243,17 +241,18 @@ public class StoreActivity extends Page {
         super.onDestroy();
     }
 
+    @Override
+    void connection() {
+        if (rows == null) return;
+        if (online) load(false);
+        else show();
+    }
+
     /** An install that came or went changes its row; one that ended, what is installed. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
-        boolean now = Portal.connected(this);
-        if (now != online) {
-            online = now;
-            if (now) load(false);
-            else show();
-        }
         spin();
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
@@ -282,8 +281,13 @@ public class StoreActivity extends Page {
         synchronized (FETCH) {
             long age = asked - cachedAt;
             if (cache != null && (force ? age < 0 : age < CACHE_MS)) return cache;
-            noAnswer = true;
-            List<StoreList.Entry> got = Portal.catalog(c);
+            List<StoreList.Entry> got;
+            try {
+                got = Portal.catalog(c);
+            } catch (Exception e) {
+                noAnswer = true;
+                throw e;
+            }
             noAnswer = false;
             cache = got;
             cachedAt = SystemClock.elapsedRealtime();
@@ -482,7 +486,7 @@ public class StoreActivity extends Page {
     private void loaded() {
         busy = false;
         // Out of reach of the portal, but with a stick: its packages
-        if (firstLoad && tab != USB && !onlineOk && usbOk) tab = USB;
+        if (firstLoad && tab != USB && offline() && usbOk) tab = USB;
         firstLoad = false;
         List<StoreList.Entry> ups = updates();
         PkgUpdates.saw(ups);
@@ -493,7 +497,7 @@ public class StoreActivity extends Page {
 
     private List<StoreList.Entry> updates() {
         List<StoreList.Entry> both = new ArrayList<StoreList.Entry>(usbRows);
-        both.addAll(onlineRows);
+        if (!offline()) both.addAll(onlineRows);
         return StoreList.updates(both);
     }
 
@@ -633,27 +637,27 @@ public class StoreActivity extends Page {
         String q = ((EditText) findViewById(R.id.search)).getText().toString().trim();
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
-        tabs(ups.size());
+        // Out of reach, the catalog's two tabs say only that: no list from before.
+        boolean none = offline() && (onlineLoaded || !online);
+        tabs(none ? 0 : ups.size(), none);
         boolean loading = tab == USB ? !usbLoaded : !onlineLoaded;
         // Why the tab is empty
         empty(getText(loading ? R.string.store_retrieving : tab == USB
                 ? (!usbOk ? (usbMounted ? R.string.usb_no_packages : R.string.no_usb) : R.string.store_no_match)
                 : q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
-        // The first load is still asking: it says so until it knows.
-        if (tab != USB && offline() && (onlineLoaded || !online))
-            out.add(Row.banner(getString(R.string.store_offline), getString(R.string.store_offline_sum)));
-        if (tab == FEATURED) featured(out);
-        else if (tab == ALL) all(out, ups, q);
-        else stick(out, q);
+        if (tab == USB) stick(out, q);
+        else if (none) out.add(Row.banner(getString(R.string.store_offline), getString(R.string.store_offline_sum)));
+        else if (tab == FEATURED) featured(out);
+        else all(out, ups, q);
         rows.show(out);
         spin();
     }
 
-    private void tabs(int updates) {
+    private void tabs(int updates, boolean none) {
         for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
         ((Btn) findViewById(R.id.tab_all)).setText(Glyph.badge(this, getString(R.string.tab_all), updates));
-        int bar = tab == ALL && onlineOk ? View.VISIBLE : View.GONE;
+        int bar = tab == ALL && onlineOk && !none ? View.VISIBLE : View.GONE;
         findViewById(R.id.sort_bar).setVisibility(bar);
         findViewById(R.id.sort_line).setVisibility(bar);
         ((Btn) findViewById(R.id.btn_sort)).setText(Glyph.text(this, Glyph.SORT, 22,

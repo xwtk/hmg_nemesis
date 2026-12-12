@@ -49,17 +49,17 @@
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
     </style>
-    <style name="Badge">
+    <!-- Under a package's icon: where it stands -->
+    <style name="Pill">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">26dp</item>
-        <item name="android:minWidth">26dp</item>
-        <item name="android:paddingLeft">6dp</item>
-        <item name="android:paddingRight">6dp</item>
+        <item name="android:layout_height">27dp</item>
+        <item name="android:paddingLeft">11dp</item>
+        <item name="android:paddingRight">11dp</item>
         <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
         <item name="android:includeFontPadding">false</item>
-        <item name="android:textColor">#ffffffff</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
     </style>
     <!-- Whatever scrolls: it fades where there is more to see -->
     <style name="Scroll">

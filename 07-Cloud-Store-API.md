@@ -161,7 +161,7 @@ The zip's own `NEMESIS.data` is what the install trusts. The descriptor only dec
 
 | Situation | Manager does |
 |---|---|
-| Catalog unreachable, bad status, or bad JSON | The cached list stays up, and a manual refresh says it failed. With nothing cached, the Online tab shows why it is empty, and the Store falls to the USB tab if the stick has packages. |
+| Catalog unreachable, bad status, or bad JSON | Featured and All show a banner that says so and no packages, also not those of an earlier answer. The Store opens on the USB tab if the stick has packages. |
 | Descriptor unreachable for one package | It cannot be installed until the request succeeds. Other packages are unaffected. |
 | Icon unreachable | The generic app icon is shown until the next catalog fetch. |
 | Manual update check, no stick and portal unreachable | Popup: "No local NEMESIS update package was found, and there was a problem connecting to xwtk.Portal." |

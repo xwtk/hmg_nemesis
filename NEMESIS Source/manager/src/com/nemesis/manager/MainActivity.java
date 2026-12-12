@@ -29,8 +29,6 @@ public class MainActivity extends Page {
     private long healthAt;
     private boolean healthBusy;
     private static final long HEALTH_MS = 30000;
-    /** There is a connection: without one no update is offered. */
-    private boolean online;
     private final Runnable refront = new Runnable() {
         public void run() {
             // A pause that ended in onResume was our own onNewIntent.
@@ -98,17 +96,8 @@ public class MainActivity extends Page {
         if (rows == null) return;
         jobSig = null;
         healthAt = 0;
-        online = Portal.connected(this);
+        // Once per visit, not per poll
         findUpdates();
-    }
-
-    /** Asks the portal: once per visit and when the connection comes back, not per poll. */
-    private void findUpdates() {
-        new Thread(new Runnable() {
-            public void run() {
-                PkgUpdates.find(MainActivity.this);
-            }
-        }).start();
     }
 
     @Override
@@ -150,9 +139,6 @@ public class MainActivity extends Page {
             jobSig = sig.toString();
             loadInstalled();
         }
-        boolean now = Portal.connected(this);
-        if (now && !online) findUpdates();
-        online = now;
         if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
         rebuild();
     }
@@ -237,6 +223,7 @@ public class MainActivity extends Page {
         List<Row> ups = new ArrayList<Row>();
         for (String[] p : installed) {
             if (!halted.contains(p[0])) loaded++;
+            // Without a connection no update is offered.
             StoreList.Entry up = !online || StoreActivity.noAnswer || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
             if (up != null) ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));

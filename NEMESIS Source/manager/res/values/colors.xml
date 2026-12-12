@@ -32,6 +32,10 @@
     <color name="sunk_top">#ff0b0f10</color>
     <color name="sunk_bottom">#ff13181a</color>
     <color name="sunk_shade">#1f000000</color>
+    <color name="key_top">#ff3b4347</color>
+    <color name="key_mid">#ff31383c</color>
+    <color name="key_low">#ff22282b</color>
+    <color name="key_foot">#ff0f1314</color>
     <color name="close_top">#ff555c60</color>
     <color name="close_bottom">#ff2c3235</color>
     <color name="close_edge">#ff0b0e0f</color>

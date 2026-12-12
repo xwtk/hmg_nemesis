@@ -36,6 +36,8 @@ abstract class Page extends Activity {
     Rows rows;
     ListView list;
     boolean resumed;
+    /** There is a connection, as of the last poll. */
+    boolean online;
     int section;
     /** Opened from its section, not from the sections on the left. */
     private boolean sub;
@@ -121,7 +123,6 @@ abstract class Page extends Activity {
             TextView name = (TextView) v.findViewById(R.id.rail_name);
             name.setText(NAMES[i]);
             if (i == section) name.setTextColor(getResources().getColor(R.color.ink));
-            v.findViewById(R.id.rail_badge).setBackgroundResource(i == STORE ? R.drawable.badge_update : R.drawable.badge_job);
             Look.Glow back = new Look.Glow(this, 0);
             back.on(i == section);
             v.setBackgroundDrawable(back);
@@ -138,15 +139,31 @@ abstract class Page extends Activity {
     private void badge(int section, int n) {
         ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
         if (rail == null) return;
-        TextView t = (TextView) rail.getChildAt(section).findViewById(R.id.rail_badge);
-        t.setText(String.valueOf(n));
-        t.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, section == STORE ? Badge.UPDATE : Badge.JOB);
     }
 
     /** Twice a second while the page shows. */
     void poll() {
+        boolean was = online;
+        online = Portal.connected(this);
+        if (online != was) connection();
         badge(PACKAGES, Jobs.count(this));
-        badge(STORE, PkgUpdates.lastCount);
+        // Nothing to be had while the Store is out of reach
+        badge(STORE, online && !StoreActivity.noAnswer ? PkgUpdates.lastCount : 0);
+    }
+
+    /** The connection came or went. */
+    void connection() {
+        if (online) findUpdates();
+    }
+
+    /** Asks the portal, for the badge and the rows in My Packages. */
+    void findUpdates() {
+        new Thread(new Runnable() {
+            public void run() {
+                PkgUpdates.find(Page.this);
+            }
+        }).start();
     }
 
     void title(CharSequence t) {
@@ -261,6 +278,7 @@ abstract class Page extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        online = Portal.connected(this);
         handler.removeCallbacks(poll);
         if (findViewById(R.id.rail) != null) handler.post(poll);
     }
