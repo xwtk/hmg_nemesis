@@ -2,7 +2,7 @@
 
 **Own your car, to its fullest.**
 
-NEMESIS is a Debugging Execution Interface for Android-based Gen5W (ccNC) head units in Hyundai, Kia and Genesis cars. It installs packages and runs privileged commands, so you can add features the stock system doesn't offer.
+NEMESIS is an enhanced root interface and package manager for Android-based Gen5W (S5W_M) head units in Hyundai, Kia and Genesis cars. It installs packages and runs privileged commands, so you can add features the stock system doesn't offer.
 
 [![Latest release](https://img.shields.io/github/v/release/xwtk/hmg_nemesis?style=for-the-badge&label=Latest%20release&color=FAFAFA&labelColor=555)](https://github.com/xwtk/hmg_nemesis/releases/latest)
 [![Wiki](https://img.shields.io/badge/Documentation-Wiki-FAFAFA?style=for-the-badge&logo=github&logoColor=black)](https://github.com/xwtk/hmg_nemesis/wiki)
@@ -28,7 +28,7 @@ Join the community on Discord; the link is on the [NEMESIS website](https://xwtk
 3. **Add packages.** Browse the [NEMESIS Package Store](https://xwtk.cloud/services/nemesis#package-store), or [submit your own](https://github.com/xwtk/hmg_nemesis/wiki/Submit-a-Package).
 
 > [!TIP]
-> To open NEMESIS once it is installed, press the NAV button three times or swipe down from the top of the screen. Already on NEMESIS 1.16 or later? [Update](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#updating-nemesis) from a USB drive or with **Settings › Check for updates** in NEMESIS Manager.
+> To open NEMESIS once it is installed, press the NAV button three times or swipe down from the top of the screen to open NEMESIS App Drawer. Already on NEMESIS 1.16 or later? [Update](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#updating-nemesis) from a USB drive or with **Settings › Check for updates** in NEMESIS Manager.
 
 ## Documentation
 
