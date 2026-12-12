@@ -2249,7 +2249,7 @@ static long wk_grow(const lp_worker *w) {
 }
 
 /* Room for one more port of a target this size: memory for its porter and what the running ones may still take,
- * /data for its temp files and theirs (about 4x a target, an estimate). */
+ * storage for its temp files and theirs (about 4x a target, an estimate). */
 static int wk_room(long long size, int say) {
     char buf[2048], *p;
     long kb = 0, need = WK_MEM_MB * 1024L;
@@ -2264,7 +2264,7 @@ static int wk_room(long long size, int say) {
     if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
     if ((p = strstr(buf, "\nCached:"))) kb += atol(p + 8);
     if (kb >= need && data_free() >= disk) return 1;
-    if (say) log_msg("livepatch: one port at a time (%ld MB free, %lld MB on /data)", kb / 1024, data_free() / MB);
+    if (say) log_msg("livepatch: one port at a time (%ld MB memory, %lld MB storage free)", kb / 1024, data_free() / MB);
     return 0;
 }
 
