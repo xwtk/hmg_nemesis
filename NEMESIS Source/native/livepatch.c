@@ -1,5 +1,5 @@
 /* LivePatch: patched system files are kept in /data/nemesis/livepatch and bind-mounted over the
- * stock ones. Package syntax and rules: 09-LivePatch.md (repository root). */
+ * stock ones. Package syntax and rules: https://github.com/xwtk/hmg_nemesis/wiki/LivePatch. */
 #include "nemesis.h"
 #include <dirent.h>
 #include <fnmatch.h>
@@ -1470,7 +1470,7 @@ static int dex_step(const char *id, const lp_step *ch, int k, int n, const char 
             if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
             if (is_dir(tpl))
-                fprintf(stderr, "%s: override templates for this build in %s (see 09-LivePatch.md)\n", s->app, tpl);
+                fprintf(stderr, "%s: override templates for this build in %s (see https://github.com/xwtk/hmg_nemesis/wiki/LivePatch)\n", s->app, tpl);
             return -1;
         }
         {
@@ -2243,7 +2243,7 @@ int lp_check(const ini_file *ini, const char *id) {
     return 0;
 }
 
-/* Report-only: a hook that touches a managed target is logged (09-LivePatch.md, 3.7). */
+/* Report-only: a hook that touches a managed target is logged (LivePatch wiki page, 3.7). */
 void lp_hook_watch(const char *hook, int after) {
     static struct { char t[MAX_PATH]; struct stat st; int ok; } hw[LP_MAX];
     static int hn;
