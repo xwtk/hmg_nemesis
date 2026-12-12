@@ -1,12 +1,8 @@
 package com.nemesis.manager;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.AdapterView;
-import android.widget.Button;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -15,63 +11,132 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-public class LogActivity extends Activity {
+/** One log at a time, at its end: NEMESIS's, logcat, or a package service's ("open" names it). */
+public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
+    private static final File DIR = new File("/data/nemesis/logs");
     /** NEMESIS, LOGCAT, or "<pkg>/<svc>" of a per-service log. */
     private String current = NEMESIS;
-    /** Its name as the list shows it, for the clear-log question. */
-    private String currentName = "";
+    /** Package names by id, once read. */
+    private Map<String, String> names = new HashMap<String, String>();
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        Ui.ensureWatchdog();
-        if (!Ui.setLayout(this, R.layout.activity_log)) {
-            Ui.fallbackShell(this, false, true, true);
-        }
-        Ui.bindTitle(this, R.string.logs);
-        Button a = (Button) findViewById(R.id.btn_a);
-        if (a != null) {
-            a.setText(R.string.copy_usb);
-            a.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    new Thread(new Runnable() {
-                        public void run() {
-                            boolean ok = copyAll();
-                            final int msg = ok ? R.string.copied : R.string.copy_fail;
-                            runOnUiThread(new Runnable() {
-                                public void run() {
-                                    Ui.toast(LogActivity.this, msg);
-                                }
-                            });
-                        }
-                    }).start();
-                }
-            });
-        }
-        Button b = (Button) findViewById(R.id.btn_b);
-        if (b != null) {
-            b.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    Intent ask = new Intent(LogActivity.this, DialogActivity.class);
-                    ask.putExtra("nemesis_mode", "confirm_clear_log");
-                    ask.putExtra("nemesis_id", current);
-                    ask.putExtra("nemesis_message", getString(R.string.confirm_clear_log).replace("%s", currentName));
-                    startActivity(ask);
-                }
-            });
-        }
-        currentName = getString(R.string.log_nemesis);
-        bindSources();
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (!open(LOGS, false, getString(R.string.logs), R.layout.log_tools, R.layout.log_body)) return;
+        take(getIntent());
+        if (saved != null) current = saved.getString("current", NEMESIS);
+        boolean small = Ui.narrow(this);
+        findViewById(R.id.btn_copy).setVisibility(small ? View.GONE : View.VISIBLE);
+        findViewById(R.id.btn_clear).setVisibility(small ? View.GONE : View.VISIBLE);
+        Btn menu = (Btn) findViewById(R.id.btn_menu);
+        menu.setVisibility(small ? View.VISIBLE : View.GONE);
+        menu.setText(Glyph.text(this, Glyph.MENU, 24, ""));
+        ((Btn) findViewById(R.id.btn_copy)).setText(Glyph.text(this, Glyph.USB, 22, getString(R.string.copy_usb)));
+        View.OnClickListener tools = new View.OnClickListener() {
+            public void onClick(View v) {
+                if (v.getId() == R.id.btn_source) sources();
+                else if (v.getId() == R.id.btn_copy) copy();
+                else if (v.getId() == R.id.btn_clear) askClear();
+                else Ui.menu(v, new String[] {getString(R.string.copy_usb), getString(R.string.clear_log)}, -1, 240,
+                        new Ui.Pick() {
+                    public void at(int i) {
+                        if (i == 0) copy();
+                        else askClear();
+                    }
+                });
+            }
+        };
+        for (int id : new int[] {R.id.btn_source, R.id.btn_copy, R.id.btn_clear, R.id.btn_menu})
+            findViewById(id).setOnClickListener(tools);
+        new Thread(new Runnable() {
+            public void run() {
+                final Map<String, String> m = new HashMap<String, String>();
+                for (String[] p : PackageActivity.parseList(Cli.run("pkg-list"))) m.put(p[0], p[1]);
+                ui(new Runnable() {
+                    public void run() {
+                        names = m;
+                        name();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void take(Intent i) {
+        String key = i.getStringExtra("open");
+        if (key != null) current = key;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        take(i);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("current", current);
     }
 
     /** Also after the clear-log popup closes. */
     @Override
     protected void onResume() {
         super.onResume();
-        load();
+        if (findViewById(R.id.log_text) != null) load();
+    }
+
+    private void name() {
+        ((Btn) findViewById(R.id.btn_source)).setText(Glyph.after(this, label(current), Glyph.DOWN, 22));
+    }
+
+    private String label(String key) {
+        if (NEMESIS.equals(key)) return getString(R.string.log_nemesis);
+        if (LOGCAT.equals(key)) return getString(R.string.log_logcat);
+        String id = key.substring(0, key.indexOf('/')), name = names.get(id);
+        int n = 0;
+        for (String other : services()) if (other.startsWith(id + "/")) n++;
+        return (name == null ? id : name) + (n > 1 ? ": " + key.substring(id.length() + 1) : "");
+    }
+
+    private void sources() {
+        final List<String> keys = services();
+        keys.add(0, NEMESIS);
+        keys.add(1, LOGCAT);
+        String[] items = new String[keys.size()];
+        for (int i = 0; i < items.length; i++) items[i] = label(keys.get(i));
+        Ui.menu(findViewById(R.id.btn_source), items, keys.indexOf(current), 350, new Ui.Pick() {
+            public void at(int i) {
+                current = keys.get(i);
+                load();
+            }
+        });
+    }
+
+    private void askClear() {
+        startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", "confirm_clear_log")
+                .putExtra("nemesis_id", current).putExtra("nemesis_message",
+                        getString(R.string.confirm_clear_log).replace("%s", label(current))));
+    }
+
+    private void copy() {
+        new Thread(new Runnable() {
+            public void run() {
+                final int msg = copyAll() ? R.string.copied : R.string.copy_fail;
+                ui(new Runnable() {
+                    public void run() {
+                        Ui.toast(LogActivity.this, msg);
+                    }
+                });
+            }
+        }).start();
     }
 
     /** Empties one log: NEMESIS, LOGCAT or "<pkg>/<svc>". Writers append, so a running service keeps logging. */
@@ -82,7 +147,7 @@ public class LogActivity extends Activity {
             script = "for f in /data/nemesis/nemesis.log /data/local/tmp/nemesis/nemesis.log; do"
                     + " [ -f $f ] && : > $f; done; true";
         } else if (key != null && key.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+") && !key.startsWith(".")) {
-            String f = "/data/nemesis/logs/" + key + ".log";
+            String f = DIR + "/" + key + ".log";
             script = "[ -f " + f + " ] && : > " + f;
         } else {
             return false;
@@ -91,6 +156,7 @@ public class LogActivity extends Activity {
     }
 
     private void load() {
+        name();
         final String src = current;
         new Thread(new Runnable() {
             public void run() {
@@ -108,15 +174,14 @@ public class LogActivity extends Activity {
                 } else {
                     dump = Cli.run("log", "service", src);
                 }
-                if (dump == null || dump.trim().length() == 0) dump = "(no log yet)";
+                if (dump == null || dump.trim().length() == 0) dump = getString(R.string.log_is_empty);
                 final String text = dump;
-                runOnUiThread(new Runnable() {
+                ui(new Runnable() {
                     public void run() {
-                        TextView tv = (TextView) findViewById(R.id.log_text);
-                        if (tv == null || !src.equals(current)) return;
-                        tv.setText(text);
+                        if (!src.equals(current)) return;
+                        ((TextView) findViewById(R.id.log_text)).setText(text);
                         final ScrollView sv = (ScrollView) findViewById(R.id.log_scroll);
-                        if (sv != null) sv.post(new Runnable() {
+                        sv.post(new Runnable() {
                             public void run() {
                                 sv.fullScroll(View.FOCUS_DOWN);
                             }
@@ -127,44 +192,12 @@ public class LogActivity extends Activity {
         }).start();
     }
 
-    private void bindSources() {
-        ListView lv = (ListView) findViewById(R.id.list);
-        if (lv == null) return;
-        final ArrayList<String> keys = new ArrayList<String>();
-        final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
-        keys.add(NEMESIS);
-        rows.add(new TwoLineAdapter.Row(getString(R.string.log_nemesis), "", "", false));
-        keys.add(LOGCAT);
-        rows.add(new TwoLineAdapter.Row(getString(R.string.log_logcat), "", "", false));
-        ArrayList<String> ids = listServiceLogs();
-        for (int i = 0; i < ids.size(); i++) {
-            String id = ids.get(i);
-            int slash = id.indexOf('/');
-            keys.add(id);
-            rows.add(new TwoLineAdapter.Row(id.substring(slash + 1), id.substring(0, slash), id, false));
-        }
-        final TwoLineAdapter ad = new TwoLineAdapter(this, rows, true);
-        ad.setSelected(0);
-        lv.setAdapter(ad);
-        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos < 0 || pos >= keys.size()) return;
-                current = keys.get(pos);
-                currentName = pos < 2 ? rows.get(pos).title : current;
-                ad.setSelected(pos);
-                load();
-            }
-        });
-    }
-
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */
-    private ArrayList<String> listServiceLogs() {
-        ArrayList<String> out = new ArrayList<String>();
-        File root = new File("/data/nemesis/logs");
-        File[] pkgs = root.listFiles();
+    static List<String> services() {
+        List<String> out = new ArrayList<String>();
+        File[] pkgs = DIR.listFiles();
         if (pkgs == null) return out;
         for (int i = 0; i < pkgs.length; i++) {
-            if (!pkgs[i].isDirectory()) continue;
             File[] files = pkgs[i].listFiles();
             if (files == null) continue;
             for (int j = 0; j < files.length; j++) {
@@ -177,10 +210,14 @@ public class LogActivity extends Activity {
         return out;
     }
 
+    static File file(String key) {
+        return new File(DIR, key + ".log");
+    }
+
     private boolean copyAll() {
         File dst = new File("/storage/usb0/NEMESIS-logs");
         boolean any = false;
-        copyTree(new File("/data/nemesis/logs"), dst);
+        copyTree(DIR, dst);
         copyTree(new File("/data/local/tmp/nemesis/logs"), dst);
         if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log"),
                 new File(dst, "nemesis.log.tmp"))) any = true;

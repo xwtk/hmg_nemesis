@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Day: the names are explained in values/colors.xml. -->
+<resources>
+    <color name="bg">#fff3f5f6</color>
+    <color name="rail">#ffe2e7e9</color>
+    <color name="line">#ffd0d8db</color>
+    <color name="ink">#ff172022</color>
+    <color name="sub">#ff56656a</color>
+    <color name="dim">#ff8a979c</color>
+    <color name="accent">#ff00849f</color>
+    <color name="brand">#ff4b6167</color>
+    <color name="section">#ff4b6167</color>
+    <color name="risk">#ffc93a2f</color>
+    <color name="warn">#ff9a6200</color>
+    <color name="mark">#ff4f5e63</color>
+    <color name="track">#ffd0d9dc</color>
+    <color name="glow">#2900849f</color>
+    <color name="press">#1a000000</color>
+    <color name="bar_top">#ffffffff</color>
+    <color name="bar_bottom">#ffe6ebed</color>
+    <color name="bar_edge">#ffc3ccd0</color>
+    <color name="btn_top">#ffffffff</color>
+    <color name="btn_bottom">#ffe4e9eb</color>
+    <color name="btn_edge">#ffb3c0c5</color>
+    <color name="btn_light">#e6ffffff</color>
+    <color name="close_top">#ffffffff</color>
+    <color name="close_bottom">#ffd5dcdf</color>
+    <color name="close_edge">#ffb3c0c5</color>
+    <color name="plate_top">#ffffffff</color>
+    <color name="plate_bottom">#ffe7ecee</color>
+    <color name="plate_edge">#ffcdd6d9</color>
+    <color name="field">#ffffffff</color>
+    <color name="field_edge">#ff8d9ea5</color>
+    <color name="field_hint">#ff56656a</color>
+    <color name="card_top">#ffffffff</color>
+    <color name="card_bottom">#fff7f9f9</color>
+    <color name="card_edge">#ffd3dadd</color>
+    <color name="menu_top">#ffffffff</color>
+    <color name="menu_bottom">#fff3f6f7</color>
+    <color name="menu_edge">#ffb3c0c5</color>
+    <color name="log_bg">#ffffffff</color>
+    <color name="log_ink">#ff2a3438</color>
+    <color name="popup">#ffffffff</color>
+    <color name="popup_edge">#ffb3c0c5</color>
+    <color name="popup_text">#ff3e5359</color>
+    <color name="drawer">#fffafbfb</color>
+    <color name="drawer_edge">#ffb3c0c5</color>
+    <!-- Under a night and a day name, as KitKat would else keep the first one it drew when the other comes. -->
+    <item type="drawable" name="title_bg">@drawable/title_shape</item>
+    <item type="drawable" name="popup_bg">@drawable/popup_shape</item>
+    <item type="drawable" name="popup_title_bg">@drawable/popup_title_shape</item>
+    <item type="drawable" name="field_bg">@drawable/field_shape</item>
+</resources>

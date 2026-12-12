@@ -1,0 +1,228 @@
+package com.nemesis.manager;
+
+import android.content.Context;
+import android.util.TypedValue;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The one list adapter of the Manager: a list of Row. */
+final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
+    /** A row whose summary wraps is laid out apart, so the two are not recycled into each other. */
+    private static final int TALL = 4;
+
+    private final Context c;
+    private final LayoutInflater inf;
+    private final int ink, dim;
+    private List<Row> rows = new ArrayList<Row>();
+    private String looks = "";
+    /** Where the list goes back to, or null; see keep. */
+    private ListView place;
+    private int at, top;
+
+    Rows(Context c) {
+        this.c = c;
+        inf = LayoutInflater.from(c);
+        ink = color(R.color.ink);
+        dim = color(R.color.dim);
+    }
+
+    /** Draws the list again, where it is scrolled, only when something in it looks different. */
+    void show(List<Row> next) {
+        StringBuilder sb = new StringBuilder();
+        for (Row r : next) sb.append(r.looks());
+        rows = next;
+        if (sb.toString().equals(looks)) return;
+        looks = sb.toString();
+        notifyDataSetChanged();
+        back();
+    }
+
+    private void back() {
+        if (place != null && rows.size() > at) place.setSelectionFromTop(at, top);
+    }
+
+    /** The page was made again, for day or night: its rows come in little by little, and the list stays at
+     *  this one until the user touches something (l is null then). */
+    void keep(ListView l, int at, int top) {
+        place = l;
+        this.at = at;
+        this.top = top;
+        back();
+    }
+
+    /** The row of key, or -1. */
+    int find(String key) {
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).key.equals(key)) return i;
+        return -1;
+    }
+
+    public int getCount() {
+        return rows.size();
+    }
+
+    public Object getItem(int pos) {
+        return rows.get(pos);
+    }
+
+    public long getItemId(int pos) {
+        return pos;
+    }
+
+    @Override
+    public int getViewTypeCount() {
+        return 5;
+    }
+
+    @Override
+    public int getItemViewType(int pos) {
+        Row r = rows.get(pos);
+        return r.type == Row.ROW && r.tall ? TALL : r.type;
+    }
+
+    @Override
+    public boolean areAllItemsEnabled() {
+        return false;
+    }
+
+    @Override
+    public boolean isEnabled(int pos) {
+        return pos >= 0 && pos < rows.size() && rows.get(pos).tap != null;
+    }
+
+    public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
+        if (isEnabled(pos)) rows.get(pos).tap.run();
+    }
+
+    private int color(int res) {
+        return c.getResources().getColor(res);
+    }
+
+    public View getView(int pos, View convert, ViewGroup parent) {
+        Row r = rows.get(pos);
+        int kind = getItemViewType(pos);
+        View v = convert != null ? convert : make(kind, parent);
+        // A button finds its row when it is pressed: rows may have been replaced by equal looking ones.
+        v.setTag(pos);
+        TextView title = text(v, R.id.row_title);
+        title.setText(r.title);
+        if (kind == Row.NOTE) return v;
+        if (kind == Row.HEAD) {
+            TextView act = text(v, R.id.row_act);
+            boolean has = !r.acts.isEmpty();
+            act.setVisibility(has ? View.VISIBLE : View.GONE);
+            if (has) {
+                act.setText(r.acts.get(0).text);
+                press(act, v, r.acts.get(0).glyph, true);
+            }
+            return v;
+        }
+        ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
+        icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
+        if (r.icon != null) Icons.set(icon, r.icon);
+        TextView sum = text(v, R.id.row_summary);
+        say(sum, r.summary);
+        TextView value = text(v, R.id.row_value);
+        say(value, r.value);
+        Btn act = (Btn) v.findViewById(R.id.row_act);
+        bind(act, v, r, null, 0);
+        if (kind == Row.PICK) return v;
+        title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, r.icon == null ? 23 : 21);
+        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        float alpha = r.faint ? 0.55f : 1f;
+        title.setAlpha(alpha);
+        sum.setAlpha(alpha);
+        icon.setAlpha(alpha);
+        SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
+        bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
+        bar.setPct(r.pct);
+        v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
+        bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
+        bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
+        mark(v, R.id.row_box, r.box);
+        mark(v, R.id.row_radio, r.radio);
+        ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
+        sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
+        if (r.more || r.warn) {
+            sign.setImageDrawable(r.warn ? new Glyph(c, Glyph.WARN, 30, color(R.color.warn), 2)
+                    : new Glyph(c, Glyph.MORE, 26, dim, 2));
+        }
+        return v;
+    }
+
+    private View make(int kind, ViewGroup parent) {
+        int layout = kind == Row.HEAD ? R.layout.row_head : kind == Row.NOTE ? R.layout.row_note
+                : kind == Row.PICK ? R.layout.row_pick : R.layout.row;
+        View v = inf.inflate(layout, parent, false);
+        if (kind == Row.PICK) {
+            Look.Bevel card = Look.card(c);
+            v.findViewById(R.id.row_card).setBackgroundDrawable(card);
+            return v;
+        }
+        v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
+        if (kind == Row.HEAD || kind == Row.NOTE) return v;
+        TextView sum = text(v, R.id.row_summary);
+        if (kind == TALL) {
+            int pad = Ui.dp(c, 5);
+            v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
+            sum.setLineSpacing(0, 1.12f);
+        } else {
+            sum.setSingleLine(true);
+            sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        return v;
+    }
+
+    private static TextView text(View v, int id) {
+        return (TextView) v.findViewById(id);
+    }
+
+    private static void say(TextView t, CharSequence s) {
+        t.setText(s);
+        t.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private static void mark(View v, int id, Boolean on) {
+        Mark m = (Mark) v.findViewById(id);
+        m.setVisibility(on == null ? View.GONE : View.VISIBLE);
+        if (on != null) m.on(on);
+    }
+
+    /** The nth button of one sort (see nth) onto b. */
+    private void bind(Btn b, View row, Row r, String icons, int n) {
+        Row.Act a = nth(r, icons != null, n);
+        b.setVisibility(a == null ? View.GONE : View.VISIBLE);
+        if (a == null) return;
+        b.setText(a.glyph == null ? a.text : Glyph.text(c, a.glyph, 24, ""));
+        b.setContentDescription(a.text);
+        b.look(a.look);
+        b.usable(a.run != null);
+        press(b, row, icons, n == 0);
+    }
+
+    /** The nth with an icon, or the nth with text. */
+    private static Row.Act nth(Row r, boolean icon, int n) {
+        for (Row.Act a : r.acts) if ((a.glyph != null) == icon && n-- == 0) return a;
+        return null;
+    }
+
+    private void press(View b, final View row, final String icons, final boolean first) {
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                int pos = (Integer) row.getTag();
+                if (pos >= rows.size()) return;
+                Row.Act a = nth(rows.get(pos), icons != null, first ? 0 : 1);
+                if (a != null && a.run != null) a.run.run();
+            }
+        });
+    }
+}

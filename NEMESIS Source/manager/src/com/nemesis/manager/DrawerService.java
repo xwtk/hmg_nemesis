@@ -41,6 +41,8 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private DrawerShade shade;
     private WindowManager.LayoutParams shadeLp;
     private boolean shadeAdded, shadeShown, primed;
+    /** The uiMode the windows were made in. */
+    private int night;
     private DrawerConfig config;
     /** id to {id, name, favicon, desc}; null until pkg-list has answered. */
     private Map<String, String[]> pkgs;
@@ -62,7 +64,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
 
     /** A new install starts with the Manager's shortcut: it is always there, as NEMESIS is. */
     static DrawerConfig load(Context c) {
-        return DrawerConfig.load(prefs(c).getString(KEY, null), AppList.manager(c).key);
+        return DrawerConfig.load(prefs(c).getString(KEY, null), AppList.manager(c)[0]);
     }
 
     static void save(Context c, DrawerConfig cfg) {
@@ -97,10 +99,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         ioThread.start();
         io = new Handler(ioThread.getLooper());
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        // The Manager's theme: a service's own is the system default, whose text is not the head unit's font.
-        Context ui = new android.view.ContextThemeWrapper(this, R.style.Hkmc);
-        shade = new DrawerShade(ui, this);
-        strip = new DrawerStrip(ui, this);
+        create();
         IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(AutoLaunch.ACTION_SCREEN_OFF);
@@ -109,6 +108,14 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         CrashLog.note("drawer.log", "started");
         apply();
         listPackages();
+    }
+
+    private void create() {
+        night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        // The Manager's theme: a service's own is the system default, whose text is not the head unit's font.
+        Context ui = new android.view.ContextThemeWrapper(this, R.style.Hkmc);
+        shade = new DrawerShade(ui, this);
+        strip = new DrawerStrip(ui, this);
     }
 
     @Override
@@ -142,6 +149,13 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if ((c.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night) {
+            // Day or night: both are made again in the other colours.
+            if (shadeShown) shade.snapClosed();
+            removeStrip();
+            removeShade();
+            create();
+        }
         apply();
     }
 
@@ -375,8 +389,8 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
 
     /** AppList's Manager row as Stubs.packages gives a package, with the app's own icon. */
     static String[] manager(Context c) {
-        TwoLineAdapter.Row m = AppList.manager(c);
-        return new String[] {m.key, m.title, Icons.APP + m.key, m.summary};
+        String[] m = AppList.manager(c);
+        return new String[] {m[0], m[1], Icons.APP + m[0], ""};
     }
 
     /** An Android app's tile, as manager(); null once it is uninstalled. Its key is also its icon (Icons.APP). */

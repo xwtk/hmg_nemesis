@@ -49,10 +49,10 @@ public class UpdateService extends IntentService {
         }
     }
 
-    /** Work a reboot cut off: Package Manager asks whether to continue it. True when it asked. */
+    /** Work a reboot cut off: My Packages asks whether to continue it. True when it asked. */
     private boolean askResume() {
         if (Queue.count(Queue.list(), false) == 0 && !Downloads.hasInterrupted(this)) return false;
-        Intent i = new Intent(this, PackageManagerActivity.class);
+        Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         i.putExtra("ask_resume", true);
         startActivity(i);

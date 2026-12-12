@@ -1,0 +1,167 @@
+package com.nemesis.manager;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.wifi.WifiManager;
+import android.os.Bundle;
+import android.os.SystemClock;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** The factory's service menus and Wi-Fi settings, ADB, and the apps installed on this unit. */
+public class ToolsActivity extends Page {
+    private static final String ENG_COMPONENT = "com.hkmc.system.app.engineering/.EngineeringModeMainActivity";
+    private static final String DEALER_COMPONENT = "com.hkmc.system.app.engineering/.DealerModeActivity";
+    private static final String WIFI_SETTINGS = "-a android.net.wifi.PICK_WIFI_NETWORK";
+    private static final String FLAG_PREFS = "flags";
+    private static final String KEY_WIFI_WARNED = "wifi_warned_boot";
+
+    /** From `nemesis adb status`. */
+    private boolean usbOn, tcpOn;
+    private String ip = "";
+    private List<String[]> apps = new ArrayList<String[]>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        open(TOOLS, false, getString(R.string.tools), 0, R.layout.list);
+    }
+
+    /** Also after an ADB question closes, and an app may have come or gone. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (rows == null) return;
+        show();
+        reload();
+    }
+
+    private void reload() {
+        new Thread(new Runnable() {
+            public void run() {
+                final Map<String, String> f = Cli.fields(Cli.run("adb", "status"));
+                final List<String[]> found = AppList.load(ToolsActivity.this, false, true);
+                ui(new Runnable() {
+                    public void run() {
+                        usbOn = "on".equals(f.get("usb"));
+                        tcpOn = "on".equals(f.get("tcp"));
+                        ip = f.get("ip") == null ? "" : f.get("ip");
+                        apps = found;
+                        show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void show() {
+        List<Row> out = new ArrayList<Row>();
+        out.add(Row.tall(getString(R.string.engineering), getString(R.string.engineering_sum)).more(component("-n " + ENG_COMPONENT)));
+        out.add(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum)).more(component("-n " + DEALER_COMPONENT)));
+        if (hasWifi()) {
+            out.add(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum)).more(new Runnable() {
+                public void run() {
+                    openWifi();
+                }
+            }));
+        }
+        out.add(Row.head(getString(R.string.adb)));
+        out.add(Row.tall(getString(R.string.adb_usb), getString(usbOn ? R.string.adb_usb_on : R.string.adb_usb_sum))
+                .box(usbOn).tap(adb(usbOn, "confirm_adb_usb", "usb-off")));
+        String tcp = !tcpOn ? getString(R.string.adb_tcp_sum) : ip.length() == 0 ? getString(R.string.adb_tcp_no_ip)
+                : getString(R.string.adb_tcp_at).replace("%s", ip);
+        out.add(Row.tall(getString(R.string.adb_tcp), tcp).box(tcpOn).tap(adb(tcpOn, "confirm_adb_tcp", "tcp-off")));
+        if (!apps.isEmpty()) out.add(Row.head(getString(R.string.apps)));
+        for (final String[] a : apps) {
+            out.add(new Row(Row.ROW, a[0], a[1], "").icon(Icons.APP + a[0]).act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    openApp(a[0]);
+                }
+            }));
+        }
+        rows.show(out);
+    }
+
+    /** On through its question, off at once. */
+    private Runnable adb(final boolean on, final String question, final String off) {
+        return new Runnable() {
+            public void run() {
+                if (!on) {
+                    ask(question);
+                    return;
+                }
+                cli(new Runnable() {
+                    public void run() {
+                        reload();
+                    }
+                }, "adb", off);
+            }
+        };
+    }
+
+    /** First press on Wi-Fi while it is off warns that wireless projection needs a reboot afterwards.
+     * Shown once per boot: the warning is keyed on the boot token, not a permanent flag. */
+    private void openWifi() {
+        SharedPreferences prefs = getSharedPreferences(FLAG_PREFS, MODE_PRIVATE);
+        String boot = bootToken();
+        if (wifiOff() && !boot.equals(prefs.getString(KEY_WIFI_WARNED, ""))) {
+            prefs.edit().putString(KEY_WIFI_WARNED, boot).commit();
+            ask("wifi_warn");
+            return;
+        }
+        component(WIFI_SETTINGS).run();
+    }
+
+    /** A value that stays fixed within a boot and changes across reboots: the kernel
+     * boot_id, falling back to the boot wall-clock if that cannot be read. */
+    private static String bootToken() {
+        String id = Queue.firstLine(new File("/proc/sys/kernel/random/boot_id"));
+        return id != null && id.length() > 0 ? id : Long.toString(System.currentTimeMillis() - SystemClock.elapsedRealtime());
+    }
+
+    private boolean wifiOff() {
+        try {
+            WifiManager wm = (WifiManager) getSystemService(WIFI_SERVICE);
+            return wm != null && !wm.isWifiEnabled();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** The module's feature file (not on units without one) or its network interface. */
+    private boolean hasWifi() {
+        return getPackageManager().hasSystemFeature("android.hardware.wifi") || new File("/sys/class/net/wlan0").exists();
+    }
+
+    private void openApp(String pkg) {
+        try {
+            Intent i = AutoLaunch.launchIntent(this, pkg);
+            if (i != null) {
+                startActivity(i);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        Ui.toast(this, R.string.open_fail);
+    }
+
+    private Runnable component(final String component) {
+        return new Runnable() {
+            public void run() {
+                new Thread(new Runnable() {
+                    public void run() {
+                        if (Cli.runRc("root", "-c", "am start " + component) == 0) return;
+                        ui(new Runnable() {
+                            public void run() {
+                                Ui.toast(ToolsActivity.this, R.string.open_fail);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        };
+    }
+}

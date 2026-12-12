@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/field_bg"
+        android:layout_width="0dp"
+        android:layout_height="46dp"
+        android:layout_weight="1">
+        <ImageView
+            android:id="@+id/search_icon"
+            android:scaleType="center"
+            android:layout_marginLeft="12dp"
+            android:layout_width="26dp"
+            android:layout_height="match_parent" />
+        <EditText
+            android:id="@+id/search"
+            android:background="@null"
+            android:singleLine="true"
+            android:inputType="text"
+            android:imeOptions="actionDone|flagNoExtractUi"
+            android:textColor="@color/ink"
+            android:textColorHint="@color/field_hint"
+            android:textSize="19sp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+        <ImageView
+            android:id="@+id/search_clear"
+            android:contentDescription="@string/clear"
+            android:scaleType="center"
+            android:visibility="gone"
+            android:layout_width="44dp"
+            android:layout_height="match_parent" />
+    </LinearLayout>
+    <com.nemesis.manager.Btn
+        android:id="@+id/tab_featured"
+        android:text="@string/tab_featured"
+        style="@style/Btn.Tab"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/tab_all"
+        android:text="@string/tab_all"
+        style="@style/Btn.Tab" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/tab_usb"
+        android:text="@string/tab_usb"
+        style="@style/Btn.Tab" />
+    <FrameLayout
+        android:layout_marginLeft="12dp"
+        android:layout_width="46dp"
+        android:layout_height="46dp">
+        <com.nemesis.manager.Btn
+            android:id="@+id/btn_refresh"
+            android:contentDescription="@string/refresh"
+            style="@style/Btn.Icon" />
+        <!-- Apart from the button, so it can turn -->
+        <ImageView
+            android:id="@+id/refresh_icon"
+            android:scaleType="center"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+</LinearLayout>

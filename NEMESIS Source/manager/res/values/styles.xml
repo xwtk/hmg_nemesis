@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@color/hkmc_bg</item>
+        <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:textColorHighlight">#550abddb</item>
     </style>
     <!-- Full-screen translucent window. The card is centered in the layout so
          the head unit cannot turn Theme.Dialog into a panel from the bottom. -->
@@ -14,50 +15,64 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
     </style>
-    <style name="title_bar_text">
-        <item name="android:textSize">28sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/text_title_bar</item>
-    </style>
-    <!-- A package's details: badges and facts on the left, its text on the right. -->
-    <style name="details_badge">
-        <item name="android:visibility">gone</item>
+    <!-- For Btn, which draws its own background -->
+    <style name="Btn">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:minWidth">96dp</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">22dp</item>
         <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:gravity">center</item>
         <item name="android:singleLine">true</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:drawablePadding">6dp</item>
-        <item name="android:paddingLeft">14dp</item>
-        <item name="android:paddingRight">14dp</item>
-        <item name="android:paddingTop">4dp</item>
-        <item name="android:paddingBottom">4dp</item>
-        <item name="android:layout_marginBottom">8dp</item>
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">false</item>
     </style>
-    <style name="details_card">
-        <item name="android:visibility">gone</item>
+    <!-- In rows and in the title bar -->
+    <style name="Btn.Small">
+        <item name="android:layout_height">46dp</item>
+        <item name="android:minWidth">0dp</item>
         <item name="android:paddingLeft">18dp</item>
-        <item name="android:paddingRight">16dp</item>
-        <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingBottom">12dp</item>
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-    </style>
-    <style name="details_heading">
-        <item name="android:visibility">gone</item>
+        <item name="android:paddingRight">18dp</item>
         <item name="android:textSize">19sp</item>
-        <item name="android:textColor">@color/text_title_bar</item>
-        <item name="android:layout_marginTop">16dp</item>
-        <item name="android:layout_marginBottom">2dp</item>
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
     </style>
-    <style name="details_list">
-        <item name="android:visibility">gone</item>
-        <item name="android:textSize">22sp</item>
-        <item name="android:textColor">#ffb6c1c8</item>
-        <item name="android:lineSpacingMultiplier">1.1</item>
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
+    <!-- One of several that share a shape (Btn.ends) -->
+    <style name="Btn.Tab" parent="Btn.Small">
+        <item name="android:paddingLeft">@dimen/tab_pad</item>
+        <item name="android:paddingRight">@dimen/tab_pad</item>
+    </style>
+    <!-- Square, an icon in place of text -->
+    <style name="Btn.Icon" parent="Btn.Small">
+        <item name="android:layout_width">46dp</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
+    </style>
+    <style name="Badge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">26dp</item>
+        <item name="android:minWidth">26dp</item>
+        <item name="android:paddingLeft">6dp</item>
+        <item name="android:paddingRight">6dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">#ffffffff</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- Whatever scrolls: it fades where there is more to see -->
+    <style name="Scroll">
+        <item name="android:requiresFadingEdge">vertical</item>
+        <item name="android:fadingEdgeLength">30dp</item>
+        <item name="android:fadeScrollbars">false</item>
+        <item name="android:scrollbarSize">4dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/scroll_thumb</item>
+    </style>
+    <style name="List" parent="Scroll">
+        <item name="android:divider">@null</item>
+        <item name="android:dividerHeight">0dp</item>
+        <item name="android:listSelector">@android:color/transparent</item>
+        <item name="android:cacheColorHint">#00000000</item>
     </style>
 </resources>

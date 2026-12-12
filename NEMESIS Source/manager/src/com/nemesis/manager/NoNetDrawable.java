@@ -17,9 +17,11 @@ final class NoNetDrawable extends Drawable {
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path tri = new Path();
     private final RectF r = new RectF();
+    private final int size;
 
-    /** cutColor: the button behind, drawn round the triangle so it stands clear of the bars. */
-    NoNetDrawable(int barColor, int warnColor, int cutColor) {
+    /** size in px. cutColor: the button behind, drawn round the triangle so it stands clear of the bars. */
+    NoNetDrawable(int size, int barColor, int warnColor, int cutColor) {
+        this.size = size;
         bars.setColor(barColor);
         warn.setColor(warnColor);
         warn.setStyle(Paint.Style.FILL_AND_STROKE);
@@ -29,6 +31,16 @@ final class NoNetDrawable extends Drawable {
         cut.setStrokeJoin(Paint.Join.ROUND);
         mark.setColor(cutColor);
         mark.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+        return size;
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return size;
     }
 
     @Override

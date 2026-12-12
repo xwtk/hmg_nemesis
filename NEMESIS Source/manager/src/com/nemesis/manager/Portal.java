@@ -93,6 +93,8 @@ final class Portal {
             e.legacy = StoreList.isLegacy(p.optString("descriptor", ""));
             e.changelog = p.optString("changelog", "");
             e.iconUrl = p.optString("favicon", "");
+            e.featured = p.optInt("featured", 0);
+            e.community = p.optBoolean("community", false);
             out.add(e);
         }
         return out;

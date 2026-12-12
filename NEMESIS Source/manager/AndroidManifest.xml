@@ -30,6 +30,10 @@
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
         </activity>
+        <!-- My Packages by its old name: the USB handler opens an install's row there (focus_id). -->
+        <activity-alias
+            android:name=".PackageManagerActivity"
+            android:targetActivity=".MainActivity" />
         <activity
             android:name=".DialogActivity"
             android:label="@string/app_name"
@@ -37,6 +41,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""
+            android:configChanges="uiMode"
             android:launchMode="singleTask" />
         <activity
             android:name=".SettingsActivity"
@@ -45,17 +50,13 @@
             android:name=".AppsActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".ChoiceActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".StoreActivity"
             android:theme="@style/Hkmc"
             android:exported="true"
             android:windowSoftInputMode="stateHidden" />
-        <activity
-            android:name=".StoreDetailActivity"
-            android:theme="@style/Hkmc" />
-        <activity
-            android:name=".PackageManagerActivity"
-            android:theme="@style/Hkmc"
-            android:launchMode="singleTop" />
         <activity
             android:name=".PackageActivity"
             android:theme="@style/Hkmc" />
@@ -66,7 +67,7 @@
             android:name=".LogActivity"
             android:theme="@style/Hkmc" />
         <activity
-            android:name=".AdbActivity"
+            android:name=".ToolsActivity"
             android:theme="@style/Hkmc" />
         <activity
             android:name=".DrawerActivity"

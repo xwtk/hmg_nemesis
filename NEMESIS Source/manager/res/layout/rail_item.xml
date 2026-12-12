@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingLeft="@dimen/rail_pad"
+    android:paddingRight="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="69dp">
+    <TextView
+        android:id="@+id/rail_name"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:textColor="@color/sub"
+        android:textSize="@dimen/rail_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+    <TextView
+        android:id="@+id/rail_badge"
+        style="@style/Badge"
+        android:visibility="gone" />
+</LinearLayout>

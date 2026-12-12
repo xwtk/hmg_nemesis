@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 8-inch units (853dp wide). 10.25-inch ones: values-w1000dp. -->
 <resources>
-    <!-- A package's details: the left pane. This size is the 8-inch units' (853 dp wide). -->
-    <dimen name="details_side">290dp</dimen>
+    <dimen name="rail_w">199dp</dimen>
+    <dimen name="rail_pad">20dp</dimen>
+    <dimen name="rail_text">20sp</dimen>
+    <dimen name="brand_text">25sp</dimen>
+    <dimen name="page_pad">18dp</dimen>
+    <dimen name="gap">14dp</dimen>
+    <dimen name="tab_pad">14dp</dimen>
+    <!-- A package's page: the column with its icon and buttons -->
+    <dimen name="card_w">213dp</dimen>
+    <dimen name="card_icon">84dp</dimen>
+    <!-- The first Featured package's card -->
+    <dimen name="pick_pad">16dp</dimen>
+    <dimen name="pick_margin">14dp</dimen>
+    <dimen name="pick_icon">72dp</dimen>
+    <dimen name="pick_text">22sp</dimen>
 </resources>

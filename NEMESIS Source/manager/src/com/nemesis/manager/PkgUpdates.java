@@ -14,11 +14,32 @@ final class PkgUpdates {
         boolean onlineFailed;
     }
 
-    /** Updates the last find() saw, for the home screen's badge.
-     *  shortcut: 0 until a check runs in this process, cache to prefs if the badge must survive a restart. */
+    /** Updates the last check saw, for the badge on Store and the versions in My Packages.
+     *  shortcut: none until a check runs in this process, cache to prefs if the badge must survive a restart. */
+    private static volatile List<StoreList.Entry> last = new ArrayList<StoreList.Entry>();
     static volatile int lastCount;
 
     private PkgUpdates() {
+    }
+
+    static void saw(List<StoreList.Entry> updates) {
+        last = updates;
+        lastCount = updates.size();
+    }
+
+    /** An install or uninstall ended: counts again what the last check saw, without asking the Store. */
+    static void recount(Map<String, String> have) {
+        if (have.isEmpty()) return;
+        int n = 0;
+        for (StoreList.Entry e : last) if (of(e.id, have.get(e.id)) != null) n++;
+        lastCount = n;
+    }
+
+    /** id's update, when the last check saw one newer than `have`. */
+    static StoreList.Entry of(String id, String have) {
+        for (StoreList.Entry e : last)
+            if (e.id.equals(id) && have != null && UpdateRule.compare(e.version, have) > 0) return e;
+        return null;
     }
 
     /** The stick's rows, resolved. Empty when it has no packages. */
@@ -34,7 +55,7 @@ final class PkgUpdates {
     private static List<StoreList.Entry> onlineRows(Context c) throws Exception {
         Map<String, String> have = StoreList.parseInstalled(Cli.run("pkg-list"));
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
-        List<StoreList.Entry> rows = Portal.catalog(c);
+        List<StoreList.Entry> rows = StoreActivity.catalog(c);
         for (int i = 0; i < rows.size(); i++) {
             StoreList.Entry e = rows.get(i);
             String v = have.get(e.id);
@@ -59,7 +80,7 @@ final class PkgUpdates {
             CrashLog.note("update.log", "package updates: " + t);
         }
         f.updates = StoreList.updates(rows);
-        lastCount = f.updates.size();
+        saw(f.updates);
         return f;
     }
 

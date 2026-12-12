@@ -38,6 +38,13 @@ final class AutoLaunch {
         e.commit();
     }
 
+    /** Checks or unchecks pkg. */
+    static void toggle(Context c, String pkg) {
+        List<String> on = load(c);
+        if (!on.remove(pkg)) on.add(pkg);
+        save(c, on);
+    }
+
     static void markOff(Context c) {
         SharedPreferences.Editor e = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         e.putLong(KEY_OFF, SystemClock.elapsedRealtime());

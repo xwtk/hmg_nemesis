@@ -55,6 +55,16 @@ final class StoreList {
         String iconUrl = "";
         /** A catalog without "depends": the verdict waits for the row's descriptor. */
         boolean needsDescriptor;
+        /** The catalog's order on the Featured tab, from 1; 0 for a package that is not on it. */
+        int featured;
+        /** Published by someone other than NEMESIS. */
+        boolean community;
+        /** The source's address; "" when the package names none. */
+        String repository = "";
+        /** "1 app, 2 services", from the descriptor. */
+        String holds = "";
+        /** Installed, with something to open. */
+        boolean opens;
     }
 
     private StoreList() {
@@ -239,6 +249,7 @@ final class StoreList {
             e.isInstalled = f != null;
             e.installed = f == null ? "" : f[4].trim();
             e.locked = f != null && "1".equals(f[2]);
+            e.opens = f != null && hasWord(f[3], "application");
             e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
         }
     }
@@ -295,6 +306,26 @@ final class StoreList {
             if (c > 0 || (c == 0 && had.localZip.length() == 0 && e.localZip.length() > 0)) best.put(e.id, e);
         }
         return new ArrayList<Entry>(best.values());
+    }
+
+    /** On the Featured tab: at most this many. */
+    private static final int PICKS = 6;
+
+    /** The Featured tab, the first one shown big: what the catalog marks, in its order. One that marks
+     *  none has NEMESIS's own packages there, newest first. Never what this unit cannot run. */
+    static List<Entry> featured(List<Entry> all) {
+        List<Entry> out = new ArrayList<Entry>();
+        boolean marked = false;
+        for (Entry e : all) marked |= e.featured > 0;
+        for (Entry e : all)
+            if ((marked ? e.featured > 0 : !e.community) && !e.locked && e.compat != PARTIAL && e.compat != NONE) out.add(e);
+        final boolean order = marked;
+        Collections.sort(out, new Comparator<Entry>() {
+            public int compare(Entry a, Entry b) {
+                return order ? a.featured - b.featured : b.published.compareTo(a.published);
+            }
+        });
+        return out.size() > PICKS ? out.subList(0, PICKS) : out;
     }
 
     static boolean matches(Entry e, String query) {

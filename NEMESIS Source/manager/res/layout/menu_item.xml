@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="center_vertical"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:includeFontPadding="false"
+    android:textColor="@color/ink"
+    android:textSize="20sp"
+    android:paddingLeft="18dp"
+    android:paddingRight="18dp"
+    android:layout_width="match_parent"
+    android:layout_height="54dp" />

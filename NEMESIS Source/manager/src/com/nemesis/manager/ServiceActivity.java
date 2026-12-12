@@ -1,143 +1,108 @@
 package com.nemesis.manager;
 
-import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.AdapterView;
-import android.widget.Button;
-import android.widget.ListView;
-import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-public class ServiceActivity extends Activity {
-    private final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
-    private TwoLineAdapter adapter;
-    private int selected = -1;
-
+/** The services installed packages run, each under its package's name. */
+public class ServiceActivity extends Page {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Ui.ensureWatchdog();
-        if (!Ui.setLayout(this, R.layout.activity_list)) {
-            Ui.fallbackShell(this, true, true, false);
-        }
-        Ui.bindTitle(this, R.string.services);
-        TextView empty = (TextView) findViewById(R.id.empty);
-        if (empty != null) empty.setText(R.string.empty_services);
-        ListView lv = (ListView) findViewById(R.id.list);
-        if (lv == null) return;
-        lv.setEmptyView(findViewById(R.id.empty));
-        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                selected = pos;
-                if (adapter != null) adapter.setSelected(pos);
-            }
-        });
-        Button a = (Button) findViewById(R.id.btn_a);
-        Button b = (Button) findViewById(R.id.btn_b);
-        if (a == null || b == null) return;
-        a.setText(R.string.start);
-        b.setText(R.string.stop);
-        a.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                runOp("start");
-            }
-        });
-        b.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (selected < 0 || selected >= rows.size()) {
-                    Ui.toast(ServiceActivity.this, R.string.select_item);
-                    return;
-                }
-                String name = rows.get(selected).key;
-                if (name == null || name.length() == 0) return;
-                Intent ask = new Intent(ServiceActivity.this, DialogActivity.class);
-                ask.putExtra("nemesis_mode", "confirm_stop");
-                ask.putExtra("nemesis_id", name);
-                ask.putExtra("nemesis_message",
-                        getString(R.string.confirm_stop).replace("%s", rows.get(selected).title));
-                startActivity(ask);
-            }
-        });
+        open(SERVICES, false, getString(R.string.services), 0, R.layout.list);
     }
 
+    /** Also after the stop popup closes. */
     @Override
     protected void onResume() {
         super.onResume();
-        reload();
-    }
-
-    private void runOp(final String op) {
-        if (selected < 0 || selected >= rows.size()) {
-            Ui.toast(this, R.string.select_item);
-            return;
-        }
-        final String name = rows.get(selected).key;
-        if (name == null || name.length() == 0) return;
-        new Thread(new Runnable() {
-            public void run() {
-                Cli.runRc("service", op, name);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        reload();
-                    }
-                });
-            }
-        }).start();
+        if (rows != null) reload();
     }
 
     private void reload() {
-        selected = -1;
         new Thread(new Runnable() {
             public void run() {
-                final ArrayList<TwoLineAdapter.Row> next = parse(Cli.run("service", "list"));
-                runOnUiThread(new Runnable() {
+                final String out = Cli.run("service", "list");
+                final List<String[]> services = parse(out);
+                final Map<String, String[]> pkgs = new HashMap<String, String[]>();
+                for (String[] p : PackageActivity.parseList(Cli.run("pkg-list"))) pkgs.put(p[0], p);
+                ui(new Runnable() {
                     public void run() {
-                        rows.clear();
-                        rows.addAll(next);
-                        selected = -1;
-                        // The same adapter, so the list stays where it is scrolled.
-                        if (adapter != null) {
-                            adapter.setSelected(-1);
-                            return;
-                        }
-                        adapter = new TwoLineAdapter(ServiceActivity.this, rows);
-                        ListView lv = (ListView) findViewById(R.id.list);
-                        if (lv != null) lv.setAdapter(adapter);
+                        // Nothing that reads as a service: what the CLI said instead, if anything
+                        empty(services.isEmpty() && out != null && out.trim().length() > 0 ? out.trim()
+                                : getString(R.string.empty_services));
+                        show(services, pkgs);
                     }
                 });
             }
         }).start();
     }
 
-    private ArrayList<TwoLineAdapter.Row> parse(String out) {
-        ArrayList<TwoLineAdapter.Row> list = new ArrayList<TwoLineAdapter.Row>();
-        if (out == null) out = "";
-        String[] lines = out.split("\n");
-        int parsed = 0;
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (line.length() == 0) continue;
-            if (line.startsWith("nemesis:") || line.indexOf("not SUID") >= 0
-                    || line.indexOf("daemon not running") >= 0) {
-                continue;
+    private void show(List<String[]> services, Map<String, String[]> pkgs) {
+        List<Row> next = new ArrayList<Row>();
+        for (final String[] s : services) {
+            final String id = s[0].substring(0, Math.max(0, s[0].indexOf('/')));
+            String[] p = pkgs.get(id);
+            final String name = p == null ? s[0] : p[1];
+            Row r = new Row(Row.ROW, s[0], name, state(this, s, p != null)).icon(p == null ? "" : p[3]);
+            if (p != null) {
+                r.tap(new Runnable() {
+                    public void run() {
+                        Jobs.openPackage(ServiceActivity.this, id);
+                    }
+                });
             }
-            String[] p = line.split("\\|");
-            if (p.length >= 3) {
-                String qn = p[0];
-                String mode = p[1];
-                String st = p[2];
-                String pid = p.length > 3 ? p[3] : "";
-                String sum = mode + "  " + st + (pid.length() > 0 && !"0".equals(pid) ? "  pid " + pid : "");
-                list.add(new TwoLineAdapter.Row(qn, sum, qn, false));
-                parsed++;
-            }
+            next.add(r.act(getString(on(s) ? R.string.stop : R.string.start), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    toggle(ServiceActivity.this, s, name, new Runnable() {
+                        public void run() {
+                            reload();
+                        }
+                    });
+                }
+            }));
         }
-        if (parsed == 0 && out.trim().length() > 0) {
-            list.add(new TwoLineAdapter.Row(out.trim(), "", "", false));
+        rows.show(next);
+    }
+
+    /** `service list` as {package/service, mode, state, pid}. */
+    static List<String[]> parse(String out) {
+        List<String[]> list = new ArrayList<String[]>();
+        for (String line : (out == null ? "" : out).split("\n")) {
+            line = line.trim();
+            String[] p = line.split("\\|");
+            if (p.length < 3 || line.startsWith("nemesis:")) continue;
+            list.add(new String[] {p[0], p[1], p[2], p.length > 3 && !"0".equals(p[3]) ? p[3] : ""});
         }
         return list;
+    }
+
+    static boolean on(String[] s) {
+        return "running".equals(s[2]);
+    }
+
+    /** "Running · name · pid 812"; the name only where the row does not say it. */
+    static CharSequence state(Context c, String[] s, boolean named) {
+        String word = on(s) ? c.getString(R.string.running) : "stopped".equals(s[2]) ? c.getString(R.string.stopped)
+                : "failed".equals(s[2]) ? c.getString(R.string.failed) : s[2];
+        String t = word + (named ? " · " + s[0].substring(s[0].indexOf('/') + 1) : "")
+                + (s[1].length() > 0 ? " · " + s[1] : "") + (s[3].length() > 0 ? " · pid " + s[3] : "");
+        return Ui.tint(c, t, word, on(s) ? R.color.accent : "failed".equals(s[2]) ? R.color.risk : R.color.sub);
+    }
+
+    /** Starts s and then runs after; a stop is asked about first, and the page reads the list again on its return. */
+    static void toggle(Page p, String[] s, String name, Runnable after) {
+        if (!on(s)) {
+            p.cli(after, "service", "start", s[0]);
+            return;
+        }
+        p.startActivity(new Intent(p, DialogActivity.class).putExtra("nemesis_mode", "confirm_stop")
+                .putExtra("nemesis_id", s[0]).putExtra("nemesis_message",
+                        p.getString(R.string.confirm_stop).replace("%s", name)));
     }
 }

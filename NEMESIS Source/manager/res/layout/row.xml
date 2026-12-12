@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row of any list (Rows.java fills it); what a row does not use is gone. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <com.nemesis.manager.Mark
+        android:id="@+id/row_radio"
+        android:tag="one"
+        android:layout_marginRight="@dimen/gap"
+        android:layout_width="30dp"
+        android:layout_height="30dp" />
+    <ImageView
+        android:id="@+id/row_icon"
+        android:scaleType="fitCenter"
+        android:layout_marginRight="@dimen/gap"
+        android:layout_width="46dp"
+        android:layout_height="46dp" />
+    <LinearLayout
+        android:orientation="vertical"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
+        <TextView
+            android:id="@+id/row_title"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/row_summary"
+            android:includeFontPadding="false"
+            android:textColor="@color/sub"
+            android:textSize="18sp"
+            android:layout_marginTop="5dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.nemesis.manager.SweepBar
+            android:id="@+id/row_bar"
+            android:layout_marginTop="9dp"
+            android:layout_width="match_parent"
+            android:layout_height="8dp" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/row_value"
+        android:singleLine="true"
+        android:includeFontPadding="false"
+        android:textSize="18sp"
+        android:layout_marginLeft="@dimen/gap"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/row_act"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="@dimen/gap" />
+    <!-- Takes the taps between and around its small buttons, so a near miss is not a tap on the row -->
+    <LinearLayout
+        android:id="@+id/row_icons"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:clickable="true"
+        android:paddingLeft="@dimen/gap"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent">
+        <com.nemesis.manager.Btn
+            android:id="@+id/row_icon1"
+            style="@style/Btn.Icon" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/row_icon2"
+            style="@style/Btn.Icon"
+            android:layout_marginLeft="@dimen/gap" />
+    </LinearLayout>
+    <com.nemesis.manager.Mark
+        android:id="@+id/row_box"
+        android:layout_marginLeft="@dimen/gap"
+        android:layout_width="32dp"
+        android:layout_height="32dp" />
+    <!-- The sign of a row that opens a page, or of a warning -->
+    <ImageView
+        android:id="@+id/row_sign"
+        android:scaleType="center"
+        android:layout_marginLeft="@dimen/gap"
+        android:layout_width="30dp"
+        android:layout_height="30dp" />
+</LinearLayout>

@@ -11,7 +11,7 @@ NEMESIS Manager app can be opened from USB or from a shell.
 | Piece | Path / identity | Role |
 |-------|-----------------|------|
 | CLI | `/system/xbin/nemesis` | Command entry for packages, services, logs, wipe, and a root shell |
-| Manager | `/system/app/NEMESIS.apk` (`com.nemesis.manager/.MainActivity`) | My Packages, Store, Android Apps, Settings, services, logs |
+| Manager | `/system/app/NEMESIS.apk` (`com.nemesis.manager/.MainActivity`) | My Packages, Store, services, logs, settings, tools |
 | Watchdog | `nemesis watchdog` | Started at cold boot and QuickBoot; keeps the rest of the stack up |
 | Service manager | `nemesis svcmgr` | Starts and restarts registered package services |
 | USB Handler | Locked package `usb-handler` | Watches the USB mount and reads **`NEMESIS.data`** |
@@ -80,38 +80,36 @@ Three presses of the button chosen in **Settings** open Manager. Presses more th
 
 ## 3. Manager screens
 
-The home screen has two columns. **My Packages** on the left scrolls vertically and lists the installed packages. Locked core packages are not listed. The icons on the right swipe horizontally, two pages of up to six icons, with dots under them showing the page.
+Every page has the sections down its left side: **My Packages**, **Store**, **Services**, **Logs**, **Settings** and **Tools**. Manager opens on My Packages. A number beside My Packages counts the downloads and installs under way or stopped, and one beside Store the updates. The colours follow the head unit's day and night display setting.
 
-| Screen | Action |
+| Section | What is there |
 |-----|--------|
-| My Packages (tap a row) | Package details, Launch, Uninstall. Launch shows a message only if it fails. |
-| Store | Online and USB packages. Search, sort by date or name, compatibility colours, Install, Update, Uninstall. |
-| Android Apps | Installed Android apps. Ticks choose which apps start automatically after Android comes up. |
-| Settings | Trigger button, Auto-launch, Use built-in modem for network services, Check for updates, Reboot, Wipe NEMESIS |
+| My Packages | In progress, Interrupted and Installed packages, with the time left where it is known. Locked core packages are not listed. A tap opens the package's page. The first row says when safe mode is on or a service was stopped, and a tap offers the fix. |
+| Store | Online and USB packages: Install, Update, Update all. See 3.1. |
 | Services | List, Start, Stop (`<package-id>/<local-name>`) |
-| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear log** empties the selected log (NEMESIS, logcat, or one service's) after asking |
-| Engineering Menu | Opens Engineering Mode |
-| Dealership Menu | Opens Dealer Mode |
+| Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear** empties the selected log (NEMESIS, logcat, or one service's) after asking |
+| Settings | Trigger button, Auto-launch, Shortcut drawer, Use built-in modem for network services, Disable OTA system updates, Check for updates, Restart, Wipe NEMESIS |
+| Tools | Engineering menu, Dealership menu, Wi-Fi settings, USB ADB, Wireless ADB |
 
-Close is on the title bar. Package and service screens add Launch / Uninstall or Start / Stop on the bottom bar.
+Close is on the title bar and leaves Manager from any page. A package's page has Open and Uninstall, its update, services and logs, what it requires and conflicts with, and when it was installed. Open shows a message only if it fails.
 
 ### 3.1 Store
 
-Store colours:
+**Featured** shows what the catalog features, **All** the whole catalog with the updates first, and **USB** what is on the stick. A package's fit with the head unit:
 
-| Colour | `compat=` | Meaning |
-|--------|-----------|---------|
-| Green | `full` | The OS version matches |
-| Yellow | `partial` | The model matches, but the OS version does not |
-| Red | `incompatible` | Neither OS nor model matches |
+| `compat=` | In the list | Meaning |
+|-----------|-------------|---------|
+| `full` | its version | The OS version matches |
+| `partial` | Compatibility unconfirmed | The model matches, but the OS version does not |
+| `incompatible` | faint, Not for this unit | Neither OS nor model matches |
 
-Yellow and red rows are hidden until **show all** is on. Installing a red row asks for confirmation first, on both tabs, and then passes `--accept-risk`. A package's details page shows why it is yellow or red.
+Packages that are not `full` are hidden until **Compatible only** is off. Installing an incompatible one asks for confirmation first, on every tab, and then passes `--accept-risk`. The package's page says why it does not fit.
 
-Dependencies do not affect the colour. They are checked when you install, and Manager offers to install anything missing that the USB drive or the portal has. See [05 - Packages](05-Packages.md).
+Dependencies do not count here. They are checked when you install, and Manager offers to install anything missing that the USB drive or the portal has. See [05 - Packages](05-Packages.md).
 
-Each row of an installed package shows a check mark with the installed version, and an update icon with the new version when one is available. The update icon at the top opens the Updates page, with a badge counting the updates, on both tabs. Manager checks once a day, and when the Store opens from a USB drive that has a package list, and offers a popup when it finds updates. A download can be cancelled from its popup.
+**Update all** asks once, then updates every package that can be updated, with whatever those need, and names the ones it leaves out. Manager checks for package updates once a day, and when the Store opens from a USB drive that has a package list, and offers a popup when it finds some. A download can be cancelled from its row in My Packages or from the package's page.
 
-The online tab reads the catalog from xwtk.Portal. If the portal cannot be reached, one popup appears on entering the Store and the online tab is grayed out. The Store falls to the USB tab if a `type=list` stick is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
+Featured and All read the catalog from xwtk.Portal. If the portal cannot be reached, the list says so, the refresh button shows a no-connection sign, and the Store opens on the USB tab if a stick with packages is mounted. Downloads go to Manager's private cache, are checked against the SHA-256 the portal gives, and are deleted after the install.
 
 ### 3.2 Checking for updates
 

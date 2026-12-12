@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_source"
+        style="@style/Btn.Small" />
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_copy"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="12dp" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_clear"
+        android:text="@string/clear"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="12dp" />
+    <!-- 8-inch units: both of these in one menu -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_menu"
+        android:contentDescription="@string/more"
+        style="@style/Btn.Icon"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
+</LinearLayout>

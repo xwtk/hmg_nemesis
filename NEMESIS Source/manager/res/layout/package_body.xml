@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A package: its icon, facts and buttons on the left, the rest as a list. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="vertical"
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingBottom="22dp"
+        android:layout_width="@dimen/card_w"
+        android:layout_height="match_parent">
+        <ScrollView
+            style="@style/Scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <LinearLayout
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:paddingTop="26dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <ImageView
+                    android:id="@+id/pkg_icon"
+                    android:scaleType="fitCenter"
+                    android:layout_width="@dimen/card_icon"
+                    android:layout_height="@dimen/card_icon" />
+                <TextView
+                    android:id="@+id/pkg_version"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/ink"
+                    android:textSize="21sp"
+                    android:layout_marginTop="18dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <!-- The source address is there to read: a car has nothing to open it with. -->
+                <TextView
+                    android:id="@+id/pkg_facts"
+                    android:gravity="center_horizontal"
+                    android:includeFontPadding="false"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="@color/sub"
+                    android:textSize="17sp"
+                    android:layout_marginTop="7dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </ScrollView>
+        <com.nemesis.manager.Btn
+            android:id="@+id/btn_a"
+            style="@style/Btn"
+            android:visibility="gone"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/btn_b"
+            style="@style/Btn"
+            android:visibility="gone"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent" />
+    </LinearLayout>
+    <View
+        android:background="@color/line"
+        android:layout_width="1dp"
+        android:layout_height="match_parent" />
+    <include
+        layout="@layout/list"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+</LinearLayout>

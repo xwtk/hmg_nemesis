@@ -1,99 +1,143 @@
 package com.nemesis.manager;
 
-import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.format.DateFormat;
+import android.text.format.DateUtils;
+import android.text.style.RelativeSizeSpan;
 import android.view.View;
-import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
-/** One installed package: its description, Launch and Uninstall. */
-public class PackageActivity extends Activity {
+/** One package, installed or not: what it is, what there is to do with it, its update, services and log.
+ *  Read again each time it shows, and when an install or uninstall of it ends. */
+public class PackageActivity extends Page {
     private String id;
-    private String name = "";
-    private boolean locked;
+    /** A package on the stick: the stick's folder and the zip in it. */
+    private String root, path;
+    /** The Store's or the stick's row; null when neither is known to have this package. */
+    private StoreList.Entry entry;
+    /** pkg-info of the installed one; null when it is not installed. */
+    private Map<String, String> have;
+    /** qualified name, mode, state, pid */
+    private List<String[]> services = new ArrayList<String[]>();
+    private List<String> logs = new ArrayList<String>();
+    /** Its Android app, when it has one that opens by itself. */
+    private String app;
+    /** When this version was installed, and what its folder holds. */
+    private long since, space;
+    private boolean wasInstalled, loading, failed, busy;
+    private int gen;
+
+    /** The page of a Store row or a stick's: one with its zip set. */
+    static Intent intent(Page from, StoreList.Entry e, String root) {
+        Intent i = new Intent(from, PackageActivity.class);
+        i.putExtra("nemesis_id", e.id);
+        i.putExtra("section", from.section);
+        i.putExtra("store_name", e.name);
+        i.putExtra("store_short", e.shortDesc);
+        i.putExtra("store_published", e.published);
+        i.putExtra("store_changelog", e.changelog);
+        i.putExtra("store_community", e.community);
+        if (root != null && e.path.length() > 0) {
+            i.putExtra("store_root", root);
+            i.putExtra("store_path", e.path);
+        }
+        return i;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Ui.ensureWatchdog();
-        id = getIntent().getStringExtra("nemesis_id");
-        if (id == null) {
+        Intent i = getIntent();
+        id = or(i.getStringExtra("nemesis_id"), "");
+        root = i.getStringExtra("store_root");
+        path = i.getStringExtra("store_path");
+        if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), id), 0, R.layout.package_body)) return;
+        if (id.length() == 0 && root == null) {
             Ui.close(this);
             return;
         }
-        if (!Ui.setLayout(this, R.layout.activity_package)) {
-            Ui.fallbackShell(this, false, true, true);
+        entry = fresh();
+        if (entry != null) show();
+    }
+
+    /** The row this page was opened with, or what the last look at the Store or the stick knows of it. */
+    private StoreList.Entry fresh() {
+        Intent i = getIntent();
+        StoreList.Entry e;
+        if (i.hasExtra("store_name")) {
+            e = new StoreList.Entry();
+            e.id = id;
+            e.name = i.getStringExtra("store_name");
+            e.shortDesc = or(i.getStringExtra("store_short"), "");
+            e.published = or(i.getStringExtra("store_published"), "");
+            e.changelog = or(i.getStringExtra("store_changelog"), "");
+            e.community = i.getBooleanExtra("store_community", false);
+            if (path != null) e.path = path;
+            return e;
         }
-        Ui.bindTitle(this, R.string.packages);
-        Button a = (Button) findViewById(R.id.btn_a);
-        Button b = (Button) findViewById(R.id.btn_b);
-        if (a == null || b == null) return;
-        a.setText(R.string.launch);
-        b.setText(R.string.uninstall);
-        a.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                launch();
-            }
-        });
-        b.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                Intent ask = new Intent(PackageActivity.this, DialogActivity.class);
-                if (locked) {
-                    ask.putExtra("nemesis_mode", "forbidden");
-                    startActivity(ask);
-                    return;
-                }
-                ask.putExtra("nemesis_mode", "confirm_uninstall");
-                ask.putExtra("nemesis_id", id);
-                ask.putExtra("nemesis_message",
-                        getString(R.string.confirm_uninstall).replace("%s", name));
-                startActivity(ask);
-            }
-        });
+        String now = have == null ? null : have.get("installed-version");
+        e = PkgUpdates.of(id, now);
+        if (e == null) e = StoreActivity.known(id);
+        return e == null ? null : e.copy();
     }
 
-    private void launch() {
-        new Thread(new Runnable() {
-            public void run() {
-                // Whatever the package's script printed, without nemesis's own ok line.
-                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
-                if (text.length() == 0) return;
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        Ui.toast(PackageActivity.this, text);
-                    }
-                });
-            }
-        }).start();
-    }
-
-    /** Also the way back after Uninstall: a missing package closes this screen. */
     @Override
     protected void onResume() {
         super.onResume();
-        if (id == null) return;
+        if (rows != null) reload();
+    }
+
+    private void reload() {
+        final int g = ++gen;
+        loading = true;
+        failed = false;
         new Thread(new Runnable() {
             public void run() {
-                final Cli.Result r = Cli.exec("pkg-info", id);
+                final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
+                final Map<String, String> m = r == null ? null : Cli.fields(r.out);
+                final boolean in = m != null && r.rc == 0 && "1".equals(m.get("installed"));
+                final List<String[]> svc = new ArrayList<String[]>();
+                final List<String> written = new ArrayList<String>();
+                if (in) {
+                    for (String[] s : ServiceActivity.parse(Cli.run("service", "list"))) if (s[0].startsWith(id + "/")) svc.add(s);
+                    for (String key : LogActivity.services()) if (key.startsWith(id + "/")) written.add(key);
+                }
                 // An install writes every file anew, so the descriptor's time is when this version went in.
-                File root = new File("/data/nemesis/apps", id);
-                final long since = new File(root, "NEMESIS.data").lastModified();
-                final long size = sizeOf(root);
-                runOnUiThread(new Runnable() {
+                final File dir = new File("/data/nemesis/apps", id);
+                final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0, size = in ? sizeOf(dir) : 0;
+                final String android = in ? AppList.of(PackageActivity.this, id) : null;
+                post(g, new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
-                        Map<String, String> m = Cli.fields(r.out);
-                        if (r.rc != 0 || !"1".equals(m.get("installed"))) {
+                        if (!in && wasInstalled && section != STORE) {
+                            // Uninstalled from here: back to the list it was opened from
                             Ui.close(PackageActivity.this);
                             return;
                         }
-                        show(m, r.out, since, size);
+                        wasInstalled |= in;
+                        have = in ? m : null;
+                        services = svc;
+                        logs = written;
+                        app = android;
+                        since = at;
+                        space = size;
+                        if (entry == null) entry = fresh();
+                        loading = entry != null;
+                        show();
+                        if (entry != null) resolve(g);
+                        else if (!in) Ui.close(PackageActivity.this);
                     }
                 });
             }
@@ -115,63 +159,344 @@ public class PackageActivity extends Activity {
         return n;
     }
 
-    private void show(Map<String, String> m, String out, long since, long size) {
-        name = or(m.get("name"), id);
-        locked = "1".equals(m.get("locked"));
-        String ver = or(m.get("installed-version"), or(m.get("package-version"), ""));
-        String lead = unescape(or(m.get("short-desc"), ""));
-        String desc = unescape(or(m.get("detailed-desc"), ""));
-        TextView t = (TextView) findViewById(R.id.title_bar_text);
-        if (t != null) t.setText(name);
-        Ui.showTitleIcon(this, or(m.get("favicon"), Icons.forId(id)));
-        // The same page as the Store's, from what pkg-info says about the installed copy.
-        Details d = new Details(this);
-        d.installed(ver);
-        int compat = StoreList.compatOf(m.get("compat"));
-        d.compat(compat, StoreList.isLegacy(m.get("version")));
-        // The Store's Published and Size are the server's; these are the unit's own.
-        d.fact(R.string.fact_version, ver);
-        d.fact(R.string.fact_installed, UpdateRule.clockSane(since) ? Details.date(since) : "");
-        d.fact(R.string.fact_space, Details.size(size));
-        d.id(id);
-        if (compat == StoreList.PARTIAL || compat == StoreList.NONE) {
-            d.warning(StoreList.reasons(out), compat == StoreList.NONE ? StoreActivity.RED : StoreActivity.YELLOW);
+    /** What the portal or the zip says of it. */
+    private void resolve(final int g) {
+        final StoreList.Entry e = fresh() == null ? entry : fresh();
+        new Thread(new Runnable() {
+            public void run() {
+                boolean bad = false;
+                try {
+                    if (root != null) StoreActivity.resolveUsb(e, root);
+                    else if (e.localZip.length() == 0) StoreActivity.resolveOnline(PackageActivity.this, e);
+                } catch (Throwable t) {
+                    bad = true;
+                    CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
+                }
+                final boolean fail = bad;
+                post(g, new Runnable() {
+                    public void run() {
+                        boolean named = id.length() == 0 && e.id.length() > 0;
+                        entry = e;
+                        loading = false;
+                        failed = fail;
+                        // A stick's zip names its package only now.
+                        if (named) {
+                            id = e.id;
+                            reload();
+                        } else {
+                            show();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void post(final int g, final Runnable r) {
+        ui(new Runnable() {
+            public void run() {
+                if (g == gen) r.run();
+            }
+        });
+    }
+
+    /** Its download or job comes and goes on its own. */
+    @Override
+    void poll() {
+        super.poll();
+        if (rows == null) return;
+        boolean now = job() != null;
+        if (now) show();
+        else if (busy) reload();
+        busy = now;
+    }
+
+    private Row job() {
+        List<Row> any = new ArrayList<Row>();
+        Jobs.rows(this, have == null ? Collections.<String>emptySet() : Collections.singleton(id), any, any);
+        for (Row r : any) if (r.key.equals(id) && id.length() > 0) return r;
+        return null;
+    }
+
+    private void show() {
+        StoreList.Entry e = entry;
+        boolean in = have != null;
+        String name = in ? or(have.get("name"), id) : e == null ? id : e.name;
+        String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
+        title(name);
+        Icons.set((ImageView) findViewById(R.id.pkg_icon), in && or(have.get("favicon"), "").length() > 0 ? have.get("favicon")
+                : e != null && e.favicon.length() > 0 ? e.favicon : Icons.forId(id));
+        ((TextView) findViewById(R.id.pkg_version)).setText(ver.length() > 0 ? getString(R.string.version_line).replace("%s", ver) : "");
+        ((TextView) findViewById(R.id.pkg_facts)).setText(facts(e, in));
+
+        Row job = job();
+        List<Row> out = new ArrayList<Row>();
+        if (job != null) out.add(jobRow(job));
+        int newer = e == null || !in || loading || failed || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, ver);
+        if (job == null && newer != 0 && e.compat != StoreList.UNKNOWN && !e.locked) out.add(otherVersion(e, newer > 0));
+        if (e != null && !loading) warnings(e, out);
+        if (failed) {
+            out.add(Row.tall(getString(R.string.details_failed), getString(R.string.details_failed_sum))
+                    .act(getString(R.string.retry), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    reload();
+                }
+            }));
         }
-        d.lead(lead);
-        d.whatsNew(ver, unescape(or(m.get("changelog"), "")));
-        d.about(desc.equals(lead) ? "" : desc, true);
-        d.depends(m.get("depends"));
-        d.done();
+        String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
+                : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
+        if (in) about = unescape(about);
+        if (about.length() > 0) out.add(Row.tall(getString(R.string.about), about));
+        String news = in ? unescape(or(have.get("changelog"), "")) : e == null ? "" : e.changelog;
+        if (news.length() > 0) out.add(Row.tall(getString(R.string.whats_new), news));
+        depends(in ? have.get("depends") : e == null ? null : e.depends, out);
+        if (in) installedRows(out);
+        if (e != null && e.published.length() > 0) out.add(Row.tall(getString(R.string.published),
+                StoreActivity.date(this, e.published) + (e.community ? " · " + getString(R.string.community) : "")));
+        if (loading && e != null) out.add(Row.note(getString(R.string.loading_details)));
+        rows.show(out);
+        buttons(e, in, job);
+    }
+
+    /** Under the version: the id, for one not installed yet what the install brings, and the source. */
+    private CharSequence facts(StoreList.Entry e, boolean in) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(id);
+        if (e == null) return sb;
+        if (!in && e.size > 0) sb.append('\n').append(Jobs.mb(e.size));
+        if (!in && e.holds.length() > 0) sb.append('\n').append(e.holds);
+        if (e.repository.length() == 0) return sb;
+        // The project's name on a line of its own: the whole address is wider than the card.
+        String at = e.repository.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
+        int cut = at.lastIndexOf('/') + 1, gap = sb.length();
+        sb.append("\n\n");
+        sb.setSpan(new RelativeSizeSpan(0.4f), gap + 1, gap + 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb.append(at.substring(0, cut)).append(cut > 0 ? "\n" : "").append(at.substring(cut));
+    }
+
+    /** The job's row, without the icon and name this page already shows. */
+    private Row jobRow(Row job) {
+        Row r = Row.tall(getString(job.tall ? R.string.sec_interrupted : R.string.sec_progress), job.summary);
+        r.pct = job.pct;
+        r.value = job.value;
+        // Cancel is a button on the left; what a stopped one needs stays in the row.
+        if (job.tall) for (Row.Act a : job.acts) r.acts.add(a);
+        return r;
+    }
+
+    /** The Store or the stick has another version than the one installed. */
+    private Row otherVersion(final StoreList.Entry e, boolean newer) {
+        boolean stick = e.localZip.length() > 0;
+        String t = getString(stick ? R.string.on_stick : newer ? R.string.update_to : R.string.in_store).replace("%s", e.version);
+        return Row.tall(t, e.changelog).act(getString(newer ? R.string.update : R.string.install), newer ? Btn.MAIN : Btn.PLAIN,
+                new Runnable() {
+            public void run() {
+                install(e);
+            }
+        });
+    }
+
+    /** It is the text the car itself compared. */
+    private void warnings(StoreList.Entry e, List<Row> out) {
+        String why = e.compat == StoreList.FULL ? "" : e.reasons;
+        if (e.legacy) why = getString(R.string.legacy_warning) + (why.length() > 0 ? "\n" + why : "");
+        if (e.compat != StoreList.NONE && why.length() == 0) return;
+        Row r = Row.tall(getString(e.compat == StoreList.NONE ? R.string.not_for_unit : R.string.legacy_short),
+                why.length() > 0 ? why : getString(R.string.risk_note));
+        r.titleColor = R.color.warn;
+        r.warn = true;
+        out.add(r);
+    }
+
+    /** depends=: what it needs, then what it cannot be installed with. */
+    private void depends(String depends, List<Row> out) {
+        StringBuilder needs = new StringBuilder(), bad = new StringBuilder();
+        for (String item : or(depends, "").split(",")) {
+            item = item.trim();
+            boolean not = item.startsWith("!");
+            if (not) item = item.substring(1).trim();
+            if (item.length() == 0) continue;
+            int at = item.indexOf('@');
+            String spec = at < 0 ? "" : spec(item.substring(at + 1).trim());
+            StringBuilder to = not ? bad : needs;
+            to.append(to.length() > 0 ? "\n" : "").append(StoreList.nameOf((at < 0 ? item : item.substring(0, at)).trim()))
+                    .append(spec.length() > 0 ? " (" + spec + ")" : "");
+        }
+        if (needs.length() > 0) out.add(Row.tall(getString(R.string.needs), needs));
+        if (bad.length() > 0) out.add(Row.tall(getString(R.string.conflicts), bad));
+    }
+
+    /** A depends spec in words (05-Packages.md): ">=1.2" is "1.2 or newer". */
+    private String spec(String s) {
+        if ("any".equals(s)) return "";
+        if (s.startsWith(">=")) return getString(R.string.spec_newer).replace("%s", s.substring(2));
+        if (s.startsWith("<=")) return getString(R.string.spec_older).replace("%s", s.substring(2));
+        int dash = s.indexOf('-');
+        return dash > 0 ? getString(R.string.spec_range, s.substring(0, dash), s.substring(dash + 1)) : s;
+    }
+
+    private void installedRows(List<Row> out) {
+        // Before 2016 the clock was not set.
+        String day = UpdateRule.clockSane(since) ? DateFormat.getMediumDateFormat(this).format(new Date(since)) : "";
+        String size = space > 0 ? Jobs.mb(space) : "";
+        if (day.length() + size.length() > 0) out.add(Row.tall(getString(R.string.installed_tag),
+                day + (day.length() > 0 && size.length() > 0 ? " · " : "") + size));
+        for (final String[] s : services)
+            out.add(Row.tall(services.size() == 1 ? getString(R.string.service)
+                    : getString(R.string.service) + ": " + s[0].substring(id.length() + 1), ServiceActivity.state(this, s, false))
+                    .act(getString(ServiceActivity.on(s) ? R.string.stop : R.string.start), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    ServiceActivity.toggle(PackageActivity.this, s, or(have.get("name"), id), new Runnable() {
+                        public void run() {
+                            reload();
+                        }
+                    });
+                }
+            }));
+        if (app != null) {
+            out.add(Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
+                    .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
+                public void run() {
+                    AutoLaunch.toggle(PackageActivity.this, app);
+                    show();
+                }
+            }));
+        }
+        for (final String key : logs) {
+            long at = LogActivity.file(key).lastModified();
+            String when = DateUtils.formatDateTime(this, at, (DateUtils.isToday(at) ? 0 : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH)
+                    | DateUtils.FORMAT_SHOW_TIME);
+            out.add(Row.tall(logs.size() == 1 ? getString(R.string.log) : getString(R.string.log) + ": " + key.substring(id.length() + 1),
+                    LogActivity.file(key).length() == 0 ? getString(R.string.log_empty) : getString(R.string.log_last).replace("%s", when))
+                    .act(getString(R.string.view), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    go(LOGS, key);
+                }
+            }));
+        }
+    }
+
+    private void buttons(final StoreList.Entry e, boolean in, Row job) {
+        CharSequence ta = null, tb = null;
+        int la = Btn.MAIN;
+        Runnable a = null, b = null;
+        boolean locked = in && "1".equals(have.get("locked"));
+        if (job != null) {
+            if (!job.tall) {
+                tb = getString(R.string.cancel);
+                for (Row.Act x : job.acts) if (x.glyph != null) b = x.run;
+                // Running: it cannot be called back.
+                if (b == null) tb = getString(R.string.sec_progress);
+            }
+        } else if (in) {
+            if (java.util.Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
+                ta = Glyph.text(this, Glyph.PLAY, 22, getString(R.string.launch));
+                a = new Runnable() {
+                    public void run() {
+                        launch(PackageActivity.this, id);
+                    }
+                };
+            }
+            if (!locked) {
+                tb = getString(R.string.uninstall);
+                b = new Runnable() {
+                    public void run() {
+                        uninstall();
+                    }
+                };
+            }
+        } else if (e != null && !loading && !failed && e.compat != StoreList.UNKNOWN) {
+            boolean risk = e.compat == StoreList.NONE;
+            ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
+            la = risk ? Btn.RISK : Btn.MAIN;
+            a = new Runnable() {
+                public void run() {
+                    install(e);
+                }
+            };
+        }
+        button(R.id.btn_a, ta, la, a);
+        button(R.id.btn_b, tb, Btn.PLAIN, b);
+    }
+
+    private void button(int res, CharSequence text, int look, final Runnable r) {
+        Btn v = (Btn) findViewById(res);
+        v.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        if (text == null) return;
+        v.setText(text);
+        v.look(look).usable(r != null);
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View b) {
+                if (r != null) r.run();
+            }
+        });
+    }
+
+    private void install(StoreList.Entry e) {
+        startActivity(installIntent(this, e));
+    }
+
+    /** The question before an install or update. An incompatible package gets the risk one. */
+    static Intent installIntent(Context c, StoreList.Entry e) {
+        Intent i = DialogActivity.storeIntent(c, e);
+        boolean risk = e.compat == StoreList.NONE;
+        if (risk) i.putExtra("nemesis_risk", true);
+        i.putExtra("nemesis_note", note(c, e));
+        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
+    }
+
+    /** Under that question: the size and what it holds, or what the update changes. */
+    private static String note(Context c, StoreList.Entry e) {
+        if (e.isInstalled) {
+            String s = c.getString(R.string.reinstalled).replace("%i", e.installed).replace("%s", e.version);
+            return e.changelog.length() > 0 ? s + "\n" + c.getString(R.string.changelog_line).replace("%s", e.changelog) : s;
+        }
+        String s = e.size > 0 ? Jobs.mb(e.size) : "";
+        if (e.holds.length() > 0) s += (s.length() > 0 ? " · " : "") + e.holds;
+        return e.legacy ? s + (s.length() > 0 ? "\n" : "") + c.getString(R.string.legacy_warning) : s;
+    }
+
+    private void uninstall() {
+        Intent i = new Intent(this, DialogActivity.class);
+        i.putExtra("nemesis_mode", "confirm_uninstall");
+        i.putExtra("nemesis_id", id);
+        i.putExtra("nemesis_message", getString(R.string.confirm_uninstall).replace("%s", or(have.get("name"), id)));
+        startActivity(i);
+    }
+
+    /** The package's launch entry. A message from pkg-launch is shown. */
+    static void launch(final Page p, final String id) {
+        new Thread(new Runnable() {
+            public void run() {
+                // Whatever the package's script printed, without nemesis's own ok line.
+                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
+                if (text.length() == 0) return;
+                p.ui(new Runnable() {
+                    public void run() {
+                        Ui.toast(p, text);
+                    }
+                });
+            }
+        }).start();
     }
 
     private static String or(String v, String d) {
         return v == null || v.length() == 0 ? d : v;
     }
 
-    /** pkg-list rows for My Packages. Locked packages are NEMESIS's own and stay hidden. */
-    static ArrayList<TwoLineAdapter.Row> parseList(String out) {
-        ArrayList<TwoLineAdapter.Row> list = new ArrayList<TwoLineAdapter.Row>();
-        if (out == null) return list;
-        String[] lines = out.split("\n");
-        int parsed = 0;
+    /** pkg-list as {id, name, short-desc, favicon}. Locked packages are NEMESIS's own and stay hidden. */
+    static List<String[]> parseList(String out) {
+        List<String[]> list = new ArrayList<String[]>();
+        String[] lines = out == null ? new String[0] : out.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
             if (line.length() == 0 || line.startsWith("nemesis:")) continue;
             String[] p = line.split("\\|", -1);
-            if (p.length < 3) continue;
-            parsed++;
-            if ("1".equals(p[2])) continue;
-            String name = unescape(p[1].length() > 0 ? p[1] : p[0]);
-            String desc = p.length > 5 ? unescape(p[5]) : "";
-            TwoLineAdapter.Row row = new TwoLineAdapter.Row(name, desc, p[0], false);
-            row.icon = p.length > 6 ? unescape(p[6]) : "";
-            Icons.remember(p[0], row.icon);
-            StoreList.rememberName(p[0], name);
+            if (p.length < 3 || "1".equals(p[2])) continue;
+            String[] row = {p[0], unescape(p[1].length() > 0 ? p[1] : p[0]), p.length > 5 ? unescape(p[5]) : "",
+                    p.length > 6 ? unescape(p[6]) : ""};
+            Icons.remember(p[0], row[3]);
+            StoreList.rememberName(p[0], row[1]);
             list.add(row);
-        }
-        // No rows at all is an error from the CLI, not an empty unit: show it.
-        if (parsed == 0 && out.trim().length() > 0) {
-            list.add(new TwoLineAdapter.Row(out.trim(), "", "", false));
         }
         return list;
     }

@@ -1,98 +1,73 @@
 package com.nemesis.manager;
 
-import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.AdapterView;
-import android.widget.ListView;
-import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Settings › Shortcut drawer ›, also the drawer's gear; "drawer_page" opens Shortcuts, Pull area or
- *  Auto-close. Each change is saved, and the drawer follows it, at once. */
-public class DrawerActivity extends Activity {
-    private static final String PAGE = "drawer_page";
+/** Settings › Shortcut drawer ›, also the drawer's gear; "drawer_page" opens its Shortcuts. Each change is
+ *  saved, and the drawer follows it, at once. */
+public class DrawerActivity extends Page {
+    private static final String PAGE = "drawer_page", SHORTCUTS = "shortcuts";
     private static final int[] EDGES = {R.string.drawer_edge_top, R.string.drawer_edge_bottom};
     private static final int[] AREAS = {R.string.drawer_part_center, R.string.drawer_part_left,
             R.string.drawer_part_right, R.string.drawer_part_full};
 
-    private String page;
-    private final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
-    private final ArrayList<String> checked = new ArrayList<String>();
-    private CheckAdapter checks;
-    /** id to its row in the Manager's package list, for those with something to open (Stubs.packages),
-     *  after the Manager's own; then the Android apps in /data (DrawerConfig.APP). */
-    private Map<String, TwoLineAdapter.Row> pkgs;
+    private boolean picking;
+    /** id to {id, name, icon}, for what there is to open: the Manager, then packages (Stubs.packages), then the
+     *  Android apps in /data (DrawerConfig.APP). */
+    private Map<String, String[]> pkgs;
     private boolean listing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        page = getIntent().getStringExtra(PAGE);
-        if (!Ui.setLayout(this, R.layout.activity_list)) Ui.fallbackShell(this, true, false, false);
-        Ui.bindTitle(this, "shortcuts".equals(page) ? R.string.drawer_shortcuts : "area".equals(page) ? R.string.drawer_area
-                : "close".equals(page) ? R.string.drawer_close : R.string.drawer);
-        View bar = findViewById(R.id.btn_bar);
-        if (bar != null) bar.setVisibility(View.GONE);
-        TextView empty = (TextView) findViewById(R.id.empty);
-        if (empty != null) empty.setText(R.string.loading);
-        ListView lv = (ListView) findViewById(R.id.list);
-        if (lv == null) return;
-        lv.setEmptyView(empty);
-        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos >= 0 && pos < rows.size()) onRow(rows.get(pos).key);
-            }
-        });
+        picking = SHORTCUTS.equals(getIntent().getStringExtra(PAGE));
+        open(SETTINGS, true, getString(picking ? R.string.drawer_shortcuts : R.string.drawer), 0, R.layout.list);
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        // The drawer's gear (no page) found a subpage left open on top (CLEAR_TOP | SINGLE_TOP): close
+        // The drawer's gear (no page) found Shortcuts left open on top (CLEAR_TOP | SINGLE_TOP): close
         // it, so the drawer's own page under it shows, and Back still leads where it did.
-        if (page != null && i.getStringExtra(PAGE) == null) finish();
+        if (picking && i.getStringExtra(PAGE) == null) finish();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        bind();
+        if (rows == null) return;
+        show();
         // Each time it shows: a package updated or uninstalled while this page was behind another shows as it is now.
-        if (listing || "area".equals(page) || "close".equals(page)) return;
+        if (listing) return;
         listing = true;
         new Thread(new Runnable() {
             public void run() {
                 String out = Cli.run("pkg-list");
                 final Set<String> installed = DrawerConfig.installed(out);
-                Set<String> open = new HashSet<String>();
-                for (String[] p : Stubs.packages(out)) open.add(p[0]);
-                final Map<String, TwoLineAdapter.Row> next = new LinkedHashMap<String, TwoLineAdapter.Row>();
+                final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
                 String[] m = DrawerService.manager(DrawerActivity.this);
-                next.put(m[0], row(m[1], m[3], m[0], m[2])); // always there, so first
-                for (TwoLineAdapter.Row r : PackageActivity.parseList(out)) {
-                    if (!open.contains(r.key)) continue;
-                    next.put(r.key, r);
-                }
+                next.put(m[0], m); // always there, so first
+                for (String[] p : Stubs.packages(out)) next.put(p[0], p);
                 // Android apps installed in /data, after the packages; the key is also the icon.
-                for (TwoLineAdapter.Row a : AppList.load(DrawerActivity.this, false, true)) {
-                    String key = DrawerConfig.APP + a.key;
-                    next.put(key, row(a.title, a.summary, key, key));
+                for (String[] a : AppList.load(DrawerActivity.this, false, true)) {
+                    String key = DrawerConfig.APP + a[0];
+                    next.put(key, new String[] {key, a[1], key});
                 }
-                runOnUiThread(new Runnable() {
+                ui(new Runnable() {
                     public void run() {
                         listing = false;
                         // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
-                        if (isFinishing() || installed == null && pkgs != null) return;
+                        if (installed == null && pkgs != null) return;
                         pkgs = next;
-                        bind();
+                        show();
                     }
                 });
                 if (installed == null) return;
@@ -103,123 +78,120 @@ public class DrawerActivity extends Activity {
                     public void run() {
                         DrawerConfig c = DrawerService.load(DrawerActivity.this);
                         if (c.shortcuts.removeAll(gone)) DrawerService.save(DrawerActivity.this, c);
-                        if (!isFinishing()) bind();
+                        if (!isFinishing()) show();
                     }
                 });
             }
         }).start();
     }
 
-    private void bind() {
-        ListView lv = (ListView) findViewById(R.id.list);
-        if (lv == null) return;
+    private void show() {
+        List<Row> out = new ArrayList<Row>();
         DrawerConfig c = DrawerService.load(this);
-        rows.clear();
-        checked.clear();
-        if ("area".equals(page)) {
-            for (String e : DrawerConfig.EDGES)
-                for (String a : DrawerConfig.AREAS) {
-                    boolean now = e.equals(c.edge) && a.equals(c.area);
-                    rows.add(new TwoLineAdapter.Row(areaLabel(e, a), now ? getString(R.string.selected) : "", e + "/" + a, false));
-                }
-            lv.setAdapter(new TwoLineAdapter(this, rows));
-            return;
-        }
-        if ("close".equals(page)) {
-            for (int s : DrawerConfig.CLOSES)
-                rows.add(new TwoLineAdapter.Row(closeLabel(s), s == c.close ? getString(R.string.selected) : "",
-                        String.valueOf(s), false));
-            lv.setAdapter(new TwoLineAdapter(this, rows));
-            return;
-        }
-        if ("shortcuts".equals(page)) {
+        if (picking) {
             if (pkgs == null) return;
-            // ticked first, in drawer order (the arrows move them); an uninstalled package was unticked when the
-            // list was read, while an Android app since uninstalled stays so it can be unticked
-            int shown = 0, place = 0;
-            for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
-            for (String id : c.shortcuts) {
-                TwoLineAdapter.Row p = pkgs.get(id);
-                rows.add(p == null ? row(id, getString(R.string.drawer_gone), id, "")
-                        : row(p.title, getString(R.string.drawer_place, ++place, shown), id, p.icon));
-            }
-            for (TwoLineAdapter.Row p : pkgs.values())
-                if (!c.shortcuts.contains(p.key)) rows.add(row(p.title, p.summary, p.key, p.icon));
-            checked.addAll(c.shortcuts);
+            shortcuts(c, out);
         } else {
-            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer_shortcuts), names(c), "shortcuts", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer_area), areaLabel(c.edge, c.area), "area", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer_handle), getString(R.string.drawer_handle_sum), "handle", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer_close), closeLabel(c.close), "close", false));
-            if (c.handle) checked.add("handle");
+            settings(c, out);
         }
-        if (checks == null) {
-            checks = new CheckAdapter(this, rows, checked, page == null ? Arrays.asList("handle") : null);
-            if (page == null) checks.menus = Arrays.asList("shortcuts", "area", "close");
-            if ("shortcuts".equals(page)) {
-                checks.oneLine = true;
-                checks.onMove = new CheckAdapter.OnMove() {
-                    public void move(String key, int by) {
-                        DrawerConfig m = DrawerService.load(DrawerActivity.this);
-                        if (!m.move(key, by)) return;
-                        DrawerService.save(DrawerActivity.this, m);
-                        bind();
-                    }
-                };
+        rows.show(out);
+    }
+
+    private void settings(final DrawerConfig c, List<Row> out) {
+        out.add(Row.tall(getString(R.string.drawer_on), getString(R.string.drawer_sum)).box(c.on).tap(new Runnable() {
+            public void run() {
+                c.on = !c.on;
+                save(c);
             }
-            lv.setAdapter(checks);
-        } else {
-            checks.notifyDataSetChanged();
+        }));
+        out.add(Row.tall(getString(R.string.drawer_shortcuts), names(c)).more(new Runnable() {
+            public void run() {
+                startActivity(new Intent(DrawerActivity.this, DrawerActivity.class).putExtra(PAGE, SHORTCUTS));
+            }
+        }));
+        out.add(Row.tall(getString(R.string.drawer_area), areaLabel(this, c.edge, c.area)).more(choice(ChoiceActivity.AREA)));
+        out.add(Row.tall(getString(R.string.drawer_handle), getString(R.string.drawer_handle_sum)).box(c.handle).tap(new Runnable() {
+            public void run() {
+                c.handle = !c.handle;
+                save(c);
+            }
+        }));
+        out.add(Row.tall(getString(R.string.drawer_close), closeLabel(this, c.close)).more(choice(ChoiceActivity.CLOSE)));
+    }
+
+    private Runnable choice(final String what) {
+        return new Runnable() {
+            public void run() {
+                ChoiceActivity.open(DrawerActivity.this, what);
+            }
+        };
+    }
+
+    private void save(DrawerConfig c) {
+        DrawerService.save(this, c);
+        show();
+    }
+
+    /** Ticked first, in drawer order (the arrows move them). An uninstalled package was unticked when the list
+     *  was read, while an Android app since uninstalled stays so it can be unticked. */
+    private void shortcuts(DrawerConfig c, List<Row> out) {
+        out.add(Row.note(getString(R.string.drawer_note, DrawerConfig.MAX)));
+        int shown = 0, place = 0;
+        for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
+        for (int i = 0; i < c.shortcuts.size(); i++) {
+            String id = c.shortcuts.get(i);
+            String[] p = pkgs.get(id);
+            Row r = p == null ? new Row(Row.ROW, id, id, getString(R.string.drawer_gone)).icon("")
+                    : new Row(Row.ROW, id, p[1], getString(R.string.drawer_place, ++place, shown)).icon(p[2]);
+            r.act(Glyph.UP, getString(R.string.move_up), i == 0 ? null : move(id, -1));
+            r.act(Glyph.DOWN, getString(R.string.move_down), i == c.shortcuts.size() - 1 ? null : move(id, 1));
+            out.add(r.box(true).tap(tick(id)));
+        }
+        boolean head = false;
+        for (String[] p : pkgs.values()) {
+            if (c.shortcuts.contains(p[0])) continue;
+            if (!head) out.add(Row.head(getString(R.string.drawer_not_in)));
+            head = true;
+            out.add(new Row(Row.ROW, p[0], p[1], "").icon(p[2]).box(false).tap(tick(p[0])));
         }
     }
 
-    private void onRow(String key) {
-        DrawerConfig c = DrawerService.load(this);
-        if ("shortcuts".equals(page)) {
-            if (!c.shortcuts.remove(key) && !c.add(key)) {
-                Ui.toast(this, getString(R.string.drawer_full, DrawerConfig.MAX));
-                return;
+    private Runnable move(final String id, final int by) {
+        return new Runnable() {
+            public void run() {
+                DrawerConfig c = DrawerService.load(DrawerActivity.this);
+                if (c.move(id, by)) save(c);
             }
-        } else if ("area".equals(page)) {
-            String[] ea = key.split("/");
-            c.edge = ea[0];
-            c.area = ea[1];
-        } else if ("close".equals(page)) {
-            c.close = Integer.parseInt(key);
-        } else if ("handle".equals(key)) {
-            c.handle = !c.handle;
-        } else {
-            startActivity(new Intent(this, DrawerActivity.class).putExtra(PAGE, key));
-            return;
-        }
-        DrawerService.save(this, c);
-        if ("area".equals(page) || "close".equals(page)) Ui.close(this);
-        else bind();
+        };
+    }
+
+    private Runnable tick(final String id) {
+        return new Runnable() {
+            public void run() {
+                DrawerConfig c = DrawerService.load(DrawerActivity.this);
+                if (c.shortcuts.remove(id) || c.add(id)) save(c);
+                else Ui.toast(DrawerActivity.this, getString(R.string.drawer_full, DrawerConfig.MAX));
+            }
+        };
     }
 
     private String names(DrawerConfig c) {
         if (c.shortcuts.isEmpty()) return getString(R.string.drawer_none, DrawerConfig.MAX);
-        StringBuilder sb = new StringBuilder();
-        String[] m = DrawerService.manager(this);
-        for (String id : c.shortcuts) {
-            TwoLineAdapter.Row p = pkgs == null ? null : pkgs.get(id);
-            sb.append(sb.length() > 0 ? ", " : "").append(p != null ? p.title : m[0].equals(id) ? m[1] : id);
+        StringBuilder sb = new StringBuilder(getString(R.string.drawer_count, c.shortcuts.size(), DrawerConfig.MAX));
+        if (pkgs == null) return sb.toString();
+        for (int i = 0; i < c.shortcuts.size(); i++) {
+            String[] p = pkgs.get(c.shortcuts.get(i));
+            sb.append(i == 0 ? ": " : ", ").append(p != null ? p[1] : c.shortcuts.get(i));
         }
         return sb.toString();
     }
 
-    private static TwoLineAdapter.Row row(String title, String summary, String key, String icon) {
-        TwoLineAdapter.Row r = new TwoLineAdapter.Row(title, summary, key, false);
-        r.icon = icon;
-        return r;
+    static String areaLabel(Context c, String edge, String area) {
+        return c.getString(EDGES[Math.max(0, Arrays.asList(DrawerConfig.EDGES).indexOf(edge))]) + ", "
+                + c.getString(AREAS[Math.max(0, Arrays.asList(DrawerConfig.AREAS).indexOf(area))]);
     }
 
-    private String areaLabel(String edge, String area) {
-        return getString(EDGES[Math.max(0, Arrays.asList(DrawerConfig.EDGES).indexOf(edge))]) + ", "
-                + getString(AREAS[Math.max(0, Arrays.asList(DrawerConfig.AREAS).indexOf(area))]);
-    }
-
-    private String closeLabel(int s) {
-        return s == 0 ? getString(R.string.drawer_close_never) : getString(R.string.drawer_close_after, s);
+    static String closeLabel(Context c, int s) {
+        return s == 0 ? c.getString(R.string.drawer_close_never) : c.getString(R.string.drawer_close_after, s);
     }
 }

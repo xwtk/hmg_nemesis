@@ -1,17 +1,21 @@
 package com.nemesis.manager;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.widget.ImageView;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Package favicons (metadata 1.2). No favicon, or one that will not decode, shows the
- *  generic app icon. */
+/** Package favicons (metadata 1.2). One that does not fill its square stands on a plate, as the head unit's
+ *  own home icons do; no favicon, or one that will not decode, is a generic sign on that plate. */
 final class Icons {
-    private static final int EDGE = 96;
+    /** Enough for a package's page (108dp); a list draws the same bitmap smaller. */
+    private static final int EDGE = 162;
     // By path while the file keeps its time and size: an update writes its favicon anew, so its new one shows.
     private static final Map<String, Bitmap> BY_PATH = new HashMap<String, Bitmap>();
     private static final Map<String, String> STAMP = new HashMap<String, String>();
@@ -20,21 +24,62 @@ final class Icons {
     private Icons() {
     }
 
-    /** "app:" and a package name, in place of a favicon path: that app's own icon, as on the home grid. */
+    /** "app:" and a package name, in place of a favicon path: that app's own icon. */
     static final String APP = "app:";
+    /** "url:" and an address: the catalog's icon, fetched when a row first needs it. */
+    static final String URL = "url:";
 
     static void set(ImageView v, String path) {
+        Context c = v.getContext();
+        Drawable d = null;
+        Bitmap b = null;
+        if (path != null && path.startsWith(URL)) {
+            String url = path.substring(URL.length());
+            File f = StoreIcons.file(c, url);
+            path = f.getPath();
+            if (!f.isFile()) {
+                StoreIcons.want(c.getApplicationContext(), url);
+                path = "";
+            }
+        }
         if (path != null && path.startsWith(APP)) {
             try {
-                v.setImageDrawable(v.getContext().getPackageManager().getApplicationIcon(path.substring(APP.length())));
-            } catch (Throwable t) {
-                v.setImageResource(R.drawable.ic_app_default);
+                d = c.getPackageManager().getApplicationIcon(path.substring(APP.length()));
+                if (d instanceof BitmapDrawable) b = ((BitmapDrawable) d).getBitmap();
+            } catch (Throwable ignored) {
             }
-            return;
+        } else if (path != null && path.length() > 0) {
+            b = get(path);
+            if (b != null) {
+                d = new BitmapDrawable(c.getResources(), b);
+                d.setFilterBitmap(true);
+            }
         }
-        Bitmap b = path == null || path.length() == 0 ? null : get(path);
-        if (b != null) v.setImageBitmap(b);
-        else v.setImageResource(R.drawable.ic_app_default);
+        int size = v.getLayoutParams().width, pad = 0;
+        boolean plate = true;
+        if (d == null) {
+            pad = size * 24 / 100;
+            // At the size it is shown: scaled up it would be soft.
+            int dp = Math.round((size - 2 * pad) / c.getResources().getDisplayMetrics().density);
+            d = new Glyph(c, Glyph.APP, dp, c.getResources().getColor(R.color.sub), 1.8f);
+        } else if (b != null && fills(b)) {
+            plate = false;
+        } else {
+            pad = size * 3 / 100;
+        }
+        v.setBackgroundDrawable(plate ? Look.plate(c) : null);
+        v.setPadding(pad, pad, pad, pad);
+        v.setImageDrawable(d);
+    }
+
+    /** Opaque near the middle of each side: the picture has a background of its own. */
+    private static boolean fills(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), x = w * 6 / 100, y = h * 6 / 100;
+        return solid(b, x, h / 2) && solid(b, w - 1 - x, h / 2) && solid(b, w / 2, y) && solid(b, w / 2, h - 1 - y);
+    }
+
+    private static boolean solid(Bitmap b, int x, int y) {
+        return b.getPixel(x, y) >>> 24 > 200;
     }
 
     /** Queue jobs only know the id: the favicon last seen for it. */
