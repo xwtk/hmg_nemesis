@@ -129,7 +129,7 @@ public class LearnHintTest {
         Map<String, Smali.Cls> AB = tree("x/Foo", AR_STOCK + KEEP, "x/Old", c1), TB = tree("x/Foo", AP_BUILD + KEEP, "x/b", c1);
         m = new Learn(AB, TB);
         sk = learn(m, map("Lx/Foo;", "Lx/b;"), NONE);
-        check("class: one Learn already paired is skipped", "Lx/Foo;".equals(m.clsMap().getOrDefault("Lx/Foo;", "Lx/Foo;"))
+        check("class: one Learn already paired is skipped", !m.clsMap().containsKey("Lx/Foo;") // identity: not listed
                 && sk.toString().contains("already paired with Lx/Foo;"), m.clsMap() + " " + sk);
         m = new Learn(tree("x/Foo", AR_STOCK + KEEP, "x/Old", method("z()V", "const/4 v0, 0x9", "return-void")), TB);
         sk = learn(m, map("Lx/Old;", "Lx/Foo;"), NONE);
@@ -137,7 +137,8 @@ public class LearnHintTest {
                 && sk.toString().contains("target already paired"), m.clsMap() + " " + sk);
 
         // ---- readHints: what people write ----
-        File d = new File(System.getProperty("java.io.tmpdir"), "learnhint" + System.nanoTime());
+        // a[0]: a writable folder, for a run on the unit's Dalvik (dalvikvm ... porter.LearnHintTest /data/local/tmp)
+        File d = new File(a.length > 0 ? a[0] : System.getProperty("java.io.tmpdir"), "learnhint" + System.nanoTime());
         d.mkdirs();
         Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
         check("no .names files: no hints, cache key unchanged", Main.readHints(d, hc, hm).isEmpty() && hc.isEmpty() && hm.isEmpty(),
