@@ -1,0 +1,410 @@
+# Manager screenshots
+
+Every screen of the reworked NEMESIS Manager on this branch, for anyone who wants to look before trying it. This folder is only for review and goes away before the branch is merged into `main`.
+
+They come from an Android 4.4 emulator at the head units' screen sizes (1920x720, and 1280x720 for the 8-inch units), not from a car. The installed packages, services, logs and jobs are samples; the Store list is the live one.
+
+- [10.25-inch units, Night](#1025-inch-units-night)
+- [10.25-inch units, Day](#1025-inch-units-day)
+- [8-inch units](#8-inch-units)
+- [Popups](#popups)
+
+## 10.25-inch units, Night
+
+#### My Packages: with updates
+
+![My Packages: with updates](10.25-inch-night/01-my-packages-with-updates.png)
+
+#### My Packages: installs in progress
+
+![My Packages: installs in progress](10.25-inch-night/02-my-packages-installs-in-progress.png)
+
+#### My Packages: interrupted installs
+
+![My Packages: interrupted installs](10.25-inch-night/03-my-packages-interrupted-installs.png)
+
+#### My Packages: safe mode
+
+![My Packages: safe mode](10.25-inch-night/04-my-packages-safe-mode.png)
+
+#### My Packages: offline
+
+![My Packages: offline](10.25-inch-night/05-my-packages-offline.png)
+
+#### Package page: installed
+
+![Package page: installed](10.25-inch-night/06-package-page-installed.png)
+
+#### Package page: not installed
+
+![Package page: not installed](10.25-inch-night/07-package-page-not-installed.png)
+
+#### Store: featured
+
+![Store: featured](10.25-inch-night/08-store-featured.png)
+
+#### Store: all
+
+![Store: all](10.25-inch-night/09-store-all.png)
+
+#### Store: all sort order
+
+![Store: all sort order](10.25-inch-night/10-store-all-sort-order.png)
+
+#### Store: search
+
+![Store: search](10.25-inch-night/11-store-search.png)
+
+#### Store: search hidden matches
+
+![Store: search hidden matches](10.25-inch-night/12-store-search-hidden-matches.png)
+
+#### Store: featured offline
+
+![Store: featured offline](10.25-inch-night/13-store-featured-offline.png)
+
+#### Store: all offline
+
+![Store: all offline](10.25-inch-night/14-store-all-offline.png)
+
+#### Store: USB
+
+![Store: USB](10.25-inch-night/15-store-usb.png)
+
+#### Store: USB no drive
+
+![Store: USB no drive](10.25-inch-night/16-store-usb-no-drive.png)
+
+#### Services
+
+![Services](10.25-inch-night/17-services.png)
+
+#### Logs
+
+![Logs](10.25-inch-night/18-logs.png)
+
+#### Logs: choose a log
+
+![Logs: choose a log](10.25-inch-night/19-logs-choose-a-log.png)
+
+#### Settings: top
+
+![Settings: top](10.25-inch-night/20-settings-top.png)
+
+#### Settings: middle
+
+![Settings: middle](10.25-inch-night/21-settings-middle.png)
+
+#### Settings: bottom
+
+![Settings: bottom](10.25-inch-night/22-settings-bottom.png)
+
+#### Shortcut drawer: settings
+
+![Shortcut drawer: settings](10.25-inch-night/23-shortcut-drawer-settings.png)
+
+#### Shortcut drawer: shortcuts
+
+![Shortcut drawer: shortcuts](10.25-inch-night/24-shortcut-drawer-shortcuts.png)
+
+#### Shortcut drawer: pull area
+
+![Shortcut drawer: pull area](10.25-inch-night/25-shortcut-drawer-pull-area.png)
+
+#### Shortcut drawer: auto-close
+
+![Shortcut drawer: auto-close](10.25-inch-night/26-shortcut-drawer-auto-close.png)
+
+#### Trigger button
+
+![Trigger button](10.25-inch-night/27-trigger-button.png)
+
+#### Auto-launch
+
+![Auto-launch](10.25-inch-night/28-auto-launch.png)
+
+#### Tools: top
+
+![Tools: top](10.25-inch-night/29-tools-top.png)
+
+#### Tools: bottom
+
+![Tools: bottom](10.25-inch-night/30-tools-bottom.png)
+
+#### Shortcut drawer
+
+![Shortcut drawer](10.25-inch-night/31-shortcut-drawer.png)
+
+## 10.25-inch units, Day
+
+#### My Packages: with updates
+
+![My Packages: with updates](10.25-inch-day/01-my-packages-with-updates.png)
+
+#### My Packages: installs in progress
+
+![My Packages: installs in progress](10.25-inch-day/02-my-packages-installs-in-progress.png)
+
+#### Package page
+
+![Package page](10.25-inch-day/03-package-page.png)
+
+#### Store: featured
+
+![Store: featured](10.25-inch-day/04-store-featured.png)
+
+#### Store: all
+
+![Store: all](10.25-inch-day/05-store-all.png)
+
+#### Store: all offline
+
+![Store: all offline](10.25-inch-day/06-store-all-offline.png)
+
+#### Services
+
+![Services](10.25-inch-day/07-services.png)
+
+#### Logs
+
+![Logs](10.25-inch-day/08-logs.png)
+
+#### Settings: top
+
+![Settings: top](10.25-inch-day/09-settings-top.png)
+
+#### Settings: bottom
+
+![Settings: bottom](10.25-inch-day/10-settings-bottom.png)
+
+#### Tools
+
+![Tools](10.25-inch-day/11-tools.png)
+
+#### Popup update
+
+![Popup update](10.25-inch-day/12-popup-update.png)
+
+#### Shortcut drawer
+
+![Shortcut drawer](10.25-inch-day/13-shortcut-drawer.png)
+
+## 8-inch units
+
+#### My Packages: with updates
+
+![My Packages: with updates](8-inch/01-my-packages-with-updates.png)
+
+#### My Packages: installs in progress
+
+![My Packages: installs in progress](8-inch/02-my-packages-installs-in-progress.png)
+
+#### My Packages: interrupted installs
+
+![My Packages: interrupted installs](8-inch/03-my-packages-interrupted-installs.png)
+
+#### Package page
+
+![Package page](8-inch/04-package-page.png)
+
+#### Store: featured
+
+![Store: featured](8-inch/05-store-featured.png)
+
+#### Store: all
+
+![Store: all](8-inch/06-store-all.png)
+
+#### Store: all offline
+
+![Store: all offline](8-inch/07-store-all-offline.png)
+
+#### Store: USB no drive
+
+![Store: USB no drive](8-inch/08-store-usb-no-drive.png)
+
+#### Services
+
+![Services](8-inch/09-services.png)
+
+#### Logs
+
+![Logs](8-inch/10-logs.png)
+
+#### Logs: menu
+
+![Logs: menu](8-inch/11-logs-menu.png)
+
+#### Settings: top
+
+![Settings: top](8-inch/12-settings-top.png)
+
+#### Settings: bottom
+
+![Settings: bottom](8-inch/13-settings-bottom.png)
+
+#### Tools: top
+
+![Tools: top](8-inch/14-tools-top.png)
+
+#### Tools: bottom
+
+![Tools: bottom](8-inch/15-tools-bottom.png)
+
+#### Popup update
+
+![Popup update](8-inch/16-popup-update.png)
+
+#### My Packages: Day
+
+![My Packages: Day](8-inch/17-my-packages-day.png)
+
+#### Store: Day
+
+![Store: Day](8-inch/18-store-day.png)
+
+## Popups
+
+#### Update a package
+
+![Update a package](popups/01-update-a-package.png)
+
+#### Update all
+
+![Update all](popups/02-update-all.png)
+
+#### Install from the Store
+
+![Install from the Store](popups/03-install-from-the-store.png)
+
+#### Uninstall
+
+![Uninstall](popups/04-uninstall.png)
+
+#### Stop a service
+
+![Stop a service](popups/05-stop-a-service.png)
+
+#### Clear log
+
+![Clear log](popups/06-clear-log.png)
+
+#### Tools: Wi-Fi
+
+![Tools: Wi-Fi](popups/07-tools-wifi.png)
+
+#### Tools: USB ADB
+
+![Tools: USB ADB](popups/08-tools-usb-adb.png)
+
+#### Tools: wireless ADB
+
+![Tools: wireless ADB](popups/09-tools-wireless-adb.png)
+
+#### Settings: built-in modem
+
+![Settings: built-in modem](popups/10-settings-built-in-modem.png)
+
+#### Settings: disable OTA updates
+
+![Settings: disable OTA updates](popups/11-settings-disable-ota-updates.png)
+
+#### Settings: disable SELinux
+
+![Settings: disable SELinux](popups/12-settings-disable-selinux.png)
+
+#### NEMESIS: up to date
+
+![NEMESIS: up to date](popups/13-nemesis-up-to-date.png)
+
+#### NEMESIS: update ready
+
+![NEMESIS: update ready](popups/14-nemesis-update-ready.png)
+
+#### Restart
+
+![Restart](popups/15-restart.png)
+
+#### Wipe
+
+![Wipe](popups/16-wipe.png)
+
+#### Wipe second question
+
+![Wipe second question](popups/17-wipe-second-question.png)
+
+#### Install not marked compatible
+
+![Install not marked compatible](popups/18-install-not-marked-compatible.png)
+
+#### Interrupted installs
+
+![Interrupted installs](popups/19-interrupted-installs.png)
+
+#### Safe mode
+
+![Safe mode](popups/20-safe-mode.png)
+
+#### Updates found
+
+![Updates found](popups/21-updates-found.png)
+
+#### USB: install
+
+![USB: install](popups/22-usb-install.png)
+
+#### USB: update
+
+![USB: update](popups/23-usb-update.png)
+
+#### USB: changes system files
+
+![USB: changes system files](popups/24-usb-changes-system-files.png)
+
+#### USB: run a script
+
+![USB: run a script](popups/25-usb-run-a-script.png)
+
+#### USB: update NEMESIS
+
+![USB: update NEMESIS](popups/26-usb-update-nemesis.png)
+
+#### USB: not allowed
+
+![USB: not allowed](popups/27-usb-not-allowed.png)
+
+#### USB: invalid
+
+![USB: invalid](popups/28-usb-invalid.png)
+
+#### Done
+
+![Done](popups/29-done.png)
+
+#### Failed
+
+![Failed](popups/30-failed.png)
+
+#### Uninstall first
+
+![Uninstall first](popups/31-uninstall-first.png)
+
+#### Launch the manager
+
+![Launch the manager](popups/32-launch-the-manager.png)
+
+#### Restart countdown
+
+![Restart countdown](popups/33-restart-countdown.png)
+
+#### Service stopped
+
+![Service stopped](popups/34-service-stopped.png)
+
+#### Install with dependencies
+
+![Install with dependencies](popups/35-install-with-dependencies.png)
+
+#### Please wait
+
+![Please wait](popups/36-please-wait.png)
