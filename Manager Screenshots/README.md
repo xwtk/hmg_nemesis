@@ -1,6 +1,6 @@
 # Manager screenshots
 
-Every screen of the reworked NEMESIS Manager on this branch, for anyone who wants to look before trying it. This folder is only for review and goes away before the branch is merged into `main`.
+Every screen of the reworked NEMESIS Manager on this branch, and of the USB package's Installer, for anyone who wants to look before trying it. This folder is only for review and goes away before the branch is merged into `main`.
 
 They come from an Android 4.4 emulator at the head units' screen sizes (1920x720, and 1280x720 for the 8-inch units), not from a car. The installed packages, services, logs and jobs are samples; the Store list is the live one.
 
@@ -203,6 +203,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Shortcut drawer](10.25-inch-night/31-shortcut-drawer.png)
 
+#### USB package: the Installer
+
+![USB package: the Installer](10.25-inch-night/49-installer.png)
+
 ## 10.25-inch units, Day
 
 #### My Packages: with updates
@@ -264,6 +268,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Shortcut drawer
 
 ![Shortcut drawer](10.25-inch-day/13-shortcut-drawer.png)
+
+#### USB package: the Installer
+
+![USB package: the Installer](10.25-inch-day/16-installer.png)
 
 ## 8-inch units
 
@@ -362,6 +370,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Shortcut drawer: pull area
 
 ![Shortcut drawer: pull area](8-inch/19-shortcut-drawer-pull-area.png)
+
+#### USB package: the Installer
+
+![USB package: the Installer](8-inch/25-installer.png)
+
+#### USB package: the Installer, Day
+
+![USB package: the Installer, Day](8-inch/26-installer-day.png)
 
 ## Popups
 
@@ -512,3 +528,19 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Update All: what was left out
 
 ![Update All: what was left out](popups/37-update-all-left-out.png)
+
+#### Installer: installing
+
+![Installer: installing](popups/38-installer-installing.png)
+
+#### Installer: declined
+
+![Installer: declined](popups/39-installer-declined.png)
+
+#### Installer: the install did not start
+
+![Installer: the install did not start](popups/40-installer-did-not-start.png)
+
+#### Installer: a unit it refuses
+
+![Installer: a unit it refuses](popups/41-installer-unit-refused.png)
