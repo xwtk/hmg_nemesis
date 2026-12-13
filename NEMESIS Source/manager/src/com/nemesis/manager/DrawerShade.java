@@ -38,7 +38,7 @@ final class DrawerShade extends FrameLayout {
         void pulled(float px);
     }
 
-    /** dp: a tile's column, with a 52dp icon and two label lines; CARD_DP the narrowest card. Six tiles fit
+    /** dp: a tile's column, with a 52dp icon and one or two label lines; CARD_DP the narrowest card. Six tiles fit
      *  the 8-inch unit's 853dp too. */
     private static final int TILE_W = 116, ICON = 52, CARD_DP = 580, PAD = 10;
     /** dp a card keeps from the screen's side in the left or right area. */
@@ -92,7 +92,7 @@ final class DrawerShade extends FrameLayout {
         TextView title = new TextView(c);
         title.setText(R.string.title);
         title.setTextColor(brand);
-        title.setTextSize(20);
+        title.setTextSize(17);
         // bold in the theme's own font, as the Manager's title bar (textStyle bold)
         title.setTypeface(android.graphics.Typeface.create(title.getTypeface(), android.graphics.Typeface.BOLD));
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
@@ -104,7 +104,8 @@ final class DrawerShade extends FrameLayout {
         touch.setContentDescription(c.getString(R.string.settings));
         Btn gear = new Btn(c, null);
         gear.setText(Glyph.text(c, Glyph.GEAR, 24, ""));
-        gear.look(Btn.PLAIN);
+        // Quieter than the shortcuts
+        gear.setTextColor(c.getResources().getColor(R.color.sub));
         gear.setGravity(Gravity.CENTER);
         gear.setIncludeFontPadding(false);
         gear.setDuplicateParentStateEnabled(true);
@@ -125,7 +126,7 @@ final class DrawerShade extends FrameLayout {
         empty.setTextColor(c.getResources().getColor(R.color.sub));
         empty.setTextSize(19);
         empty.setGravity(Gravity.CENTER);
-        empty.setPadding(Ui.dp(c, 16), Ui.dp(c, 20), Ui.dp(c, 16), Ui.dp(c, 30));
+        empty.setPadding(Ui.dp(c, 16), Ui.dp(c, 14), Ui.dp(c, 16), Ui.dp(c, 18));
 
         handle = new View(c);
         GradientDrawable hd = new GradientDrawable();
@@ -144,21 +145,18 @@ final class DrawerShade extends FrameLayout {
         card.removeAllViews();
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 5));
         hl.gravity = Gravity.CENTER_HORIZONTAL;
-        if (bottom) {
-            hl.bottomMargin = Ui.dp(c, 2);
-            card.addView(handle, hl);
-        }
-        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 52)));
+        if (bottom) card.addView(handle, hl);
+        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 46)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(empty, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (!bottom) {
-            hl.topMargin = Ui.dp(c, 4);
+            hl.topMargin = Ui.dp(c, 8);
             card.addView(handle, hl);
         }
         float r = Ui.dp(c, 10);
         bg.setCornerRadii(bottom ? new float[] {r, r, r, r, 0, 0, 0, 0} : new float[] {0, 0, 0, 0, r, r, r, r});
-        int side = Ui.dp(c, PAD), end = Ui.dp(c, 7);
-        card.setPadding(side, bottom ? end : 0, side, end);
+        int side = Ui.dp(c, PAD), end = Ui.dp(c, 3);
+        card.setPadding(side, bottom ? end : 0, side, bottom ? Ui.dp(c, 8) : end);
     }
 
     boolean bottom() {
@@ -173,7 +171,8 @@ final class DrawerShade extends FrameLayout {
             arrange();
         }
         row.removeAllViews();
-        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(Ui.dp(c, TILE_W), Ui.dp(c, ICON + 56)));
+        // As high as the longest name needs
+        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(Ui.dp(c, TILE_W), LinearLayout.LayoutParams.MATCH_PARENT));
         empty.setText(emptyText);
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
@@ -194,7 +193,7 @@ final class DrawerShade extends FrameLayout {
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setBackgroundDrawable(new Look.Glow(c, 0));
-        t.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), 0);
+        t.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 7));
         t.setClickable(true);
         t.setContentDescription(p[1]);
         ImageView icon = new ImageView(c);

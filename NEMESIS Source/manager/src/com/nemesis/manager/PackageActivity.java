@@ -63,6 +63,9 @@ public class PackageActivity extends Page {
         root = i.getStringExtra("store_root");
         path = i.getStringExtra("store_path");
         if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), id), 0, R.layout.package_body)) return;
+        View facts = getLayoutInflater().inflate(R.layout.package_facts, list, false);
+        facts.setBackgroundDrawable(new Look.Glow(this, R.color.line));
+        list.addFooterView(facts, null, false);
         if (id.length() == 0 && root == null) {
             Ui.close(this);
             return;
@@ -309,7 +312,7 @@ public class PackageActivity extends Page {
         icon.requestLayout();
     }
 
-    /** The row at the foot, and the source under it. */
+    /** The last row: its dates, size and id, and the source under them. */
     private void facts(StoreList.Entry e, boolean in) {
         long size = in ? space : e == null ? 0 : e.size;
         fact(R.id.fact_published, R.string.published, e == null || e.published.length() == 0 ? "" : StoreActivity.date(this, e.published));

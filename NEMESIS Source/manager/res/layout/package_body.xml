@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A package: its icon, where it stands and its buttons on the left; what there is to read on the right,
-     over its dates, size, id and source. -->
+<!-- A package: its icon, where it stands and its buttons on the left; what there is to read on the right. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:layout_width="match_parent"
@@ -64,65 +63,9 @@
         android:background="@color/line"
         android:layout_width="1dp"
         android:layout_height="match_parent" />
-    <LinearLayout
-        android:orientation="vertical"
+    <include
+        layout="@layout/list"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1">
-        <include
-            layout="@layout/list"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-        <View
-            android:background="@color/line"
-            android:layout_width="match_parent"
-            android:layout_height="1dp" />
-        <LinearLayout
-            android:orientation="horizontal"
-            android:paddingLeft="@dimen/page_pad"
-            android:paddingRight="@dimen/page_pad"
-            android:paddingTop="14dp"
-            android:paddingBottom="14dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <include
-                android:id="@+id/fact_published"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_size"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_installed"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_id"
-                layout="@layout/fact"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
-        </LinearLayout>
-        <!-- The source's address is there to read: a car has nothing to open it with. -->
-        <TextView
-            android:id="@+id/pkg_source"
-            android:singleLine="true"
-            android:ellipsize="middle"
-            android:includeFontPadding="false"
-            android:textColor="@color/sub"
-            android:textSize="@dimen/fact_text"
-            android:paddingLeft="@dimen/page_pad"
-            android:paddingRight="@dimen/page_pad"
-            android:paddingBottom="16dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-    </LinearLayout>
+        android:layout_weight="1" />
 </LinearLayout>
