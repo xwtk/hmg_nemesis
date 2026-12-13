@@ -39,6 +39,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Package page: not installed](10.25-inch-night/07-package-page-not-installed.png)
 
+#### Package page: what its script printed
+
+![Package page: what its script printed](10.25-inch-night/38-package-page-script-output.png)
+
+#### Package page: could not launch
+
+![Package page: could not launch](10.25-inch-night/39-package-page-launch-failed.png)
+
 #### Package page: needs attention
 
 ![Package page: needs attention](10.25-inch-night/32-package-page-needs-attention.png)
@@ -58,6 +66,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Store: all
 
 ![Store: all](10.25-inch-night/09-store-all.png)
+
+#### Store: an update in progress
+
+![Store: an update in progress](10.25-inch-night/48-store-updates-in-progress.png)
 
 #### Store: all sort order
 
@@ -87,6 +99,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Store: not answering](10.25-inch-night/36-store-not-answering.png)
 
+#### Store: what a package's script printed
+
+![Store: what a package's script printed](10.25-inch-night/40-store-script-output.png)
+
+#### Store: details could not be loaded
+
+![Store: details could not be loaded](10.25-inch-night/41-store-details-not-loaded.png)
+
 #### Store: USB
 
 ![Store: USB](10.25-inch-night/15-store-usb.png)
@@ -103,6 +123,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Services](10.25-inch-night/17-services.png)
 
+#### Services: one that did not start
+
+![Services: one that did not start](10.25-inch-night/42-services-start-failed.png)
+
 #### Logs
 
 ![Logs](10.25-inch-night/18-logs.png)
@@ -110,6 +134,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Logs: choose a log
 
 ![Logs: choose a log](10.25-inch-night/19-logs-choose-a-log.png)
+
+#### Logs: copying to USB
+
+![Logs: copying to USB](10.25-inch-night/43-logs-copying.png)
+
+#### Logs: no USB drive
+
+![Logs: no USB drive](10.25-inch-night/44-logs-no-usb-drive.png)
 
 #### Settings: top
 
@@ -123,6 +155,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Settings: bottom](10.25-inch-night/22-settings-bottom.png)
 
+#### Settings: could not turn one off
+
+![Settings: could not turn one off](10.25-inch-night/47-settings-could-not-turn-off.png)
+
 #### Shortcut drawer: settings
 
 ![Shortcut drawer: settings](10.25-inch-night/23-shortcut-drawer-settings.png)
@@ -130,6 +166,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Shortcut drawer: shortcuts
 
 ![Shortcut drawer: shortcuts](10.25-inch-night/24-shortcut-drawer-shortcuts.png)
+
+#### Shortcut drawer: full
+
+![Shortcut drawer: full](10.25-inch-night/45-shortcut-drawer-full.png)
 
 #### Shortcut drawer: pull area
 
@@ -154,6 +194,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Tools: bottom
 
 ![Tools: bottom](10.25-inch-night/30-tools-bottom.png)
+
+#### Tools: could not open a menu
+
+![Tools: could not open a menu](10.25-inch-night/46-tools-could-not-open.png)
 
 #### Shortcut drawer
 
@@ -188,6 +232,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Store: all offline
 
 ![Store: all offline](10.25-inch-day/06-store-all-offline.png)
+
+#### Store: messages
+
+![Store: messages](10.25-inch-day/15-store-messages.png)
 
 #### Services
 
@@ -243,6 +291,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Package page: safe mode](8-inch/21-package-page-safe-mode.png)
 
+#### Package page: what its script printed
+
+![Package page: what its script printed](8-inch/24-package-page-script-output.png)
+
 #### Store: featured
 
 ![Store: featured](8-inch/05-store-featured.png)
@@ -259,6 +311,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Store: USB no drive](8-inch/08-store-usb-no-drive.png)
 
+#### Store: details could not be loaded
+
+![Store: details could not be loaded](8-inch/22-store-details-not-loaded.png)
+
 #### Services
 
 ![Services](8-inch/09-services.png)
@@ -270,6 +326,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Logs: menu
 
 ![Logs: menu](8-inch/11-logs-menu.png)
+
+#### Logs: copied to USB
+
+![Logs: copied to USB](8-inch/23-logs-copied.png)
 
 #### Settings: top
 
