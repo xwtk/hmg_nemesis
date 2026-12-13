@@ -53,6 +53,8 @@
     <string name="loading_details">Loading…</string>
     <string name="details_failed">Couldn\'t load the details</string>
     <string name="retry">Retry</string>
+    <string name="remove">Remove</string>
+    <string name="dismiss">Dismiss</string>
     <string name="changelog_line">What\'s new: %s</string>
     <string name="legacy_short">Compatibility unconfirmed</string>
     <string name="legacy_warning">This package doesn\'t say which head units it supports.</string>
@@ -91,7 +93,6 @@
     <string name="uninstall_first">Uninstall \"%s\" before installing the package on the USB drive.</string>
     <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
-    <string name="review">Review</string>
     <string name="confirm_open">Launch NEMESIS Manager?</string>
     <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
     <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>
@@ -167,7 +168,7 @@
     <string name="wifi_warn">Open the Wi-Fi settings?\n\nWireless projection, if this unit has it, turns off until the next restart.</string>
     <string name="sec_updates">Updates</string>
     <string name="sec_progress">In progress</string>
-    <string name="sec_interrupted">Interrupted</string>
+    <string name="sec_attention">Needs attention</string>
     <string name="sec_installed">Installed</string>
     <string name="waiting_download">Waiting to download</string>
     <string name="download_interrupted">Download interrupted</string>
@@ -190,7 +191,7 @@
     <string name="reboot_countdown">The head unit restarts in %d s\n\nThe packages that were installed need a restart.</string>
     <string name="reboot_now">Restart now</string>
     <string name="later">Later</string>
-    <string name="lp_damaged">LivePatch output damaged. Retry rebuilds it; Delete uninstalls the package.</string>
+    <string name="lp_damaged">LivePatch output damaged. Retry rebuilds it; Remove uninstalls the package.</string>
     <string name="reboot_busy">Restart the head unit now?\n\nPackages are still being installed. Restarting now interrupts them.</string>
     <string name="no_usb">No USB drive is connected.</string>
     <string name="usb_no_packages">No packages on the USB drive.</string>
@@ -199,7 +200,7 @@
         <item quantity="other">%d packages loaded</item>
     </plurals>
     <string name="health_safe">Safe mode</string>
-    <string name="health_safe_sum">Your packages\' system changes are off</string>
+    <string name="health_safe_bar">Safe mode: your packages\' system changes are off</string>
     <string name="health_service">Service stopped</string>
     <string name="health_services">%d services stopped</string>
     <string name="health_safe_manual">Turn off safe mode and restart?\n\nWhile it is on, your packages\' system changes are off.</string>
@@ -238,7 +239,7 @@
     <string name="in_queue">Queued</string>
     <string name="not_for_unit_short">Not for this unit</string>
     <string name="on_stick_head">On the USB drive</string>
-    <string name="stick_version" formatted="false">Installed %i · on the drive %s</string>
+    <string name="stick_version" formatted="false">Installed %i, on the drive %s</string>
     <string name="is_queued">\"%s\" is queued. Its progress shows in My Packages.</string>
     <plurals name="updates_queued">
         <item quantity="one">%d update is queued.</item>

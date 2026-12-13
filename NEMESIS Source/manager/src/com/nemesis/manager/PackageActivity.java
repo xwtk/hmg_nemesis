@@ -299,6 +299,16 @@ public class PackageActivity extends Page {
                 c == StoreList.FULL ? R.color.good : c == StoreList.NONE ? R.color.risk : R.color.warn);
     }
 
+    /** With less height a smaller icon, so what is under it stays in view over three buttons. */
+    @Override
+    void alerted(boolean on) {
+        View icon = findViewById(R.id.pkg_icon), card = (View) icon.getParent();
+        icon.getLayoutParams().width = icon.getLayoutParams().height =
+                getResources().getDimensionPixelSize(on ? R.dimen.card_icon_low : R.dimen.card_icon);
+        card.setPadding(0, Ui.dp(this, on ? 12 : 22), 0, 0);
+        icon.requestLayout();
+    }
+
     /** The row at the foot, and the source under it. */
     private void facts(StoreList.Entry e, boolean in) {
         long size = in ? space : e == null ? 0 : e.size;
@@ -310,7 +320,7 @@ public class PackageActivity extends Page {
         // A long id may go on after a dot.
         fact(R.id.fact_id, R.string.package_id, id.replace(".", ".\u200b"));
         String from = e == null ? "" : e.repository.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
-        if (e != null && e.community) from += (from.length() > 0 ? " · " : "") + getString(R.string.community);
+        if (e != null && e.community) from = from.length() > 0 ? from + ", community package" : getString(R.string.community);
         TextView source = (TextView) findViewById(R.id.pkg_source);
         source.setText(from);
         source.setVisibility(from.length() > 0 ? View.VISIBLE : View.GONE);
@@ -325,7 +335,8 @@ public class PackageActivity extends Page {
 
     /** The job's row, without the icon and name this page already shows. */
     private Row jobRow(Row job) {
-        Row r = Row.tall(getString(job.tall ? R.string.sec_interrupted : R.string.sec_progress), job.summary);
+        Row r = Row.tall(getString(job.tall ? R.string.sec_attention : R.string.sec_progress), job.summary);
+        r.summaryColor = job.summaryColor;
         r.pct = job.pct;
         r.value = job.value;
         // Cancel is a button on the left; what a stopped one needs stays in the row.
@@ -465,7 +476,7 @@ public class PackageActivity extends Page {
             return e.changelog.length() > 0 ? s + "\n" + c.getString(R.string.changelog_line).replace("%s", e.changelog) : s;
         }
         String s = e.size > 0 ? Jobs.mb(e.size) : "";
-        if (e.holds.length() > 0) s += (s.length() > 0 ? " · " : "") + e.holds;
+        if (e.holds.length() > 0) s += (s.length() > 0 ? ", " : "") + e.holds;
         return e.legacy ? s + (s.length() > 0 ? "\n" : "") + c.getString(R.string.legacy_warning) : s;
     }
 

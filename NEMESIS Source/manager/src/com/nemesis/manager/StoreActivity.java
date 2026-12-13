@@ -667,7 +667,7 @@ public class StoreActivity extends Page {
         String note = compatible ? hidden == 0 ? "" : getString(R.string.hidden).replace("%d", String.valueOf(hidden))
                 : getString(R.string.showing_all);
         if (!Ui.narrow(this) && checkedAt > 0) {
-            note += (note.length() > 0 ? " · " : "") + getString(R.string.checked_at)
+            note += (note.length() > 0 ? ", " : "") + getString(R.string.checked_at)
                     .replace("%s", DateFormat.getTimeFormat(this).format(new Date(checkedAt)));
         }
         ((TextView) findViewById(R.id.sort_note)).setText(note);
@@ -718,12 +718,12 @@ public class StoreActivity extends Page {
         });
     }
 
-    /** "4.0.0 -> 4.1.0 · what changed", the arrow drawn, and its Update button. */
+    /** "4.0.0 -> 4.1.0, what changed", the arrow drawn, and its Update button. */
     static Row updateRow(final Page p, final StoreList.Entry e, String name, String have) {
         SpannableStringBuilder s = ArrowSpan.join(have, e.version);
         s.setSpan(new ForegroundColorSpan(p.getResources().getColor(R.color.accent)), have.length() + 1, s.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (e.changelog.length() > 0) s.append(" · ").append(e.changelog);
+        if (e.changelog.length() > 0) s.append(", ").append(e.changelog);
         return new Row(Row.ROW, e.id, name, s).act(p.getString(R.string.update), Btn.MAIN, new Runnable() {
             public void run() {
                 install(p, e);
@@ -734,7 +734,7 @@ public class StoreActivity extends Page {
     /** A row of the whole list: nothing to press on it, only where the package stands. */
     private Row plain(StoreList.Entry e) {
         boolean not = e.compat == StoreList.NONE, maybe = StoreList.shade(e) == StoreList.PARTIAL;
-        Row r = new Row(Row.ROW, e.id, e.name, maybe ? getString(R.string.legacy_short) + " • " + e.shortDesc : e.shortDesc)
+        Row r = new Row(Row.ROW, e.id, e.name, maybe ? getString(R.string.legacy_short) + ", " + e.shortDesc : e.shortDesc)
                 .icon(icon(e)).tap(page(e, null));
         if (work.containsKey(e.id)) return underWay(r);
         r.faint = not;
@@ -763,7 +763,7 @@ public class StoreActivity extends Page {
                 continue;
             }
             int c = e.isInstalled ? UpdateRule.compare(e.version, e.installed) : 1;
-            CharSequence s = e.version + (e.shortDesc.length() > 0 ? " · " + e.shortDesc : "");
+            CharSequence s = e.version + (e.shortDesc.length() > 0 ? ", " + e.shortDesc : "");
             if (e.isInstalled && c != 0) {
                 s = Ui.tint(this, getString(R.string.stick_version).replace("%i", e.installed).replace("%s", e.version),
                         e.version, c > 0 ? R.color.accent : R.color.sub);

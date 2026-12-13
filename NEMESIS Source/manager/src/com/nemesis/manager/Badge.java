@@ -9,9 +9,9 @@ import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** How many wait behind a name: a white number in a coloured disc, wider for a longer number. */
+/** How many wait behind a name: a number in a coloured disc, wider for a longer number. */
 public class Badge extends View {
-    static final int UPDATE = 0xFFE2463A, JOB = 0xFF0A8FA8;
+    static final int UPDATE = 0xFFE2463A, JOB = 0xFF0A8FA8, STUCK = 0xFFE9A23B;
     private static final int SIZE = 26;
     private String text = "";
     private int color = UPDATE;
@@ -58,7 +58,8 @@ public class Badge extends View {
         float w = width(n, size) * dp / 2, h = size * dp / 2;
         p.setColor(color);
         c.drawRoundRect(new RectF(cx - w, cy - h, cx + w, cy + h), h, h, p);
-        p.setColor(0xFFFFFFFF);
+        // White would be lost on the light one.
+        p.setColor(color == STUCK ? 0xFF1B1407 : 0xFFFFFFFF);
         c.drawText(n, x, y, p);
     }
 }

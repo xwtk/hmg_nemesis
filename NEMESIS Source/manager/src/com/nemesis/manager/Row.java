@@ -36,7 +36,7 @@ final class Row {
     boolean faint;
     /** Small text on the right. Colors are resources, 0 the usual one. */
     CharSequence value = "";
-    int titleColor, valueColor;
+    int titleColor, summaryColor, valueColor;
     /** -2 no bar, -1 a sweep, else percent. */
     int pct = -2;
     /** A checkbox on the right, or the round mark of one choice of many on the left; null for none. */
@@ -48,7 +48,7 @@ final class Row {
     /** On a ground of the warning's colour. */
     boolean banner;
     Runnable tap;
-    /** At most one with text and two with an icon. */
+    /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
     Row(int type, String key, CharSequence title, CharSequence summary) {
@@ -124,7 +124,7 @@ final class Row {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
                 .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(area).append(more).append(warn).append(banner)
-                .append(tap == null).append(titleColor).append(valueColor);
+                .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         return sb.append('\n').toString();
     }

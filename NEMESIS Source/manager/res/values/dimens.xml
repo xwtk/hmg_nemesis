@@ -11,6 +11,7 @@
     <!-- A package's page: the column with its icon and buttons -->
     <dimen name="card_w">213dp</dimen>
     <dimen name="card_icon">84dp</dimen>
+    <dimen name="card_icon_low">64dp</dimen>
     <dimen name="fact_gap">16dp</dimen>
     <dimen name="fact_text">16sp</dimen>
     <!-- The first Featured package's card -->

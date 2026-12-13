@@ -84,7 +84,7 @@ Every page has the sections down its left side: **My Packages**, **Store**, **Se
 
 | Section | What is there |
 |-----|--------|
-| My Packages | In progress, Interrupted and Installed packages, with the time left where it is known, and the updates to be had while the head unit has a connection. Beside the title, how many packages are loaded. Locked core packages are not listed. A tap opens the package's page. The first row says when safe mode is on or a service was stopped, and a tap offers the fix. |
+| My Packages | Packages that need attention, with Retry and Remove, then those in progress, with the time left where it is known, the installed ones, and the updates to be had while the head unit has a connection. Beside the title, how many packages are loaded. Locked core packages are not listed. A tap opens the package's page. The first row says when a service was stopped, and a tap offers the fix. While safe mode is on, a bar over every page of the Manager says so, and a tap on it offers to leave it. |
 | Store | Online and USB packages: Install, Update, Update All. See 3.1. |
 | Services | List with each one's state and PID, Start, Stop (`<package-id>/<local-name>`) |
 | Logs | Last NEMESIS log; **Copy to USB** writes `/storage/usb0/NEMESIS-logs`; **Clear Log** empties the selected log (NEMESIS, logcat, or one service's) after asking |

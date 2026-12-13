@@ -132,7 +132,7 @@ public class SettingsActivity extends Page {
         DrawerConfig c = DrawerService.load(this);
         if (!c.on) return getString(R.string.off);
         int n = c.shortcuts.size();
-        return DrawerActivity.areaLabel(this, c.edge, c.area) + " · " + getResources().getQuantityString(R.plurals.shortcuts, n, n);
+        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", " + getResources().getQuantityString(R.plurals.shortcuts, n, n);
     }
 
     /** "Hello Tool and Tilepad open when Android starts" */

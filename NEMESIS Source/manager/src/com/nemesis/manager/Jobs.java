@@ -12,16 +12,19 @@ final class Jobs {
     private Jobs() {
     }
 
-    /** Under way or stopped: what My Packages is badged with. */
-    static int count(Page p) {
+    /** How many are under way, and how many wait for the user: what My Packages is badged with. */
+    static int[] count(Page p) {
         List<Queue.Job> jobs = Queue.list();
-        return jobs.size() + downloads(p, jobs).size();
+        int[] n = new int[2];
+        for (Queue.Job j : jobs) n[j.active() ? 0 : 1]++;
+        for (Downloads.Item it : downloads(p, jobs)) n[it.state == Downloads.DL ? 0 : 1]++;
+        return n;
     }
 
     /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
     static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
         List<Queue.Job> jobs = Queue.list();
-        for (Downloads.Item it : downloads(p, jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it));
+        for (Downloads.Item it : downloads(p, jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
         int running = Queue.runningSeq();
         for (Queue.Job j : jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
     }
@@ -41,10 +44,16 @@ final class Jobs {
         Row r = new Row(Row.ROW, id, name, summary).icon(icon);
         // Why it stopped, in full
         r.tall = stopped;
+        if (stopped) r.summaryColor = R.color.warn;
         return r;
     }
 
-    private static Row download(final Page p, final Downloads.Item it) {
+    /** The way out of a stopped one other than trying again. stays: a version is installed and is not touched. */
+    private static void drop(Page p, Row r, boolean stays, Runnable run) {
+        r.act(p.getString(stays ? R.string.dismiss : R.string.remove), Btn.PLAIN, run);
+    }
+
+    private static Row download(final Page p, final Downloads.Item it, Set<String> have) {
         final boolean stopped = it.state != Downloads.DL;
         int pct = -2;
         String s, left = null;
@@ -68,8 +77,7 @@ final class Jobs {
         r.pct = pct;
         if (left != null) r.value = left;
         if (stopped) {
-            r.act(p.getString(it.state == Downloads.FAILED ? R.string.retry : it.state == Downloads.ASK ? R.string.review
-                    : R.string.resume), Btn.MAIN, new Runnable() {
+            r.act(p.getString(it.state == Downloads.ASK ? R.string.resume : R.string.retry), Btn.MAIN, new Runnable() {
                 public void run() {
                     if (it.state == Downloads.ASK) Downloads.ask(p, it);
                     else Downloads.resume(p, it.group);
@@ -77,15 +85,15 @@ final class Jobs {
                 }
             });
         }
+        Runnable drop = new Runnable() {
+            public void run() {
+                Downloads.drop(p, it.group);
+                p.poll();
+            }
+        };
+        if (stopped) drop(p, r, have.contains(it.id), drop);
         // Once handed to the queue the zip is not ours to cancel.
-        if (stopped || !it.done) {
-            r.act(Glyph.CLOSE, p.getString(R.string.cancel), new Runnable() {
-                public void run() {
-                    Downloads.drop(p, it.group);
-                    p.poll();
-                }
-            });
-        }
+        else if (!it.done) r.act(Glyph.CLOSE, p.getString(R.string.cancel), drop);
         return r;
     }
 
@@ -94,7 +102,8 @@ final class Jobs {
     }
 
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
-        boolean uninstall = "uninstall".equals(j.action), repair = "repair".equals(j.action);
+        boolean uninstall = "uninstall".equals(j.action);
+        final boolean repair = "repair".equals(j.action);
         boolean interrupted = "interrupted".equals(j.state);
         String s, count = "";
         int pct = -2;
@@ -121,22 +130,29 @@ final class Jobs {
         final String seq = String.valueOf(j.seq);
         if (!j.active()) {
             final boolean risk = j.rc == 20;
-            r.act(p.getString(risk ? R.string.install_anyway : interrupted && !repair ? R.string.resume : R.string.retry),
-                    risk ? Btn.RISK : Btn.MAIN, new Runnable() {
+            r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.MAIN, new Runnable() {
                 public void run() {
                     if (risk) p.cli(null, "queue", "resume", seq, "--accept-risk");
                     else p.cli(null, "queue", "resume", seq);
                 }
             });
         }
-        if (!"running".equals(j.state)) {
-            r.act(Glyph.CLOSE, p.getString(R.string.cancel), new Runnable() {
-                public void run() {
-                    p.cli(null, "queue", "delete", seq);
-                }
-            });
-        }
+        Runnable drop = new Runnable() {
+            public void run() {
+                if (repair) askRemove(p, j);
+                else p.cli(null, "queue", "delete", seq);
+            }
+        };
+        if (!j.active()) drop(p, r, have.contains(j.id) && !repair, drop);
+        else if (!"running".equals(j.state)) r.act(Glyph.CLOSE, p.getString(R.string.cancel), drop);
         return r;
+    }
+
+    /** Dropping a repair uninstalls the package, so that is asked first. */
+    private static void askRemove(Page p, Queue.Job j) {
+        p.startActivity(new Intent(p, DialogActivity.class).putExtra("nemesis_mode", "confirm_uninstall")
+                .putExtra("nemesis_id", j.id).putExtra("nemesis_seq", String.valueOf(j.seq))
+                .putExtra("nemesis_message", p.getString(R.string.confirm_uninstall).replace("%s", j.name)));
     }
 
     /** ui.progress is "type max cur": type 0 is a percent, else cur of max. {percent, cur, max}, with max 0

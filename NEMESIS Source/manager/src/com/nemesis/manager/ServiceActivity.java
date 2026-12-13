@@ -86,12 +86,12 @@ public class ServiceActivity extends Page {
         return "running".equals(s[2]);
     }
 
-    /** "Running · PID 812 · name · mode"; the name only where the row does not say it. */
+    /** "Running, PID 812, name, mode"; the name only where the row does not say it. */
     static CharSequence state(Context c, String[] s, boolean named) {
         String word = on(s) ? c.getString(R.string.running) : "stopped".equals(s[2]) ? c.getString(R.string.stopped)
                 : "failed".equals(s[2]) ? c.getString(R.string.failed) : s[2];
-        String t = word + (s[3].length() > 0 ? " · PID " + s[3] : "")
-                + (named ? " · " + s[0].substring(s[0].indexOf('/') + 1) : "") + (s[1].length() > 0 ? " · " + s[1] : "");
+        String t = word + (s[3].length() > 0 ? ", PID " + s[3] : "")
+                + (named ? ", " + s[0].substring(s[0].indexOf('/') + 1) : "") + (s[1].length() > 0 ? ", " + s[1] : "");
         return Ui.tint(c, t, word, on(s) ? R.color.good : "failed".equals(s[2]) ? R.color.risk : R.color.sub);
     }
 

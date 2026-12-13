@@ -3,7 +3,6 @@ package com.nemesis.manager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.widget.TextView;
 
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** My Packages, the Manager's first page: installs in progress, interrupted or failed ones, updates, and
+/** My Packages, the Manager's first page: what is stuck, installs in progress, updates, and
  *  what is installed. Every install, update and uninstall shows here; there are no progress popups. */
 public class MainActivity extends Page {
     private List<String[]> installed = new ArrayList<String[]>();
@@ -24,11 +23,6 @@ public class MainActivity extends Page {
     private boolean listed;
     private String jobSig;
     private String focusId;
-    /** What `nemesis health` said last; null until it has, or when it did not answer. */
-    private Health.State health;
-    private long healthAt;
-    private boolean healthBusy;
-    private static final long HEALTH_MS = 30000;
     private final Runnable refront = new Runnable() {
         public void run() {
             // A pause that ended in onResume was our own onNewIntent.
@@ -139,67 +133,24 @@ public class MainActivity extends Page {
             jobSig = sig.toString();
             loadInstalled();
         }
-        if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
         rebuild();
     }
 
-    /** Off the main thread; the row keeps its last answer meanwhile. */
-    private void loadHealth() {
-        if (healthBusy) return;
-        healthBusy = true;
-        healthAt = SystemClock.elapsedRealtime();
-        new Thread(new Runnable() {
-            public void run() {
-                // No repairs: those have rows of their own under Interrupted.
-                final Health.State s = Health.parse(Cli.run("health"), null);
-                ui(new Runnable() {
-                    public void run() {
-                        healthBusy = false;
-                        health = s;
-                        rebuild();
-                    }
-                });
-            }
-        }).start();
-    }
-
-    /** What needs attention first, and a tap opens its fix; null when all is well. */
-    private Row healthRow() {
+    /** Services that were given up on, and a tap opens the fix; null when there are none. Safe mode is Page's. */
+    private Row stoppedRow() {
         final Health.State s = health;
-        if (s == null || s.kind == Health.OK) return null;
-        boolean safe = s.kind == Health.SAFE;
+        if (s == null || s.kind != Health.SERVICE) return null;
         final int n = s.services.size();
-        Row r = safe ? Row.banner(getString(R.string.health_safe), getString(R.string.health_safe_sum))
-                : Row.banner(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
-                        TextUtils.join(", ", s.services));
-        return r.tap(new Runnable() {
+        return Row.banner(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
+                TextUtils.join(", ", s.services)).tap(new Runnable() {
             public void run() {
-                if (s.kind == Health.SERVICE && n > 1) go(SERVICES, null);
+                if (n > 1) go(SERVICES, null);
                 else askHealth(s);
             }
         });
     }
 
-    private void askHealth(Health.State s) {
-        Intent ask = new Intent(this, DialogActivity.class);
-        if (s.kind == Health.SERVICE) {
-            String name = s.services.get(0);
-            ask.putExtra("nemesis_mode", "health_service");
-            ask.putExtra("nemesis_id", name);
-            ask.putExtra("nemesis_message", getString(R.string.health_service_q).replace("%s", name));
-        } else {
-            String text = getString(s.safe == 1 ? R.string.health_safe_manual
-                    : s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
-            if (s.safe != 1 && s.lastName.length() > 0)
-                text += "\n\n" + getString(R.string.health_safe_last).replace("%s", s.lastName);
-            ask.putExtra("nemesis_mode", "health_safe");
-            ask.putExtra("health_safe", s.safe);
-            ask.putExtra("nemesis_message", text);
-        }
-        startActivity(ask);
-    }
-
-    /** "My Packages" and how many are loaded: installed, and not cut off or damaged. Safe mode has its own row. */
+    /** "My Packages" and how many are loaded: installed, and not cut off or damaged. In safe mode none is. */
     private void showCount(int loaded) {
         boolean safe = health != null && health.kind == Health.SAFE;
         ((TextView) findViewById(R.id.title_bar_text)).setTypeface(Typeface.DEFAULT);
@@ -229,12 +180,12 @@ public class MainActivity extends Page {
             if (up != null) ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
         }
         showCount(loaded);
-        Row attention = healthRow();
+        Row attention = stoppedRow();
         if (attention != null) next.add(attention);
+        if (!stopped.isEmpty()) next.add(Row.head(getString(R.string.sec_attention) + " (" + stopped.size() + ")"));
+        next.addAll(stopped);
         if (!progress.isEmpty()) next.add(Row.head(getString(R.string.sec_progress)));
         next.addAll(progress);
-        if (!stopped.isEmpty()) next.add(Row.head(getString(R.string.sec_interrupted)));
-        next.addAll(stopped);
         if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, ups.size(), true));
         next.addAll(ups);
         // With only the installed ones there is nothing to tell them from.

@@ -7,7 +7,7 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Time left, shown after a running row's percent: "42% · About 3 min left".
+/** Time left, shown after a running row's percent: "42%, about 3 min left".
  *  An install's comes from ui.eta, the epoch second LivePatch expects porting to end (it learns
  *  this unit's seconds per MB for each kind of step, see livepatch.c eta_write). A download's
  *  comes from its average speed. Both count down between updates and never jump up by a little. */
@@ -119,6 +119,6 @@ final class Eta {
     static String join(String count, String eta) {
         if (eta == null) return count;
         if (count == null || count.length() == 0) return eta;
-        return count + " · " + eta;
+        return count + ", " + Character.toLowerCase(eta.charAt(0)) + eta.substring(1);
     }
 }

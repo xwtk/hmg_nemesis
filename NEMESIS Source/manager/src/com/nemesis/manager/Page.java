@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -30,6 +31,12 @@ abstract class Page extends Activity {
     static final String STAY = "nemesis_stay";
     /** The pages alive now, oldest first. */
     private static final List<Page> PAGES = new ArrayList<Page>();
+    private static final long HEALTH_MS = 30000;
+    /** What `nemesis health` said last, for every page; null until it has, or when it did not answer. */
+    static volatile Health.State health;
+    private static volatile boolean healthBusy;
+    /** When it was asked last, 0 to ask again now. */
+    static long healthAt;
 
     final Handler handler = new Handler();
     /** The page's list, when it has one. */
@@ -64,6 +71,7 @@ abstract class Page extends Activity {
             PAGES.add(this);
             bindBar(title, tools != 0);
             bindRail();
+            bindAlert();
         } catch (Throwable t) {
             CrashLog.record(t);
             Ui.close(this);
@@ -135,11 +143,77 @@ abstract class Page extends Activity {
         }
     }
 
-    /** Over a section's name: installs and downloads under way, or updates to be had. */
-    private void badge(int section, int n) {
+    private void bindAlert() {
+        View bar = findViewById(R.id.alert);
+        Look.Glow back = new Look.Glow(this, R.color.line);
+        back.banner(true);
+        bar.setBackgroundDrawable(back);
+        ((TextView) findViewById(R.id.alert_text)).setText(Ui.tint(this, getString(R.string.health_safe_bar),
+                getString(R.string.health_safe), R.color.warn));
+        ((ImageView) findViewById(R.id.alert_sign)).setImageDrawable(
+                new Glyph(this, Glyph.WARN, 28, getResources().getColor(R.color.warn), 2));
+        bar.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (health != null) askHealth(health);
+            }
+        });
+        alert();
+    }
+
+    /** Safe mode shows over every page, and a tap asks about leaving it. */
+    private void alert() {
+        boolean on = health != null && health.kind == Health.SAFE;
+        View bar = findViewById(R.id.alert);
+        if (on == (bar.getVisibility() == View.VISIBLE)) return;
+        bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        alerted(on);
+    }
+
+    /** That bar came or went, and the page is lower or higher by it. */
+    void alerted(boolean on) {
+    }
+
+    /** Off the main thread; the last answer stands meanwhile. No repairs: My Packages has rows for those. */
+    private static void loadHealth() {
+        if (healthBusy) return;
+        healthBusy = true;
+        healthAt = SystemClock.elapsedRealtime();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    health = Health.parse(Cli.run("health"), null);
+                } finally {
+                    healthBusy = false;
+                }
+            }
+        }).start();
+    }
+
+    /** The popup for what is wrong: leave safe mode, or start the stopped service again. */
+    void askHealth(Health.State s) {
+        Intent ask = new Intent(this, DialogActivity.class);
+        if (s.kind == Health.SERVICE) {
+            String name = s.services.get(0);
+            ask.putExtra("nemesis_mode", "health_service");
+            ask.putExtra("nemesis_id", name);
+            ask.putExtra("nemesis_message", getString(R.string.health_service_q).replace("%s", name));
+        } else {
+            String text = getString(s.safe == 1 ? R.string.health_safe_manual
+                    : s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
+            if (s.safe != 1 && s.lastName.length() > 0)
+                text += "\n\n" + getString(R.string.health_safe_last).replace("%s", s.lastName);
+            ask.putExtra("nemesis_mode", "health_safe");
+            ask.putExtra("health_safe", s.safe);
+            ask.putExtra("nemesis_message", text);
+        }
+        startActivity(ask);
+    }
+
+    /** Over a section's name: what is stuck, installs and downloads under way, or updates to be had. */
+    private void badge(int section, int n, int color) {
         ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
         if (rail == null) return;
-        ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, section == STORE ? Badge.UPDATE : Badge.JOB);
+        ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, color);
     }
 
     /** Twice a second while the page shows. */
@@ -147,9 +221,14 @@ abstract class Page extends Activity {
         boolean was = online;
         online = Portal.connected(this);
         if (online != was) connection();
-        badge(PACKAGES, Jobs.count(this));
+        if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
+        alert();
+        int[] jobs = Jobs.count(this);
+        // What waits for the user goes before what is under way.
+        if (jobs[1] > 0) badge(PACKAGES, jobs[1], Badge.STUCK);
+        else badge(PACKAGES, jobs[0], Badge.JOB);
         // Nothing to be had while the Store is out of reach
-        badge(STORE, online && !StoreActivity.noAnswer ? PkgUpdates.lastCount : 0);
+        badge(STORE, online && !StoreActivity.noAnswer ? PkgUpdates.lastCount : 0, Badge.UPDATE);
     }
 
     /** The connection came or went. */

@@ -32,9 +32,6 @@
     <color name="key_mid">#fffcfdfd</color>
     <color name="key_low">#ffe4eaec</color>
     <color name="key_foot">#ffb9c5ca</color>
-    <color name="close_top">#ffffffff</color>
-    <color name="close_bottom">#ffd5dcdf</color>
-    <color name="close_edge">#ffb3c0c5</color>
     <color name="plate_top">#ffffffff</color>
     <color name="plate_bottom">#ffe7ecee</color>
     <color name="plate_edge">#ffcdd6d9</color>

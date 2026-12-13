@@ -22,10 +22,43 @@
             android:background="@color/line"
             android:layout_width="1dp"
             android:layout_height="match_parent" />
-        <FrameLayout
-            android:id="@+id/page_body"
+        <LinearLayout
+            android:orientation="vertical"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1" />
+            android:layout_weight="1">
+            <!-- Safe mode, over every page -->
+            <LinearLayout
+                android:id="@+id/alert"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:visibility="gone"
+                android:paddingLeft="@dimen/page_pad"
+                android:paddingRight="@dimen/page_pad"
+                android:layout_width="match_parent"
+                android:layout_height="48dp">
+                <TextView
+                    android:id="@+id/alert_text"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/ink"
+                    android:textSize="19sp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+                <ImageView
+                    android:id="@+id/alert_sign"
+                    android:scaleType="center"
+                    android:layout_marginLeft="@dimen/gap"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp" />
+            </LinearLayout>
+            <FrameLayout
+                android:id="@+id/page_body"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

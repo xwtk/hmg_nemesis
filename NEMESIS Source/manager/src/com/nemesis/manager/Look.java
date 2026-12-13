@@ -12,7 +12,11 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.graphics.drawable.shapes.OvalShape;
 
 import java.nio.ByteBuffer;
 
@@ -26,11 +30,14 @@ final class Look {
         return new Bevel(c, R.color.btn_top, R.color.btn_bottom, R.color.btn_edge, 6);
     }
 
-    /** The round close button, its ring 2dp. */
-    static Bevel close(Context c) {
-        Bevel b = new Bevel(c, R.color.close_top, R.color.close_bottom, R.color.close_edge, 100);
-        b.edgeW = Ui.dp(c, 2);
-        return b;
+    /** Behind the X that closes: nothing, and a round light while it is pressed. */
+    static Drawable close(Context c) {
+        ShapeDrawable light = new ShapeDrawable(new OvalShape());
+        light.getPaint().setColor(c.getResources().getColor(R.color.press));
+        StateListDrawable d = new StateListDrawable();
+        d.addState(new int[] {android.R.attr.state_pressed}, light);
+        d.addState(new int[0], new ColorDrawable(0));
+        return d;
     }
 
     /** Behind an icon that has no picture of its own: corners 22% of its width. */
@@ -56,8 +63,7 @@ final class Look {
         private final RectF r = new RectF();
         private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade;
         private final int[] keyFill;
-        private final float dp, radius;
-        private float edgeW;
+        private final float dp, radius, edgeW;
         private Shader fill, sunkFill, keyShade;
         private boolean left = true, right = true, sunk, key, pressed;
 

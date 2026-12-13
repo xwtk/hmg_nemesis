@@ -65,6 +65,10 @@
         android:id="@+id/row_act"
         style="@style/Btn.Small"
         android:layout_marginLeft="@dimen/gap" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/row_act2"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="10dp" />
     <!-- Takes the taps between and around its small buttons, so a near miss is not a tap on the row -->
     <LinearLayout
         android:id="@+id/row_icons"

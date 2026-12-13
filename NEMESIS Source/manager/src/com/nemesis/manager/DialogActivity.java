@@ -1007,9 +1007,12 @@ public class DialogActivity extends Activity {
     /** Through the queue, so it waits for any install and its reboot request is held. */
     private void runUninstall() {
         final String id = targetId;
+        // From a damaged package's row: dropping its repair uninstalls it, and the row goes with it.
+        final String repair = getIntent().getStringExtra("nemesis_seq");
         new Thread(new Runnable() {
             public void run() {
-                final Cli.Result r = id == null ? new Cli.Result(1, "") : Cli.exec("queue", "uninstall", id);
+                final Cli.Result r = id == null ? new Cli.Result(1, "") : repair != null
+                        ? Cli.exec("queue", "delete", repair) : Cli.exec("queue", "uninstall", id);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing()) return;

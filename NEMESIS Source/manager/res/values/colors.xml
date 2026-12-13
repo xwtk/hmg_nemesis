@@ -36,9 +36,6 @@
     <color name="key_mid">#ff31383c</color>
     <color name="key_low">#ff22282b</color>
     <color name="key_foot">#ff0f1314</color>
-    <color name="close_top">#ff555c60</color>
-    <color name="close_bottom">#ff2c3235</color>
-    <color name="close_edge">#ff0b0e0f</color>
     <!-- The plate behind the generic icon and the drawer's tiles -->
     <color name="plate_top">#ff272f33</color>
     <color name="plate_bottom">#ff14191b</color>
