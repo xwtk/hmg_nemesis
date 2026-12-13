@@ -3,7 +3,7 @@ version=1.2
 id=adb.tcp
 name=Enable ADB accessibility
 type=application
-package-version=2.0.0
+package-version=2.0.1
 short-desc="Enables the ADB menu access in Engineering Mode."
 os=any
 models=any
@@ -22,14 +22,6 @@ source=files/empty_permissions.xml
 optional=1
 
 [prop.1]
-key=persist.service.adb.tcp.enable
-value=1
-
-[prop.2]
-key=service.adb.tcp.port
-value=5555
-
-[prop.3]
 key=ro.adb.secure
 value=0
 restart=adbd
