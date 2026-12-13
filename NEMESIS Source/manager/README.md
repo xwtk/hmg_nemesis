@@ -16,6 +16,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A line icon | `Glyph` |
 | Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens) |
 | The shortcut drawer | `DrawerService` (its own process), `DrawerStrip` (the edge), `DrawerShade` (the panel), `DrawerConfig` |
+| The USB package's Installer, one page before NEMESIS is there | `USB package path/installer/` (root of the repository): an app of its own, with copies of the colours, shapes and popup it uses |
 
 What the pages show comes from classes without a screen:
 

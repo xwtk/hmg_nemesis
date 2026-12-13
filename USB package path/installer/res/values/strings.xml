@@ -2,13 +2,18 @@
 <resources>
     <string name="app_name">NEMESIS Installer</string>
     <string name="title">NEMESIS</string>
+    <string name="page">Installer</string>
     <string name="credit">By Gor Mirzoyan (xwtk.cloud)</string>
     <string name="sin_credit">Installer made by Sin</string>
-    <string name="warning">You have reached the NEMESIS Installation Interface.\n\nConfirm your intention of installing NEMESIS on this head unit, risk of rendering this device inoperable always exists and you take full responsibility for it.\n\nIf you decide not to proceed, press Decline to begin the cleanup process of the installer.\n\nLearn more about NEMESIS by scanning the QR code.</string>
+    <string name="welcome">You have reached the NEMESIS Installation Interface.</string>
+    <string name="warning">Confirm your intention of installing NEMESIS on this head unit, risk of rendering this device inoperable always exists and you take full responsibility for it.</string>
+    <string name="decline_sum">If you decide not to proceed, press Decline to begin the cleanup process of the installer.</string>
+    <string name="learn">Learn more about NEMESIS by scanning the QR code.</string>
     <string name="qr_url">xwtk.cloud/services/nemesis</string>
     <string name="proceed">Proceed</string>
     <string name="decline">Decline</string>
-    <string name="working">Please wait…</string>
+    <string name="installing">Installing NEMESIS…\n\nThe head unit restarts when the install is done.</string>
+    <string name="removing">Removing the installer…</string>
     <string name="ok">OK</string>
     <string name="compat_hmgapi">NEMESIS 1.17 and later are not compatible with your HMG-API version, update it or uninstall to continue installation.</string>
     <string name="compat_hmgapi_lp">NEMESIS 1.17 and later are not compatible with your HMG-API version. Update HMG-API to 1.1.0-rc.10 or later to continue installation. Do not uninstall HMG-API before updating it: with NEMESIS 1.17 installed, uninstalling this HMG-API version will render the HU inoperable.</string>

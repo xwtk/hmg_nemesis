@@ -1,5 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The NEMESIS Manager's colours, under its names. Night, also used where the unit says neither. Day: values-notnight. -->
 <resources>
-    <color name="text_title_bar">#ff62797f</color>
-    <color name="hkmc_bg">#ff1a1d1e</color>
+    <color name="bg">#ff12181a</color>
+    <color name="rail">#ff0d1214</color>
+    <color name="line">#ff253034</color>
+    <color name="ink">#ffffffff</color>
+    <color name="sub">#ff8d9a9f</color>
+    <color name="accent">#ff0abddb</color>
+    <color name="brand">#ff62797f</color>
+    <color name="warn">#ffe9a23b</color>
+    <color name="warn_ground">#24e9a23b</color>
+    <color name="track">#ff2a3438</color>
+    <color name="press">#24ffffff</color>
+    <color name="bar_top">#ff1d2326</color>
+    <color name="bar_bottom">#ff14191b</color>
+    <color name="bar_edge">#ff000000</color>
+    <color name="btn_top">#ff2e3538</color>
+    <color name="btn_bottom">#ff1d2225</color>
+    <color name="btn_edge">#ff080b0c</color>
+    <color name="btn_light">#12ffffff</color>
+    <color name="popup">#ff1a1d1e</color>
+    <color name="popup_edge">#ff2c3437</color>
+    <color name="popup_text">#ff8fa6ac</color>
+    <!-- Under a night and a day name, as KitKat would else keep the first one it drew when the other comes. -->
+    <item type="drawable" name="title_bg">@drawable/title_shape</item>
+    <item type="drawable" name="popup_bg">@drawable/popup_shape</item>
+    <item type="drawable" name="popup_title_bg">@drawable/popup_title_shape</item>
+    <item type="drawable" name="btn_bg">@drawable/btn_shape</item>
 </resources>
