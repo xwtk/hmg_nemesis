@@ -263,6 +263,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Store: Day](8-inch/18-store-day.png)
 
+#### Shortcut drawer: pull area
+
+![Shortcut drawer: pull area](8-inch/19-shortcut-drawer-pull-area.png)
+
 ## Popups
 
 #### Update a package
