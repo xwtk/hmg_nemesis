@@ -171,7 +171,9 @@ def main() -> None:
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for p in sorted(src.rglob("*")):
             # native/ holds host-side sources for files/*.so; the unit has no compiler.
-            if p.is_file() and p.relative_to(src).parts[0] != "native":
+            # Dot paths (.git, .gitignore) are the package repository's, not the package's.
+            parts = p.relative_to(src).parts
+            if p.is_file() and parts[0] != "native" and not any(x.startswith(".") for x in parts):
                 z.write(p, p.relative_to(src).as_posix())
     print(f"Wrote {out} ({out.stat().st_size} bytes)")
 

@@ -56,7 +56,7 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 | `<file>: a replacement file must come first in the chain (<pkg> changes it)` | A `[file.N]` would go on top of another package's `[patch.N]` |
 | `livepatch-first takes only [file.N] and [prop.N], not [patch.N]` | A `livepatch-first` package has a `[patch.N]` (see 3.8) |
 
-The full tool and porter output is in `livepatch-<id>.log` in the NEMESIS log folder.
+The full tool and porter output is in `livepatch-<id>.log` in the NEMESIS log folder. While a target ports, its part is in `livepatch-<id>.t<n>.log` beside it.
 
 When a dex port fails because the package does not fit this firmware's build, the porter also leaves override templates in `logs/overrides/<id>/<app>/`, and the install error names that folder. See 3.5, *Builds the pack was not made on*.
 
@@ -154,6 +154,7 @@ A dex patch is ported onto the app as it is on that unit, so one package can wor
   ref/<app>.res            resource ids of that stock apk, one "type/name 0x7f..." per line
   patched/<app>/...smali   only the classes the patch changes or adds
   overrides/<app>/*.smali  per-method bodies for builds the automatic match cannot handle
+  overrides/<app>/*.names  name hints for members the automatic match cannot pair (see "Builds the pack was not made on")
 ```
 
 The pack is built on a computer with `porter pack`. Porter is the same dex engine NEMESIS runs on the unit, and its source is in `NEMESIS Source/porter/`. It needs a JDK, `d8`, and the Debian `smali`, `baksmali`, `antlr3` and `stringtemplate` jars in `/usr/share/java` (set `JAVA_LIBS` to use another folder). Build it once from `NEMESIS Source/`, then run it through `tools/porter.sh`:
@@ -205,6 +206,16 @@ A pack is written against one build. On another build, the port can stop for the
 | `<method>: target body differs from stock (no override <hash>.smali)` | The method the patch edits has another body on this build. | `<hash>.smali`: the whole method as the patch should leave it on this build, written in the pack's names. |
 | `<member> differs` | A member the patch's own lines reference has another body on this build. | Read the member on this build. If it means the same for the patch: an override of the method that references it, or, when the reference is in code the package adds (a new class, method or field), `<key>.ref`. The porter writes whichever fits as a template. |
 | `<member> missing (an override references it)` | An override refers to a member this build does not have. | Fix the override. |
+| `<method>: method missing in target` | The porter could not find the method on this build. Usually it was renamed and its body changed too, so neither the name nor the body matches. | A line in a `.names` file (below) that names it on this build. Install again: the report then names what else is needed, such as an override. |
+
+Name hints (1.17.4): any file ending in `.names` in the package's `overrides/<app>/`, one pair per line, separated by tabs, in the pack's names on the left:
+
+```text
+M	Lcom/example/HfDeviceBTCMService;->ar(Ljava/lang/String;)Z	ap
+C	Lcom/example/Iap2Service$1;	Lcom/example/b;
+```
+
+`M` names a method or field on this build (the new name only; its signature follows from the classes), and `C` names a class. Other lines are ignored. `overrides/<app>/` goes to every build, so a hint is used only where the porter left a gap. It is skipped when the porter already paired that member or class, when this build still has the member under its own name and signature, or when the named target does not exist or is already taken. The log lists each hint that was not used, with the reason, so one file can hold hints for several builds. A hint cannot change a signature: a method whose parameter types changed still needs another fix.
 
 From 1.17.3:
 
@@ -216,7 +227,7 @@ From 1.17.3:
   - `<hash>.smali` for a body that differs. This is the build's body as it is, with the lines the package adds listed in comments. It starts with `#!edit-me`, and an override with that line is skipped until someone makes the change and deletes the line.
   - `<hash>.smali` for a member that differs, referenced from a method the patch changes. This is that method as the port merged it, with the member's text on this build in comments. Use it once the member has been read and found to mean the same.
   - `<key>.ref` for a member that differs, referenced from code the package adds. Its comments hold the member's text on this build.
-- A unit can carry its own overrides and `.ref` files, without repacking the package, in `/data/nemesis/overrides/<id>/<app>/`. They win over the pack's, and they are part of the key LivePatch caches outputs under, so an output built without them is not reused. Copy a template there, edit it if it says so, then install the package again. For a package that is already installed, run `nemesis livepatch repair <id>`. A fix that holds for a firmware belongs in the package's `overrides/<app>/` too, so other units get it.
+- A unit can carry its own overrides and `.ref` files, without repacking the package, in `/data/nemesis/overrides/<id>/<app>/`. They win over the pack's, and they are part of the key LivePatch caches outputs under, so an output built without them is not reused. `<id>` is the package whose step they fix, here and in the templates' folder: they are used whenever that step is ported, also when another package's install, update or uninstall ports it again. Older templates named the folder of the job that ported the step: a file saved that way for another package's step is not used, so move it. Copy a template there, edit it if it says so, then install the package again. For a package that is already installed, run `nemesis livepatch repair <id>`; an app an uninstall left stock (`stays stock`) is not rebuilt by a repair, so install the package again. A fix that holds for a firmware belongs in the package's `overrides/<app>/` too, so other units get it.
 - An override's constructor calls and `invoke-direct` calls must exist even when the pack's build does not have that member. This covers a class only the target build has, or a name that means a different class there. The override is written in the pack's names, so a name the pack's build also uses is translated to its class on the target. A call that ends up on a member the target class does not declare stops the port with `missing (an override references it)`, instead of building an app that fails when that line runs. An override cannot yet name a class that only the target build has when the pack's build uses that name for another class (#142).
 
 ### 3.6 Example
