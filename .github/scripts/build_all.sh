@@ -63,7 +63,7 @@ keystore "$USBP/installer/nemesis.keystore" "$I_KS" "$I_ALIAS" "$I_PASS"
 make -C "$USBP/installer" ANDROID_JAR="$ANDROID_JAR_MANAGER" ALIAS="$I_ALIAS" PASS="$I_PASS"
 end
 
-step "core packages (usb-handler, adb-tcp, examples)"
+step "core packages (usb-handler, examples)"
 make -C "$S" packages examples NDK="$NDK"
 end
 
