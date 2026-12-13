@@ -172,7 +172,7 @@ public class LogActivity extends Page {
         final String src = current;
         final int g = ++gen;
         // The same log again stays up until its new text is there.
-        if (!src.equals(shown)) ((TextView) findViewById(R.id.log_text)).setText(R.string.loading);
+        if (!src.equals(shown)) loading(true);
         background(new Runnable() {
             public void run() {
                 String dump;
@@ -190,6 +190,7 @@ public class LogActivity extends Page {
                     public void run() {
                         shown = src;
                         ((TextView) findViewById(R.id.log_text)).setText(text);
+                        loading(false);
                         final ScrollView sv = (ScrollView) findViewById(R.id.log_scroll);
                         sv.post(new Runnable() {
                             public void run() {
@@ -200,6 +201,11 @@ public class LogActivity extends Page {
                 });
             }
         });
+    }
+
+    private void loading(boolean on) {
+        findViewById(R.id.log_wait).setVisibility(on ? View.VISIBLE : View.GONE);
+        findViewById(R.id.log_scroll).setVisibility(on ? View.INVISIBLE : View.VISIBLE);
     }
 
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */

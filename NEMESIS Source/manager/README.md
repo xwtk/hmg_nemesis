@@ -54,9 +54,9 @@ What the pages show comes from classes without a screen:
 
 ## Worth knowing
 
-- **Slow or no internet:** after 10 s a page says it is still loading. What is already known stays on screen
-  until the portal has failed to answer; then the Store says so, and the catalog is asked for again every half
-  minute.
+- **Slow or no internet:** a page without rows, or the rest of one, shows `Wait`: a ring over "Loading…". What is
+  already known stays on screen until the portal has failed to answer; then the Store says so, and the catalog is
+  asked for again every half minute.
 - **Taps:** Android 4.4 drops a press when its list is drawn again. `RowList` holds new rows back until the
   finger is up.
 - **Popups:** `DialogActivity` is a task of its own and there is only one. A new popup takes the place of the open

@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.ImageView;
@@ -38,8 +37,6 @@ public class PackageActivity extends Page {
     private String app;
     /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
-    /** When the details were asked for. */
-    private long asked;
     private boolean wasInstalled, loading, failed;
     /** entry has its details: they stay on screen while they are read again. */
     private boolean known;
@@ -116,7 +113,6 @@ public class PackageActivity extends Page {
         final int g = ++gen;
         loading = true;
         failed = false;
-        asked = SystemClock.elapsedRealtime();
         background(new Runnable() {
             public void run() {
                 final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
@@ -235,23 +231,19 @@ public class PackageActivity extends Page {
         if (rows != null) reload();
     }
 
-    /** Its download or job comes and goes on its own, and a slow load says so after a while. */
+    /** Its download or job comes and goes on its own. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
         Row job = job();
-        String looks = (job == null ? "" : job.looks()) + (slow() ? "slow" : "");
+        String looks = job == null ? "" : job.looks();
         if (looks.equals(jobLooks)) return;
         boolean ended = hadJob && job == null;
         hadJob = job != null;
         jobLooks = looks;
         if (ended) reload();
         else show();
-    }
-
-    private boolean slow() {
-        return loading && entry != null && SystemClock.elapsedRealtime() - asked > SLOW_MS;
     }
 
     @Override
@@ -323,7 +315,7 @@ public class PackageActivity extends Page {
                 }
             }));
         }
-        if (loading && e != null) out.add(Row.note(getString(slow() ? R.string.still_loading : R.string.loading)));
+        if (loading && e != null) out.add(Row.load());
         rows.show(out);
         buttons(e, in, job, other ? newer : 0);
     }

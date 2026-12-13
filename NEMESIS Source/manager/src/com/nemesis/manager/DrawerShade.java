@@ -51,7 +51,7 @@ final class DrawerShade extends FrameLayout {
     private final LinearLayout card;
     private final FrameLayout top;
     private final LinearLayout row;
-    private final TextView empty;
+    private final Wait empty;
     private final View handle;
     private final GradientDrawable bg;
     private final int slop;
@@ -121,12 +121,9 @@ final class DrawerShade extends FrameLayout {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        empty = new TextView(c);
-        empty.setText(R.string.loading);
+        empty = new Wait(c, null);
         empty.setTextColor(c.getResources().getColor(R.color.sub));
         empty.setTextSize(19);
-        empty.setGravity(Gravity.CENTER);
-        empty.setPadding(Ui.dp(c, 16), Ui.dp(c, 14), Ui.dp(c, 16), Ui.dp(c, 18));
 
         handle = new View(c);
         GradientDrawable hd = new GradientDrawable();
@@ -148,7 +145,9 @@ final class DrawerShade extends FrameLayout {
         if (bottom) card.addView(handle, hl);
         card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 46)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        card.addView(empty, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(Ui.dp(getContext(), 16), Ui.dp(getContext(), 14), Ui.dp(getContext(), 16), Ui.dp(getContext(), 18));
+        card.addView(empty, lp);
         if (!bottom) {
             hl.topMargin = Ui.dp(c, 8);
             card.addView(handle, hl);
@@ -163,8 +162,8 @@ final class DrawerShade extends FrameLayout {
         return bottom;
     }
 
-    /** pkgs as Installed.withApp gives them; with none, the card says emptyText. */
-    void fill(List<String[]> pkgs, int emptyText, String area, boolean isBottom) {
+    /** pkgs as Installed.withApp gives them; with none, the card says so, or that they are loading. */
+    void fill(List<String[]> pkgs, boolean loading, String area, boolean isBottom) {
         Context c = getContext();
         if (isBottom != bottom) {
             bottom = isBottom;
@@ -173,7 +172,7 @@ final class DrawerShade extends FrameLayout {
         row.removeAllViews();
         // As high as the longest name needs
         for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(Ui.dp(c, TILE_W), LinearLayout.LayoutParams.MATCH_PARENT));
-        empty.setText(emptyText);
+        empty.say(loading ? null : c.getString(R.string.drawer_empty));
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
         int w = Math.max(CARD_DP, pkgs.size() * TILE_W + 2 * PAD);

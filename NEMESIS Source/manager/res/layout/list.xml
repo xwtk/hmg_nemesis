@@ -7,9 +7,8 @@
         style="@style/List"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
-    <TextView
+    <com.nemesis.manager.Wait
         android:id="@+id/empty"
-        android:gravity="center"
         android:lineSpacingMultiplier="1.15"
         android:paddingLeft="30dp"
         android:paddingRight="30dp"

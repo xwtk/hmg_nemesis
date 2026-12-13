@@ -5,8 +5,8 @@ import java.util.List;
 
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
-    /** A row, a section's name, a paragraph, or the Store's big picks. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3;
+    /** A row, a section's name, a paragraph, the Store's big picks, or that the rest is still loading. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4;
 
     static final class Act {
         final CharSequence text;
@@ -66,6 +66,10 @@ final class Row {
 
     static Row note(CharSequence text) {
         return new Row(NOTE, "", text, "");
+    }
+
+    static Row load() {
+        return new Row(LOAD, "", "", "");
     }
 
     /** A setting or a fact: no icon, and as many lines as it needs. */

@@ -18,7 +18,7 @@ import java.util.List;
 /** The one list adapter of the Manager: a list of Row. */
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** A row whose summary wraps is laid out apart, so the two are not recycled into each other. */
-    private static final int TALL = 4;
+    private static final int TALL = 5;
     private static final int[] CARDS = {R.id.pick_a, R.id.pick_b};
 
     private final Context c;
@@ -110,7 +110,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     @Override
     public int getViewTypeCount() {
-        return 5;
+        return 6;
     }
 
     @Override
@@ -143,6 +143,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         View v = convert != null ? convert : make(kind, parent);
         // A button finds its row when it is pressed: rows may have been replaced by equal looking ones.
         v.setTag(pos);
+        if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
             for (int i = 0; i < CARDS.length; i++) card(v.findViewById(CARDS[i]), pos, i < r.cards.length ? r.cards[i] : null);
             return v;
@@ -199,8 +200,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     private View make(int kind, ViewGroup parent) {
         int layout = kind == Row.HEAD ? R.layout.row_head : kind == Row.NOTE ? R.layout.row_note
-                : kind == Row.PICK ? R.layout.row_pick : R.layout.row;
+                : kind == Row.PICK ? R.layout.row_pick : kind == Row.LOAD ? R.layout.row_load : R.layout.row;
         View v = inf.inflate(layout, parent, false);
+        if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
             for (int id : CARDS) {
                 final View card = v.findViewById(id);

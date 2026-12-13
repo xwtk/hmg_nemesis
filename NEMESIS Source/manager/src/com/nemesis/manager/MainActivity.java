@@ -189,12 +189,15 @@ public class MainActivity extends Page {
             }
         int loaded = 0;
         List<Row> ups = new ArrayList<Row>();
+        List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
         for (String[] p : installed) {
             if (!halted.contains(p[0])) loaded++;
             // Without a connection no update is offered.
             StoreList.Entry up = !online || Catalog.noAnswer || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
-            if (up != null) ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
+            if (up == null) continue;
+            newer.add(up);
+            ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
         }
         showCount(loaded);
         Row attention = stoppedRow();
@@ -203,7 +206,7 @@ public class MainActivity extends Page {
         next.addAll(stopped);
         if (!progress.isEmpty()) next.add(Row.head(getString(R.string.sec_progress)));
         next.addAll(progress);
-        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, ups.size(), true));
+        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, newer, true));
         next.addAll(ups);
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())

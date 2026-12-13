@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rest of a list that is still loading -->
+<com.nemesis.manager.Wait xmlns:android="http://schemas.android.com/apk/res/android"
+    android:textColor="@color/sub"
+    android:textSize="18sp"
+    android:paddingTop="28dp"
+    android:paddingBottom="28dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

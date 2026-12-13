@@ -19,7 +19,7 @@
     <string name="auto_launch">Auto-launch</string>
     <string name="auto_launch_sum">Apps opened when Android starts and when the screen comes back on</string>
     <string name="use_telematics">Use built-in modem for network services</string>
-    <string name="confirm_modem">Use the built-in modem?\n\nThe manufacturer monitors its data usage and may ban your vehicle\'s modem.</string>
+    <string name="confirm_modem">Use the built-in modem for network services?\n\nThe manufacturer monitors data usage and may ban your vehicle\'s modem.</string>
     <string name="storage">Storage</string>
     <string name="storage_sum">NEMESIS storage: %1$s free of %2$s. Android data: %3$s free of %4$s.</string>
     <string name="storage_off">NEMESIS storage is not mounted, so packages use Android data. Android data: %1$s free of %2$s.</string>
@@ -84,7 +84,6 @@
     <string name="stop">Stop</string>
     <string name="copy_usb">Copy to USB</string>
     <string name="loading">Loading…</string>
-    <string name="still_loading">Still loading, the connection is slow…</string>
     <string name="empty_packages">No packages yet. Find some in the Store.</string>
     <string name="empty_services">No installed package has a service.</string>
     <string name="copying">Copying to the USB drive…</string>
@@ -92,9 +91,9 @@
     <string name="copy_fail">Copy failed. Is a USB drive connected?</string>
     <string name="clear_log">Clear Log</string>
     <string name="confirm_clear_log">Clear the \"%s\" log?\n\nThis can\'t be undone.</string>
-    <string name="confirm_execute">Run the package on the USB drive?\n\nIt is compatible with this head unit.</string>
-    <string name="confirm_install">Install the package on the USB drive?\n\nIt is compatible with this head unit.</string>
-    <string name="confirm_install_named">Install \"%s\" from the USB drive?\n\nIt is compatible with this head unit.</string>
+    <string name="confirm_execute">A package was found on the USB drive. Run it?\n\nIt is compatible with this head unit.</string>
+    <string name="confirm_install">A package was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
+    <string name="confirm_install_named">A package named \"%s\" was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
     <string name="uninstall_first">Uninstall \"%s\" before installing the package on the USB drive.</string>
     <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
@@ -110,23 +109,23 @@
     <string name="uninstall_blocked">This package is needed by other installed packages. Uninstall these first:%s</string>
     <string name="confirm_update">Update NEMESIS to %s?\n\nThe head unit restarts when the update is done.</string>
     <string name="up_to_date">NEMESIS is up to date.</string>
-    <string name="confirm_risk">Install a package that may not be compatible?</string>
+    <string name="confirm_risk">This package is not marked as compatible by its developer. Install it anyway?\n\nIt may stop the head unit from working.</string>
     <string name="confirm_uninstall">Uninstall \"%s\"?</string>
     <string name="confirm_stop">Stop \"%s\"?</string>
     <string name="title">NEMESIS</string>
     <string name="cancel">Cancel</string>
     <string name="view">View</string>
-    <string name="not_now">Not now</string>
+    <string name="not_now">Not Now</string>
     <string name="updates_empty">No updates available.</string>
     <string name="pkg_updates_one">1 update is available.</string>
     <string name="pkg_updates_many">%d updates are available.</string>
-    <string name="confirm_deps" formatted="false">Install \"%n\" and what it needs?\n\nThese packages are installed first:%s</string>
+    <string name="confirm_deps" formatted="false">\"%n\" needs these packages. Install them too?\n%s</string>
     <string name="deps_update_from"> (update from %s)</string>
     <string name="update_all">Update All</string>
     <string name="update_all_busy">Already updating.</string>
-    <string name="update_all_one">Update 1 package?</string>
-    <string name="update_all_many">Update %d packages?</string>
-    <string name="update_all_deps" formatted="false">Update, and install what the updates need?\n\nThese packages are installed first:%s</string>
+    <string name="confirm_update_all">Update %d packages?</string>
+    <string name="update_line" formatted="false">%n, %i to %s</string>
+    <string name="update_all_deps" formatted="false">The updates need these packages. Install them too?\n%s</string>
     <string name="update_all_skipped" formatted="false">Not updated, open each one to see why:%s</string>
     <string name="update_all_none" formatted="false">None of these can be updated now, open each one to see why:%s</string>
     <string name="deps_unmet" formatted="false">\"%n\" needs these packages:%s\n\nInstall or update them from the Store or a USB drive, then try again.</string>
@@ -134,11 +133,11 @@
     <string name="update_blocked" formatted="false">This version of \"%n\" does not fit other installed packages that need it. Update or uninstall them first:%s</string>
     <string name="block_ota">Disable OTA system updates</string>
     <string name="block_ota_sum">The car does not look for or download online updates</string>
-    <string name="confirm_block_ota">Disable OTA system updates?\n\nThe car stops checking for online updates, and any update it has already downloaded is deleted.</string>
-    <string name="first_run_note">You can change this later in Settings.</string>
+    <string name="confirm_block_ota">Disable OTA system updates?\n\nThe car stops checking for and downloading online updates, and any update it has already downloaded is deleted.</string>
+    <string name="first_run_note">You can change this later in NEMESIS Manager › Settings.</string>
     <string name="disable_selinux">Disable SELinux</string>
     <string name="disable_selinux_sum">Set SELinux to Permissive, so system policies do not block NEMESIS</string>
-    <string name="confirm_disable_selinux">Disable SELinux?\n\nThis head unit enforces SELinux, which keeps NEMESIS from changing some system components. NEMESIS needs it set to Permissive to work properly.</string>
+    <string name="confirm_disable_selinux">Disable SELinux?\n\nThis head unit has SELinux in enforcing mode. NEMESIS needs it set to permissive to modify system components and work properly.</string>
     <string name="drawer">Shortcut drawer</string>
     <string name="drawer_sum">Packages and apps at hand from any screen, CarPlay and Android Auto included</string>
     <string name="drawer_shortcuts">Shortcuts</string>
@@ -189,12 +188,12 @@
     <string name="interrupted">Install interrupted</string>
     <string name="interrupted_unclean">Interrupted while its script ran. Check the head unit before continuing.</string>
     <string name="resume">Continue</string>
-    <string name="install_anyway">Install anyway</string>
+    <string name="install_anyway">Install Anyway</string>
     <string name="dep_failed">Needs \"%s\", which could not be installed.</string>
-    <string name="confirm_resume">Continue the interrupted installs?\n\nSome package installs were cut off.</string>
-    <string name="confirm_resume_unclean">Continue the interrupted installs?\n\nAt least one was cut off while its script was running, so the head unit may be in an unclean state: check it yourself before you continue.</string>
-    <string name="reboot_countdown">The head unit restarts in %d s\n\nThe packages that were installed need a restart.</string>
-    <string name="reboot_now">Restart now</string>
+    <string name="confirm_resume">Some package installs were interrupted. Continue them now?</string>
+    <string name="confirm_resume_unclean">Some package installs were interrupted. Continue them now?\n\nAt least one stopped while its script was running, so the head unit may be in an unclean state: check it yourself before you continue.</string>
+    <string name="reboot_countdown">Restart needed. Restarting in %d s.\n\nThe packages that were installed need it to take effect.</string>
+    <string name="reboot_now">Restart Now</string>
     <string name="later">Later</string>
     <string name="lp_damaged">LivePatch output damaged. Retry rebuilds it; Remove uninstalls the package.</string>
     <string name="reboot_busy">Restart the head unit now?\n\nPackages are still being installed. Restarting now interrupts them.</string>
@@ -208,11 +207,11 @@
     <string name="health_safe_bar">Safe mode: your packages\' system changes are off</string>
     <string name="health_service">Service stopped</string>
     <string name="health_services">%d services stopped</string>
-    <string name="health_safe_manual">Turn off safe mode and restart?\n\nWhile it is on, your packages\' system changes are off.</string>
-    <string name="health_safe_boot">Restart the head unit now?\n\nAndroid failed to start more than twice, so the head unit started without your packages\' system changes. They are tried again at the next restart.</string>
-    <string name="health_safe_restarts">Restart the head unit now?\n\nAndroid kept restarting, so the head unit is running without your packages\' system changes. They are tried again at the next restart.</string>
+    <string name="health_safe_manual">Safe mode is on. Turn it off and restart?\n\nWhile it is on, your packages\' system changes are off.</string>
+    <string name="health_safe_boot">Safe mode is on because Android failed to start more than twice. Restart now?\n\nYour packages\' system changes are off. They are tried again at the next restart.</string>
+    <string name="health_safe_restarts">Safe mode is on because Android kept restarting. Restart now?\n\nYour packages\' system changes are off. They are tried again at the next restart.</string>
     <string name="health_safe_last">Changed last: %s. If this happens again, try uninstalling it.</string>
-    <string name="health_service_q">Start \"%s\" again?\n\nIt kept crashing and was stopped.</string>
+    <string name="health_service_q">\"%s\" kept crashing and was stopped. Start it again?</string>
     <string name="log_nemesis">NEMESIS</string>
     <string name="log_logcat">Logcat</string>
     <!-- Sections and shared words -->
@@ -223,7 +222,7 @@
     <string name="and">and</string>
     <string name="off">Off</string>
     <string name="run">Run</string>
-    <string name="turn_on">Turn on</string>
+    <string name="turn_on">Turn On</string>
     <string name="this_package">this package</string>
     <!-- Store -->
     <string name="tab_featured">Featured</string>
@@ -263,7 +262,7 @@
     <string name="on_stick">On the USB drive: %s</string>
     <string name="not_for_unit">Not for this head unit</string>
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
-    <string name="syswrite_note">It may change system components, which could break LivePatch. NEMESIS cannot clean up after it if the package does not do so itself when it is uninstalled.</string>
+    <string name="syswrite_note">It may modify system components, which could break LivePatch. NEMESIS cannot guarantee a proper cleanup if the package does not handle its own uninstall properly.</string>
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
     <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>

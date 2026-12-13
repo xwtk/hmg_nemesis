@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -69,8 +68,6 @@ public class StoreActivity extends Page {
     /** The stick's one package update check, spent on the first load. */
     private boolean usbLaunchCheck;
     private boolean firstLoad = true;
-    /** When the first load began. */
-    private long since;
     /** The mounted sticks, from the last look. */
     private String mounts;
     private int polls;
@@ -249,7 +246,6 @@ public class StoreActivity extends Page {
         super.poll();
         if (rows == null) return;
         spin();
-        if (!onlineLoaded) sayEmpty(false);
         // Every other second: did a stick come or go?
         String now = ++polls % 4 == 0 ? mounts() : mounts;
         if (!now.equals(mounts)) {
@@ -286,7 +282,6 @@ public class StoreActivity extends Page {
         final long hadAt = Catalog.takenAt();
         final boolean ask = force || Catalog.old();
         if (ask) fetches++;
-        if (!onlineLoaded && fetches == 1) since = SystemClock.elapsedRealtime();
         final boolean firstUsb = !usbLoaded;
         if (had != null && !onlineLoaded) {
             onlineLoaded = true;
@@ -507,12 +502,9 @@ public class StoreActivity extends Page {
 
     /** Why the tab has nothing to show. */
     private void sayEmpty(boolean searching) {
-        int t;
-        if (tab == USB) t = !usbLoaded ? R.string.loading : usbOk ? R.string.store_no_match
-                : usbMounted ? R.string.usb_no_packages : R.string.no_usb;
-        else if (!onlineLoaded) t = SystemClock.elapsedRealtime() - since > SLOW_MS ? R.string.still_loading : R.string.loading;
-        else t = searching ? R.string.store_no_match : R.string.empty_store;
-        empty(getText(t));
+        if (tab == USB ? !usbLoaded : !onlineLoaded) empty(null);
+        else if (tab == USB) empty(getText(usbOk ? R.string.store_no_match : usbMounted ? R.string.usb_no_packages : R.string.no_usb));
+        else empty(getText(searching ? R.string.store_no_match : R.string.empty_store));
     }
 
     /** No connection, or one that the Store does not answer on: then it is asked again now and then (askAgain). */
@@ -564,7 +556,7 @@ public class StoreActivity extends Page {
         List<StoreList.Entry> now = new ArrayList<StoreList.Entry>();
         for (StoreList.Entry e : ups) if (StoreList.matches(e, q) && !work.containsKey(e.id)) now.add(e);
         // Update All takes every update there is, so it is not over a search's few.
-        if (!now.isEmpty()) out.add(updateHead(this, now.size(), q.length() == 0));
+        if (!now.isEmpty()) out.add(updateHead(this, now, q.length() == 0));
         for (StoreList.Entry e : now) out.add(updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot)));
         List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort < 2, sort == 1 || sort == 2);
         if (some.isEmpty()) {
@@ -585,11 +577,11 @@ public class StoreActivity extends Page {
     }
 
     /** Over the updates, here and in My Packages: how many, and from two on one button for them all. */
-    static Row updateHead(final Page p, final int count, boolean all) {
-        Row head = Row.head(p.getString(R.string.sec_updates) + " (" + count + ")");
-        return count < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
+    static Row updateHead(final Page p, final List<StoreList.Entry> ups, boolean all) {
+        Row head = Row.head(p.getString(R.string.sec_updates) + " (" + ups.size() + ")");
+        return ups.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
             public void run() {
-                p.startActivity(DialogActivity.updateAllIntent(p, count));
+                p.startActivity(DialogActivity.updateAllIntent(p, ups));
             }
         });
     }

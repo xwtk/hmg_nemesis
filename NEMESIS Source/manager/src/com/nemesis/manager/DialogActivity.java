@@ -59,8 +59,6 @@ public class DialogActivity extends Activity {
             if (uiPoll != null) uiPoll.postDelayed(this, 400);
         }
     };
-    /** Waits to say that the portal is slow (waitForPortal), or null. */
-    private Runnable slow;
     /** Set when this popup runs the job itself rather than answering the USB handler. */
     private String localPath;
     private String targetName;
@@ -144,7 +142,6 @@ public class DialogActivity extends Activity {
             uiPoll.removeCallbacks(pollTask);
             uiPoll.removeCallbacks(tick);
             uiPoll.removeCallbacks(noRestart);
-            uiPoll.removeCallbacks(slow);
         }
     }
 
@@ -322,12 +319,7 @@ public class DialogActivity extends Activity {
             onStoreYes();
             return;
         }
-        if ("confirm_update_all".equals(mode)) {
-            int count = intent.getIntExtra("nemesis_count", 0);
-            say(count == 1 ? getString(R.string.update_all_one)
-                    : getString(R.string.update_all_many).replace("%d", String.valueOf(count)));
-            confirm = true;
-        } else if ("pkg_updates".equals(mode)) {
+        if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
             say(count == 1 ? getString(R.string.pkg_updates_one)
                     : getString(R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
@@ -335,7 +327,7 @@ public class DialogActivity extends Activity {
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
             confirm = true;
-        } else if ("confirm_deps".equals(mode)) {
+        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode)) {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
@@ -360,7 +352,7 @@ public class DialogActivity extends Activity {
                     : getString(R.string.confirm_install));
             confirm = true;
         } else if ("confirm_risk".equals(mode) || "confirm_update_risk".equals(mode)) {
-            say(getString(R.string.confirm_risk) + "\n\n" + getString(R.string.risk_note));
+            say(R.string.confirm_risk);
             confirm = true;
         } else if ("confirm_update".equals(mode)) {
             say(getString(R.string.confirm_update).replace("%s", name != null ? name : ""));
@@ -922,11 +914,15 @@ public class DialogActivity extends Activity {
         });
     }
 
-    /** The Store's Update all. */
-    static Intent updateAllIntent(Context c, int count) {
+    /** Update All's question: which packages, from and to which version. */
+    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
+        List<String> lines = new ArrayList<String>();
+        for (StoreList.Entry e : ups)
+            lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
-        i.putExtra("nemesis_count", count);
+        i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
+                + "\n" + InstallPlan.bullets(lines));
         return i;
     }
 
@@ -1113,19 +1109,11 @@ public class DialogActivity extends Activity {
         if (close != null) close.setVisibility(View.VISIBLE);
     }
 
-    /** Progress of something that asks the portal: it may be left (fetch.stop), and says so when it takes long. */
+    /** Progress of something that asks the portal, which can take long: it may be left (fetch.stop). */
     private void waitForPortal(int text) {
         fetch = new Portal.Fetch();
-        final String what = getString(text);
-        showProgress(what);
+        showProgress(getString(text));
         mayLeave();
-        slow = new Runnable() {
-            public void run() {
-                if (progressing) say(what + "\n\n" + getString(R.string.still_loading));
-            }
-        };
-        if (uiPoll == null) uiPoll = new android.os.Handler();
-        uiPoll.postDelayed(slow, Page.SLOW_MS);
     }
 
     /** NEMESIS's update on its way. */
@@ -1176,10 +1164,7 @@ public class DialogActivity extends Activity {
     private void stopTracking() {
         tracking = false;
         fetching = false;
-        if (uiPoll != null) {
-            uiPoll.removeCallbacks(pollTask);
-            uiPoll.removeCallbacks(slow);
-        }
+        if (uiPoll != null) uiPoll.removeCallbacks(pollTask);
         View count = findViewById(R.id.progress_count);
         View bar = findViewById(R.id.progress_bar);
         if (count != null) count.setVisibility(View.GONE);

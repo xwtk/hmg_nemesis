@@ -32,8 +32,6 @@ abstract class Page extends Activity {
     private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
             LogActivity.class, SettingsActivity.class, ToolsActivity.class};
     private static final int POLL_MS = 500;
-    /** A load that takes longer says that it is still going on. */
-    static final int SLOW_MS = 10000;
     /** After opening a page or a popup: a quick second tap would open it twice. */
     private static final int DEAF_MS = 400;
     /** Given to a popup asked from a page: after a yes that page stays, its job shows on it or in My Packages. */
@@ -119,7 +117,6 @@ abstract class Page extends Activity {
             rows = new Rows(this);
             list.fill(rows);
             list.setEmptyView(findViewById(R.id.empty));
-            empty(getString(R.string.loading));
         }
         return true;
     }
@@ -324,9 +321,9 @@ abstract class Page extends Activity {
         if (!TextUtils.equals(v.getText(), t)) v.setText(t);
     }
 
-    /** What the list says while it has no rows. */
+    /** What the list says while it has no rows; null: it is loading, as at first. */
     void empty(CharSequence t) {
-        ((TextView) findViewById(R.id.empty)).setText(t);
+        ((Wait) findViewById(R.id.empty)).say(t);
     }
 
     /** Another section, or this one's own list; with extra, its page is told "open". Every other page goes. */

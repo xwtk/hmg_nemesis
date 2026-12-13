@@ -244,8 +244,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
         boolean listed = pkgs != null;
-        shade.fill(shown, listed || config.shortcuts.isEmpty() ? R.string.drawer_empty : R.string.loading,
-                config.area, config.bottom());
+        shade.fill(shown, !listed && !config.shortcuts.isEmpty(), config.area, config.bottom());
         addShade();
         placeStrip();
     }
