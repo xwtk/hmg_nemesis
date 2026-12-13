@@ -32,7 +32,7 @@ NEMESIS development and Gen5W research are funded by people who use it. Pledging
 
 [![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/jacobpantuso)
 
-### distantsoil
+### Mark Crowle-Groves
 
 #### Maintainer of NEMESIS and packages by the NEMESIS team.
 
