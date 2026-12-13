@@ -19,9 +19,9 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![My Packages: installs in progress](10.25-inch-night/02-my-packages-installs-in-progress.png)
 
-#### My Packages: interrupted installs
+#### My Packages: needs attention
 
-![My Packages: interrupted installs](10.25-inch-night/03-my-packages-interrupted-installs.png)
+![My Packages: needs attention](10.25-inch-night/03-my-packages-needs-attention.png)
 
 #### My Packages: safe mode
 
@@ -38,6 +38,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Package page: not installed
 
 ![Package page: not installed](10.25-inch-night/07-package-page-not-installed.png)
+
+#### Package page: needs attention
+
+![Package page: needs attention](10.25-inch-night/32-package-page-needs-attention.png)
+
+#### Package page: safe mode
+
+![Package page: safe mode](10.25-inch-night/34-package-page-safe-mode.png)
 
 #### Store: featured
 
@@ -74,6 +82,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Store: USB no drive
 
 ![Store: USB no drive](10.25-inch-night/16-store-usb-no-drive.png)
+
+#### Store: safe mode
+
+![Store: safe mode](10.25-inch-night/33-store-safe-mode.png)
 
 #### Services
 
@@ -145,6 +157,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![My Packages: installs in progress](10.25-inch-day/02-my-packages-installs-in-progress.png)
 
+#### My Packages: needs attention
+
+![My Packages: needs attention](10.25-inch-day/14-my-packages-needs-attention.png)
+
 #### Package page
 
 ![Package page](10.25-inch-day/03-package-page.png)
@@ -199,13 +215,21 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![My Packages: installs in progress](8-inch/02-my-packages-installs-in-progress.png)
 
-#### My Packages: interrupted installs
+#### My Packages: needs attention
 
-![My Packages: interrupted installs](8-inch/03-my-packages-interrupted-installs.png)
+![My Packages: needs attention](8-inch/03-my-packages-needs-attention.png)
 
 #### Package page
 
 ![Package page](8-inch/04-package-page.png)
+
+#### Package page: needs attention
+
+![Package page: needs attention](8-inch/20-package-page-needs-attention.png)
+
+#### Package page: safe mode
+
+![Package page: safe mode](8-inch/21-package-page-safe-mode.png)
 
 #### Store: featured
 
