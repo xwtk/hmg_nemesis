@@ -12,8 +12,8 @@
     <dimen name="card_icon_low">84dp</dimen>
     <dimen name="fact_gap">40dp</dimen>
     <dimen name="fact_text">18sp</dimen>
-    <dimen name="pick_pad">22dp</dimen>
+    <dimen name="pick_pad">16dp</dimen>
     <dimen name="pick_margin">20dp</dimen>
-    <dimen name="pick_icon">84dp</dimen>
-    <dimen name="pick_text">25sp</dimen>
+    <dimen name="pick_icon">64dp</dimen>
+    <dimen name="pick_text">23sp</dimen>
 </resources>

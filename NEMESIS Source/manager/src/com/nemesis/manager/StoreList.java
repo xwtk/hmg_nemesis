@@ -311,7 +311,7 @@ final class StoreList {
     /** On the Featured tab: at most this many. */
     private static final int PICKS = 6;
 
-    /** The Featured tab, the first one shown big: what the catalog marks, in its order. One that marks
+    /** The Featured tab: what the catalog marks, in its order. One that marks
      *  none has NEMESIS's own packages there, newest first. Never what this unit cannot run. */
     static List<Entry> featured(List<Entry> all) {
         List<Entry> out = new ArrayList<Entry>();

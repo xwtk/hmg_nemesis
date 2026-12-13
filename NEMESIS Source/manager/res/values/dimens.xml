@@ -15,8 +15,8 @@
     <dimen name="fact_gap">16dp</dimen>
     <dimen name="fact_text">16sp</dimen>
     <!-- The first Featured package's card -->
-    <dimen name="pick_pad">16dp</dimen>
+    <dimen name="pick_pad">12dp</dimen>
     <dimen name="pick_margin">14dp</dimen>
-    <dimen name="pick_icon">72dp</dimen>
-    <dimen name="pick_text">22sp</dimen>
+    <dimen name="pick_icon">52dp</dimen>
+    <dimen name="pick_text">20sp</dimen>
 </resources>

@@ -5,7 +5,7 @@ import java.util.List;
 
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
-    /** A row, a section's name, a paragraph, or the Store's big pick. */
+    /** A row, a section's name, a paragraph, or the Store's big picks. */
     static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3;
 
     static final class Act {
@@ -48,6 +48,8 @@ final class Row {
     /** On a ground of the warning's colour. */
     boolean banner;
     Runnable tap;
+    /** What a PICK is made of: one or two cards side by side, each with its own tap and button. */
+    Row[] cards = {};
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
@@ -126,6 +128,7 @@ final class Row {
                 .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(area).append(more).append(warn).append(banner)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
+        for (Row r : cards) sb.append('|').append(r.looks());
         return sb.append('\n').toString();
     }
 }

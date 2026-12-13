@@ -1,78 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The first of the Store's Featured packages, on a card -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The first two of the Store's Featured packages, side by side and as high as the longer one's text needs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
     android:paddingTop="14dp"
     android:paddingBottom="10dp"
     android:paddingLeft="@dimen/pick_margin"
     android:paddingRight="@dimen/pick_margin"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-    <LinearLayout
-        android:id="@+id/row_card"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingLeft="@dimen/pick_pad"
-        android:paddingRight="@dimen/pick_pad"
-        android:layout_width="match_parent"
-        android:layout_height="132dp">
-        <ImageView
-            android:id="@+id/row_icon"
-            android:scaleType="fitCenter"
-            android:layout_marginRight="@dimen/gap"
-            android:layout_width="@dimen/pick_icon"
-            android:layout_height="@dimen/pick_icon" />
-        <LinearLayout
-            android:orientation="vertical"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1">
-            <TextView
-                android:text="@string/tab_featured"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="18sp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/row_title"
-                android:maxLines="2"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:textColor="@color/ink"
-                android:textSize="@dimen/pick_text"
-                android:textStyle="bold"
-                android:layout_marginTop="5dp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/row_summary"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="18sp"
-                android:layout_marginTop="7dp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-        <LinearLayout
-            android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:layout_marginLeft="@dimen/gap"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content">
-            <com.nemesis.manager.Btn
-                android:id="@+id/row_act"
-                style="@style/Btn" />
-            <TextView
-                android:id="@+id/row_value"
-                android:singleLine="true"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="18sp"
-                android:layout_marginTop="10dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-    </LinearLayout>
-</FrameLayout>
+    <include
+        android:id="@+id/pick_a"
+        layout="@layout/pick"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+    <include
+        android:id="@+id/pick_b"
+        layout="@layout/pick"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginLeft="12dp"
+        android:layout_weight="1" />
+</LinearLayout>

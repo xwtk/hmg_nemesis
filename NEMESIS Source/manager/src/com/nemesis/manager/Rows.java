@@ -19,6 +19,7 @@ import java.util.List;
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** A row whose summary wraps is laid out apart, so the two are not recycled into each other. */
     private static final int TALL = 4;
+    private static final int[] CARDS = {R.id.pick_a, R.id.pick_b};
 
     private final Context c;
     private final LayoutInflater inf;
@@ -113,6 +114,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         View v = convert != null ? convert : make(kind, parent);
         // A button finds its row when it is pressed: rows may have been replaced by equal looking ones.
         v.setTag(pos);
+        if (kind == Row.PICK) {
+            for (int i = 0; i < CARDS.length; i++) card(v.findViewById(CARDS[i]), pos, i < r.cards.length ? r.cards[i] : null);
+            return v;
+        }
         TextView title = text(v, R.id.row_title);
         title.setText(r.title);
         if (kind == Row.NOTE) return v;
@@ -132,9 +137,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         say(sum, r.summary);
         TextView value = text(v, R.id.row_value);
         say(value, r.value);
-        Btn act = (Btn) v.findViewById(R.id.row_act);
-        bind(act, v, r, null, 0);
-        if (kind == Row.PICK) return v;
+        bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
         ((Look.Glow) v.getBackground()).banner(r.banner);
@@ -170,8 +173,16 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
                 : kind == Row.PICK ? R.layout.row_pick : R.layout.row;
         View v = inf.inflate(layout, parent, false);
         if (kind == Row.PICK) {
-            Look.Bevel card = Look.card(c);
-            v.findViewById(R.id.row_card).setBackgroundDrawable(card);
+            for (int id : CARDS) {
+                final View card = v.findViewById(id);
+                card.setBackgroundDrawable(Look.card(c));
+                card.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Row r = of(card);
+                        if (r != null && r.tap != null) r.tap.run();
+                    }
+                });
+            }
             return v;
         }
         v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
@@ -186,6 +197,26 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         return v;
+    }
+
+    private void card(View v, int pos, Row r) {
+        v.setTag(pos);
+        v.setVisibility(r == null ? View.GONE : View.VISIBLE);
+        if (r == null) return;
+        Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
+        text(v, R.id.row_title).setText(r.title);
+        say(text(v, R.id.row_summary), r.summary);
+        text(v, R.id.row_value).setText(r.value);
+        bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
+    }
+
+    /** What a row's view, or one card's, shows now. */
+    private Row of(View v) {
+        int pos = (Integer) v.getTag();
+        Row r = pos < rows.size() ? rows.get(pos) : null;
+        for (int i = 0; i < CARDS.length; i++)
+            if (v.getId() == CARDS[i]) return r != null && i < r.cards.length ? r.cards[i] : null;
+        return r;
     }
 
     private static TextView text(View v, int id) {
@@ -224,9 +255,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     private void press(View b, final View row, final String icons, final boolean first) {
         b.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                int pos = (Integer) row.getTag();
-                if (pos >= rows.size()) return;
-                Row.Act a = nth(rows.get(pos), icons != null, first ? 0 : 1);
+                Row r = of(row);
+                Row.Act a = r == null ? null : nth(r, icons != null, first ? 0 : 1);
                 if (a != null && a.run != null) a.run.run();
             }
         });

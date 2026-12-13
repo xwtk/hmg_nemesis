@@ -45,6 +45,8 @@ public class StoreActivity extends Page {
     private static final int[] TABS = {R.id.tab_featured, R.id.tab_all, R.id.tab_usb};
     /** For openAll, in "open". */
     private static final String OPEN_ALL = "all";
+    /** How many of the featured ones have a big card. */
+    private static final int BIG = 2;
     /** Newest, oldest, A to Z, Z to A. */
     private static final int[] SORTS = {R.string.sort_new, R.string.sort_old, R.string.sort_az, R.string.sort_za};
 
@@ -673,14 +675,19 @@ public class StoreActivity extends Page {
         ((TextView) findViewById(R.id.sort_note)).setText(note);
     }
 
+    /** The first two big, the others as rows under them. */
     private void featured(List<Row> out) {
         List<StoreList.Entry> some = StoreList.featured(onlineRows);
+        if (some.isEmpty()) return;
+        Row big = new Row(Row.PICK, "", "", "");
+        big.cards = new Row[Math.min(BIG, some.size())];
+        out.add(big);
         for (int i = 0; i < some.size(); i++) {
             StoreList.Entry e = some.get(i);
-            if (i == 1) out.add(Row.head(getString(R.string.also_featured)));
-            Row r = new Row(i == 0 ? Row.PICK : Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e, null));
-            if (i == 0) r.value = e.version;
-            out.add(act(r, e, i == 0));
+            if (i == BIG) out.add(Row.head(getString(R.string.also_featured)));
+            Row r = new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e, null));
+            if (i < BIG) big.cards[i] = act(r.value(e.version, 0), e, true);
+            else out.add(act(r, e, false));
         }
     }
 
