@@ -75,6 +75,29 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ## Changelog
 
+### 1.17.4
+
+- **Package Manager shows the same updates as the Package Store.** One package whose details could not be fetched used to hide every online update in Package Manager; now only that package is left out. The Store marks a package as having an update by the same rule Package Manager uses, so a locked or incompatible newer version is not shown in one and missing from the other.
+- **Uninstalling a package removes its logs.** Its service logs (and its entries on the Logs page), its LivePatch log and its porter reports are deleted. An update keeps them.
+- **`nemesis remount rw --bypass-livepatch` also lifts single files.** It used to take down only the folder overlays, so a file LivePatch serves on its own (for example a `featurexml.cfg` from a wildcard target) stayed read-only. `remount ro` puts it back unless the script changed it; then it stays as written until the next boot rebuilds its patch.
+- **Logs no longer grow without limit.** `nemesis.log`, every service log and the LivePatch job logs keep at most 2 MB, plus the previous 2 MB as `<name>.log.1`. **Copy to USB** includes the `.1` files. If the partition is so full that the older copy cannot be saved, the log is emptied anyway to free the space.
+- **LivePatch's `app_process` wrapper is test-run before it is trusted.** Before and after it replaces `app_process`, NEMESIS runs the whole chain zygote will run (the script, `nemesis`, the stock binary, Dalvik) and keeps the stock `app_process` if any part fails, so a unit where the chain can't start Android no longer finds out at the next boot. The test runs once per installed version, on the first start after the install or update, and a failure is not retried on every boot. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch).
+- **Use built-in modem for network services now also covers package apps.** While it is off, the Android apps NEMESIS packages install, and NEMESIS Manager, cannot use the car's modem; Wi-Fi and hotspots work as before. Package services and scripts are not covered yet. See [Debugging Execution Interface](https://github.com/xwtk/hmg_nemesis/wiki/Debugging-Execution-Interface).
+- **Package files, logs and LivePatch outputs move to the `oem_data` partition.** `/data` on these units is only 1 GiB and is shared with every app; `oem_data` has 3 GiB that stock uses little of. On the first boot with this version, `apps`, `logs` and LivePatch's `out`, `pkg` and `work` are copied to `/oem_data/nemesis`, and `/data/nemesis/...` paths become links into it, so packages and scripts keep using the same paths. LivePatch's cache is started fresh there. Install-queue zips and the folder a package is extracted to during an install are there too, so a large package no longer needs twice its size free on `/data`. Small state (`nemesis.log`, databases, the install queue's job files) stays on `/data`. A factory reset wipes both partitions alike. Manager → Settings → Storage shows the free space on NEMESIS storage and on Android's `/data`. See [Debugging Execution Interface](https://github.com/xwtk/hmg_nemesis/wiki/Debugging-Execution-Interface).
+- **A full `/data` no longer erases every app's data and settings.** When `/data` is full, Android cannot save its list of installed apps and keeps only a backup copy. On the next boot this head unit's Android deletes that backup too, gives every app a new identity and erases its data. NEMESIS now puts the backup back before Android starts, as stock Android does. NEMESIS's own package list and its core packages' files are no longer emptied by a full `/data` either.
+- **LivePatch installs take less than half the time.** Two apps are ported at once when there is room for both, and work that does not change between installs is reused from LivePatch's cache.
+- **Packages can name what the porter cannot pair.** A `.names` file in a package's `overrides/<app>/` gives the name a method or class has on this build, for members renamed with a changed body. Packages that use it can require `usb-handler@>=1.17.4`. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch).
+- **The package list is written whole and under a lock.** A crash or a second writer can no longer leave `packages.db` or `services.db` half-written, and a package name with a `|` no longer breaks its record.
+- **Store:** a request waits for a dependency that is held at the LivePatch warning instead of failing. Every row shows its version, and the details show the package's icon.
+- **Turning SELinux off** is offered only on units that enforce it, says why a switch failed, and is remembered only after it worked.
+- **Manager:**
+  - Popup messages scroll, so the buttons stay on screen.
+  - Lists keep their place when they refresh.
+  - The home screen, popups, Store and drawer fit 8-inch Korean-market units.
+  - Arabic names and summaries line up at the left.
+  - The drawer drops an uninstalled package's shortcut and shows an update's new icon.
+  - **Copy to USB** says "Copied" only when the logs were actually copied, and the Engineering and Dealership menu tiles say so when the unit has no such screen.
+
 ### 1.17.3
 
 - **A dependency already on its way is not installed twice.** Installing a package whose dependency is still downloading or waiting in the queue from an earlier request no longer adds that dependency again. Store requests go to the install queue in the order they were made, so the dependency installs first.

@@ -149,6 +149,21 @@ final class Dex {
         return dexFile(out);
     }
 
+    /** a plain dex (what a dex step below wrote) as it is, else deodexDex */
+    static DexFile plainOrDeodex(File f, List<String> dirs) throws IOException {
+        byte[] m = new byte[4];
+        java.io.InputStream in = new java.io.FileInputStream(f);
+        try {
+            if (in.read(m) != 4)
+                throw new IOException("short " + f);
+        } finally {
+            in.close();
+        }
+        if (m[0] == 'd' && m[1] == 'e' && m[2] == 'x' && m[3] == '\n')
+            return new DexBackedDexFile(Opcodes.forApi(17), Py.readBytes(f));
+        return deodexDex(f, dirs);
+    }
+
     /**
      * deodexDex through PORTER_DEODEX=<dir>: <stock odex md5>.dex holds the deodexed classes, so a later
      * port of the same stock file skips the analyzer. Entries are only deleted by LivePatch's cache trim.
@@ -167,10 +182,15 @@ final class Dex {
             throw new IOException(e);
         }
         File f = new File(dir, h + ".dex");
-        lastHit = f.isFile();
+        byte[] b = null;
+        try {
+            b = f.isFile() ? Py.readBytes(f) : null;
+        } catch (IOException e) { // the other port's cache trim took it: a miss
+        }
+        lastHit = b != null && whole(b);
         if (lastHit) {
             Main.proto("H deodex " + f.getName()); // NEMESIS keeps the cache index (last hit, size)
-            return new DexBackedDexFile(Opcodes.forApi(17), Py.readBytes(f));
+            return new DexBackedDexFile(Opcodes.forApi(17), b);
         }
         String nw = System.getenv("PORTER_NEW"); // serve: written to tmp/new, NEMESIS moves it into the cache
         if (nw != null)
@@ -190,6 +210,19 @@ final class Dex {
             Main.proto("C deodex " + f.getPath());
         // the reloaded form, so a cold run and a hit feed the same classes to the rest of the port
         return new DexBackedDexFile(Opcodes.forApi(17), m.getData());
+    }
+
+    /** a plain dex as it was written: its size and checksum match (a power loss can leave a cache file short) */
+    static boolean whole(byte[] b) {
+        if (b.length < 112 || b[0] != 'd' || b[1] != 'e' || b[2] != 'x' || b[3] != '\n' || le32(b, 32) != b.length)
+            return false;
+        java.util.zip.Adler32 a = new java.util.zip.Adler32();
+        a.update(b, 12, b.length - 12);
+        return (int) a.getValue() == le32(b, 8);
+    }
+
+    static int le32(byte[] b, int o) {
+        return (b[o] & 255) | (b[o + 1] & 255) << 8 | (b[o + 2] & 255) << 16 | (b[o + 3] & 255) << 24;
     }
 
     private static DexFile dexFile(final List<ClassDef> classes) {

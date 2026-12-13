@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(op, "blacklist")) return cmd_blacklist(argc - 2, argv + 2);
-    if (!strcmp(op, "boot-apply")) return cmd_boot_apply();
+    if (!strcmp(op, "boot-apply")) return cmd_boot_apply(argc > 2 && !strcmp(argv[2], "--test"));
     if (!strcmp(op, "ping")) return su_ping_tries(3) == 0 ? 0 : 1;
     if (geteuid() != 0) {
         if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") ||

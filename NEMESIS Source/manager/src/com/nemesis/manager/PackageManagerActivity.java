@@ -37,6 +37,8 @@ public class PackageManagerActivity extends Activity {
         String title = "";
         String summary = "";
         String count = "";
+        /** Installed rows: the version, in its own column as in the Store. */
+        String version = "";
         String icon = "";
         /** -2 no bar, -1 sweep, else percent. */
         int pct = -2;
@@ -221,6 +223,8 @@ public class PackageManagerActivity extends Activity {
             r.id = t.key;
             r.title = t.title;
             r.summary = t.summary;
+            String have = versions.get(t.key);
+            r.version = have == null ? "" : have;
             r.icon = t.icon;
             inst.add(r);
         }
@@ -480,6 +484,9 @@ public class PackageManagerActivity extends Activity {
             TextView c = (TextView) v.findViewById(R.id.row_count);
             c.setText(r.count);
             c.setVisibility(r.count.length() > 0 ? View.VISIBLE : View.GONE);
+            TextView ver = (TextView) v.findViewById(R.id.row_version);
+            ver.setText(r.version);
+            ver.setVisibility(r.version.length() > 0 ? View.VISIBLE : View.GONE);
             SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
             bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
             bar.setPct(r.pct);

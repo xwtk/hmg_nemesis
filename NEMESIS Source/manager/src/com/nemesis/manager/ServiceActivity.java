@@ -98,6 +98,11 @@ public class ServiceActivity extends Activity {
                         rows.clear();
                         rows.addAll(next);
                         selected = -1;
+                        // The same adapter, so the list stays where it is scrolled.
+                        if (adapter != null) {
+                            adapter.setSelected(-1);
+                            return;
+                        }
                         adapter = new TwoLineAdapter(ServiceActivity.this, rows);
                         ListView lv = (ListView) findViewById(R.id.list);
                         if (lv != null) lv.setAdapter(adapter);

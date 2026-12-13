@@ -217,6 +217,9 @@ public class StoreLogicRun {
         check(u.size() == 2, "only real updates");
         check("/usb/a.zip".equals(u.get(0).localZip), "the stick wins a tie");
         check("3.0".equals(u.get(1).version), "newest wins");
+        // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
+        check(!StoreList.isUpdate(red) && !StoreList.isUpdate(locked) && StoreList.isUpdate(u.get(1)),
+                "Store marker matches Package Manager");
     }
 
     private static StoreList.Entry dep(String id, String ver, String depends) {
@@ -260,6 +263,9 @@ public class StoreLogicRun {
         List<String> u = DepPlan.unmet("noise\ndep-missing a\ndep-version b have 1.0 need >=2\ndep-version c have unknown need 1\n");
         check(u.size() == 3 && "a".equals(u.get(0)) && "b (have 1.0, need >=2)".equals(u.get(1))
                 && "c (have no version, need 1)".equals(u.get(2)), "native dep lines");
+        List<String> n = DepPlan.needs(" a@>=1.0, !b, c ,, d@any");
+        check(n.size() == 3 && "a".equals(n.get(0)) && "c".equals(n.get(1)) && "d".equals(n.get(2)), "needs: ids, no conflicts");
+        check(DepPlan.needs(null).isEmpty(), "needs: none");
     }
 
     private static void wholeCatalogState() {

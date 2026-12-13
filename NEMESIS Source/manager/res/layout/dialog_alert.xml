@@ -11,17 +11,24 @@
         android:layout_width="640dp"
         android:layout_height="wrap_content">
         <include layout="@layout/title_bar" />
-        <TextView
-            android:id="@+id/message"
-            android:textSize="26sp"
-            android:textColor="#ff62797f"
-            android:gravity="center"
-            android:paddingLeft="32dp"
-            android:paddingRight="32dp"
-            android:paddingTop="28dp"
-            android:paddingBottom="28dp"
+        <!-- Weighted, so on a short screen (8-inch units) the message scrolls and the buttons stay on screen (#174). -->
+        <ScrollView
+            android:fadeScrollbars="false"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:layout_weight="1">
+            <TextView
+                android:id="@+id/message"
+                android:textSize="26sp"
+                android:textColor="#ff62797f"
+                android:gravity="center"
+                android:paddingLeft="32dp"
+                android:paddingRight="32dp"
+                android:paddingTop="28dp"
+                android:paddingBottom="28dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </ScrollView>
         <TextView
             android:id="@+id/progress_count"
             android:textSize="20sp"

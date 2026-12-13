@@ -295,6 +295,32 @@ static void test_escape(void) {
     CHECK(!strcmp(out, "abcdef"), "escape truncates whole '%s'", out);
 }
 
+static void test_pkg_line(void) {
+    pkg_rec p;
+    char out[64], longid[128];
+    memset(longid, 'a', 100);
+    strcpy(longid + 100, "|b|0|x");
+    CHECK(meta_pkg_line(longid, &p) != 0, "an id too long for its field");
+    CHECK(meta_pkg_line("adb.tcp|ADB over Wi-Fi|0|application,service", &p) == 0 && !strcmp(p.id, "adb.tcp") &&
+              !strcmp(p.name, "ADB over Wi-Fi") && p.locked == 0 && !strcmp(p.types, "application,service"),
+          "plain line");
+    CHECK(meta_pkg_line("usb-handler|USB Handler|1|", &p) == 0 && p.locked == 1 && !p.types[0], "locked, no types");
+    CHECK(meta_pkg_line("arabic.ui|Arabic language | for you|0|application", &p) == 0 &&
+              !strcmp(p.name, "Arabic language | for you") && p.locked == 0 && !strcmp(p.types, "application"),
+          "a name with a bar '%s' '%s'", p.name, p.types);
+    CHECK(meta_pkg_line("a.b|Part | 1 | 2|0|application", &p) == 0 && !strcmp(p.name, "Part | 1 | 2") && p.locked == 0,
+          "a digit after a bar in the name is not locked");
+    meta_escape_field(p.name, out, sizeof(out));
+    CHECK(!strcmp(out, "Part %7C 1 %7C 2"), "pkg-list name '%s'", out);
+    /* As older versions rewrote a line whose name had a bar: the rest of the name is gone. */
+    CHECK(meta_pkg_line("arabic.ui|Arabic language |0|0|application", &p) == 0 && p.locked == 0 &&
+              !strcmp(p.types, "application"),
+          "a record an older version rewrote '%s'", p.types);
+    CHECK(meta_pkg_line("a|b|0", &p) != 0, "three fields");
+    CHECK(meta_pkg_line("a", &p) != 0, "no bar");
+    CHECK(meta_pkg_line("|b|0|x", &p) != 0, "no id");
+}
+
 static void test_blacklist(void) {
     CHECK(meta_blacklisted("hmgapi", "1.0.99.9"), "HMG-API rc.9 blacklisted");
     CHECK(meta_blacklisted("hmgapi", "1.0.99.1"), "HMG-API rc.1 blacklisted");
@@ -334,6 +360,7 @@ int main(void) {
     test_versions();
     test_compat();
     test_escape();
+    test_pkg_line();
     printf("%d/%d meta host checks passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

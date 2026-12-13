@@ -16,6 +16,14 @@
             android:layout_height="match_parent"
             android:paddingLeft="22dp"
             android:layout_marginRight="80dp">
+            <!-- A package's own screens show its icon here. -->
+            <ImageView
+                android:id="@+id/title_bar_icon"
+                android:scaleType="fitCenter"
+                android:visibility="gone"
+                android:layout_marginRight="12dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp" />
             <TextView
                 android:id="@+id/title_bar_text"
                 android:gravity="center_vertical"

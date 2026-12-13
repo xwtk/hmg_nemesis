@@ -102,6 +102,7 @@ public class PackageActivity extends Activity {
         String log = unescape(or(m.get("changelog"), ""));
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         if (t != null) t.setText(name);
+        Ui.showTitleIcon(this, or(m.get("favicon"), Icons.forId(id)));
         TextView body = (TextView) findViewById(R.id.log_text);
         if (body != null) {
             body.setText(getString(R.string.package_id).replace("%s", id)
@@ -128,7 +129,7 @@ public class PackageActivity extends Activity {
             if (p.length < 3) continue;
             parsed++;
             if ("1".equals(p[2])) continue;
-            String name = p[1].length() > 0 ? p[1] : p[0];
+            String name = unescape(p[1].length() > 0 ? p[1] : p[0]);
             String desc = p.length > 5 ? unescape(p[5]) : "";
             TwoLineAdapter.Row row = new TwoLineAdapter.Row(name, desc, p[0], false);
             row.icon = p.length > 6 ? unescape(p[6]) : "";

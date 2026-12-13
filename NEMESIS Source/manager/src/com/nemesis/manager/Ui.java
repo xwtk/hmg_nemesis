@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
@@ -61,6 +62,14 @@ final class Ui {
     static void showCredit(Activity a) {
         View v = a.findViewById(R.id.title_bar_credit);
         if (v != null) v.setVisibility(View.VISIBLE);
+    }
+
+    /** A package's own screens: its icon before its name. */
+    static void showTitleIcon(Activity a, String path) {
+        ImageView v = (ImageView) a.findViewById(R.id.title_bar_icon);
+        if (v == null) return;
+        Icons.set(v, path);
+        v.setVisibility(View.VISIBLE);
     }
 
     static String versionName(Context c) {
@@ -226,7 +235,9 @@ final class Ui {
         bar.addView(yes, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
         bar.addView(no, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
         root.addView(title);
-        root.addView(msg);
+        ScrollView scroll = new ScrollView(a); // the buttons stay on screen however long the message
+        scroll.addView(msg);
+        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(bar);
         a.setContentView(root);
     }

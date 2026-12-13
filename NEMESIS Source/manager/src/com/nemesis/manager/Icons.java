@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.widget.ImageView;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -11,8 +12,9 @@ import java.util.Map;
  *  generic app icon. */
 final class Icons {
     private static final int EDGE = 96;
-    // shortcut: cached by path for the process life, so a favicon replaced by an update shows after a restart.
+    // By path while the file keeps its time and size: an update writes its favicon anew, so its new one shows.
     private static final Map<String, Bitmap> BY_PATH = new HashMap<String, Bitmap>();
+    private static final Map<String, String> STAMP = new HashMap<String, String>();
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
 
     private Icons() {
@@ -46,7 +48,9 @@ final class Icons {
     }
 
     private static synchronized Bitmap get(String path) {
-        if (BY_PATH.containsKey(path)) return BY_PATH.get(path);
+        File f = new File(path);
+        String stamp = f.lastModified() + "/" + f.length();
+        if (stamp.equals(STAMP.get(path))) return BY_PATH.get(path);
         Bitmap b = null;
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -61,6 +65,7 @@ final class Icons {
             b = null;
         }
         BY_PATH.put(path, b);
+        STAMP.put(path, stamp);
         return b;
     }
 }
