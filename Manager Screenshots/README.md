@@ -47,6 +47,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Package page: safe mode](10.25-inch-night/34-package-page-safe-mode.png)
 
+#### Package page: details still loading
+
+![Package page: details still loading](10.25-inch-night/37-package-page-loading.png)
+
 #### Store: featured
 
 ![Store: featured](10.25-inch-night/08-store-featured.png)
@@ -74,6 +78,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Store: all offline
 
 ![Store: all offline](10.25-inch-night/14-store-all-offline.png)
+
+#### Store: slow connection
+
+![Store: slow connection](10.25-inch-night/35-store-slow-connection.png)
+
+#### Store: not answering
+
+![Store: not answering](10.25-inch-night/36-store-not-answering.png)
 
 #### Store: USB
 
@@ -436,3 +448,11 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Please wait
 
 ![Please wait](popups/36-please-wait.png)
+
+#### Update All: what was left out
+
+![Update All: what was left out](popups/37-update-all-left-out.png)
+
+#### Slow connection
+
+![Slow connection](popups/38-slow-connection.png)
