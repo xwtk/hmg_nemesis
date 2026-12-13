@@ -13,8 +13,36 @@ NEMESIS is an enhanced root interface and package manager for Android-based Gen5
 
 NEMESIS development and Gen5W research are funded by people who use it. Pledging is entirely optional, a thank-you for the work so far.
 
+### Gor Mirzoyan
+
+#### Creator and maintainer of NEMESIS and packages by the NEMESIS team.
+
 [![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/xwtk)
 [![Donate via xwtk.Portal](https://img.shields.io/badge/Donate%20via%20xwtk.Portal-FAFAFA?style=for-the-badge)](https://xwtk.cloud/services/nemesis#donate)
+
+### Jacob Pantuso
+
+#### Maintainer of NEMESIS and packages by the NEMESIS team.
+
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/jacobpantuso)
+
+### Alex Kozler
+
+#### Maintainer of NEMESIS and packages by the NEMESIS team.
+
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/jacobpantuso)
+
+### distantsoil
+
+#### Maintainer of NEMESIS and packages by the NEMESIS team.
+
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/distantsoil)
+
+### DeFlight
+
+#### Maintainer of NEMESIS.
+
+[![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/deflight)
 
 Join the community on Discord; the link is on the [NEMESIS website](https://xwtk.cloud/services/nemesis).
 
