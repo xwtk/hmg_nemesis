@@ -28,6 +28,10 @@ test-log:
 	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c
 	./out/log_host_test
 
+# native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
+test-modem:
+	bash tests/modem_host_test.sh
+
 manager:
 	$(MAKE) -C manager
 
