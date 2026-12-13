@@ -18,7 +18,6 @@ import android.widget.LinearLayout;
 import android.widget.ListPopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 final class Ui {
     /** dp: a narrower screen is an 8-inch unit's (1280x720 is 853dp wide, 1920x720 is 1280dp). */
@@ -85,14 +84,6 @@ final class Ui {
                 Cli.exec("watchdog");
             }
         }).start();
-    }
-
-    static void toast(Activity a, int res) {
-        Toast.makeText(a, res, Toast.LENGTH_SHORT).show();
-    }
-
-    static void toast(Activity a, String msg) {
-        Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
     }
 
     static int dp(Context c, int v) {

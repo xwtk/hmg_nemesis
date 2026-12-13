@@ -13,8 +13,8 @@ import java.util.Map;
 
 /** The factory's service menus and Wi-Fi settings, ADB, and the apps installed on this unit. */
 public class ToolsActivity extends Page {
-    private static final String ENG_COMPONENT = "com.hkmc.system.app.engineering/.EngineeringModeMainActivity";
-    private static final String DEALER_COMPONENT = "com.hkmc.system.app.engineering/.DealerModeActivity";
+    private static final String ENGINEERING = "-n com.hkmc.system.app.engineering/.EngineeringModeMainActivity";
+    private static final String DEALER = "-n com.hkmc.system.app.engineering/.DealerModeActivity";
     private static final String WIFI_SETTINGS = "-a android.net.wifi.PICK_WIFI_NETWORK";
     private static final String FLAG_PREFS = "flags";
     private static final String KEY_WIFI_WARNED = "wifi_warned_boot";
@@ -57,12 +57,12 @@ public class ToolsActivity extends Page {
 
     private void show() {
         List<Row> out = new ArrayList<Row>();
-        out.add(Row.tall(getString(R.string.engineering), getString(R.string.engineering_sum))
-                .icon(Icons.RES + R.drawable.ic_home_engineering).more(component("-n " + ENG_COMPONENT)));
-        out.add(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum))
-                .icon(Icons.RES + R.drawable.ic_home_dealer).more(component("-n " + DEALER_COMPONENT)));
+        out.add(trouble(Row.tall(getString(R.string.engineering), getString(R.string.engineering_sum)), ENGINEERING)
+                .icon(Icons.RES + R.drawable.ic_home_engineering).more(component(ENGINEERING)));
+        out.add(trouble(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum)), DEALER)
+                .icon(Icons.RES + R.drawable.ic_home_dealer).more(component(DEALER)));
         if (hasWifi()) {
-            out.add(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum))
+            out.add(trouble(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum)), WIFI_SETTINGS)
                     .icon(Icons.RES + R.drawable.ic_home_wifi).more(new Runnable() {
                 public void run() {
                     openWifi();
@@ -76,11 +76,11 @@ public class ToolsActivity extends Page {
         Row onTcp = Row.tall(getString(R.string.adb_tcp), !tcp ? getString(R.string.adb_tcp_sum)
                 : ip == null || ip.length() == 0 ? getString(R.string.adb_tcp_no_ip)
                 : getString(R.string.adb_tcp_at).replace("%s", ip));
-        out.add(!known ? onUsb : onUsb.box(usb).tap(adb(usb, "confirm_adb_usb", "usb-off")));
-        out.add(!known ? onTcp : onTcp.box(tcp).tap(adb(tcp, "confirm_adb_tcp", "tcp-off")));
+        out.add(!known ? onUsb : trouble(onUsb, "usb-off").box(usb).tap(adb(usb, "confirm_adb_usb", "usb-off")));
+        out.add(!known ? onTcp : trouble(onTcp, "tcp-off").box(tcp).tap(adb(tcp, "confirm_adb_tcp", "tcp-off")));
         if (apps != null && !apps.isEmpty()) out.add(Row.head(getString(R.string.apps)));
         if (apps != null) for (final String[] a : apps) {
-            out.add(new Row(Row.ROW, a[0], a[1], "").icon(Icons.APP + a[0]).act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
+            out.add(trouble(new Row(Row.ROW, a[0], a[1], ""), a[0]).icon(Icons.APP + a[0]).act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
                 public void run() {
                     openApp(a[0]);
                 }
@@ -94,10 +94,11 @@ public class ToolsActivity extends Page {
         return new Runnable() {
             public void run() {
                 if (!on) {
+                    wrong.remove(off);
                     ask(question);
                     return;
                 }
-                cli(new Runnable() {
+                cli(off, R.string.off_fail, new Runnable() {
                     public void run() {
                         reload();
                     }
@@ -141,6 +142,7 @@ public class ToolsActivity extends Page {
     }
 
     private void openApp(String pkg) {
+        opened(pkg, true);
         try {
             Intent i = AutoLaunch.launchIntent(this, pkg);
             if (i != null) {
@@ -149,18 +151,27 @@ public class ToolsActivity extends Page {
             }
         } catch (Throwable ignored) {
         }
-        Ui.toast(this, R.string.open_fail);
+        opened(pkg, false);
+    }
+
+    /** Its row says when it did not open. */
+    private void opened(String key, boolean ok) {
+        if (ok) wrong.remove(key);
+        else wrong.put(key, getString(R.string.open_fail));
+        show();
     }
 
     private Runnable component(final String component) {
         return new Runnable() {
             public void run() {
+                opened(component, true);
                 background(new Runnable() {
                     public void run() {
-                        if (Cli.runRc("root", "-c", "am start " + component) == 0) return;
+                        Cli.Result r = Cli.exec("root", "-c", "am start " + component);
+                        if (r.rc == 0 && !Cli.noScreen(r.out)) return;
                         ui(new Runnable() {
                             public void run() {
-                                Ui.toast(ToolsActivity.this, R.string.open_fail);
+                                opened(component, false);
                             }
                         });
                     }

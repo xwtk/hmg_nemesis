@@ -185,6 +185,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
         mark(v, R.id.row_box, r.box);
+        v.findViewById(R.id.row_box).setAlpha(alpha);
         mark(v, R.id.row_radio, r.radio);
         AreaPic pic = (AreaPic) v.findViewById(R.id.row_area);
         pic.setVisibility(r.area == null ? View.GONE : View.VISIBLE);
@@ -236,7 +237,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         if (r == null) return;
         Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
         text(v, R.id.row_title).setText(r.title);
-        say(text(v, R.id.row_summary), r.summary);
+        TextView sum = text(v, R.id.row_summary);
+        say(sum, r.summary);
+        sum.setSingleLine(!r.tall);
+        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
         text(v, R.id.row_value).setText(r.value);
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
     }

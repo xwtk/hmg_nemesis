@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -60,6 +61,8 @@ abstract class Page extends Activity {
     boolean online;
     /** The install queue, as of the last poll. */
     List<Queue.Job> jobs = new ArrayList<Queue.Job>();
+    /** What went wrong with the button of a row, by the row's key, until that is pressed again (trouble). */
+    final HashMap<String, String> wrong = new HashMap<String, String>();
     /** Goes up with each load of the page: what an older one still brings is dropped (post). */
     volatile int gen;
     int section;
@@ -76,6 +79,9 @@ abstract class Page extends Activity {
         }
     };
     private volatile boolean drawing;
+    /** The note on screen, or null. */
+    private CharSequence noted;
+    private boolean notedBad;
     private final Runnable draw = new Runnable() {
         public void run() {
             drawing = false;
@@ -107,6 +113,7 @@ abstract class Page extends Activity {
             bindBar(title, tools != 0);
             bindRail();
             bindAlert();
+            bindNote();
         } catch (Throwable t) {
             CrashLog.record(t);
             Ui.close(this);
@@ -204,6 +211,65 @@ abstract class Page extends Activity {
 
     /** That bar came or went, and the page is lower or higher by it. */
     void alerted(boolean on) {
+    }
+
+    private void bindNote() {
+        findViewById(R.id.note).setBackgroundDrawable(new Look.Glow(this, R.color.line));
+        ImageView close = (ImageView) findViewById(R.id.note_close);
+        Ui.closeButton(close, 42);
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                note(null, false, false);
+            }
+        });
+    }
+
+    /** A line over the page, for what has no button or row of its own to show on; null takes it away. passing: it is
+     *  not brought back when the page is made again. */
+    void note(CharSequence text, boolean bad, boolean passing) {
+        noted = passing ? null : text;
+        notedBad = bad;
+        View bar = findViewById(R.id.note);
+        ((Look.Glow) bar.getBackground()).banner(bad);
+        ((TextView) findViewById(R.id.note_text)).setText(text);
+        bar.setVisibility(text == null ? View.GONE : View.VISIBLE);
+    }
+
+    /** r, with what went wrong with its button in place of its summary. */
+    Row trouble(Row r, String key) {
+        String s = wrong.get(key);
+        if (s == null) return r;
+        r.summary = s;
+        r.summaryColor = R.color.warn;
+        r.tall = true;
+        return r;
+    }
+
+    /** The package's launch entry, and said when there is something to tell of it. */
+    void launch(final String id, final String name) {
+        said(name, "", false);
+        background(new Runnable() {
+            public void run() {
+                final Cli.Result r = Cli.launch(id);
+                if (r.rc != 0 || r.out.length() > 0) ui(new Runnable() {
+                    public void run() {
+                        said(name, r.out, r.rc != 0);
+                    }
+                });
+            }
+        });
+    }
+
+    /** What name's script printed, or why it did not launch; "" and no fault: nothing, as it is launched again. */
+    void said(String name, String text, boolean bad) {
+        if (bad) text = because(getString(R.string.launch_fail).replace("%s", name), text);
+        else if (text.length() > 0) text = name + ": " + text;
+        note(text.length() > 0 ? text : null, bad, false);
+    }
+
+    /** "Couldn't do it: why", or without a why only that. */
+    private static String because(String what, String why) {
+        return why.length() == 0 ? what : what.substring(0, what.length() - 1) + ": " + why;
     }
 
     /** The last answer stands meanwhile. */
@@ -400,20 +466,22 @@ abstract class Page extends Activity {
         }).start();
     }
 
-    /** `nemesis args` for a button, then `after` (or null) if the page is still there. A failure is shown. False,
-     *  and nothing is done, while the same one still runs from an earlier tap. */
-    boolean cli(final Runnable after, final String... args) {
-        final String key = Arrays.toString(args);
-        if (!RUNNING.add(key)) return false;
+    /** `nemesis args` for the button of row key, then `after` (or null) if the page is still there. When it fails the
+     *  row says so (trouble): `fail`, and why. False, and nothing is done, while the same one still runs from an
+     *  earlier tap. */
+    boolean cli(final String key, final int fail, final Runnable after, final String... args) {
+        final String cmd = Arrays.toString(args);
+        if (!RUNNING.add(cmd)) return false;
+        wrong.remove(key);
         background(new Runnable() {
             public void run() {
                 final Cli.Result r = Cli.exec(args);
-                if (r.rc != 0) CrashLog.note("update.log", key + " rc=" + r.rc + " " + r.out);
+                if (r.rc != 0) CrashLog.note("update.log", cmd + " rc=" + r.rc + " " + r.out);
                 handler.post(new Runnable() {
                     public void run() {
-                        RUNNING.remove(key);
+                        RUNNING.remove(cmd);
                         if (isFinishing() || isDestroyed()) return;
-                        if (r.rc != 0) Ui.toast(Page.this, (getString(R.string.result_fail) + "\n" + Queue.lastLine(r.out)).trim());
+                        if (r.rc != 0) wrong.put(key, because(getString(fail), Queue.lastLine(r.out)));
                         if (after != null) after.run();
                         if (resumed) poll();
                     }
@@ -444,14 +512,22 @@ abstract class Page extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putSerializable("wrong", wrong);
+        out.putCharSequence("note", noted);
+        out.putBoolean("note_bad", notedBad);
         if (list == null || list.getChildCount() == 0) return;
         out.putInt("list_at", list.getFirstVisiblePosition());
         out.putInt("list_top", list.getChildAt(0).getTop() - list.getListPaddingTop());
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     protected void onRestoreInstanceState(Bundle b) {
         super.onRestoreInstanceState(b);
+        if (findViewById(R.id.note) != null && b.containsKey("wrong")) {
+            wrong.putAll((HashMap<String, String>) b.getSerializable("wrong"));
+            if (b.getCharSequence("note") != null) note(b.getCharSequence("note"), b.getBoolean("note_bad"), false);
+        }
         if (list != null && b.containsKey("list_at")) rows.keep(list, b.getInt("list_at"), b.getInt("list_top"));
     }
 

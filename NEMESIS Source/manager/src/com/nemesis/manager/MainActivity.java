@@ -187,6 +187,7 @@ public class MainActivity extends Page {
                 busy.add(r.key);
                 if (versions.containsKey(r.key) || Catalog.known(r.key) != null) r.tap(page(r.key));
             }
+        wrong.keySet().removeAll(busy);
         int loaded = 0;
         List<Row> ups = new ArrayList<Row>();
         List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
@@ -206,7 +207,7 @@ public class MainActivity extends Page {
         next.addAll(stopped);
         if (!progress.isEmpty()) next.add(Row.head(getString(R.string.sec_progress)));
         next.addAll(progress);
-        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, newer, true));
+        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, newer.size(), newer, true));
         next.addAll(ups);
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())

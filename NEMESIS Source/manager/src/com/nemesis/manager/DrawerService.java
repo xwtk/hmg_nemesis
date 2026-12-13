@@ -424,7 +424,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     static void launch(final Context app, final String id) {
         new Thread(new Runnable() {
             public void run() {
-                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
+                final String text = Cli.launch(id).out;
                 if (text.length() == 0) return;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     public void run() {

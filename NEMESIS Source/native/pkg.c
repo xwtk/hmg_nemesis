@@ -1404,7 +1404,7 @@ int cmd_pkg_launch(const char *id) {
                     }
                 }
             }
-            /* The Manager toasts pkg-launch output: only a script's own text is meant for it. */
+            /* The Manager shows pkg-launch output: only a script's own text is meant for it. */
             if (comp && *comp) {
                 snprintf(cmd, sizeof(cmd),
                          "/system/bin/am start -n '%s' -f 0x10000000 >/dev/null", comp);

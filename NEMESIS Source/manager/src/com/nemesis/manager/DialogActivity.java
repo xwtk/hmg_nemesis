@@ -569,9 +569,8 @@ public class DialogActivity extends Activity {
     }
 
     /** After a yes: asked from a page of the Manager, that page stays; else My Packages opens on id's row. */
-    private void done(String id, String queued) {
+    private void done(String id) {
         if (!getIntent().getBooleanExtra(Page.STAY, false)) openPm(this, id);
-        else if (queued != null) Ui.toast(this, getString(R.string.is_queued).replace("%s", queued));
         close();
     }
 
@@ -642,7 +641,7 @@ public class DialogActivity extends Activity {
                 }
             });
             Downloads.resumeAll(this);
-            done(null, null);
+            done(null);
             return;
         }
         if ("confirm_reboot".equals(mode)) {
@@ -749,7 +748,7 @@ public class DialogActivity extends Activity {
         if (!usb && "confirm_syswrite".equals(mode)) {
             long group = getIntent().getLongExtra("nemesis_group", 0);
             Downloads.allow(this, group);
-            done(targetId, null);
+            done(targetId);
             return;
         }
         if ("confirm_update_all".equals(mode)) {
@@ -967,18 +966,11 @@ public class DialogActivity extends Activity {
     private void carryOut(int t, Intent from, InstallPlan p) {
         for (List<StoreList.Entry> g : p.groups) Downloads.start(this, g, p.risk);
         int n = p.groups.size();
-        String queued = getResources().getQuantityString(R.plurals.updates_queued, n, n);
         if (p.left != null && p.ask == null) {
-            end(t, from, "result_ok", queued + "\n\n" + p.left);
-        } else if (!here(t)) {
-            return;
-        } else if (p.all) {
-            Ui.toast(this, queued);
-            done(null, null);
-        } else {
+            end(t, from, "result_ok", getResources().getQuantityString(R.plurals.updates_queued, n, n) + "\n\n" + p.left);
+        } else if (here(t)) {
             List<StoreList.Entry> g = p.groups.get(0);
-            StoreList.Entry main = g.get(g.size() - 1);
-            done(main.id, main.name);
+            done(p.all ? null : g.get(g.size() - 1).id);
         }
     }
 
@@ -992,7 +984,7 @@ public class DialogActivity extends Activity {
         String repair = getIntent().getStringExtra("nemesis_seq");
         After after = new After() {
             public void ended(Cli.Result r) {
-                if (r.rc == 0) done(targetId, null);
+                if (r.rc == 0) done(targetId);
                 else go("result_fail", why(r));
             }
         };

@@ -75,11 +75,11 @@ public class SettingsActivity extends Page {
             }
         }));
         Row ota = Row.tall(getString(R.string.block_ota), getString(R.string.block_ota_sum));
-        out.add(otaBlocked == null ? ota
-                : ota.box(otaBlocked).tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
+        out.add(otaBlocked == null ? ota : trouble(ota, "ota").box(otaBlocked)
+                .tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
         if (selinuxShow) {
-            out.add(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)).box(selinuxOff)
-                    .tap(hostToggle(selinuxOff, "selinux", "confirm_selinux_off", "selinux", "on")));
+            out.add(trouble(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)), "selinux")
+                    .box(selinuxOff).tap(hostToggle(selinuxOff, "selinux", "confirm_selinux_off", "selinux", "on")));
         }
         out.add(Row.tall(getString(R.string.storage), storageSummary()));
 
@@ -117,11 +117,12 @@ public class SettingsActivity extends Page {
         return new Runnable() {
             public void run() {
                 if (!on) {
+                    wrong.remove(key);
                     ask(question);
                     return;
                 }
                 FirstRun.answer(SettingsActivity.this, key, "no");
-                cli(new Runnable() {
+                cli(key, R.string.off_fail, new Runnable() {
                     public void run() {
                         refreshHostStatus();
                     }

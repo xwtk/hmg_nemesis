@@ -42,6 +42,9 @@ public class PackageActivity extends Page {
     private boolean known;
     /** How its job's row looked last; empty without one. */
     private String jobLooks = "";
+    /** What its script printed, or why it did not launch, until that is closed; empty for nothing. */
+    private String said = "";
+    private boolean saidBad;
     private boolean hadJob;
 
     /** The page of a Store row or a stick's: one with its zip set. */
@@ -76,6 +79,10 @@ public class PackageActivity extends Page {
         if (id.length() == 0 && root == null) {
             Ui.close(this);
             return;
+        }
+        if (savedInstanceState != null) {
+            said = savedInstanceState.getString("said", "");
+            saidBad = savedInstanceState.getBoolean("said_bad");
         }
         entry = fresh();
         if (entry != null) show();
@@ -284,6 +291,7 @@ public class PackageActivity extends Page {
         Row job = job();
         List<Row> out = new ArrayList<Row>();
         if (job != null) out.add(jobRow(job));
+        if (said.length() > 0 || saidBad) out.add(saidRow());
         int newer = e == null || !in || loading || failed || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, ver);
         boolean other = job == null && newer != 0 && e.compat != StoreList.UNKNOWN && !e.locked;
         if (other && (newer < 0 || e.localZip.length() > 0 || e.changelog.length() > 0)) out.add(otherVersion(e, newer > 0));
@@ -457,7 +465,7 @@ public class PackageActivity extends Page {
                 ta = Glyph.text(this, Glyph.PLAY, 22, getString(R.string.launch));
                 a = new Runnable() {
                     public void run() {
-                        launch(PackageActivity.this, id);
+                        launch(id, or(have.get("name"), id));
                     }
                 };
             }
@@ -534,20 +542,32 @@ public class PackageActivity extends Page {
         startActivity(i);
     }
 
-    /** The package's launch entry. A message from pkg-launch is shown. */
-    static void launch(final Page p, final String id) {
-        background(new Runnable() {
+    /** In a row of its own, on screen also when the list was scrolled. */
+    @Override
+    void said(String name, String text, boolean bad) {
+        boolean had = said.length() > 0 || saidBad;
+        said = text;
+        saidBad = bad;
+        if (had || bad || text.length() > 0) show();
+        if (bad || text.length() > 0) list.setSelection(0);
+    }
+
+    private Row saidRow() {
+        Row r = Row.tall(saidBad ? getString(R.string.launch_fail).replace("\"%s\"", getString(R.string.this_package))
+                : getString(R.string.script_said), said);
+        if (saidBad) r.titleColor = R.color.warn;
+        return r.act(Glyph.CLOSE, getString(R.string.close), new Runnable() {
             public void run() {
-                // Whatever the package's script printed, without nemesis's own ok line.
-                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
-                if (text.length() == 0) return;
-                p.ui(new Runnable() {
-                    public void run() {
-                        Ui.toast(p, text);
-                    }
-                });
+                said("", "", false);
             }
         });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("said", said);
+        out.putBoolean("said_bad", saidBad);
     }
 
     private static String or(String v, String d) {

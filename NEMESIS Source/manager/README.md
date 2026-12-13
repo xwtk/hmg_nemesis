@@ -9,7 +9,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
 | A package's page | `PackageActivity` |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
-| What all pages share: title bar, left column, badges, banner, polling | `Page`, `layout/page.xml` |
+| What all pages share: title bar, left column, badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml` |
 | Buttons, plates and the glow of the selected section | `Btn`, `Look` |
@@ -39,7 +39,23 @@ What the pages show comes from classes without a screen:
 3. `show()` makes the whole list again as `Row`s and hands it to `rows.show(...)`. Nothing is drawn unless a
    row looks different, so call it whenever something may have changed.
 4. Slow work goes through `background(...)`. Its answer comes back with `post(gen, ...)`, which drops it when
-   the page has asked again since or is gone. `cli(...)` does this for one command and says when it failed.
+   the page has asked again since or is gone. `cli(key, fail, after, args...)` does this for one command; when it
+   fails, the row with that key says `fail` and why.
+
+## Telling the user something
+
+No toasts while a page is on screen: they cover it, go away unread and do not say which row they are about. What
+happened shows where it was pressed:
+
+| What | Where |
+| --- | --- |
+| It is under way, or done | The row or button itself: "Queued", "Copying…", "Copied", the number at My Packages |
+| A row's button failed | In that row: put the text in `wrong` under the row's key and draw the row with `trouble(row, key)`. It stays until the button is pressed again |
+| Nothing on the page to say it on | `note(...)`: a line over the page, with an X |
+| What a package's script printed, or why it did not launch | `said(...)`: a row on the package's page, else the line over the page |
+| A question, or something the user must know before going on | A popup |
+
+A toast is for what happens over other apps: what a shortcut in the drawer printed (`DrawerService.launch`).
 
 ## Adding things
 

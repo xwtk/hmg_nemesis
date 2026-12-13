@@ -134,20 +134,26 @@ final class Jobs {
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
         r.pct = pct;
         r.value = count;
-        final String seq = String.valueOf(j.seq);
+        // With its state: what went wrong with a button is not said of the job once that has moved on.
+        final String seq = String.valueOf(j.seq), key = "job " + seq + j.state;
+        if (!running) {
+            p.trouble(r, key);
+            // The other sign of a stopped one
+            r.tall = !j.active();
+        }
         if (!j.active()) {
             final boolean risk = j.rc == 20;
             r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.MAIN, new Runnable() {
                 public void run() {
-                    if (risk) p.cli(null, "queue", "resume", seq, "--accept-risk");
-                    else p.cli(null, "queue", "resume", seq);
+                    if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
+                    else p.cli(key, R.string.result_fail, null, "queue", "resume", seq);
                 }
             });
         }
         Runnable drop = new Runnable() {
             public void run() {
                 if (repair) askRemove(p, j);
-                else p.cli(null, "queue", "delete", seq);
+                else p.cli(key, R.string.result_fail, null, "queue", "delete", seq);
             }
         };
         if (!j.active()) drop(p, r, have.contains(j.id) && !repair, drop);

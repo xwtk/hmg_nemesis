@@ -70,7 +70,8 @@ public class ServiceActivity extends Page {
             final String id = s[0].substring(0, Math.max(0, s[0].indexOf('/')));
             String[] p = pkgs.get(id);
             final String name = p == null ? s[0] : p[1];
-            Row r = new Row(Row.ROW, s[0], name, state(s, p != null)).icon(p == null ? "" : p[3]);
+            if (on(s)) wrong.remove(s[0]);
+            Row r = trouble(new Row(Row.ROW, s[0], name, state(s, p != null)).icon(p == null ? "" : p[3]), s[0]);
             if (p != null) {
                 r.tap(new Runnable() {
                     public void run() {
@@ -92,7 +93,7 @@ public class ServiceActivity extends Page {
     }
 
     private void start(final String service) {
-        boolean told = cli(new Runnable() {
+        boolean told = cli(service, R.string.start_fail, new Runnable() {
             public void run() {
                 starting.remove(service);
                 reload();

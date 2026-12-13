@@ -233,7 +233,8 @@ public class StoreActivity extends Page {
         if (rows != null && fetches == 0) load(false);
     }
 
-    private static String mounts() {
+    /** The mounted USB drives; empty without one. */
+    static String mounts() {
         StringBuilder sb = new StringBuilder();
         for (String line : Queue.read(new File("/proc/mounts"), 65536).split("\n"))
             if (line.contains("/usb")) sb.append(line).append('\n');
@@ -263,7 +264,8 @@ public class StoreActivity extends Page {
             next.put(r.key, r);
             sig.append(r.looks());
         }
-        sig.append(next.keySet()).append(asking);
+        wrong.keySet().removeAll(next.keySet());
+        sig.append(next.keySet()).append(asking).append(wrong);
         if (sig.toString().equals(workSig)) return;
         boolean ended = !next.keySet().containsAll(work.keySet());
         work = next;
@@ -276,6 +278,7 @@ public class StoreActivity extends Page {
      *  catalog yet, the cached one is old, it gave no answer last time, or the user presses refresh. */
     private void load(boolean refresh) {
         final boolean force = refresh || Catalog.noAnswer;
+        if (refresh) wrong.clear();
         final int g = ++gen;
         busy = true;
         final List<StoreList.Entry> had = Catalog.last();
@@ -553,11 +556,22 @@ public class StoreActivity extends Page {
     }
 
     private void all(List<Row> out, List<StoreList.Entry> ups, String q) {
-        List<StoreList.Entry> now = new ArrayList<StoreList.Entry>();
-        for (StoreList.Entry e : ups) if (StoreList.matches(e, q) && !work.containsKey(e.id)) now.add(e);
+        List<StoreList.Entry> now = new ArrayList<StoreList.Entry>(), left = new ArrayList<StoreList.Entry>();
+        for (StoreList.Entry e : ups) {
+            if (!StoreList.matches(e, q)) continue;
+            now.add(e);
+            if (!work.containsKey(e.id)) left.add(e);
+        }
         // Update All takes every update there is, so it is not over a search's few.
-        if (!now.isEmpty()) out.add(updateHead(this, now, q.length() == 0));
-        for (StoreList.Entry e : now) out.add(updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot)));
+        if (!now.isEmpty()) out.add(updateHead(this, now.size(), left, q.length() == 0));
+        for (StoreList.Entry e : now) {
+            Row r = updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot));
+            out.add(r);
+            // One under way keeps its place, and shows how far it is.
+            if (left.contains(e)) continue;
+            r.acts.clear();
+            underWay(r);
+        }
         List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort < 2, sort == 1 || sort == 2);
         if (some.isEmpty()) {
             int held = compatible && now.isEmpty() ? StoreList.view(onlineRows, q, true, true, false).size() : 0;
@@ -576,12 +590,13 @@ public class StoreActivity extends Page {
         for (StoreList.Entry e : some) out.add(plain(e));
     }
 
-    /** Over the updates, here and in My Packages: how many, and from two on one button for them all. */
-    static Row updateHead(final Page p, final List<StoreList.Entry> ups, boolean all) {
-        Row head = Row.head(p.getString(R.string.sec_updates) + " (" + ups.size() + ")");
-        return ups.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
+    /** Over the n updates, here and in My Packages: how many, and one button for all that are left to press when
+     *  that is two or more. */
+    static Row updateHead(final Page p, int n, final List<StoreList.Entry> left, boolean all) {
+        Row head = Row.head(p.getString(R.string.sec_updates) + " (" + n + ")");
+        return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
             public void run() {
-                p.startActivity(DialogActivity.updateAllIntent(p, ups));
+                p.startActivity(DialogActivity.updateAllIntent(p, left));
             }
         });
     }
@@ -593,8 +608,9 @@ public class StoreActivity extends Page {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (e.changelog.length() > 0) s.append(", ").append(e.changelog);
         Row r = new Row(Row.ROW, e.id, name, s);
+        boolean again = p.wrong.containsKey(e.id);
         return e.id.equals(asking) ? r.act(p.getString(R.string.loading), Btn.PLAIN, null)
-                : r.act(p.getString(R.string.update), Btn.MAIN, new Runnable() {
+                : p.trouble(r, e.id).act(p.getString(again ? R.string.retry : R.string.update), Btn.MAIN, new Runnable() {
             public void run() {
                 install(p, e);
             }
@@ -618,7 +634,7 @@ public class StoreActivity extends Page {
         if (job == null) return r.value(getString(R.string.waiting_confirm), R.color.accent);
         r.summary = job.summary;
         r.pct = job.pct;
-        return r.value(job.value, R.color.accent);
+        return r.value(job.value, 0);
     }
 
     private void stick(List<Row> out, String q) {
@@ -653,13 +669,15 @@ public class StoreActivity extends Page {
             return !e.opens ? r.act(getString(R.string.installed_tag), Btn.PLAIN, null)
                     : r.act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
                 public void run() {
-                    PackageActivity.launch(StoreActivity.this, e.id);
+                    launch(e.id, e.name);
                 }
             });
         }
         if (e.id.equals(asking)) return r.act(getString(R.string.loading), Btn.PLAIN, null);
-        String t = getString(newer ? R.string.update : R.string.install);
-        return r.act(big && !newer ? Glyph.text(this, Glyph.GET, 22, t) : t, big || newer ? Btn.MAIN : Btn.PLAIN, new Runnable() {
+        boolean again = wrong.containsKey(e.id);
+        String t = getString(again ? R.string.retry : newer ? R.string.update : R.string.install);
+        return trouble(r, e.id).act(big && !newer && !again ? Glyph.text(this, Glyph.GET, 22, t) : t,
+                big || newer ? Btn.MAIN : Btn.PLAIN, new Runnable() {
             public void run() {
                 install(StoreActivity.this, e);
             }
@@ -685,7 +703,7 @@ public class StoreActivity extends Page {
     }
 
     /** The question before an install. A catalog row has no address until its descriptor is read; while that
-     *  takes time another package may be pressed, and the last one counts. */
+     *  takes time another package may be pressed, and the last one counts. When it cannot be read the row says so. */
     static void install(final Page p, final StoreList.Entry row) {
         if (row.localZip.length() > 0) {
             p.startActivity(PackageActivity.installIntent(p, row));
@@ -693,6 +711,7 @@ public class StoreActivity extends Page {
         }
         if (row.id.equals(asking)) return;
         asking = row.id;
+        p.wrong.remove(row.id);
         p.poll(); // the button says so now
         final StoreList.Entry e = row.copy();
         background(new Runnable() {
@@ -712,9 +731,9 @@ public class StoreActivity extends Page {
                         // Not over another page or popup the user has gone to meanwhile
                         Page on = Page.top;
                         if (on == null || on.getClass() != p.getClass()) return;
+                        if (!ok) on.wrong.put(e.id, on.getString(R.string.details_failed) + ". " + on.getString(R.string.details_failed_sum));
                         on.poll();
                         if (ok) on.startActivity(PackageActivity.installIntent(on, e));
-                        else Ui.toast(on, on.getString(R.string.details_failed) + ". " + on.getString(R.string.details_failed_sum));
                     }
                 });
             }

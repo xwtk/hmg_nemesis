@@ -147,12 +147,15 @@ public class DrawerActivity extends Page {
             r.act(Glyph.DOWN, getString(R.string.move_down), i == c.shortcuts.size() - 1 ? null : move(id, 1));
             out.add(r.box(true).tap(tick(id)));
         }
-        boolean head = false;
+        boolean head = false, full = c.shortcuts.size() >= DrawerConfig.MAX;
         for (String[] p : pkgs.values()) {
             if (c.shortcuts.contains(p[0])) continue;
             if (!head) out.add(Row.head(getString(R.string.drawer_not_in)));
+            if (!head && full) out.add(Row.note(getString(R.string.drawer_full)));
             head = true;
-            out.add(new Row(Row.ROW, p[0], p[1], "").icon(p[2]).box(false).tap(tick(p[0])));
+            Row r = new Row(Row.ROW, p[0], p[1], "").icon(p[2]).box(false);
+            r.faint = full;
+            out.add(full ? r : r.tap(tick(p[0])));
         }
     }
 
@@ -170,7 +173,6 @@ public class DrawerActivity extends Page {
             public void run() {
                 DrawerConfig c = DrawerService.load(DrawerActivity.this);
                 if (c.shortcuts.remove(id) || c.add(id)) save(c);
-                else Ui.toast(DrawerActivity.this, getString(R.string.drawer_full, DrawerConfig.MAX));
             }
         };
     }

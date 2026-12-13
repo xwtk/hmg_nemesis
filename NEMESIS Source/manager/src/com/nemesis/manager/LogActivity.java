@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,7 +28,15 @@ public class LogActivity extends Page {
     private String current = NEMESIS;
     /** The source whose text is on screen, or null. */
     private String shown;
-    private boolean copying;
+    /** The copy to the USB drive goes on when the page is closed, so every page shows how it stands. COPIED is for a
+     *  moment only. */
+    private static final int IDLE = 0, COPYING = 1, COPIED = 2, COPIED_MS = 4000;
+    private static int copy = IDLE;
+    private static long copiedAt;
+    /** Why it failed, until a page has said so; 0 for nothing. */
+    private static int copyFault;
+    /** copy as this page shows it. */
+    private int copyShown = IDLE;
     /** Package names by id, once read. */
     private Map<String, String> names = new HashMap<String, String>();
 
@@ -135,20 +144,52 @@ public class LogActivity extends Page {
     }
 
     private void copy() {
-        if (copying) return;
-        copying = true;
-        Ui.toast(this, R.string.copying);
+        if (copy == COPYING) return;
+        copy = COPYING;
+        note(null, false, true);
+        showCopy();
         background(new Runnable() {
             public void run() {
-                final int msg = copyAll() ? R.string.copied : R.string.copy_fail;
-                ui(new Runnable() {
-                    public void run() {
-                        copying = false;
-                        Ui.toast(LogActivity.this, msg);
-                    }
-                });
+                int bad = R.string.copy_fail;
+                try {
+                    bad = copyAll();
+                } finally {
+                    final int fault = bad;
+                    handler.post(new Runnable() {
+                        public void run() {
+                            copy = fault == 0 ? COPIED : IDLE;
+                            copiedAt = SystemClock.elapsedRealtime();
+                            copyFault = fault;
+                            if (top instanceof LogActivity) ((LogActivity) top).showCopy();
+                        }
+                    });
+                }
             }
         });
+    }
+
+    @Override
+    void poll() {
+        super.poll();
+        showCopy();
+    }
+
+    /** On the button, or over the page where that is in a menu; a fault always there. */
+    private void showCopy() {
+        if (copy == COPIED && SystemClock.elapsedRealtime() - copiedAt > COPIED_MS) copy = IDLE;
+        if (copy != copyShown) {
+            copyShown = copy;
+            Btn b = (Btn) findViewById(R.id.btn_copy);
+            // The buttons beside it stay where they are.
+            b.setMinWidth(b.getWidth());
+            b.usable(copy != COPYING);
+            b.setText(Glyph.text(this, copy == COPIED ? Glyph.CHECK : Glyph.USB, 22, getString(
+                    copy == COPYING ? R.string.copying_short : copy == COPIED ? R.string.copied_short : R.string.copy_usb)));
+            if (Ui.narrow(this)) note(copy == IDLE ? null : getText(copy == COPYING ? R.string.copying : R.string.copied), false, true);
+        }
+        if (copyFault == 0) return;
+        note(getText(copyFault), true, false);
+        copyFault = 0;
     }
 
     /** Empties one log: NEMESIS, LOGCAT or "<pkg>/<svc>". Writers append, so a running service keeps logging. */
@@ -230,32 +271,30 @@ public class LogActivity extends Page {
         return new File(DIR, key + ".log");
     }
 
-    private static boolean copyAll() {
+    /** 0, or what went wrong. */
+    private static int copyAll() {
         File dst = new File("/storage/usb0/NEMESIS-logs");
-        boolean any = false;
-        copyTree(DIR, dst);
-        copyTree(new File("/data/local/tmp/nemesis/logs"), dst);
-        if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log"),
-                new File(dst, "nemesis.log.tmp"))) any = true;
-        if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"),
-                new File(dst, "nemesis.log.tmp.1"))) any = true;
+        int[] n = new int[2];
+        copyTree(DIR, dst, n);
+        copyTree(new File("/data/local/tmp/nemesis/logs"), dst, n);
+        copyFile(new File("/data/local/tmp/nemesis/nemesis.log"), new File(dst, "nemesis.log.tmp"), n);
+        copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"), new File(dst, "nemesis.log.tmp.1"), n);
         /* The live daemon log, its rotated copy, and the package logs sit
          * beside logs/, not under it, so the tree walks above skip them. */
         File[] flat = new File("/data/nemesis").listFiles();
         if (flat != null) {
             for (int i = 0; i < flat.length; i++) {
-                String n = flat[i].getName();
+                String name = flat[i].getName();
                 if (!flat[i].isFile()) continue;
-                if (!n.endsWith(".log") && !n.endsWith(".log.1")) continue;
-                copyFile(flat[i], new File(dst, n));
+                if (!name.endsWith(".log") && !name.endsWith(".log.1")) continue;
+                copyFile(flat[i], new File(dst, name), n);
             }
         }
-        if (dst.isDirectory() && dst.list() != null && dst.list().length > 0) any = true;
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
-        return any;
+        return n[0] > 0 && n[1] == 0 ? 0 : StoreActivity.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;
     }
 
-    private static void copyTree(File src, File dst) {
+    private static void copyTree(File src, File dst, int[] n) {
         if (src == null || !src.exists()) return;
         dst.mkdirs();
         File[] files = src.listFiles();
@@ -263,13 +302,14 @@ public class LogActivity extends Page {
         for (int i = 0; i < files.length; i++) {
             File f = files[i];
             File t = new File(dst, f.getName());
-            if (f.isDirectory()) copyTree(f, t);
-            else copyFile(f, t);
+            if (f.isDirectory()) copyTree(f, t, n);
+            else copyFile(f, t, n);
         }
     }
 
-    private static boolean copyFile(File src, File dst) {
-        if (!src.isFile()) return false;
+    /** n: how many were copied, and how many were not. One that this app may not read is in neither. */
+    private static void copyFile(File src, File dst, int[] n) {
+        if (!src.isFile() || !src.canRead()) return;
         dst.getParentFile().mkdirs();
         try {
             FileInputStream in = new FileInputStream(src);
@@ -277,8 +317,8 @@ public class LogActivity extends Page {
                 FileOutputStream out = new FileOutputStream(dst);
                 try {
                     byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    int got;
+                    while ((got = in.read(buf)) > 0) out.write(buf, 0, got);
                     out.getFD().sync(); // the data must reach the stick, not just this process's buffer
                 } finally {
                     out.close();
@@ -286,9 +326,9 @@ public class LogActivity extends Page {
             } finally {
                 in.close();
             }
-            return true;
+            n[0]++;
         } catch (IOException e) {
-            return false;
+            n[1]++;
         }
     }
 }
