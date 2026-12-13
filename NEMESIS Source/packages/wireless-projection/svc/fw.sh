@@ -3,6 +3,7 @@
 # iptrules) takes their ports only on the wired link: Ioniq 6 USA, Elantra N 260903 (#126). NEM_WPP,
 # first in INPUT, accepts them on wlan0 from the hotspot's own addresses; checked every 10 s, because
 # the stock firewall and Wi-Fi restarts take it out again. On cars that never blocked them it changes nothing.
+# The first check waits until Android is up: see booted().
 # It also keeps Settings.Global wifi_ap_on at 1: the Hyundai US image's WifiService (Sonata, Elantra,
 # Ioniq 6...) brings the projection AP up at boot only when that is 1 and the car's own Wi-Fi client is off,
 # and a car without stock wireless never sets it. EV6 and Ioniq 5 start the AP regardless (it only logs it).
@@ -147,6 +148,16 @@ apsync() { # the projection network the phone is told = the hotspot's, where tha
     return 0
 }
 
+# 4.4's iptables takes no lock: while netd sets up its chains at boot, a write of ours can cost it a rule, which it never
+# puts back. So nothing is written until Android is up, plus 5 s for NEMESIS's modem rules, which go in right then.
+# Asked until it is, not after: NEMESIS clears the property for a moment around every pm install
+booted() {
+    [ -n "$BOOTED" ] && return
+    [ "$(getprop sys.boot_completed)" = 1 ] || return
+    sleep 5
+    BOOTED=1
+}
+
 keep() {
     local v
     case $(getprop init.svc.iptrules) in running|restarting) return ;; esac # the stock firewall is loading
@@ -167,6 +178,6 @@ if [ "$1" = once ]; then apon; [ -n "$APON" ] && apsync; keep; exit 0; fi
 while :; do
     apon
     [ -n "$APON" ] && apsync
-    keep
+    booted && keep
     sleep 10
 done

@@ -13,8 +13,9 @@ for v in 4 6; do
     n=iptables; [ $v = 6 ] && n=ip6tables
     printf '#!/bin/sh\nexec python3 -I "%s" %s "$@"\n' "$ROOT/tests/fake_iptables.py" $v > "$W/bin/$n"
 done
-# Wireless ADB's props from $W/adb_en and $W/adb_port (absent: empty); everything else "stopped"
-printf '#!/bin/sh\ncase "$1" in persist.service.adb.tcp.enable) cat %s/adb_en 2>/dev/null ;; service.adb.tcp.port) cat %s/adb_port 2>/dev/null ;; *) echo stopped ;; esac\n' "$W" "$W" > "$W/bin/getprop"
+# Wireless ADB's props from $W/adb_en and $W/adb_port, sys.boot_completed from $W/boot (absent: empty); everything else
+# "stopped". Every prop asked for is a line in $W/props
+printf '#!/bin/sh\ncd %s\necho "$1" >> props\ncase "$1" in persist.service.adb.tcp.enable) cat adb_en 2>/dev/null ;; service.adb.tcp.port) cat adb_port 2>/dev/null ;; sys.boot_completed) cat boot 2>/dev/null ;; *) echo stopped ;; esac\n' "$W" > "$W/bin/getprop"
 # settings get|put global wifi_ap_on [v], in $W/ap; FAKE_SETTINGS_DOWN=1 fails like it does before zygote
 printf '#!/bin/sh\n[ -n "$FAKE_SETTINGS_DOWN" ] && exit 1\nf=%s/ap\nif [ "$1" = put ]; then echo "$4" > "$f"; elif [ -s "$f" ]; then cat "$f"; else echo null; fi\n' "$W" > "$W/bin/settings"
 # bin/nemap.jar through app_process: each command (sync|up) and its class path go to $W/nemap.log
@@ -88,22 +89,31 @@ printf '%s\n' '1 iptables -D INPUT' '1 iptables -F NEM_WPP' '1 iptables -X NEM_W
 $SH "$FW" down 2>/dev/null
 check "iptables busy on down: everything still comes out" '! iptables -S NEM_WPP > /dev/null 2>&1 && ! iptables -S INPUT | grep -q NEM_WPP'
 
-# the service itself, over a few checks: serve <seconds at most> <until this is true>; a short sleep where the shell takes ours
+# the service itself, until it has asked for a prop three times (2 minutes at most). Each check starts with
+# init.svc.iptrules, so that one means two whole checks, however slow the host. The chains are only looked at
+# afterwards. A short sleep where the shell takes ours
 printf '#!/bin/sh\nexec /bin/sleep 0.2\n' > "$W/bin/sleep"; chmod +x "$W/bin/sleep"
-serve() {
+asked() { grep -cx "$1" "$W/props" || true; }
+serve() { # prop
+    : > "$W/props"
     $SH "$FW" > "$W/serve.log" 2>/dev/null &
     local pid=$! i=0
-    while [ $i -lt $(($1 * 5)) ] && ! eval "$2"; do /bin/sleep 0.2; i=$((i + 1)); done
+    while [ $i -lt 600 ] && [ "$(asked "$1")" -lt 3 ]; do /bin/sleep 0.2; i=$((i + 1)); done
     kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
 }
 rm -f "$W"/*.json
+serve sys.boot_completed
+check "Android still booting: nothing is written to the firewall" '[ "$(asked sys.boot_completed)" -ge 3 ] && [ ! -e "$W/4.json" ] && [ ! -e "$W/6.json" ]'
+rm -f "$W"/*.json
+echo 1 > "$W/boot"
 echo '8 iptables -A NEM_WPP -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000' > "$W/busy"
 echo '8 ip6tables -A NEM_WPP -i wlan0 -s fe80::/10 -p icmpv6' >> "$W/busy"
-serve 30 '[ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ]'
+serve init.svc.iptrules
+check "Android up: asked once, so an install clearing it stops nothing" '[ "$(asked sys.boot_completed)" = 1 ] && [ "$(asked init.svc.iptrules)" -ge 3 ]'
 check "iptables busy for longer: the missing rules go in on a later check" '[ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ]'
 rm -f "$W/busy" "$W"/*.json
-FAKE_IPT_REFUSE="-m state" serve 3 false
-check "a rule this unit never takes: the others are in, and stay" '[ "$(count iptables)" = 34 ] && [ "$(grep -c "IPv4: 34 hotspot rules in" "$W/serve.log")" = 1 ]'
+FAKE_IPT_REFUSE="-m state" serve init.svc.iptrules
+check "a rule this unit never takes: the others are in, and stay" '[ "$(asked init.svc.iptrules)" -ge 3 ] && [ "$(count iptables)" = 34 ] && [ "$(grep -c "IPv4: 34 hotspot rules in" "$W/serve.log")" = 1 ]'
 rm -f "$W/bin/sleep"
 
 # Wireless ADB (#137): TCP 5555 on wlan0, from anywhere, only while it is on

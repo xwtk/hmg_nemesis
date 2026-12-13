@@ -38,6 +38,7 @@ if op == "-S":
     print("-N " + chain if chain not in ("INPUT", "FORWARD", "OUTPUT") else "-P %s ACCEPT" % chain)
     for r in t[chain]:
         print("-A %s %s" % (chain, r))
+    sys.exit() # a read leaves the file alone
 elif op == "-N":
     if chain in t:
         sys.exit(1)
