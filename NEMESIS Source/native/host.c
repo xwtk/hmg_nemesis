@@ -356,9 +356,8 @@ static int adb_tcp_on(void) {
         }
     }
     setprop("service.adb.tcp.port", "5555");
-    /* Engineering Mode keeps its own on/off here; "0" would keep the menu showing off. */
-    getprop("persist.service.adb.tcp.enable", prev, sizeof(prev));
-    if (!strcmp(prev, "0")) setprop("persist.service.adb.tcp.enable", "1");
+    /* persist.* so the choice survives reboot; the adb.tcp package no longer sets it. */
+    setprop("persist.service.adb.tcp.enable", "1");
     run_cmd("/system/bin/stop adbd");
     run_cmd("/system/bin/start adbd");
     log_msg("adb tcp on :5555");

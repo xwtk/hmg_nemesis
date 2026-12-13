@@ -40,6 +40,11 @@ def check(name):
     sections = [s for s in meta if re.match(r"(patch|file|prop)\.\d+$", s)]
     if not sections:
         bad.append("no [patch]/[file]/[prop] sections")
+    # Wireless ADB belongs to Manager > ADB: a package that sets these turns it
+    # back on at every install and update and breaks wireless CarPlay (#190).
+    for s in sections:
+        if meta[s].get("key") in ("persist.service.adb.tcp.enable", "service.adb.tcp.port"):
+            bad.append(f"[{s}] sets {meta[s]['key']}; leave Wireless ADB to Manager")
     for s in sections:
         sec = meta[s]
         if not s.startswith("prop"):
