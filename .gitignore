@@ -38,6 +38,7 @@ NEMESIS Source/packages/voicehandler-vr-gates/
 NEMESIS Source/packages/enhanced.projection/
 NEMESIS Source/packages/projection.*/
 NEMESIS Source/packages/wireless-projection/
+NEMESIS Source/packages/adb-tcp/
 NEMESIS Source/tools/addons/
 NEMESIS Source/tests/door_volume.sh
 NEMESIS Source/tests/emu_nemesis_flow.*
