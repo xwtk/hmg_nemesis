@@ -101,6 +101,7 @@ final class FirstRun {
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         i.putExtra("nemesis_mode", a[1]);
                         i.putExtra(EXTRA, a[0]);
+                        i.putExtra(DialogActivity.WAITS, true);
                         app.startActivity(i);
                     }
                 });

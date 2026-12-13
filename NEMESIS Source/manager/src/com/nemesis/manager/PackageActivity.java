@@ -3,7 +3,9 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.ImageView;
@@ -12,6 +14,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -33,10 +36,16 @@ public class PackageActivity extends Page {
     private String log;
     /** Its Android app, when it has one that opens by itself. */
     private String app;
-    /** When this version was installed, and what its folder holds. */
+    /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
-    private boolean wasInstalled, loading, failed, busy;
-    private int gen;
+    /** When the details were asked for. */
+    private long asked;
+    private boolean wasInstalled, loading, failed;
+    /** entry has its details: they stay on screen while they are read again. */
+    private boolean known;
+    /** How its job's row looked last; empty without one. */
+    private String jobLooks = "";
+    private boolean hadJob;
 
     /** The page of a Store row or a stick's: one with its zip set. */
     static Intent intent(Page from, StoreList.Entry e, String root) {
@@ -45,6 +54,7 @@ public class PackageActivity extends Page {
         i.putExtra("section", from.section);
         i.putExtra("store_name", e.name);
         i.putExtra("store_short", e.shortDesc);
+        i.putExtra("store_version", e.version);
         i.putExtra("store_published", e.published);
         i.putExtra("store_changelog", e.changelog);
         i.putExtra("store_community", e.community);
@@ -62,7 +72,7 @@ public class PackageActivity extends Page {
         id = or(i.getStringExtra("nemesis_id"), "");
         root = i.getStringExtra("store_root");
         path = i.getStringExtra("store_path");
-        if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), id), 0, R.layout.package_body)) return;
+        if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), StoreList.nameOf(id)), 0, R.layout.package_body)) return;
         View facts = getLayoutInflater().inflate(R.layout.package_facts, list, false);
         facts.setBackgroundDrawable(new Look.Glow(this, R.color.line));
         list.addFooterView(facts, null, false);
@@ -83,6 +93,7 @@ public class PackageActivity extends Page {
             e.id = id;
             e.name = i.getStringExtra("store_name");
             e.shortDesc = or(i.getStringExtra("store_short"), "");
+            e.version = or(i.getStringExtra("store_version"), "");
             e.published = or(i.getStringExtra("store_published"), "");
             e.changelog = or(i.getStringExtra("store_changelog"), "");
             e.community = i.getBooleanExtra("store_community", false);
@@ -91,7 +102,7 @@ public class PackageActivity extends Page {
         }
         String now = have == null ? null : have.get("installed-version");
         e = PkgUpdates.of(id, now);
-        if (e == null) e = StoreActivity.known(id);
+        if (e == null) e = Catalog.known(id);
         return e == null ? null : e.copy();
     }
 
@@ -105,7 +116,8 @@ public class PackageActivity extends Page {
         final int g = ++gen;
         loading = true;
         failed = false;
-        new Thread(new Runnable() {
+        asked = SystemClock.elapsedRealtime();
+        background(new Runnable() {
             public void run() {
                 final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
                 final Map<String, String> m = r == null ? null : Cli.fields(r.out);
@@ -116,7 +128,7 @@ public class PackageActivity extends Page {
                 final String newest = last;
                 // An install writes every file anew, so the descriptor's time is when this version went in.
                 final File dir = new File("/data/nemesis/apps", id);
-                final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0, size = in ? sizeOf(dir) : 0;
+                final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0;
                 final String android = in ? AppList.of(PackageActivity.this, id) : null;
                 post(g, new Runnable() {
                     public void run() {
@@ -131,48 +143,67 @@ public class PackageActivity extends Page {
                         log = newest;
                         app = android;
                         since = at;
-                        space = size;
                         if (entry == null) entry = fresh();
+                        if (entry != null) {
+                            entry.isInstalled = in;
+                            entry.installed = in ? or(m.get("installed-version"), "") : "";
+                        }
                         // Without a connection an installed one shows only what is on the unit or the stick.
                         if (in && !online && root == null && entry != null && entry.localZip.length() == 0) entry = null;
-                        loading = entry != null;
+                        known &= entry != null;
+                        loading = entry != null && !known;
                         show();
                         if (entry != null) resolve(g);
                         else if (!in) Ui.close(PackageActivity.this);
                     }
                 });
+                if (!in) return;
+                // A big package takes a while to add up.
+                final long size = sizeOf(dir, canonical(dir), g);
+                post(g, new Runnable() {
+                    public void run() {
+                        space = size;
+                        facts(entry, true);
+                    }
+                });
             }
-        }).start();
+        });
     }
 
     private static long written(String log) {
         return LogActivity.file(log).lastModified();
     }
 
-    /** What the package's folder holds, as far as this app can see into it. Links are not followed. */
-    private static long sizeOf(File dir) {
+    /** What dir holds, as far as this app can see into it. Links are not followed: there a file's canonical path is
+     *  not the one it has in dir. Ends early when the page has loaded again since g. */
+    private long sizeOf(File dir, String path, int g) {
         long n = 0;
         File[] in = dir.listFiles();
         if (in != null) for (File f : in) {
-            try {
-                if (!f.getCanonicalPath().equals(new File(dir.getCanonicalFile(), f.getName()).getPath())) continue;
-            } catch (IOException e) {
-                continue;
-            }
-            n += f.isDirectory() ? sizeOf(f) : f.length();
+            if (g != gen) break;
+            String own = path + "/" + f.getName();
+            if (own.equals(canonical(f))) n += f.isDirectory() ? sizeOf(f, own, g) : f.length();
         }
         return n;
     }
 
+    private static String canonical(File f) {
+        try {
+            return f.getCanonicalPath();
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     /** What the portal or the zip says of it. */
     private void resolve(final int g) {
-        final StoreList.Entry e = fresh() == null ? entry : fresh();
-        new Thread(new Runnable() {
+        final StoreList.Entry row = fresh(), e = row == null ? entry.copy() : row;
+        background(new Runnable() {
             public void run() {
                 boolean bad = false;
                 try {
-                    if (root != null) StoreActivity.resolveUsb(e, root);
-                    else if (e.localZip.length() == 0) StoreActivity.resolveOnline(PackageActivity.this, e);
+                    if (root != null) Catalog.resolveUsb(e, root);
+                    else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e);
                 } catch (Throwable t) {
                     bad = true;
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
@@ -184,6 +215,7 @@ public class PackageActivity extends Page {
                         entry = e;
                         loading = false;
                         failed = fail;
+                        known = !fail;
                         // A stick's zip names its package only now.
                         if (named) {
                             id = e.id;
@@ -194,14 +226,6 @@ public class PackageActivity extends Page {
                     }
                 });
             }
-        }).start();
-    }
-
-    private void post(final int g, final Runnable r) {
-        ui(new Runnable() {
-            public void run() {
-                if (g == gen) r.run();
-            }
         });
     }
 
@@ -211,15 +235,36 @@ public class PackageActivity extends Page {
         if (rows != null) reload();
     }
 
-    /** Its download or job comes and goes on its own. */
+    /** Its download or job comes and goes on its own, and a slow load says so after a while. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
-        boolean now = job() != null;
-        if (now) show();
-        else if (busy) reload();
-        busy = now;
+        Row job = job();
+        String looks = (job == null ? "" : job.looks()) + (slow() ? "slow" : "");
+        if (looks.equals(jobLooks)) return;
+        boolean ended = hadJob && job == null;
+        hadJob = job != null;
+        jobLooks = looks;
+        if (ended) reload();
+        else show();
+    }
+
+    private boolean slow() {
+        return loading && entry != null && SystemClock.elapsedRealtime() - asked > SLOW_MS;
+    }
+
+    @Override
+    void icons() {
+        super.icons();
+        icon();
+    }
+
+    /** The installed one's own icon, else the Store's or the stick's. */
+    private void icon() {
+        String own = have == null ? "" : or(have.get("favicon"), "");
+        Icons.set((ImageView) findViewById(R.id.pkg_icon), own.length() > 0 ? own
+                : entry != null && entry.favicon.length() > 0 ? entry.favicon : Icons.forId(id));
     }
 
     private Row job() {
@@ -230,13 +275,15 @@ public class PackageActivity extends Page {
     }
 
     private void show() {
+        // The facts under the rows show also when there is no row.
+        list.setEmptyView(null);
+        findViewById(R.id.empty).setVisibility(View.GONE);
         StoreList.Entry e = entry;
         boolean in = have != null;
         String name = in ? or(have.get("name"), id) : e == null ? id : e.name;
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
         title(name);
-        Icons.set((ImageView) findViewById(R.id.pkg_icon), in && or(have.get("favicon"), "").length() > 0 ? have.get("favicon")
-                : e != null && e.favicon.length() > 0 ? e.favicon : Icons.forId(id));
+        icon();
         pill(R.id.pkg_version, ver.length() == 0 ? "" : getString(in ? R.string.version_in : R.string.version_line).replace("%s", ver),
                 in ? R.color.accent : R.color.sub);
         fit(e, in);
@@ -251,7 +298,8 @@ public class PackageActivity extends Page {
         if (in && !other) warnings(StoreList.compatOf(have.get("compat")), StoreList.isLegacy(have.get("version")), why, out);
         else if (e != null && !loading) warnings(e.compat, e.legacy, e.reasons, out);
         if (failed) {
-            out.add(Row.tall(getString(R.string.details_failed), getString(R.string.details_failed_sum))
+            out.add(Row.tall(getString(R.string.details_failed),
+                    getString(root != null ? R.string.details_failed_usb : R.string.details_failed_sum))
                     .act(getString(R.string.retry), Btn.PLAIN, new Runnable() {
                 public void run() {
                     reload();
@@ -260,9 +308,9 @@ public class PackageActivity extends Page {
         }
         String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
                 : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
-        if (in) about = unescape(about);
+        if (in) about = StoreList.unescape(about);
         if (about.length() > 0) out.add(Row.tall(getString(R.string.about), about));
-        String news = in ? unescape(or(have.get("changelog"), "")) : e == null ? "" : e.changelog;
+        String news = in ? StoreList.unescape(or(have.get("changelog"), "")) : e == null ? "" : e.changelog;
         // An update tells its own.
         if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
         depends(in ? have.get("depends") : e == null ? null : e.depends, out);
@@ -275,7 +323,7 @@ public class PackageActivity extends Page {
                 }
             }));
         }
-        if (loading && e != null) out.add(Row.note(getString(R.string.loading_details)));
+        if (loading && e != null) out.add(Row.note(getString(slow() ? R.string.still_loading : R.string.loading)));
         rows.show(out);
         buttons(e, in, job, other ? newer : 0);
     }
@@ -316,13 +364,13 @@ public class PackageActivity extends Page {
     private void facts(StoreList.Entry e, boolean in) {
         long size = in ? space : e == null ? 0 : e.size;
         fact(R.id.fact_published, R.string.published, e == null || e.published.length() == 0 ? "" : StoreActivity.date(this, e.published));
-        fact(R.id.fact_size, R.string.size, size > 0 ? Jobs.mb(size) : !in && loading ? "…" : "");
+        fact(R.id.fact_size, R.string.size, size > 0 ? Jobs.mb(size) : loading ? "…" : "");
         // Before 2016 the clock was not set.
         fact(R.id.fact_installed, R.string.installed_tag, in && UpdateRule.clockSane(since)
                 ? DateFormat.getMediumDateFormat(this).format(new Date(since)) : "");
         // A long id may go on after a dot.
         fact(R.id.fact_id, R.string.package_id, id.replace(".", ".\u200b"));
-        String from = e == null ? "" : e.repository.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
+        String from = e == null ? "" : Uri.decode(e.repository).replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
         if (e != null && e.community) from = from.length() > 0 ? from + ", community package" : getString(R.string.community);
         TextView source = (TextView) findViewById(R.id.pkg_source);
         source.setText(from);
@@ -413,7 +461,7 @@ public class PackageActivity extends Page {
         } else if (in) {
             if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.install) + " " + e.version;
             if (newer > 0) la = Btn.PLAIN;
-            if (java.util.Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
+            if (Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
                 ta = Glyph.text(this, Glyph.PLAY, 22, getString(R.string.launch));
                 a = new Runnable() {
                     public void run() {
@@ -434,6 +482,9 @@ public class PackageActivity extends Page {
             ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
             la = risk ? Btn.RISK : Btn.MAIN;
             a = get;
+        } else if (e != null && loading) {
+            // Faint until it is known whether it fits this unit
+            ta = Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
         }
         button(R.id.btn_new, tn, newer > 0 ? Btn.MAIN : Btn.PLAIN, get);
         button(R.id.btn_a, ta, la, a);
@@ -493,7 +544,7 @@ public class PackageActivity extends Page {
 
     /** The package's launch entry. A message from pkg-launch is shown. */
     static void launch(final Page p, final String id) {
-        new Thread(new Runnable() {
+        background(new Runnable() {
             public void run() {
                 // Whatever the package's script printed, without nemesis's own ok line.
                 final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
@@ -504,33 +555,10 @@ public class PackageActivity extends Page {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private static String or(String v, String d) {
         return v == null || v.length() == 0 ? d : v;
-    }
-
-    /** pkg-list as {id, name, short-desc, favicon}. Locked packages are NEMESIS's own and stay hidden. */
-    static List<String[]> parseList(String out) {
-        List<String[]> list = new ArrayList<String[]>();
-        String[] lines = out == null ? new String[0] : out.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (line.length() == 0 || line.startsWith("nemesis:")) continue;
-            String[] p = line.split("\\|", -1);
-            if (p.length < 3 || "1".equals(p[2])) continue;
-            String[] row = {p[0], unescape(p[1].length() > 0 ? p[1] : p[0]), p.length > 5 ? unescape(p[5]) : "",
-                    p.length > 6 ? unescape(p[6]) : ""};
-            Icons.remember(p[0], row[3]);
-            StoreList.rememberName(p[0], row[1]);
-            list.add(row);
-        }
-        return list;
-    }
-
-    /** Reverses nemesis pkg-list percent-encoding (%25 %7C %0A %0D). */
-    static String unescape(String s) {
-        return StoreList.unescape(s);
     }
 }

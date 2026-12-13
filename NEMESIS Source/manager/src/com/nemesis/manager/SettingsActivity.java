@@ -9,10 +9,10 @@ import java.util.List;
 
 /** Settings: the Manager's own, the head unit's, and NEMESIS itself. */
 public class SettingsActivity extends Page {
-    /** What the unit says, read in the background so the list opens at once. */
-    private boolean otaBlocked, selinuxOff;
+    /** What the unit said last, so the list opens with it; null until it has. */
+    private static Boolean otaBlocked, selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
-    private boolean selinuxShow;
+    private static boolean selinuxShow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,13 +29,14 @@ public class SettingsActivity extends Page {
     }
 
     private void refreshHostStatus() {
-        new Thread(new Runnable() {
+        final int g = ++gen;
+        background(new Runnable() {
             public void run() {
                 final boolean ota = "on".equals(Cli.run("ota-block", "status").trim());
                 String se = Cli.run("selinux", "status").trim();
                 final boolean off = "permissive".equals(se) || "disabled".equals(se);
                 final boolean has = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
-                ui(new Runnable() {
+                post(g, new Runnable() {
                     public void run() {
                         otaBlocked = ota;
                         selinuxOff = off;
@@ -44,7 +45,7 @@ public class SettingsActivity extends Page {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void show() {
@@ -73,8 +74,9 @@ public class SettingsActivity extends Page {
                 show();
             }
         }));
-        out.add(Row.tall(getString(R.string.block_ota), getString(R.string.block_ota_sum)).box(otaBlocked)
-                .tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
+        Row ota = Row.tall(getString(R.string.block_ota), getString(R.string.block_ota_sum));
+        out.add(otaBlocked == null ? ota
+                : ota.box(otaBlocked).tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
         if (selinuxShow) {
             out.add(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)).box(selinuxOff)
                     .tap(hostToggle(selinuxOff, "selinux", "confirm_selinux_off", "selinux", "on")));

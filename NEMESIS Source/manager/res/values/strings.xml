@@ -27,14 +27,18 @@
     <string name="checking_updates">Checking for updates for NEMESIS</string>
     <string name="downloading">Downloading…</string>
     <string name="download_bad">The download did not match its checksum and was deleted.</string>
+    <string name="download_cut">The download was cut off. Try again.</string>
+    <string name="download_full">There is not enough free space for the download.</string>
+    <string name="stick_gone">The USB drive was removed before the package was copied.</string>
     <string name="download_fail">The download failed. Connect to Wi-Fi or a hotspot, or turn on Use built-in modem for network services in Settings.</string>
     <string name="update_ready">Update NEMESIS now?\n\nA new version is downloaded and ready. The head unit restarts when the update is done.</string>
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
+    <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal doesn\'t answer.\n\nTry again later.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
     <string name="store">Store</string>
     <string name="store_offline">Can\'t reach the Store</string>
     <string name="store_offline_sum">Connect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
-    <string name="store_retrieving">Loading…</string>
+    <string name="store_silent">The Store isn\'t answering. NEMESIS keeps trying.</string>
     <string name="refresh">Refresh</string>
     <string name="no_connection">No Connection</string>
     <string name="tab_usb">USB</string>
@@ -50,7 +54,6 @@
     <string name="wifi">Wi-Fi</string>
     <string name="version_line">Version %s</string>
     <string name="version_in">Installed %s</string>
-    <string name="loading_details">Loading…</string>
     <string name="details_failed">Couldn\'t load the details</string>
     <string name="retry">Retry</string>
     <string name="remove">Remove</string>
@@ -81,8 +84,10 @@
     <string name="stop">Stop</string>
     <string name="copy_usb">Copy to USB</string>
     <string name="loading">Loading…</string>
+    <string name="still_loading">Still loading, the connection is slow…</string>
     <string name="empty_packages">No packages yet. Find some in the Store.</string>
     <string name="empty_services">No installed package has a service.</string>
+    <string name="copying">Copying to the USB drive…</string>
     <string name="copied">Copied to the USB drive.</string>
     <string name="copy_fail">Copy failed. Is a USB drive connected?</string>
     <string name="clear_log">Clear Log</string>
@@ -260,7 +265,9 @@
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
     <string name="syswrite_note">It may change system components, which could break LivePatch. NEMESIS cannot clean up after it if the package does not do so itself when it is uninstalled.</string>
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
+    <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>
+    <string name="details_failed_usb">The USB drive was removed, or the package on it is damaged.</string>
     <string name="community">Community package</string>
     <string name="about">About</string>
     <string name="whats_new">What\'s new</string>
@@ -278,6 +285,7 @@
     <string name="log">Log</string>
     <string name="view_log">View Log</string>
     <!-- Services and logs -->
+    <string name="starting">Starting…</string>
     <string name="running">Running</string>
     <string name="stopped">Stopped</string>
     <string name="failed">Failed</string>

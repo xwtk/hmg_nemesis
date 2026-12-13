@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run Health (the home screen health row) without Android. Host only."""
+"""Compile and run Health (what the Manager shows of `nemesis health`) without Android. Host only."""
 from __future__ import annotations
 
 import shutil
@@ -14,7 +14,7 @@ RUN = ROOT / "tests" / "src" / "com" / "nemesis" / "manager" / "HealthLogicRun.j
 
 
 def main() -> None:
-    srcs = [PKG / "Health.java", PKG / "Queue.java", PKG / "Cli.java", RUN]
+    srcs = [PKG / "Health.java", RUN]
     for s in srcs:
         if not s.is_file():
             print(f"FAIL: missing {s}", file=sys.stderr)

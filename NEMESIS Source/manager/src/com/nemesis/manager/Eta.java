@@ -16,12 +16,14 @@ final class Eta {
     private static final double JUMP_UP = 1.25;
     /** A download says nothing for its first seconds, while the speed settles. */
     private static final long DL_QUIET_MS = 4000;
+    /** Nor when it stalls: the speed falls towards zero and the time left has no meaning. */
+    private static final long DL_MAX_MS = 3 * 3600000L;
 
     private static final class Shown {
         long endMs;
     }
 
-    private static final Map<String, Shown> shown = new HashMap<String, Shown>();
+    private static final Map<Object, Shown> shown = new HashMap<Object, Shown>();
 
     private static final class Speed {
         long startMs, lastMs, lastBytes;
@@ -29,7 +31,7 @@ final class Eta {
         double rate = -1;
     }
 
-    private static final Map<String, Speed> speeds = new HashMap<String, Speed>();
+    private static final Map<Object, Speed> speeds = new HashMap<Object, Speed>();
 
     private Eta() {
     }
@@ -53,8 +55,8 @@ final class Eta {
     }
 
     /** A download's time left, or null while its speed is still unknown. */
-    static String download(Context c, String key, long bytes, long size) {
-        long now = SystemClock.elapsedRealtime();
+    static String download(Context c, Portal.Fetch key) {
+        long now = SystemClock.elapsedRealtime(), bytes = key.got, size = key.size;
         Speed s;
         synchronized (speeds) {
             s = speeds.get(key);
@@ -76,11 +78,11 @@ final class Eta {
             if (size <= 0 || s.rate <= 0 || now - s.startMs < DL_QUIET_MS) return null;
         }
         long left = (long) ((size - bytes) / s.rate);
-        return text(c, smooth("dl:" + key, System.currentTimeMillis() + left));
+        return left > DL_MAX_MS ? null : text(c, smooth(key, System.currentTimeMillis() + left));
     }
 
     /** ms left after smoothing: an earlier end is taken at once, a later one only when it adds over 25%. */
-    private static long smooth(String key, long endMs) {
+    private static long smooth(Object key, long endMs) {
         long now = System.currentTimeMillis();
         synchronized (shown) {
             Shown s = shown.get(key);

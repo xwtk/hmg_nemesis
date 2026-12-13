@@ -20,7 +20,7 @@ public class DrawerActivity extends Page {
             R.string.drawer_part_right, R.string.drawer_part_full};
 
     private boolean picking;
-    /** id to {id, name, icon}, for what there is to open: the Manager, then packages (Stubs.packages), then the
+    /** id to {id, name, icon}, for what there is to open: the Manager, then packages (Installed.withApp), then the
      *  Android apps in /data (DrawerConfig.APP). */
     private Map<String, String[]> pkgs;
     private boolean listing;
@@ -55,7 +55,7 @@ public class DrawerActivity extends Page {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
                 String[] m = DrawerService.manager(DrawerActivity.this);
                 next.put(m[0], m); // always there, so first
-                for (String[] p : Stubs.packages(out)) next.put(p[0], p);
+                for (String[] p : Installed.withApp(out)) next.put(p[0], p);
                 // Android apps installed in /data, after the packages; the key is also the icon.
                 for (String[] a : AppList.load(DrawerActivity.this, false, true)) {
                     String key = DrawerConfig.APP + a[0];

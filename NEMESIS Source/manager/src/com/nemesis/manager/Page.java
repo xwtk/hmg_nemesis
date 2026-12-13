@@ -1,19 +1,24 @@
 package com.nemesis.manager;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A screen of the Manager: the title bar, the sections down the left, and the page's own content. My
@@ -27,6 +32,10 @@ abstract class Page extends Activity {
     private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
             LogActivity.class, SettingsActivity.class, ToolsActivity.class};
     private static final int POLL_MS = 500;
+    /** A load that takes longer says that it is still going on. */
+    static final int SLOW_MS = 10000;
+    /** After opening a page or a popup: a quick second tap would open it twice. */
+    private static final int DEAF_MS = 400;
     /** Given to a popup asked from a page: after a yes that page stays, its job shows on it or in My Packages. */
     static final String STAY = "nemesis_stay";
     /** The pages alive now, oldest first. */
@@ -37,17 +46,44 @@ abstract class Page extends Activity {
     private static volatile boolean healthBusy;
     /** When it was asked last, 0 to ask again now. */
     static long healthAt;
+    /** PkgUpdates.find is running, and was asked for again meanwhile. */
+    private static boolean finding, findAgain;
+    /** Commands of cli() that have not ended. */
+    private static final Set<String> RUNNING = new HashSet<String>();
 
     final Handler handler = new Handler();
     /** The page's list, when it has one. */
     Rows rows;
-    ListView list;
+    RowList list;
     boolean resumed;
+    /** The page on screen, or null: the same one is a new object after a change between day and night. */
+    static Page top;
     /** There is a connection, as of the last poll. */
     boolean online;
+    /** The install queue, as of the last poll. */
+    List<Queue.Job> jobs = new ArrayList<Queue.Job>();
+    /** Goes up with each load of the page: what an older one still brings is dropped (post). */
+    volatile int gen;
     int section;
     /** Opened from its section, not from the sections on the left. */
     private boolean sub;
+    private long openedAt;
+    private boolean deaf;
+    /** On a download thread, for each icon that came in; a list is drawn again for several at a time. */
+    private final Runnable iconIn = new Runnable() {
+        public void run() {
+            if (drawing) return;
+            drawing = true;
+            handler.postDelayed(draw, 200);
+        }
+    };
+    private volatile boolean drawing;
+    private final Runnable draw = new Runnable() {
+        public void run() {
+            drawing = false;
+            if (rows != null) icons();
+        }
+    };
     private final Runnable poll = new Runnable() {
         public void run() {
             if (!resumed) return;
@@ -69,6 +105,7 @@ abstract class Page extends Activity {
             if (tools != 0) getLayoutInflater().inflate(tools, beside);
             getLayoutInflater().inflate(body, (ViewGroup) findViewById(R.id.page_body));
             PAGES.add(this);
+            jobs = Queue.list();
             bindBar(title, tools != 0);
             bindRail();
             bindAlert();
@@ -77,11 +114,10 @@ abstract class Page extends Activity {
             Ui.close(this);
             return false;
         }
-        list = (ListView) findViewById(R.id.list);
+        list = (RowList) findViewById(R.id.list);
         if (list != null) {
             rows = new Rows(this);
-            list.setAdapter(rows);
-            list.setOnItemClickListener(rows);
+            list.fill(rows);
             list.setEmptyView(findViewById(R.id.empty));
             empty(getString(R.string.loading));
         }
@@ -173,20 +209,20 @@ abstract class Page extends Activity {
     void alerted(boolean on) {
     }
 
-    /** Off the main thread; the last answer stands meanwhile. No repairs: My Packages has rows for those. */
+    /** The last answer stands meanwhile. */
     private static void loadHealth() {
         if (healthBusy) return;
         healthBusy = true;
         healthAt = SystemClock.elapsedRealtime();
-        new Thread(new Runnable() {
+        background(new Runnable() {
             public void run() {
                 try {
-                    health = Health.parse(Cli.run("health"), null);
+                    health = Health.parse(Cli.run("health"));
                 } finally {
                     healthBusy = false;
                 }
             }
-        }).start();
+        });
     }
 
     /** The popup for what is wrong: leave safe mode, or start the stopped service again. */
@@ -223,12 +259,35 @@ abstract class Page extends Activity {
         if (online != was) connection();
         if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
         alert();
-        int[] jobs = Jobs.count(this);
+        int had = jobs.size();
+        jobs = Queue.list();
+        if (jobs.size() < had) jobEnded();
+        int[] n = Jobs.count(this);
         // What waits for the user goes before what is under way.
-        if (jobs[1] > 0) badge(PACKAGES, jobs[1], Badge.STUCK);
-        else badge(PACKAGES, jobs[0], Badge.JOB);
+        if (n[1] > 0) badge(PACKAGES, n[1], Badge.STUCK);
+        else badge(PACKAGES, n[0], Badge.JOB);
+        if (online && !finding && Catalog.silent()) askAgain();
         // Nothing to be had while the Store is out of reach
-        badge(STORE, online && !StoreActivity.noAnswer ? PkgUpdates.lastCount : 0, Badge.UPDATE);
+        badge(STORE, online && !Catalog.noAnswer ? PkgUpdates.lastCount : 0, Badge.UPDATE);
+    }
+
+    /** An install or uninstall is done: the updates are counted again, for the Store's badge. */
+    void jobEnded() {
+        background(new Runnable() {
+            public void run() {
+                PkgUpdates.recount(StoreList.parseInstalled(Cli.run("pkg-list")));
+            }
+        });
+    }
+
+    /** Icons from the Store came in. */
+    void icons() {
+        rows.redraw();
+    }
+
+    /** There is a connection, but the portal has not answered for a while. */
+    void askAgain() {
+        findUpdates();
     }
 
     /** The connection came or went. */
@@ -236,17 +295,33 @@ abstract class Page extends Activity {
         if (online) findUpdates();
     }
 
-    /** Asks the portal, for the badge and the rows in My Packages. */
+    /** Asks the portal, for the badge and the rows in My Packages. One at a time, and once more after it when
+     *  asked meanwhile. */
     void findUpdates() {
-        new Thread(new Runnable() {
+        findAgain = finding;
+        if (finding) return;
+        finding = true;
+        final Context app = getApplicationContext();
+        background(new Runnable() {
             public void run() {
-                PkgUpdates.find(Page.this);
+                try {
+                    PkgUpdates.find(app);
+                } finally {
+                    handler.post(new Runnable() {
+                        public void run() {
+                            finding = false;
+                            if (findAgain) findUpdates();
+                        }
+                    });
+                }
             }
-        }).start();
+        });
     }
 
+    /** Polls say it again and again: only a new one is drawn. */
     void title(CharSequence t) {
-        ((TextView) findViewById(R.id.title_bar_text)).setText(t);
+        TextView v = (TextView) findViewById(R.id.title_bar_text);
+        if (!TextUtils.equals(v.getText(), t)) v.setText(t);
     }
 
     /** What the list says while it has no rows. */
@@ -292,8 +367,15 @@ abstract class Page extends Activity {
         boolean ours = i.getComponent() != null && getPackageName().equals(i.getComponent().getPackageName());
         boolean popup = ours && DialogActivity.class.getName().equals(i.getComponent().getClassName());
         if (popup) i.putExtra(STAY, true);
+        if (ours) openedAt = SystemClock.uptimeMillis();
         super.startActivity(i);
         if (ours && !popup) overridePendingTransition(0, 0);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) deaf = SystemClock.uptimeMillis() - openedAt < DEAF_MS;
+        return deaf || super.dispatchTouchEvent(e);
     }
 
     @Override
@@ -308,29 +390,58 @@ abstract class Page extends Activity {
         startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", mode));
     }
 
-    /** `nemesis args` off the main thread, then `after` on it, if the page is still there. */
-    void cli(final Runnable after, final String... args) {
+    /** Off the main thread. A fault there is noted, and does not take the Manager down. */
+    static void background(final Runnable r) {
         new Thread(new Runnable() {
             public void run() {
-                Cli.Result r = Cli.exec(args);
-                if (r.rc != 0) CrashLog.note("update.log", args[0] + " " + args[1] + " rc=" + r.rc + " " + r.out);
-                if (after != null) ui(after);
+                try {
+                    r.run();
+                } catch (Throwable t) {
+                    CrashLog.record(t);
+                }
             }
         }).start();
+    }
+
+    /** `nemesis args` for a button, then `after` (or null) if the page is still there. A failure is shown. False,
+     *  and nothing is done, while the same one still runs from an earlier tap. */
+    boolean cli(final Runnable after, final String... args) {
+        final String key = Arrays.toString(args);
+        if (!RUNNING.add(key)) return false;
+        background(new Runnable() {
+            public void run() {
+                final Cli.Result r = Cli.exec(args);
+                if (r.rc != 0) CrashLog.note("update.log", key + " rc=" + r.rc + " " + r.out);
+                handler.post(new Runnable() {
+                    public void run() {
+                        RUNNING.remove(key);
+                        if (isFinishing() || isDestroyed()) return;
+                        if (r.rc != 0) Ui.toast(Page.this, (getString(R.string.result_fail) + "\n" + Queue.lastLine(r.out)).trim());
+                        if (after != null) after.run();
+                        if (resumed) poll();
+                    }
+                });
+            }
+        });
+        return true;
     }
 
     /** On the main thread, if the page is still there. */
     void ui(final Runnable r) {
         runOnUiThread(new Runnable() {
             public void run() {
-                if (!isFinishing()) r.run();
+                if (!isFinishing() && !isDestroyed()) r.run();
             }
         });
     }
 
-    @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
+    /** The same, and only while load g is the page's last one. */
+    void post(final int g, final Runnable r) {
+        ui(new Runnable() {
+            public void run() {
+                if (g == gen) r.run();
+            }
+        });
     }
 
     @Override
@@ -357,7 +468,9 @@ abstract class Page extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        top = this;
         online = Portal.connected(this);
+        StoreIcons.changed = iconIn;
         handler.removeCallbacks(poll);
         if (findViewById(R.id.rail) != null) handler.post(poll);
     }
@@ -366,11 +479,14 @@ abstract class Page extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        if (top == this) top = null;
+        if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
         handler.removeCallbacks(poll);
     }
 
     @Override
     protected void onDestroy() {
+        gen++;
         PAGES.remove(this);
         super.onDestroy();
     }

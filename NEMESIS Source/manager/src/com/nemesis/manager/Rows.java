@@ -29,6 +29,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
     private int at, top;
+    /** A finger is on the list (RowList). late: what is to be shown after it, stale: the same rows again. */
+    private boolean held, stale;
+    private List<Row> late;
 
     Rows(Context c) {
         this.c = c;
@@ -39,6 +42,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     /** Draws the list again, where it is scrolled, only when something in it looks different. */
     void show(List<Row> next) {
+        if (held) {
+            late = next;
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         for (Row r : next) sb.append(r.looks());
         rows = next;
@@ -46,6 +53,28 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         looks = sb.toString();
         notifyDataSetChanged();
         back();
+    }
+
+    /** The same rows, for pictures that have come in. */
+    void redraw() {
+        if (held) stale = true;
+        else notifyDataSetChanged();
+    }
+
+    void hold(boolean on) {
+        held = on;
+        if (on) return;
+        List<Row> next = late;
+        late = null;
+        if (next != null) show(next);
+        if (stale) notifyDataSetChanged();
+        stale = false;
+    }
+
+    /** What a tap does shows at once. */
+    private void run(Runnable r) {
+        hold(false);
+        r.run();
     }
 
     private void back() {
@@ -101,7 +130,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-        if (isEnabled(pos)) rows.get(pos).tap.run();
+        if (isEnabled(pos)) run(rows.get(pos).tap);
     }
 
     private int color(int res) {
@@ -179,7 +208,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
                 card.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {
                         Row r = of(card);
-                        if (r != null && r.tap != null) r.tap.run();
+                        if (r != null && r.tap != null) Rows.this.run(r.tap);
                     }
                 });
             }
@@ -257,7 +286,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             public void onClick(View v) {
                 Row r = of(row);
                 Row.Act a = r == null ? null : nth(r, icons != null, first ? 0 : 1);
-                if (a != null && a.run != null) a.run.run();
+                if (a != null && a.run != null) Rows.this.run(a.run);
             }
         });
     }

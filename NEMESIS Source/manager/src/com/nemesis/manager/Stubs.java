@@ -4,15 +4,8 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
-/**
- * What is left of Show in launcher, which test builds of 1.17.3 had and the release does not: the list
- * of packages with something to open, and the removal of the launcher stubs those builds installed
- * (com.mobis.market, marked MARK, and one PREFIX + hex(id) app per package).
- */
+/** Removes the launcher stubs that test builds of 1.17.3 installed and the release does not: com.mobis.market,
+ *  marked MARK, and one PREFIX + hex(id) app per package. */
 final class Stubs {
     static final String MARKET = "com.mobis.market";
     static final String PREFIX = "com.nemesis.tile.x";
@@ -20,20 +13,6 @@ final class Stubs {
     private static final String LAUNCHER = "com.android.launcher3";
 
     private Stubs() {
-    }
-
-    /** Packages with something to open, from pkg-list: {id, name, favicon, short-desc}. */
-    static List<String[]> packages(String pkgList) {
-        ArrayList<String[]> out = new ArrayList<String[]>();
-        for (String l : (pkgList == null ? Cli.run("pkg-list") : pkgList).split("\n")) {
-            String[] p = l.trim().split("\\|", -1);
-            // id|name|locked|types|version|desc|favicon: the unlocked ones with an app entry
-            if (p.length < 4 || "1".equals(p[2]) || !Arrays.asList(p[3].split(",")).contains("application")) continue;
-            out.add(new String[] {p[0], PackageActivity.unescape(p[1].length() > 0 ? p[1] : p[0]),
-                    p.length > 6 ? PackageActivity.unescape(p[6]) : "",
-                    p.length > 5 ? PackageActivity.unescape(p[5]) : ""});
-        }
-        return out;
     }
 
     /**

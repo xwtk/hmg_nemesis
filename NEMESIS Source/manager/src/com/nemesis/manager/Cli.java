@@ -1,6 +1,8 @@
 package com.nemesis.manager;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.IOException;
 import java.io.InputStream;
 
 public class Cli {
@@ -24,13 +26,14 @@ public class Cli {
 
     /** Same as exec, and each output line also goes to cb as it arrives. */
     public static Result exec(Lines cb, String... args) {
+        Process p = null;
         try {
             String[] cmd = new String[args.length + 1];
             cmd[0] = "/system/xbin/nemesis";
             System.arraycopy(args, 0, cmd, 1, args.length);
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
-            Process p = pb.start();
+            p = pb.start();
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             ByteArrayOutputStream line = new ByteArrayOutputStream();
             InputStream in = p.getInputStream();
@@ -48,11 +51,23 @@ public class Cli {
                     line.reset();
                 }
             }
-            in.close();
             int rc = p.waitFor();
             return new Result(rc, bos.toString("UTF-8"));
         } catch (Exception e) {
             return new Result(1, "ERR " + e.getMessage());
+        } finally {
+            if (p != null) {
+                close(p.getInputStream());
+                close(p.getOutputStream());
+                close(p.getErrorStream());
+            }
+        }
+    }
+
+    private static void close(Closeable c) {
+        try {
+            c.close();
+        } catch (IOException ignored) {
         }
     }
 

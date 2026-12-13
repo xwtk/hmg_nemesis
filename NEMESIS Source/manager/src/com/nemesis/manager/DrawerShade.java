@@ -163,7 +163,7 @@ final class DrawerShade extends FrameLayout {
         return bottom;
     }
 
-    /** pkgs as Stubs.packages gives them; with none, the card says emptyText. */
+    /** pkgs as Installed.withApp gives them; with none, the card says emptyText. */
     void fill(List<String[]> pkgs, int emptyText, String area, boolean isBottom) {
         Context c = getContext();
         if (isBottom != bottom) {

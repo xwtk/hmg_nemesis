@@ -2,7 +2,6 @@
 <!-- Every page's title bar: the name over the sections, then the page's title, what the page puts
      beside it, and close. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/title_bar"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/title_bg"

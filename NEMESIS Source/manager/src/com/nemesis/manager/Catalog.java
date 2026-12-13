@@ -1,0 +1,215 @@
+package com.nemesis.manager;
+
+import android.content.Context;
+import android.content.res.Resources;
+import android.os.SystemClock;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What there is to install, without any screen: the portal's catalog, kept for the life of the process, and
+ * the packages on a USB stick. Rows come from a list; resolveOnline and resolveUsb then fill in what only the
+ * package's own descriptor says (its address, whether it fits this unit). Nothing here but known() and
+ * last() is for the main thread.
+ */
+final class Catalog {
+    private static final long KEEP_MS = 30 * 60 * 1000;
+    private static final Object FETCH = new Object();
+    private static volatile List<StoreList.Entry> rows;
+    /** When the portal gave it: since the unit started, and by the clock on the wall. */
+    private static volatile long at;
+    static volatile long checkedAt;
+    /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
+    static volatile boolean noAnswer;
+    private static volatile long askedAt;
+    private static final long AGAIN_MS = 30000;
+
+    private Catalog() {
+    }
+
+    /** A copy of the last one, or null. */
+    static List<StoreList.Entry> last() {
+        List<StoreList.Entry> all = rows;
+        return all == null ? null : StoreList.copy(all);
+    }
+
+    /** id's row in it, or null. */
+    static StoreList.Entry known(String id) {
+        List<StoreList.Entry> all = rows;
+        if (all != null) for (StoreList.Entry e : all) if (e.id.equals(id)) return e;
+        return null;
+    }
+
+    /** There is none, or the portal is to be asked for a newer one. */
+    static boolean old() {
+        return rows == null || SystemClock.elapsedRealtime() - at > KEEP_MS;
+    }
+
+    /** It gave no answer, and it is time to ask again. */
+    static boolean silent() {
+        return noAnswer && SystemClock.elapsedRealtime() - askedAt > AGAIN_MS;
+    }
+
+    /** The rows with what the unit and the descriptors said of them, so that is not asked for again; not when
+     *  another catalog has come since theirs (takenAt). */
+    static void keep(List<StoreList.Entry> filled, long takenAt) {
+        if (at == takenAt) rows = filled;
+    }
+
+    static long takenAt() {
+        return at;
+    }
+
+    /** The portal's list, or the last one while it is recent and the portal answers; the caller may change the
+     *  rows. force: one asked for after now. */
+    static List<StoreList.Entry> fetch(Context c, boolean force) throws Exception {
+        long asked = SystemClock.elapsedRealtime();
+        force |= noAnswer;
+        // One at a time: whoever waited here takes what the other one got, also when that is nothing.
+        synchronized (FETCH) {
+            if (noAnswer && askedAt > asked) throw new IOException("the portal did not answer");
+            if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
+            List<StoreList.Entry> got;
+            try {
+                got = Portal.catalog(c);
+            } catch (Exception e) {
+                askedAt = SystemClock.elapsedRealtime();
+                noAnswer = true;
+                throw e;
+            }
+            noAnswer = false;
+            rows = got;
+            at = SystemClock.elapsedRealtime();
+            checkedAt = System.currentTimeMillis();
+            StoreIcons.fresh(c, got);
+            return last();
+        }
+    }
+
+    /** What is installed and what this unit can run, for all rows in two calls of the CLI. */
+    static void applyUnit(Context c, List<StoreList.Entry> rows) {
+        String list = Cli.run("pkg-list");
+        // Also has Icons know the installed ones' pictures, for a stick's rows
+        Installed.parse(list);
+        StoreList.applyInstalled(rows, list);
+        List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
+        for (StoreList.Entry e : rows) if (!e.needsDescriptor) known.add(e);
+        if (known.isEmpty()) return;
+        // One file per call: two loads may check at the same time.
+        File f = new File(c.getCacheDir(), "compat-" + Thread.currentThread().getId() + ".txt");
+        try {
+            FileOutputStream out = new FileOutputStream(f);
+            try {
+                out.write(StoreList.batchText(known).getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            f.setReadable(true, false);
+            Cli.Result r = Cli.exec("compat-batch", "-f", f.getPath());
+            if (r.rc != 0) CrashLog.note("update.log", "compat-batch rc=" + r.rc + " " + Queue.lastLine(r.out));
+            StoreList.applyVerdicts(known, r.out);
+        } catch (Throwable t) {
+            CrashLog.note("update.log", "compat-batch: " + t);
+        } finally {
+            f.delete();
+        }
+    }
+
+    /** What the portal says of e.id, onto e. */
+    static void resolveOnline(Context c, StoreList.Entry e) throws Exception {
+        // Local state first: an installed package can still be removed when the portal is out of reach.
+        Map<String, String> m = Cli.fields(Cli.run("pkg-info", e.id));
+        installed(e, m);
+        // The installed copy's own text, for when the portal cannot be reached.
+        if (e.isInstalled) e.detailedDesc = text(m, "detailed-desc");
+        JSONObject d = Portal.descriptor(c, e.id, noAnswer);
+        e.version = Portal.text(d, "package-version", "");
+        e.url = Portal.text(d, "url", "");
+        e.sha256 = Portal.text(d, "sha256", "");
+        e.size = d.optLong("size", -1);
+        e.legacy = StoreList.isLegacy(Portal.text(d, "descriptor", ""));
+        e.detailedDesc = Portal.text(d, "detailed-desc", e.detailedDesc);
+        e.changelog = Portal.text(d, "changelog", "");
+        e.depends = Portal.text(d, "depends", "");
+        if (e.name.length() == 0) e.name = Portal.text(d, "name", e.id);
+        e.os = Portal.text(d, "os", "any");
+        e.models = Portal.text(d, "models", "any");
+        e.community = d.optBoolean("community", e.community);
+        e.repository = Portal.text(d, "repository", "");
+        e.holds = holds(c.getResources(), count(d.optJSONArray("apps")), count(d.optJSONArray("services")));
+        String verdict = Cli.run("compat-check", e.os, e.models, e.depends);
+        e.compat = StoreList.compatOf(Cli.fields(verdict).get("compat"));
+        e.reasons = StoreList.reasons(verdict);
+        e.needsDescriptor = false;
+    }
+
+    private static void installed(StoreList.Entry e, Map<String, String> m) {
+        e.isInstalled = "1".equals(m.get("installed"));
+        e.installed = or(m.get("installed-version"), "");
+        e.locked = "1".equals(m.get("locked"));
+    }
+
+    private static int count(JSONArray a) {
+        return a == null ? 0 : a.length();
+    }
+
+    private static String holds(Resources r, int apps, int services) {
+        String a = apps == 0 ? "" : r.getQuantityString(R.plurals.apps, apps, apps);
+        String s = services == 0 ? "" : r.getQuantityString(R.plurals.services, services, services);
+        return a + (a.length() > 0 && s.length() > 0 ? ", " : "") + s;
+    }
+
+    /** A stick's rows from `usb-info`'s answer: its list, or the one package of a single-package stick. */
+    static List<StoreList.Entry> usbRows(Map<String, String> info) {
+        String type = info.get("type");
+        if ("list".equals(type)) return StoreList.parseList(Cli.run("usb-info", "--list"));
+        List<StoreList.Entry> one = new ArrayList<StoreList.Entry>();
+        String root = info.get("root"), path = info.get("path");
+        if (type == null || !type.contains("install") || root == null || path == null
+                || !path.startsWith(root + "/")) return one;
+        StoreList.Entry e = new StoreList.Entry();
+        e.path = path.substring(root.length() + 1);
+        one.add(e);
+        return one;
+    }
+
+    /** What the zip on the stick says, onto e. */
+    static void resolveUsb(StoreList.Entry e, String root) throws IOException {
+        e.localZip = root + "/" + e.path;
+        Cli.Result r = Cli.exec("pkg-info", e.localZip);
+        // Damaged, or pulled out since: not a package that does not fit.
+        if (r.rc != 0) throw new IOException(Queue.lastLine(r.out));
+        Map<String, String> m = Cli.fields(r.out);
+        installed(e, m);
+        e.id = or(m.get("id"), "");
+        e.version = or(m.get("package-version"), "");
+        e.compat = StoreList.compatOf(m.get("compat"));
+        e.legacy = StoreList.isLegacy(m.get("version"));
+        e.detailedDesc = text(m, "detailed-desc");
+        e.changelog = text(m, "changelog");
+        e.depends = or(m.get("depends"), "");
+        e.reasons = StoreList.reasons(r.out);
+        // A single-package stick has no list to name it: the zip does.
+        if (e.name.length() == 0) e.name = or(m.get("name"), e.id);
+        if (e.shortDesc.length() == 0) e.shortDesc = text(m, "short-desc");
+        e.favicon = or(m.get("favicon"), "");
+        e.size = new File(e.localZip).length();
+        Icons.remember(e.id, e.favicon);
+    }
+
+    private static String text(Map<String, String> m, String key) {
+        return StoreList.unescape(or(m.get(key), ""));
+    }
+
+    private static String or(String v, String d) {
+        return v == null ? d : v;
+    }
+}

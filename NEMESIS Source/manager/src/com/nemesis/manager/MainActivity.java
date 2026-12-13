@@ -7,6 +7,7 @@ import android.text.TextUtils;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +24,13 @@ public class MainActivity extends Page {
     private boolean listed;
     private String jobSig;
     private String focusId;
+    /** The CLI gave no list: it is asked again after a while. */
+    private static final int AGAIN_MS = 5000;
+    private final Runnable again = new Runnable() {
+        public void run() {
+            jobSig = null;
+        }
+    };
     private final Runnable refront = new Runnable() {
         public void run() {
             // A pause that ended in onResume was our own onNewIntent.
@@ -40,9 +48,9 @@ public class MainActivity extends Page {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!open(PACKAGES, false, getString(R.string.my_packages), 0, R.layout.list)) return;
-        take(getIntent());
-        FirstRun.next(this);
+        if (!open(PACKAGES, false, SmallSpan.after(this, getString(R.string.my_packages), "", 14), 0, R.layout.list)) return;
+        ((TextView) findViewById(R.id.title_bar_text)).setTypeface(Typeface.DEFAULT);
+        if (!take(getIntent())) FirstRun.next(this);
     }
 
     /** Opened again: for an install's row, for a question, or for the first-start ones (UpdateService). */
@@ -50,16 +58,17 @@ public class MainActivity extends Page {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        take(intent);
-        if (intent.hasExtra(FirstRun.EXTRA)) FirstRun.next(this);
+        if (!take(intent) && intent.hasExtra(FirstRun.EXTRA)) FirstRun.next(this);
     }
 
-    private void take(Intent i) {
+    /** True when it asked something: the first-start questions would take its place, and wait for another time. */
+    private boolean take(Intent i) {
         focusId = i.getStringExtra("focus_id");
         i.removeExtra("focus_id");
-        if (!i.getBooleanExtra("ask_resume", false)) return;
+        if (!i.getBooleanExtra("ask_resume", false)) return false;
         i.removeExtra("ask_resume");
         ask("confirm_resume");
+        return true;
     }
 
     /** A tap means the user is here: a later pause is theirs, not Setup's. */
@@ -97,38 +106,47 @@ public class MainActivity extends Page {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(refront);
+        handler.removeCallbacks(again);
         super.onDestroy();
     }
 
     /** pkg-list again whenever a job came or went. */
     private void loadInstalled() {
-        new Thread(new Runnable() {
+        final int g = ++gen;
+        background(new Runnable() {
             public void run() {
                 final String out = Cli.run("pkg-list");
-                final List<String[]> next = PackageActivity.parseList(out);
+                final List<String[]> next = Installed.parse(out);
                 final Map<String, String> vers = StoreList.parseInstalled(out);
-                ui(new Runnable() {
+                post(g, new Runnable() {
                     public void run() {
                         installed = next;
                         versions = vers;
                         PkgUpdates.recount(vers);
                         listed = true;
                         // No rows at all is an error from the CLI, not an empty unit: show it.
-                        empty(vers.isEmpty() && out.trim().length() > 0 ? out.trim() : getString(R.string.empty_packages));
+                        boolean failed = vers.isEmpty() && out.trim().length() > 0;
+                        empty(failed ? out.trim() : getString(R.string.empty_packages));
                         rebuild();
+                        if (failed) handler.postDelayed(again, AGAIN_MS);
                     }
                 });
                 // After the list shows: launcher stubs from a 1.17.3 test build go.
                 Stubs.removeAll(getApplicationContext());
             }
-        }).start();
+        });
+    }
+
+    /** loadInstalled counts them. */
+    @Override
+    void jobEnded() {
     }
 
     @Override
     void poll() {
         super.poll();
         StringBuilder sig = new StringBuilder();
-        for (Queue.Job j : Queue.list()) sig.append(j.seq).append(j.state).append(',');
+        for (Queue.Job j : jobs) sig.append(j.seq).append(j.state).append(',');
         if (!sig.toString().equals(jobSig)) {
             jobSig = sig.toString();
             loadInstalled();
@@ -153,7 +171,6 @@ public class MainActivity extends Page {
     /** "My Packages" and how many are loaded: installed, and not cut off or damaged. In safe mode none is. */
     private void showCount(int loaded) {
         boolean safe = health != null && health.kind == Health.SAFE;
-        ((TextView) findViewById(R.id.title_bar_text)).setTypeface(Typeface.DEFAULT);
         title(SmallSpan.after(this, getString(R.string.my_packages), loaded == 0 || safe ? ""
                 : getResources().getQuantityString(R.plurals.loaded, loaded, loaded), 18));
     }
@@ -163,19 +180,19 @@ public class MainActivity extends Page {
         Jobs.rows(this, versions.keySet(), progress, stopped);
         Set<String> busy = new HashSet<String>(), halted = new HashSet<String>();
         // A refused or failed update leaves the old version loaded.
-        for (Queue.Job j : Queue.list())
+        for (Queue.Job j : jobs)
             if (!j.active() && ("repair".equals(j.action) || "interrupted".equals(j.state))) halted.add(j.id);
-        for (List<Row> some : java.util.Arrays.asList(progress, stopped))
+        for (List<Row> some : Arrays.asList(progress, stopped))
             for (Row r : some) {
                 busy.add(r.key);
-                if (versions.containsKey(r.key) || StoreActivity.known(r.key) != null) r.tap(page(r.key));
+                if (versions.containsKey(r.key) || Catalog.known(r.key) != null) r.tap(page(r.key));
             }
         int loaded = 0;
         List<Row> ups = new ArrayList<Row>();
         for (String[] p : installed) {
             if (!halted.contains(p[0])) loaded++;
             // Without a connection no update is offered.
-            StoreList.Entry up = !online || StoreActivity.noAnswer || busy.contains(p[0]) ? null
+            StoreList.Entry up = !online || Catalog.noAnswer || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
             if (up != null) ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
         }

@@ -9,6 +9,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -20,8 +21,13 @@ public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
     private static final File DIR = new File("/data/nemesis/logs");
+    /** As much of a log as nemesis itself gives. */
+    private static final int CAP = 128 * 1024;
     /** NEMESIS, LOGCAT, or "<pkg>/<svc>" of a per-service log. */
     private String current = NEMESIS;
+    /** The source whose text is on screen, or null. */
+    private String shown;
+    private boolean copying;
     /** Package names by id, once read. */
     private Map<String, String> names = new HashMap<String, String>();
 
@@ -54,10 +60,10 @@ public class LogActivity extends Page {
         };
         for (int id : new int[] {R.id.btn_source, R.id.btn_copy, R.id.btn_clear, R.id.btn_menu})
             findViewById(id).setOnClickListener(tools);
-        new Thread(new Runnable() {
+        background(new Runnable() {
             public void run() {
                 final Map<String, String> m = new HashMap<String, String>();
-                for (String[] p : PackageActivity.parseList(Cli.run("pkg-list"))) m.put(p[0], p[1]);
+                for (String[] p : Installed.parse(Cli.run("pkg-list"))) m.put(p[0], p[1]);
                 ui(new Runnable() {
                     public void run() {
                         names = m;
@@ -65,7 +71,7 @@ public class LogActivity extends Page {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void take(Intent i) {
@@ -94,24 +100,26 @@ public class LogActivity extends Page {
     }
 
     private void name() {
-        ((Btn) findViewById(R.id.btn_source)).setText(Glyph.after(this, label(current), Glyph.DOWN, 22));
+        ((Btn) findViewById(R.id.btn_source)).setText(Glyph.after(this, label(current, services()), Glyph.DOWN, 22));
     }
 
-    private String label(String key) {
+    /** all: services(), to tell a package's several logs apart. */
+    private String label(String key, List<String> all) {
         if (NEMESIS.equals(key)) return getString(R.string.log_nemesis);
         if (LOGCAT.equals(key)) return getString(R.string.log_logcat);
         String id = key.substring(0, key.indexOf('/')), name = names.get(id);
         int n = 0;
-        for (String other : services()) if (other.startsWith(id + "/")) n++;
+        for (String other : all) if (other.startsWith(id + "/")) n++;
         return (name == null ? id : name) + (n > 1 ? ": " + key.substring(id.length() + 1) : "");
     }
 
     private void sources() {
-        final List<String> keys = services();
+        List<String> all = services();
+        final List<String> keys = new ArrayList<String>(all);
         keys.add(0, NEMESIS);
         keys.add(1, LOGCAT);
         String[] items = new String[keys.size()];
-        for (int i = 0; i < items.length; i++) items[i] = label(keys.get(i));
+        for (int i = 0; i < items.length; i++) items[i] = label(keys.get(i), all);
         Ui.menu(findViewById(R.id.btn_source), items, keys.indexOf(current), 350, new Ui.Pick() {
             public void at(int i) {
                 current = keys.get(i);
@@ -123,20 +131,24 @@ public class LogActivity extends Page {
     private void askClear() {
         startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", "confirm_clear_log")
                 .putExtra("nemesis_id", current).putExtra("nemesis_message",
-                        getString(R.string.confirm_clear_log).replace("%s", label(current))));
+                        getString(R.string.confirm_clear_log).replace("%s", label(current, services()))));
     }
 
     private void copy() {
-        new Thread(new Runnable() {
+        if (copying) return;
+        copying = true;
+        Ui.toast(this, R.string.copying);
+        background(new Runnable() {
             public void run() {
                 final int msg = copyAll() ? R.string.copied : R.string.copy_fail;
                 ui(new Runnable() {
                     public void run() {
+                        copying = false;
                         Ui.toast(LogActivity.this, msg);
                     }
                 });
             }
-        }).start();
+        });
     }
 
     /** Empties one log: NEMESIS, LOGCAT or "<pkg>/<svc>". Writers append, so a running service keeps logging. */
@@ -158,27 +170,25 @@ public class LogActivity extends Page {
     private void load() {
         name();
         final String src = current;
-        new Thread(new Runnable() {
+        final int g = ++gen;
+        // The same log again stays up until its new text is there.
+        if (!src.equals(shown)) ((TextView) findViewById(R.id.log_text)).setText(R.string.loading);
+        background(new Runnable() {
             public void run() {
                 String dump;
                 if (LOGCAT.equals(src)) {
                     dump = Cli.run("log", "logcat", "-d", "-v", "time", "-t", "1500");
                 } else if (NEMESIS.equals(src)) {
                     dump = Cli.run("log", "dump");
-                    if (dump == null || dump.trim().length() == 0) {
-                        dump = readFile(new File("/data/nemesis/nemesis.log"));
-                    }
-                    if (dump == null || dump.trim().length() == 0) {
-                        dump = readFile(new File("/data/local/tmp/nemesis/nemesis.log"));
-                    }
+                    if (dump.trim().length() == 0) dump = Queue.read(new File("/data/nemesis/nemesis.log"), CAP);
+                    if (dump.trim().length() == 0) dump = Queue.read(new File("/data/local/tmp/nemesis/nemesis.log"), CAP);
                 } else {
                     dump = Cli.run("log", "service", src);
                 }
-                if (dump == null || dump.trim().length() == 0) dump = getString(R.string.log_is_empty);
-                final String text = dump;
-                ui(new Runnable() {
+                final String text = dump.trim().length() == 0 ? getString(R.string.log_is_empty) : dump;
+                post(g, new Runnable() {
                     public void run() {
-                        if (!src.equals(current)) return;
+                        shown = src;
                         ((TextView) findViewById(R.id.log_text)).setText(text);
                         final ScrollView sv = (ScrollView) findViewById(R.id.log_scroll);
                         sv.post(new Runnable() {
@@ -189,7 +199,7 @@ public class LogActivity extends Page {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */
@@ -214,7 +224,7 @@ public class LogActivity extends Page {
         return new File(DIR, key + ".log");
     }
 
-    private boolean copyAll() {
+    private static boolean copyAll() {
         File dst = new File("/storage/usb0/NEMESIS-logs");
         boolean any = false;
         copyTree(DIR, dst);
@@ -239,7 +249,7 @@ public class LogActivity extends Page {
         return any;
     }
 
-    private void copyTree(File src, File dst) {
+    private static void copyTree(File src, File dst) {
         if (src == null || !src.exists()) return;
         dst.mkdirs();
         File[] files = src.listFiles();
@@ -252,35 +262,27 @@ public class LogActivity extends Page {
         }
     }
 
-    private boolean copyFile(File src, File dst) {
+    private static boolean copyFile(File src, File dst) {
+        if (!src.isFile()) return false;
+        dst.getParentFile().mkdirs();
         try {
-            if (!src.isFile()) return false;
-            dst.getParentFile().mkdirs();
             FileInputStream in = new FileInputStream(src);
-            FileOutputStream out = new FileOutputStream(dst);
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            out.getFD().sync(); // the data must reach the stick, not just this process's buffer
-            in.close();
-            out.close();
+            try {
+                FileOutputStream out = new FileOutputStream(dst);
+                try {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    out.getFD().sync(); // the data must reach the stick, not just this process's buffer
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
             return true;
-        } catch (Exception e) {
+        } catch (IOException e) {
             return false;
-        }
-    }
-
-    private String readFile(File src) {
-        try {
-            if (!src.isFile()) return "";
-            FileInputStream in = new FileInputStream(src);
-            byte[] buf = new byte[(int) src.length()];
-            int n = in.read(buf);
-            in.close();
-            if (n <= 0) return "";
-            return new String(buf, 0, n, "UTF-8");
-        } catch (Exception e) {
-            return "";
         }
     }
 }

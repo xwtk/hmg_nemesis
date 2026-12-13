@@ -8,10 +8,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.util.LruCache;
 import android.widget.ImageView;
 
 import java.io.File;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Package favicons (metadata 1.2). One that does not fill its square stands on a plate, as the head unit's
@@ -19,9 +21,27 @@ import java.util.Map;
 final class Icons {
     /** Enough for a package's page (108dp); a list draws the same bitmap smaller. */
     private static final int EDGE = 162;
-    // By path while the file keeps its time and size: an update writes its favicon anew, so its new one shows.
-    private static final Map<String, Bitmap> BY_PATH = new HashMap<String, Bitmap>();
-    private static final Map<String, String> STAMP = new HashMap<String, String>();
+    /** Kept in memory: about 80 pictures, a Store's worth. */
+    private static final int CACHE_BYTES = 8 << 20;
+
+    /** A decoded file, good while the file keeps its time and size: an update writes its favicon anew. */
+    private static final class Pic {
+        final String stamp;
+        /** null: it does not decode. */
+        final Bitmap bitmap;
+
+        Pic(String stamp, Bitmap bitmap) {
+            this.stamp = stamp;
+            this.bitmap = bitmap;
+        }
+    }
+
+    private static final LruCache<String, Pic> BY_PATH = new LruCache<String, Pic>(CACHE_BYTES) {
+        @Override
+        protected int sizeOf(String path, Pic p) {
+            return p.bitmap == null ? 1 : p.bitmap.getByteCount();
+        }
+    };
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
 
     private Icons() {
@@ -55,13 +75,10 @@ final class Icons {
             } catch (Throwable ignored) {
             }
         } else if (path != null && path.startsWith(RES)) {
-            b = ((BitmapDrawable) c.getResources().getDrawable(Integer.parseInt(path.substring(RES.length())))).getBitmap();
+            d = c.getResources().getDrawable(Integer.parseInt(path.substring(RES.length())));
             plate = false;
-            // Made for the old home screen: without their wide margin they are as big as the other icons.
-            int in = b.getWidth() / 10;
-            d = new BitmapDrawable(c.getResources(), Bitmap.createBitmap(b, in, in, b.getWidth() - 2 * in, b.getHeight() - 2 * in));
         } else if (path != null && path.length() > 0) {
-            b = get(path);
+            b = read(path);
             if (b != null) {
                 d = new BitmapDrawable(c.getResources(), b);
                 d.setFilterBitmap(true);
@@ -114,10 +131,20 @@ final class Icons {
         return p == null ? "" : p;
     }
 
-    private static synchronized Bitmap get(String path) {
+    /** Reads the pictures a list is about to show, those that are on the unit. Off the main thread. */
+    static void warm(Context c, List<StoreList.Entry> rows) {
+        for (StoreList.Entry e : rows) {
+            String path = e.favicon.length() > 0 ? e.favicon : e.iconUrl.length() > 0 ? StoreIcons.file(c, e.iconUrl).getPath() : "";
+            if (path.length() > 0 && new File(path).isFile()) read(path);
+        }
+    }
+
+    /** The picture in a file, or null; from any thread, so a list's are read before it shows them. */
+    static Bitmap read(String path) {
         File f = new File(path);
         String stamp = f.lastModified() + "/" + f.length();
-        if (stamp.equals(STAMP.get(path))) return BY_PATH.get(path);
+        Pic had = BY_PATH.get(path);
+        if (had != null && had.stamp.equals(stamp)) return had.bitmap;
         Bitmap b = null;
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -128,11 +155,14 @@ final class Icons {
             o.inJustDecodeBounds = false;
             o.inSampleSize = s;
             b = BitmapFactory.decodeFile(path, o);
+            if (b != null && b.getWidth() > EDGE && b.getHeight() > EDGE) {
+                int w = b.getWidth(), h = b.getHeight(), min = Math.min(w, h);
+                b = Bitmap.createScaledBitmap(b, w * EDGE / min, h * EDGE / min, true);
+            }
         } catch (Throwable t) {
             b = null;
         }
-        BY_PATH.put(path, b);
-        STAMP.put(path, stamp);
+        BY_PATH.put(path, new Pic(stamp, b));
         return b;
     }
 }

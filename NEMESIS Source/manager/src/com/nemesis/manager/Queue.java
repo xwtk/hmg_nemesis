@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** The native install queue, read straight from its 0644 job files. */
@@ -46,6 +47,8 @@ final class Queue {
                 continue;
             }
             j.action = or(m.get("action"), "");
+            // nemesis makes the file first and fills it in once it has copied the zip.
+            if (j.action.length() == 0) continue;
             j.id = or(m.get("id"), "");
             j.name = or(m.get("name"), j.id);
             j.state = or(m.get("state"), "");
@@ -55,13 +58,10 @@ final class Queue {
         return out;
     }
 
-    static int count(List<Job> jobs, boolean active) {
-        int n = 0;
-        for (int i = 0; i < jobs.size(); i++) {
-            Job j = jobs.get(i);
-            if (j.active() == active) n++;
-        }
-        return n;
+    /** Something is being installed or uninstalled, or waits for it. */
+    static boolean busy() {
+        for (Job j : list()) if (j.active()) return true;
+        return false;
     }
 
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
@@ -75,11 +75,13 @@ final class Queue {
         }
     }
 
-    /** The last line the job printed: the reason a failed job gives. */
-    static String lastLine(int seq) {
-        return lastLine(read(new File(DIR, String.format("%08d.out", seq)), 65536));
+    /** What the job printed. */
+    static File out(Job j) {
+        // Not in the unit's language: Arabic would write the number in its own digits.
+        return new File(DIR, String.format(Locale.US, "%08d.out", j.seq));
     }
 
+    /** The last line of what a command or a job printed: why it failed. */
     static String lastLine(String text) {
         String[] lines = text.trim().split("\n");
         for (int i = lines.length - 1; i >= 0; i--) {

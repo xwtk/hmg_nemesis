@@ -44,7 +44,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     /** The uiMode the windows were made in. */
     private int night;
     private DrawerConfig config;
-    /** id to {id, name, favicon, desc}; null until pkg-list has answered. */
+    /** id to {id, name, favicon}; null until pkg-list has answered. */
     private Map<String, String[]> pkgs;
     private String applied;
     private boolean running, listing;
@@ -175,7 +175,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 try {
                     String out = Cli.run("pkg-list");
                     ids = DrawerConfig.installed(out);
-                    for (String[] p : Stubs.packages(out == null ? "" : out)) next.put(p[0], p);
+                    for (String[] p : Installed.withApp(out)) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
@@ -387,10 +387,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown) shade.release(vy);
     }
 
-    /** AppList's Manager row as Stubs.packages gives a package, with the app's own icon. */
+    /** AppList's Manager row as Installed.withApp gives a package, with the app's own icon. */
     static String[] manager(Context c) {
         String[] m = AppList.manager(c);
-        return new String[] {m[0], m[1], Icons.APP + m[0], ""};
+        return new String[] {m[0], m[1], Icons.APP + m[0]};
     }
 
     /** An Android app's tile, as manager(); null once it is uninstalled. Its key is also its icon (Icons.APP). */
@@ -398,7 +398,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         try {
             android.content.pm.PackageManager pm = c.getPackageManager();
             CharSequence label = pm.getApplicationInfo(key.substring(DrawerConfig.APP.length()), 0).loadLabel(pm);
-            return new String[] {key, String.valueOf(label), key, ""};
+            return new String[] {key, String.valueOf(label), key};
         } catch (Throwable t) {
             return null;
         }

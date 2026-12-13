@@ -5,14 +5,23 @@ import android.content.Context;
 import java.io.File;
 import java.security.MessageDigest;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
-/** The catalog's package icons, kept in the cache folder and downloaded a few at a time.
- *  The URL names the package version, so a new version is a new file. */
+/** The catalog's package icons, kept in the cache folder and downloaded a few at a time, the one asked for last
+ *  first: that is what the list shows now. The URL names the package version, so a new version is a new file. */
 final class StoreIcons {
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
+    private static final ExecutorService POOL = new ThreadPoolExecutor(3, 3, 0, TimeUnit.SECONDS,
+            new LinkedBlockingDeque<Runnable>() {
+        @Override
+        public boolean offer(Runnable r) {
+            return offerFirst(r);
+        }
+    });
     private static final Set<String> PENDING = new HashSet<String>();
     private static final Set<String> FAILED = new HashSet<String>();
     /** Run on a download thread after each icon, for whichever screen is showing them now. */
@@ -21,10 +30,13 @@ final class StoreIcons {
     private StoreIcons() {
     }
 
+    private static File dir(Context c) {
+        return new File(c.getCacheDir(), "store-icons");
+    }
+
     static File file(Context c, String url) {
         try {
-            return new File(new File(c.getCacheDir(), "store-icons"),
-                    Portal.hex(MessageDigest.getInstance("SHA-1").digest(url.getBytes("UTF-8"))));
+            return new File(dir(c), Portal.hex(MessageDigest.getInstance("SHA-1").digest(url.getBytes("UTF-8"))));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -34,9 +46,16 @@ final class StoreIcons {
         return PENDING.size();
     }
 
-    /** A failed icon is not asked for again until this. */
-    static synchronized void retry() {
-        FAILED.clear();
+    /** A new catalog: icons that failed may be asked for again, and the files of those no longer in it go. */
+    static void fresh(Context c, List<StoreList.Entry> rows) {
+        synchronized (StoreIcons.class) {
+            FAILED.clear();
+            if (!PENDING.isEmpty()) return;
+        }
+        Set<String> keep = new HashSet<String>();
+        for (StoreList.Entry e : rows) keep.add(file(c, e.iconUrl).getName());
+        File[] have = dir(c).listFiles();
+        if (have != null) for (File f : have) if (!keep.contains(f.getName())) f.delete();
     }
 
     static synchronized void want(final Context app, final String url) {
@@ -45,7 +64,9 @@ final class StoreIcons {
             public void run() {
                 boolean ok = false;
                 try {
-                    Portal.icon(app, url, file(app, url));
+                    File f = file(app, url);
+                    Portal.icon(app, url, f);
+                    Icons.read(f.getPath());
                     ok = true;
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "icon " + url + ": " + t);

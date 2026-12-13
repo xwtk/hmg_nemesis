@@ -3,6 +3,8 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.content.Intent;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -10,7 +12,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Store downloads, three at a time. A group is one user request: its dependencies, then
  *  the package. Each finished zip goes to the native queue in group order, so the queue
@@ -42,13 +44,19 @@ final class Downloads {
         volatile boolean started;
         volatile boolean done;
         volatile String error = "";
-        final long[] prog = {0, -1};
-        AtomicBoolean cancel = new AtomicBoolean();
+        /** A new one for each attempt: the one before may still be stopping. */
+        volatile Portal.Fetch fetch = new Portal.Fetch();
+        /** Tried before: the Store may have another version by now, at another address. */
+        volatile boolean again;
         File file;
     }
 
     private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
     private static final List<Item> ITEMS = new CopyOnWriteArrayList<Item>();
+    /** Writes the journal, off the main thread. */
+    private static final ExecutorService DISK = Executors.newSingleThreadExecutor();
+    /** Goes up with each attempt, for a file name of its own. */
+    private static final AtomicInteger ATTEMPTS = new AtomicInteger();
     /** Hand-off to the queue runs one at a time, so groups do not interleave. */
     private static final Object HANDOFF = new Object();
     private static boolean loaded;
@@ -80,6 +88,10 @@ final class Downloads {
     /** steps in install order; the last is what the user asked for, and only it takes risk. */
     static void start(Context c, List<StoreList.Entry> steps, boolean risk) {
         load(c);
+        // A new try takes the place of one that failed or was interrupted.
+        String id = steps.get(steps.size() - 1).id;
+        for (Item it : ITEMS)
+            if (it.last && it.id.equals(id) && (it.state == FAILED || it.state == INTERRUPTED)) drop(c, it.group);
         long g = newGroup();
         List<Item> mine = new ArrayList<Item>();
         for (int k = 0; k < steps.size(); k++) {
@@ -106,10 +118,11 @@ final class Downloads {
     /** Continue an interrupted or failed group from its first item still here. */
     static void resume(Context c, long group) {
         for (Item it : items(c)) {
-            if (it.group != group || it.state == DL) continue;
+            if (it.group != group || it.state == DL || it.state == ASK) continue;
             it.state = DL;
             it.error = "";
-            it.cancel = new AtomicBoolean();
+            it.fetch = new Portal.Fetch();
+            it.again = true;
             begin(c, it);
         }
         save(c);
@@ -123,12 +136,12 @@ final class Downloads {
     static void drop(Context c, long group) {
         for (Item it : ITEMS) {
             if (it.group != group) continue;
-            it.cancel.set(true);
+            it.fetch.stop = true;
             if (it.file != null) it.file.delete();
             ITEMS.remove(it);
         }
         save(c);
-        flushAsync(c.getApplicationContext()); // requests after a dropped download may go on
+        flushAsync(c); // requests after a dropped download may go on
     }
 
     /** The user's yes to the LivePatch warning. */
@@ -138,7 +151,7 @@ final class Downloads {
             it.allowed = true;
             it.state = DL;
         }
-        flushAsync(c.getApplicationContext());
+        flushAsync(c);
     }
 
     /** Ids on their way in: downloading, waiting for the user, or waiting in the native queue to install.
@@ -153,51 +166,61 @@ final class Downloads {
         return ids;
     }
 
-    /** The LivePatch warning for a held item. */
+    /** The LivePatch warning for a held item. Several come one after the other; one that is closed without an
+     *  answer leaves Resume on its row. */
     static void ask(Context c, Item it) {
         Intent i = new Intent(c, DialogActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.putExtra(DialogActivity.WAITS, true);
+        if (c instanceof Page) i.putExtra(Page.STAY, true);
         i.putExtra("nemesis_mode", "confirm_syswrite");
         i.putExtra("nemesis_group", it.group);
         i.putExtra("nemesis_id", it.id);
         i.putExtra("nemesis_name", it.name);
-        c.startActivity(i);
+        DialogActivity.show(c, i);
     }
 
-    private static void begin(final Context c, final Item it) {
+    private static void begin(Context page, final Item it) {
+        final Context c = page.getApplicationContext(); // a download outlives the page
+        final Portal.Fetch fetch = it.fetch;
         it.started = false;
         it.done = false;
-        it.prog[0] = 0;
-        it.prog[1] = it.size; // Portal replaces it with Content-Length when the server sends one
+        fetch.size = it.size; // Portal replaces it with Content-Length when the server sends one
         if (it.local.length() > 0) {
             it.started = true;
             it.done = true;
             flushAsync(c);
             return;
         }
-        final AtomicBoolean cancel = it.cancel;
         POOL.execute(new Runnable() {
             public void run() {
-                if (cancel.get()) return;
+                if (fetch.stop) return;
                 it.started = true;
                 File f = null;
                 String err = null;
                 try {
-                    f = Portal.download(c, it.url, it.sha256, PREFIX + it.group + "-" + it.idx + ".zip",
-                            cancel, it.prog);
+                    if (it.again) {
+                        JSONObject d = Portal.descriptor(c, it.id, true);
+                        it.url = Portal.text(d, "url", it.url);
+                        it.sha256 = Portal.text(d, "sha256", it.sha256);
+                    }
+                    f = Portal.download(c, it.url, it.sha256, PREFIX + it.group + "-" + it.idx + "-"
+                            + ATTEMPTS.incrementAndGet() + ".zip", fetch);
                     if (f == null) err = c.getString(R.string.download_bad);
                 } catch (Portal.Cancelled x) {
                     return;
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "store download " + it.id + ": " + t);
-                    err = c.getString(R.string.download_fail);
+                    err = c.getString(String.valueOf(t.getMessage()).contains("ENOSPC") ? R.string.download_full
+                            : Portal.connected(c) ? R.string.download_cut : R.string.download_fail);
                 }
-                if (cancel.get() || !ITEMS.contains(it)) {
+                if (fetch.stop || !ITEMS.contains(it)) {
                     if (f != null) f.delete();
                     return;
                 }
-                if (err != null) fail(c, it, err);
-                else {
+                if (err != null) {
+                    Portal.forget(it.id);
+                    fail(c, it, err);
+                } else {
                     it.file = f;
                     it.done = true;
                 }
@@ -206,12 +229,13 @@ final class Downloads {
         });
     }
 
-    private static void flushAsync(final Context c) {
-        new Thread(new Runnable() {
+    private static void flushAsync(Context page) {
+        final Context c = page.getApplicationContext();
+        Page.background(new Runnable() {
             public void run() {
                 flush(c);
             }
-        }).start();
+        });
     }
 
     /** Hand finished items to the queue in the order they were asked for, up to the first one still
@@ -228,14 +252,19 @@ final class Downloads {
                     if (waits) waiting.add(it.id);
                     continue;
                 }
-                if (it.state != DL || it.cancel.get()) {
+                if (it.state != DL || it.fetch.stop) {
                     held = it.group;
-                    waits = it.state == ASK && !it.cancel.get();
+                    waits = it.state == ASK && !it.fetch.stop;
                     if (waits) waiting.add(it.id);
                     continue;
                 }
                 if (!it.done) return;
                 String zip = it.file != null ? it.file.getPath() : it.local;
+                if (it.file == null && !new File(zip).isFile()) {
+                    fail(c, it, c.getString(R.string.stick_gone));
+                    held = it.group;
+                    continue;
+                }
                 java.util.Map<String, String> info = Cli.fields(Cli.exec("pkg-info", zip).out);
                 boolean needsWaiting = false;
                 for (String d : DepPlan.needs(info.get("depends"))) needsWaiting |= waiting.contains(d);
@@ -276,7 +305,7 @@ final class Downloads {
     private static void fail(Context c, Item bad, String why) {
         for (Item it : ITEMS) {
             if (it.group != bad.group || it.idx < bad.idx) continue;
-            it.cancel.set(true);
+            it.fetch.stop = true;
             if (it.file != null) it.file.delete();
             it.file = null;
             it.state = FAILED;
@@ -322,7 +351,16 @@ final class Downloads {
         }
     }
 
-    private static synchronized void save(Context c) {
+    private static void save(Context page) {
+        final Context c = page.getApplicationContext();
+        DISK.execute(new Runnable() {
+            public void run() {
+                write(c);
+            }
+        });
+    }
+
+    private static void write(Context c) {
         StringBuilder sb = new StringBuilder();
         for (Item it : ITEMS) {
             sb.append(it.group).append('\t').append(it.idx).append('\t').append(it.last ? 1 : 0)

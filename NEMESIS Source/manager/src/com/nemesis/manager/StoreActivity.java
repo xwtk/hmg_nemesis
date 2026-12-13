@@ -21,11 +21,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
-import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -63,37 +59,23 @@ public class StoreActivity extends Page {
     /** Packages on their way in or out, by id: their rows in My Packages, or null for one that waits for an answer. */
     private Map<String, Row> work = new HashMap<String, Row>();
     private String workSig = "";
-    private volatile int loadGen;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
     /** Loads asking the portal now. */
     private int fetches;
-    /** The portal gave no answer when it was last asked. */
-    static volatile boolean noAnswer;
     /** A tab shows "Loading…" only until it first has something to say. */
     private boolean usbLoaded;
     private boolean onlineLoaded;
     /** The stick's one package update check, spent on the first load. */
     private boolean usbLaunchCheck;
     private boolean firstLoad = true;
-    private final Runnable iconIn = new Runnable() {
-        public void run() {
-            ui(new Runnable() {
-                public void run() {
-                    rows.notifyDataSetChanged();
-                    spin();
-                }
-            });
-        }
-    };
-
-    /** The last catalog, kept for the life of the process. */
-    private static volatile List<StoreList.Entry> cache;
-    private static volatile long cachedAt;
-    /** The same moment on the clock on the wall. */
-    private static volatile long checkedAt;
-    private static final long CACHE_MS = 30 * 60 * 1000;
-    private static final Object FETCH = new Object();
+    /** When the first load began. */
+    private long since;
+    /** The mounted sticks, from the last look. */
+    private String mounts;
+    private int polls;
+    /** The package whose details are on their way for the question about it: its button says so (install). */
+    private static String asking;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -232,15 +214,14 @@ public class StoreActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
-        StoreIcons.changed = iconIn;
+        mounts = mounts();
         load(false);
     }
 
     @Override
-    protected void onDestroy() {
-        loadGen++;
-        if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
-        super.onDestroy();
+    void icons() {
+        super.icons();
+        spin();
     }
 
     @Override
@@ -250,12 +231,31 @@ public class StoreActivity extends Page {
         else show();
     }
 
+    @Override
+    void askAgain() {
+        if (rows != null && fetches == 0) load(false);
+    }
+
+    private static String mounts() {
+        StringBuilder sb = new StringBuilder();
+        for (String line : Queue.read(new File("/proc/mounts"), 65536).split("\n"))
+            if (line.contains("/usb")) sb.append(line).append('\n');
+        return sb.toString();
+    }
+
     /** An install that came or went changes its row; one that ended, what is installed. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
         spin();
+        if (!onlineLoaded) sayEmpty(false);
+        // Every other second: did a stick come or go?
+        String now = ++polls % 4 == 0 ? mounts() : mounts;
+        if (!now.equals(mounts)) {
+            mounts = now;
+            load(false);
+        }
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
@@ -267,7 +267,7 @@ public class StoreActivity extends Page {
             next.put(r.key, r);
             sig.append(r.looks());
         }
-        sig.append(next.keySet());
+        sig.append(next.keySet()).append(asking);
         if (sig.toString().equals(workSig)) return;
         boolean ended = !next.keySet().containsAll(work.keySet());
         work = next;
@@ -276,86 +276,60 @@ public class StoreActivity extends Page {
         else show();
     }
 
-    /** The portal's list, or the last one while it is recent. force: one asked for after now. */
-    private static List<StoreList.Entry> fetch(Context c, boolean force) throws Exception {
-        long asked = SystemClock.elapsedRealtime();
-        // One at a time: whoever waited here takes what the other one got.
-        synchronized (FETCH) {
-            long age = asked - cachedAt;
-            if (cache != null && (force ? age < 0 : age < CACHE_MS)) return cache;
-            List<StoreList.Entry> got;
-            try {
-                got = Portal.catalog(c);
-            } catch (Exception e) {
-                noAnswer = true;
-                throw e;
-            }
-            noAnswer = false;
-            cache = got;
-            cachedAt = SystemClock.elapsedRealtime();
-            checkedAt = System.currentTimeMillis();
-            StoreIcons.retry();
-            return got;
-        }
-    }
-
-    /** The catalog's rows, for the caller to change. Not on the main thread. */
-    static List<StoreList.Entry> catalog(Context c) throws Exception {
-        return StoreList.copy(fetch(c, false));
-    }
-
-    /** id's row in the last catalog, or null. */
-    static StoreList.Entry known(String id) {
-        List<StoreList.Entry> all = cache;
-        if (all != null) for (StoreList.Entry e : all) if (e.id.equals(id)) return e;
-        return null;
-    }
-
     /** Shows what is already known at once. The portal is asked only when there is no
      *  catalog yet, the cached one is old, it gave no answer last time, or the user presses refresh. */
     private void load(boolean refresh) {
-        final boolean force = refresh || noAnswer;
-        final int gen = ++loadGen;
+        final boolean force = refresh || Catalog.noAnswer;
+        final int g = ++gen;
         busy = true;
-        final List<StoreList.Entry> had = cache == null ? null : StoreList.copy(cache);
-        final long hadAt = cachedAt;
-        final boolean ask = force || had == null || SystemClock.elapsedRealtime() - cachedAt > CACHE_MS;
+        final List<StoreList.Entry> had = Catalog.last();
+        final long hadAt = Catalog.takenAt();
+        final boolean ask = force || Catalog.old();
         if (ask) fetches++;
+        if (!onlineLoaded && fetches == 1) since = SystemClock.elapsedRealtime();
         final boolean firstUsb = !usbLoaded;
         if (had != null && !onlineLoaded) {
             onlineLoaded = true;
             onlineOk = true;
-            onlineRows = StoreList.copy(had);
+            onlineRows = had;
         }
         show();
-        new Thread(new Runnable() {
+        background(new Runnable() {
             public void run() {
                 Thread stick = new Thread(new Runnable() {
                     public void run() {
-                        loadStick(gen, firstUsb);
+                        try {
+                            loadStick(g, firstUsb);
+                        } catch (Throwable t) {
+                            CrashLog.note("update.log", "stick: " + t);
+                        }
                     }
                 });
                 try {
                     stick.start();
-                    List<StoreList.Entry> rows = had;
+                    List<StoreList.Entry> rows = had == null ? null : StoreList.copy(had);
                     if (rows != null) {
-                        applyUnit(rows);
-                        // So descriptors filled in below are kept, not asked for again.
-                        if (cachedAt == hadAt) cache = rows;
-                        showOnline(gen, rows);
+                        Catalog.applyUnit(StoreActivity.this, rows);
+                        Catalog.keep(rows, hadAt);
+                        showOnline(g, rows);
                     }
                     if (ask) {
                         try {
-                            rows = StoreList.copy(fetch(StoreActivity.this, force));
-                            applyUnit(rows);
-                            cache = rows;
-                            showOnline(gen, rows);
+                            List<StoreList.Entry> got = Catalog.fetch(getApplicationContext(), force);
+                            long at = Catalog.takenAt();
+                            Catalog.applyUnit(StoreActivity.this, got);
+                            Catalog.keep(got, at);
+                            showOnline(g, got);
+                            rows = got;
                         } catch (Throwable t) {
                             CrashLog.note("update.log", "catalog: " + t);
-                            if (rows == null) showOnline(gen, null);
+                            if (rows == null) showOnline(g, null);
                         }
                     }
-                    if (rows != null) describe(gen, rows);
+                    if (rows != null) {
+                        describe(g, rows);
+                        Icons.warm(StoreActivity.this, rows);
+                    }
                     stick.join();
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "store: " + t);
@@ -368,45 +342,38 @@ public class StoreActivity extends Page {
                         }
                     });
                     // Whatever happened above, the animation ends.
-                    post(gen, new Runnable() {
+                    post(g, new Runnable() {
                         public void run() {
                             loaded();
                         }
                     });
                 }
             }
-        }).start();
-    }
-
-    /** On the UI thread, and only while this load is still the current one. */
-    private void post(final int gen, final Runnable r) {
-        ui(new Runnable() {
-            public void run() {
-                if (gen == loadGen) r.run();
-            }
         });
     }
 
     /** The stick: its list first, then what each zip says. */
-    private void loadStick(int gen, boolean first) {
+    private void loadStick(int g, boolean first) {
         Map<String, String> info = Cli.fields(Cli.run("usb-info"));
         boolean mounted = "1".equals(info.get("mounted"));
         String root = info.get("root");
-        List<StoreList.Entry> rows = usbRows(info);
+        List<StoreList.Entry> rows = Catalog.usbRows(info);
         // A single-package stick has no names until its zip is read.
-        if (first && "list".equals(info.get("type"))) showStick(gen, mounted, root, StoreList.copy(rows));
-        for (int i = 0; i < rows.size() && gen == loadGen; i++) {
+        if (first && "list".equals(info.get("type"))) showStick(g, mounted, root, StoreList.copy(rows));
+        for (int i = 0; i < rows.size() && g == gen; i++) {
             try {
-                resolveUsb(rows.get(i), root);
+                Catalog.resolveUsb(rows.get(i), root);
             } catch (Throwable t) {
+                // Damaged, or pulled out just now: its page says so.
+                if (rows.get(i).name.length() == 0) rows.get(i).name = rows.get(i).path;
                 CrashLog.note("update.log", "descriptor " + rows.get(i).name + ": " + t);
             }
         }
-        showStick(gen, mounted, root, rows);
+        showStick(g, mounted, root, rows);
     }
 
-    private void showStick(int gen, final boolean mounted, final String root, final List<StoreList.Entry> rows) {
-        post(gen, new Runnable() {
+    private void showStick(int g, final boolean mounted, final String root, final List<StoreList.Entry> rows) {
+        post(g, new Runnable() {
             public void run() {
                 usbLoaded = true;
                 usbMounted = mounted;
@@ -421,8 +388,8 @@ public class StoreActivity extends Page {
     }
 
     /** null: the portal could not be reached and there is nothing cached. */
-    private void showOnline(int gen, final List<StoreList.Entry> rows) {
-        post(gen, new Runnable() {
+    private void showOnline(int g, final List<StoreList.Entry> rows) {
+        post(g, new Runnable() {
             public void run() {
                 onlineLoaded = true;
                 onlineOk = rows != null;
@@ -432,52 +399,21 @@ public class StoreActivity extends Page {
         });
     }
 
-    /** What this unit has installed and can run, for all rows in two kinds of call. */
-    private void applyUnit(List<StoreList.Entry> rows) {
-        String list = Cli.run("pkg-list");
-        // Also has Icons know the installed ones' pictures, for a stick's rows
-        PackageActivity.parseList(list);
-        StoreList.applyInstalled(rows, list);
-        List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
-        for (int i = 0; i < rows.size(); i++) {
-            if (!rows.get(i).needsDescriptor) known.add(rows.get(i));
-        }
-        if (known.isEmpty()) return;
-        // One file per call: the online list and the stick's may be checked at the same time.
-        File f = new File(getCacheDir(), "compat-" + Thread.currentThread().getId() + ".txt");
-        try {
-            FileOutputStream out = new FileOutputStream(f);
-            try {
-                out.write(StoreList.batchText(known).getBytes("UTF-8"));
-            } finally {
-                out.close();
-            }
-            f.setReadable(true, false);
-            Cli.Result r = Cli.exec("compat-batch", "-f", f.getPath());
-            if (r.rc != 0) CrashLog.note("update.log", "compat-batch rc=" + r.rc + " " + Queue.lastLine(r.out));
-            StoreList.applyVerdicts(known, r.out);
-        } catch (Throwable t) {
-            CrashLog.note("update.log", "compat-batch: " + t);
-        } finally {
-            f.delete();
-        }
-    }
-
     /** A server whose catalog has no "depends": each verdict needs that package's own
      *  descriptor, filled in while the list is already up. */
-    private void describe(int gen, List<StoreList.Entry> rows) {
+    private void describe(int g, List<StoreList.Entry> rows) {
         int failures = 0;
-        for (int i = 0; i < rows.size() && failures < 3 && gen == loadGen; i++) {
+        for (int i = 0; i < rows.size() && failures < 3 && g == gen; i++) {
             StoreList.Entry e = rows.get(i);
             if (!e.needsDescriptor) continue;
             try {
-                resolveOnline(this, e);
+                Catalog.resolveOnline(this, e);
                 failures = 0;
             } catch (Throwable t) {
                 failures++;
                 CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
             }
-            post(gen, new Runnable() {
+            post(g, new Runnable() {
                 public void run() {
                     show();
                 }
@@ -487,6 +423,8 @@ public class StoreActivity extends Page {
 
     private void loaded() {
         busy = false;
+        // Also when something went wrong: no tab says "Loading…" for good.
+        usbLoaded = onlineLoaded = true;
         // Out of reach of the portal, but with a stick: its packages
         if (firstLoad && tab != USB && offline() && usbOk) tab = USB;
         firstLoad = false;
@@ -520,7 +458,7 @@ public class StoreActivity extends Page {
     }
 
     private boolean offline() {
-        return !online || noAnswer || onlineLoaded && !onlineOk;
+        return !online || Catalog.noAnswer || onlineLoaded && !onlineOk;
     }
 
     /** The refresh sign, or while the portal cannot be reached one that says so. */
@@ -532,91 +470,6 @@ public class StoreActivity extends Page {
                 r.getColor(R.color.btn_bottom))
                 : new Glyph(this, Glyph.REFRESH, 24, r.getColor(R.color.ink), 2));
         findViewById(R.id.btn_refresh).setContentDescription(getString(none ? R.string.no_connection : R.string.refresh));
-    }
-
-    /** A list stick's rows, or the one package of a single-package stick. */
-    static List<StoreList.Entry> usbRows(Map<String, String> info) {
-        String type = info.get("type");
-        if ("list".equals(type)) return StoreList.parseList(Cli.run("usb-info", "--list"));
-        List<StoreList.Entry> one = new ArrayList<StoreList.Entry>();
-        String root = info.get("root"), path = info.get("path");
-        if (type == null || !type.contains("install") || root == null || path == null
-                || !path.startsWith(root + "/")) return one;
-        StoreList.Entry e = new StoreList.Entry();
-        e.path = path.substring(root.length() + 1);
-        one.add(e);
-        return one;
-    }
-
-    static void resolveUsb(StoreList.Entry e, String root) {
-        e.localZip = root + "/" + e.path;
-        Cli.Result r = Cli.exec("pkg-info", e.localZip);
-        if (r.rc != 0) {
-            e.compat = StoreList.NONE;
-            return;
-        }
-        Map<String, String> m = Cli.fields(r.out);
-        e.id = or(m.get("id"), "");
-        e.version = or(m.get("package-version"), "");
-        e.isInstalled = "1".equals(m.get("installed"));
-        e.installed = or(m.get("installed-version"), "");
-        e.locked = "1".equals(m.get("locked"));
-        e.compat = StoreList.compatOf(m.get("compat"));
-        e.legacy = StoreList.isLegacy(m.get("version"));
-        e.detailedDesc = PackageActivity.unescape(or(m.get("detailed-desc"), ""));
-        e.changelog = PackageActivity.unescape(or(m.get("changelog"), ""));
-        e.depends = or(m.get("depends"), "");
-        e.reasons = StoreList.reasons(r.out);
-        // A single-package stick has no list to name it: the zip does.
-        if (e.name.length() == 0) e.name = or(m.get("name"), e.id);
-        if (e.shortDesc.length() == 0) e.shortDesc = PackageActivity.unescape(or(m.get("short-desc"), ""));
-        e.favicon = or(m.get("favicon"), "");
-        e.size = new File(e.localZip).length();
-        Icons.remember(e.id, e.favicon);
-    }
-
-    static void resolveOnline(Context ctx, StoreList.Entry e) throws Exception {
-        // Local state first: an installed package can still be removed when the portal is out of reach.
-        Map<String, String> m = Cli.fields(Cli.run("pkg-info", e.id));
-        e.isInstalled = "1".equals(m.get("installed"));
-        e.installed = or(m.get("installed-version"), "");
-        e.locked = "1".equals(m.get("locked"));
-        // The installed copy's own text, for when the portal cannot be reached.
-        if (e.isInstalled) e.detailedDesc = PackageActivity.unescape(or(m.get("detailed-desc"), ""));
-        JSONObject d = Portal.descriptor(ctx, e.id);
-        e.version = d.optString("package-version", "");
-        e.url = d.optString("url", "");
-        e.sha256 = d.optString("sha256", "");
-        e.size = d.optLong("size", -1);
-        e.legacy = StoreList.isLegacy(d.optString("descriptor", ""));
-        String more = d.optString("detailed-desc", "");
-        if (more.length() > 0) e.detailedDesc = more;
-        e.changelog = d.optString("changelog", "");
-        e.depends = d.optString("depends", "");
-        if (e.name.length() == 0) e.name = d.optString("name", e.id);
-        e.os = d.optString("os", "any");
-        e.models = d.optString("models", "any");
-        e.community = d.optBoolean("community", e.community);
-        e.repository = d.isNull("repository") ? "" : d.optString("repository", "");
-        e.holds = holds(ctx.getResources(), count(d.optJSONArray("apps")), count(d.optJSONArray("services")));
-        String verdict = Cli.run("compat-check", e.os, e.models, e.depends);
-        e.compat = StoreList.compatOf(Cli.fields(verdict).get("compat"));
-        e.reasons = StoreList.reasons(verdict);
-        e.needsDescriptor = false;
-    }
-
-    private static int count(JSONArray a) {
-        return a == null ? 0 : a.length();
-    }
-
-    private static String holds(Resources r, int apps, int services) {
-        String a = apps == 0 ? "" : r.getQuantityString(R.plurals.apps, apps, apps);
-        String s = services == 0 ? "" : r.getQuantityString(R.plurals.services, services, services);
-        return a + (a.length() > 0 && s.length() > 0 ? ", " : "") + s;
-    }
-
-    private static String or(String v, String d) {
-        return v == null ? d : v;
     }
 
     /** The catalog's "2026-11-30 13:20" as the unit writes dates. */
@@ -642,18 +495,34 @@ public class StoreActivity extends Page {
         // Out of reach, the catalog's two tabs say only that: no list from before.
         boolean none = offline() && (onlineLoaded || !online);
         tabs(none ? 0 : ups.size(), none);
-        boolean loading = tab == USB ? !usbLoaded : !onlineLoaded;
-        // Why the tab is empty
-        empty(getText(loading ? R.string.store_retrieving : tab == USB
-                ? (!usbOk ? (usbMounted ? R.string.usb_no_packages : R.string.no_usb) : R.string.store_no_match)
-                : q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
+        sayEmpty(q.length() > 0);
         List<Row> out = new ArrayList<Row>();
         if (tab == USB) stick(out, q);
-        else if (none) out.add(Row.banner(getString(R.string.store_offline), getString(R.string.store_offline_sum)));
+        else if (none) out.add(offlineRow());
         else if (tab == FEATURED) featured(out);
         else all(out, ups, q);
         rows.show(out);
         spin();
+    }
+
+    /** Why the tab has nothing to show. */
+    private void sayEmpty(boolean searching) {
+        int t;
+        if (tab == USB) t = !usbLoaded ? R.string.loading : usbOk ? R.string.store_no_match
+                : usbMounted ? R.string.usb_no_packages : R.string.no_usb;
+        else if (!onlineLoaded) t = SystemClock.elapsedRealtime() - since > SLOW_MS ? R.string.still_loading : R.string.loading;
+        else t = searching ? R.string.store_no_match : R.string.empty_store;
+        empty(getText(t));
+    }
+
+    /** No connection, or one that the Store does not answer on: then it is asked again now and then (askAgain). */
+    private Row offlineRow() {
+        Row r = Row.banner(getString(R.string.store_offline), getString(online ? R.string.store_silent : R.string.store_offline_sum));
+        return !online ? r : r.act(getString(R.string.retry), Btn.PLAIN, fetches > 0 ? null : new Runnable() {
+            public void run() {
+                load(true);
+            }
+        });
     }
 
     private void tabs(int updates, boolean none) {
@@ -668,9 +537,9 @@ public class StoreActivity extends Page {
         int hidden = StoreList.hiddenCount(onlineRows);
         String note = compatible ? hidden == 0 ? "" : getString(R.string.hidden).replace("%d", String.valueOf(hidden))
                 : getString(R.string.showing_all);
-        if (!Ui.narrow(this) && checkedAt > 0) {
+        if (!Ui.narrow(this) && Catalog.checkedAt > 0) {
             note += (note.length() > 0 ? ", " : "") + getString(R.string.checked_at)
-                    .replace("%s", DateFormat.getTimeFormat(this).format(new Date(checkedAt)));
+                    .replace("%s", DateFormat.getTimeFormat(this).format(new Date(Catalog.checkedAt)));
         }
         ((TextView) findViewById(R.id.sort_note)).setText(note);
     }
@@ -731,7 +600,9 @@ public class StoreActivity extends Page {
         s.setSpan(new ForegroundColorSpan(p.getResources().getColor(R.color.accent)), have.length() + 1, s.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (e.changelog.length() > 0) s.append(", ").append(e.changelog);
-        return new Row(Row.ROW, e.id, name, s).act(p.getString(R.string.update), Btn.MAIN, new Runnable() {
+        Row r = new Row(Row.ROW, e.id, name, s);
+        return e.id.equals(asking) ? r.act(p.getString(R.string.loading), Btn.PLAIN, null)
+                : r.act(p.getString(R.string.update), Btn.MAIN, new Runnable() {
             public void run() {
                 install(p, e);
             }
@@ -794,6 +665,7 @@ public class StoreActivity extends Page {
                 }
             });
         }
+        if (e.id.equals(asking)) return r.act(getString(R.string.loading), Btn.PLAIN, null);
         String t = getString(newer ? R.string.update : R.string.install);
         return r.act(big && !newer ? Glyph.text(this, Glyph.GET, 22, t) : t, big || newer ? Btn.MAIN : Btn.PLAIN, new Runnable() {
             public void run() {
@@ -820,35 +692,40 @@ public class StoreActivity extends Page {
         return icon;
     }
 
-    private static volatile boolean asking;
-
-    /** The question before an install. A catalog row has no address until its descriptor is read. */
+    /** The question before an install. A catalog row has no address until its descriptor is read; while that
+     *  takes time another package may be pressed, and the last one counts. */
     static void install(final Page p, final StoreList.Entry row) {
-        if (asking) return;
         if (row.localZip.length() > 0) {
             p.startActivity(PackageActivity.installIntent(p, row));
             return;
         }
-        asking = true;
+        if (row.id.equals(asking)) return;
+        asking = row.id;
+        p.poll(); // the button says so now
         final StoreList.Entry e = row.copy();
-        new Thread(new Runnable() {
+        background(new Runnable() {
             public void run() {
                 boolean got = false;
                 try {
-                    resolveOnline(p, e);
+                    Catalog.resolveOnline(p, e);
                     got = true;
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
                 }
-                asking = false;
                 final boolean ok = got;
-                p.ui(new Runnable() {
+                p.handler.post(new Runnable() {
                     public void run() {
-                        if (ok) p.startActivity(PackageActivity.installIntent(p, e));
-                        else Ui.toast(p, R.string.details_failed_sum);
+                        if (!e.id.equals(asking)) return;
+                        asking = null;
+                        // Not over another page or popup the user has gone to meanwhile
+                        Page on = Page.top;
+                        if (on == null || on.getClass() != p.getClass()) return;
+                        on.poll();
+                        if (ok) on.startActivity(PackageActivity.installIntent(on, e));
+                        else Ui.toast(on, on.getString(R.string.details_failed) + ". " + on.getString(R.string.details_failed_sum));
                     }
                 });
             }
-        }).start();
+        });
     }
 }

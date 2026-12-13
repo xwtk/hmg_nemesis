@@ -19,10 +19,9 @@ public class ToolsActivity extends Page {
     private static final String FLAG_PREFS = "flags";
     private static final String KEY_WIFI_WARNED = "wifi_warned_boot";
 
-    /** From `nemesis adb status`. */
-    private boolean usbOn, tcpOn;
-    private String ip = "";
-    private List<String[]> apps = new ArrayList<String[]>();
+    /** `nemesis adb status` and AppList as they were read last, so the page opens with them; null until then. */
+    private static Map<String, String> adb;
+    private static List<String[]> apps;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,21 +39,20 @@ public class ToolsActivity extends Page {
     }
 
     private void reload() {
-        new Thread(new Runnable() {
+        final int g = ++gen;
+        background(new Runnable() {
             public void run() {
                 final Map<String, String> f = Cli.fields(Cli.run("adb", "status"));
                 final List<String[]> found = AppList.load(ToolsActivity.this, false, true);
-                ui(new Runnable() {
+                post(g, new Runnable() {
                     public void run() {
-                        usbOn = "on".equals(f.get("usb"));
-                        tcpOn = "on".equals(f.get("tcp"));
-                        ip = f.get("ip") == null ? "" : f.get("ip");
+                        adb = f;
                         apps = found;
                         show();
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void show() {
@@ -72,13 +70,16 @@ public class ToolsActivity extends Page {
             }));
         }
         out.add(Row.head(getString(R.string.adb)));
-        out.add(Row.tall(getString(R.string.adb_usb), getString(usbOn ? R.string.adb_usb_on : R.string.adb_usb_sum))
-                .box(usbOn).tap(adb(usbOn, "confirm_adb_usb", "usb-off")));
-        String tcp = !tcpOn ? getString(R.string.adb_tcp_sum) : ip.length() == 0 ? getString(R.string.adb_tcp_no_ip)
-                : getString(R.string.adb_tcp_at).replace("%s", ip);
-        out.add(Row.tall(getString(R.string.adb_tcp), tcp).box(tcpOn).tap(adb(tcpOn, "confirm_adb_tcp", "tcp-off")));
-        if (!apps.isEmpty()) out.add(Row.head(getString(R.string.apps)));
-        for (final String[] a : apps) {
+        boolean known = adb != null, usb = known && "on".equals(adb.get("usb")), tcp = known && "on".equals(adb.get("tcp"));
+        String ip = known ? adb.get("ip") : null;
+        Row onUsb = Row.tall(getString(R.string.adb_usb), getString(usb ? R.string.adb_usb_on : R.string.adb_usb_sum));
+        Row onTcp = Row.tall(getString(R.string.adb_tcp), !tcp ? getString(R.string.adb_tcp_sum)
+                : ip == null || ip.length() == 0 ? getString(R.string.adb_tcp_no_ip)
+                : getString(R.string.adb_tcp_at).replace("%s", ip));
+        out.add(!known ? onUsb : onUsb.box(usb).tap(adb(usb, "confirm_adb_usb", "usb-off")));
+        out.add(!known ? onTcp : onTcp.box(tcp).tap(adb(tcp, "confirm_adb_tcp", "tcp-off")));
+        if (apps != null && !apps.isEmpty()) out.add(Row.head(getString(R.string.apps)));
+        if (apps != null) for (final String[] a : apps) {
             out.add(new Row(Row.ROW, a[0], a[1], "").icon(Icons.APP + a[0]).act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
                 public void run() {
                     openApp(a[0]);
@@ -154,7 +155,7 @@ public class ToolsActivity extends Page {
     private Runnable component(final String component) {
         return new Runnable() {
             public void run() {
-                new Thread(new Runnable() {
+                background(new Runnable() {
                     public void run() {
                         if (Cli.runRc("root", "-c", "am start " + component) == 0) return;
                         ui(new Runnable() {
@@ -163,7 +164,7 @@ public class ToolsActivity extends Page {
                             }
                         });
                     }
-                }).start();
+                });
             }
         };
     }
