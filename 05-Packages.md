@@ -188,9 +188,11 @@ Scripts must be `#!/system/bin/sh` and toolbox-only. Prefer `nemesis remount rw`
 
 Before installing or updating from a USB drive or the Package Store, NEMESIS Manager asks the user to confirm a package that may get past LivePatch: with descriptor `version` 1.2 or earlier, a script line with `remount rw`; from 1.3, a `remount` line with `--bypass-livepatch`. Comment lines, `.md`, `.txt`, `.html` and `.data` files, and binaries are not read. `nemesis pkg-info <zip>` shows the result as `syswrite=1`. `nemesis install` on the command line does not ask, and neither does an update from a stick while Android is down.
 
-Worked examples in the source tree: `examples/package-hello/`, `examples/package-hello-v2/` (`mode=background` on v2), `packages/usb-handler/`, `packages/adb-tcp/`, `packages/wireless-projection/`.
+Worked examples in the source tree: `examples/package-hello/`, `examples/package-hello-v2/` (`mode=background` on v2), `packages/usb-handler/`, `packages/adb-tcp/`.
 
 Packages that change files or properties already on the head unit (`adb.tcp`, `wireless.projection`, `voicehandler.vr-gates`, `carplay.session`, and the `projection.*` packages below) do it with LivePatch: `[patch.N]`, `[file.N]` and `[prop.N]` sections in `NEMESIS.data`. `/system` is not written, and no hook backs up or restores live files. See [09 - LivePatch](09-LivePatch.md). Their 1.x releases edited `/system` in place and kept a copy in `/data/nemesis/backup/<id>/`. The 2.x `preinstall` refuses to install while that backup exists, so uninstall the 1.x copy first. `carplay.session` is built for firmware 260507. `projection.tbt` is deprecated and removed; `projection.turn-by-turn` covers it.
+
+The projection packages and Enable Wireless Features have their own repositories: [enhanced.projection](https://github.com/xwtk/enhanced.projection), [projection.carplay-aa](https://github.com/xwtk/projection.carplay-aa), [projection.turn-by-turn](https://github.com/xwtk/projection.turn-by-turn), [projection.wifi-recovery](https://github.com/xwtk/projection.wifi-recovery), [projection.ev-routing](https://github.com/xwtk/projection.ev-routing), [projection.carplay-ultra](https://github.com/xwtk/projection.carplay-ultra), [wireless.projection](https://github.com/xwtk/wireless.projection), and [projection-tools](https://github.com/xwtk/projection-tools) for the add-ons' build.
 
 `enhanced.projection` 3.x is split into packages that stack:
 
