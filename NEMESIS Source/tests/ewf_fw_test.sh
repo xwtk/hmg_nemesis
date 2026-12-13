@@ -76,6 +76,36 @@ rm -f "$W"/*.json
 FAKE_IPT_NO6=1 $SH "$FW" once > /dev/null
 check "no IPv6 firewall: IPv4 only" '[ "$(count iptables)" = 35 ]'
 
+# another iptables (netd, the stock firewall) writing at the same moment: exit 4, "Try again", the rule not in (#190)
+rm -f "$W"/*.json
+printf '%s\n' '1 iptables -N NEM_WPP' '1 iptables -A NEM_WPP -i wlan0 -s 192.168.0.0/24 -m state' '2 iptables -A NEM_WPP -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000' \
+    '1 iptables -I INPUT' '1 ip6tables -A NEM_WPP -i wlan0 -s fe80::/10 -p icmpv6' > "$W/busy"
+out=$($SH "$FW" once 2>/dev/null)
+check "iptables busy for a moment: every rule is in" '[ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ] && [ "$(first)" = "-A INPUT -j NEM_WPP" ]'
+check "iptables busy for a moment: no rule is in twice" '[ -z "$(iptables -S NEM_WPP | sort | uniq -d)" ]'
+rm -f "$W/busy"; $SH "$FW" once > /dev/null
+printf '%s\n' '1 iptables -D INPUT' '1 iptables -F NEM_WPP' '1 iptables -X NEM_WPP' > "$W/busy"
+$SH "$FW" down 2>/dev/null
+check "iptables busy on down: everything still comes out" '! iptables -S NEM_WPP > /dev/null 2>&1 && ! iptables -S INPUT | grep -q NEM_WPP'
+
+# the service itself, over a few checks: serve <seconds at most> <until this is true>; a short sleep where the shell takes ours
+printf '#!/bin/sh\nexec /bin/sleep 0.2\n' > "$W/bin/sleep"; chmod +x "$W/bin/sleep"
+serve() {
+    $SH "$FW" > "$W/serve.log" 2>/dev/null &
+    local pid=$! i=0
+    while [ $i -lt $(($1 * 5)) ] && ! eval "$2"; do /bin/sleep 0.2; i=$((i + 1)); done
+    kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
+}
+rm -f "$W"/*.json
+echo '8 iptables -A NEM_WPP -i wlan0 -s 192.168.0.0/24 -p tcp --dport 7000' > "$W/busy"
+echo '8 ip6tables -A NEM_WPP -i wlan0 -s fe80::/10 -p icmpv6' >> "$W/busy"
+serve 30 '[ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ]'
+check "iptables busy for longer: the missing rules go in on a later check" '[ "$(count iptables)" = 35 ] && [ "$(count ip6tables)" = 38 ]'
+rm -f "$W/busy" "$W"/*.json
+FAKE_IPT_REFUSE="-m state" serve 3 false
+check "a rule this unit never takes: the others are in, and stay" '[ "$(count iptables)" = 34 ] && [ "$(grep -c "IPv4: 34 hotspot rules in" "$W/serve.log")" = 1 ]'
+rm -f "$W/bin/sleep"
+
 # Wireless ADB (#137): TCP 5555 on wlan0, from anywhere, only while it is on
 rm -f "$W"/*.json
 $SH "$FW" once > /dev/null

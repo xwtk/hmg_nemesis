@@ -27,14 +27,30 @@ SPLIT=0
 TCP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000 40515"
 UDP4="5000:5001 5020 5353 6000:6003 6011 6020 6030 7000"
 ALL6="5000:5001 5020 5353 6000:6003 6011 6020 6030 6031 7000"
-# rules each chain should hold (replies, one per port each way, and ICMPv6); up() keeps what iptables took
+# rules each chain should hold (replies, one per port each way, and ICMPv6); up() leaves out any the unit refuses
 N4=1
 N6=2
 for _p in $TCP4 $UDP4; do N4=$((N4 + 2)); done
 for _p in $ALL6 $ALL6; do N6=$((N6 + 2)); done
 nl='
 '
-ipt() { if [ "$1" = 6 ]; then shift; ip6tables "$@"; else shift; iptables "$@"; fi; }
+# v args. "Try again": another iptables wrote the table at the same moment (netd, at boot), and this change isn't in.
+# Done again, up to 6 times; 4 when it stays busy (iptables exits 4 for it, the unit's ip6tables 1)
+ipt() {
+    local cmd=iptables try=1 err rc
+    [ "$1" = 6 ] && cmd=ip6tables
+    shift
+    [ "$1" = -S ] && { $cmd "$@"; return; }
+    while :; do
+        err=$($cmd "$@" 2>&1)
+        rc=$?
+        case $err in *"Try again"*) rc=4 ;; esac
+        [ $rc = 4 ] && [ $try -lt 6 ] || break
+        try=$((try + 1))
+    done
+    [ -z "$err" ] || print -r -- "$err" >&2
+    return $rc
+}
 say() { print -r -- "$(date '+%m-%d %H:%M:%S') $*"; }
 nemap() { CLASSPATH=$D/bin/nemap.jar app_process /system/bin NemAp "$@"; }
 
@@ -56,27 +72,36 @@ down() { # v
     ipt $1 -X $C
 }
 
-up() { # v: fill the chain, then jump to it first; N<v> = the rules iptables took
-    local v=$1 net=192.168.0.0/24 n=0 pr p ports
+add() { # one rule for up(): n counts those in, late those iptables was too busy for
+    ipt $v -A $C -i wlan0 -s $net "$@" -j ACCEPT
+    case $? in
+        0) n=$((n + 1)) ;;
+        4) late=$((late + 1)) ;;
+    esac
+}
+
+up() { # v: fill the chain, then jump to it first; N<v> = the rules in, and the LATE ones the next check is to put in
+    local v=$1 net=192.168.0.0/24 n=0 late=0 pr p ports
     [ $v = 6 ] && net=fe80::/10
     ipt $v -N $C 2>/dev/null
     ipt $v -F $C
     # replies to the car's own connections: the iPhone's RST from 60542 to an ephemeral port, dropped,
     # stalls CarPlay 20-40 s (#129); the stock firewall has the same rule on the wired link
-    ipt $v -A $C -i wlan0 -s $net -m state --state ESTABLISHED,RELATED -j ACCEPT && n=$((n + 1))
+    add -m state --state ESTABLISHED,RELATED
     for pr in tcp udp; do
         ports=$ALL6
         [ $v = 4 ] && { ports=$UDP4; [ $pr = tcp ] && ports=$TCP4; }
         for p in $ports; do
             # either way: the phone's end of a session can be the listening one
-            ipt $v -A $C -i wlan0 -s $net -p $pr --dport $p -j ACCEPT && n=$((n + 1))
-            ipt $v -A $C -i wlan0 -s $net -p $pr --sport $p -j ACCEPT && n=$((n + 1))
+            add -p $pr --dport $p
+            add -p $pr --sport $p
         done
     done
-    [ $v = 6 ] && ipt 6 -A $C -i wlan0 -s $net -p icmpv6 -j ACCEPT && n=$((n + 1))
+    [ $v = 6 ] && add -p icmpv6
     [ $v = 4 ] && [ $ADB = 1 ] && ipt 4 -A $C -i wlan0 -p tcp --dport $ADB_PORT -j ACCEPT # not in N4: ok() counts it apart
     ipt $v -I INPUT 1 -j $C
-    eval N$v=$n
+    LATE=$late
+    eval N$v=$((n + late))
 }
 
 ok() { # v: our jump is INPUT's first rule, the chain holds every rule, and the ADB rule only while ADB is on
@@ -132,6 +157,7 @@ keep() {
         ok $v && continue
         down $v
         up $v
+        [ $LATE = 0 ] || { say "IPv$v: iptables busy, $LATE hotspot rules left for the next check"; continue; }
         if [ $v = 4 ] && [ $ADB = 1 ]; then say "IPv4: $N4 hotspot rules in, Wireless ADB open on wlan0"; else eval say "IPv$v: \$N$v hotspot rules in"; fi
     done
 }
