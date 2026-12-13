@@ -79,9 +79,9 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Store: all offline](10.25-inch-night/14-store-all-offline.png)
 
-#### Store: slow connection
+#### Store: loading
 
-![Store: slow connection](10.25-inch-night/35-store-slow-connection.png)
+![Store: loading](10.25-inch-night/35-store-loading.png)
 
 #### Store: not answering
 
@@ -452,7 +452,3 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Update All: what was left out
 
 ![Update All: what was left out](popups/37-update-all-left-out.png)
-
-#### Slow connection
-
-![Slow connection](popups/38-slow-connection.png)
