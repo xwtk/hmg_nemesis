@@ -177,32 +177,30 @@ public class LogActivity extends Activity {
         return out;
     }
 
+    /** True when every log this app can read was copied. Ones left on the stick by an earlier copy don't count. */
     private boolean copyAll() {
         File dst = new File("/storage/usb0/NEMESIS-logs");
-        boolean any = false;
-        copyTree(new File("/data/nemesis/logs"), dst);
-        copyTree(new File("/data/local/tmp/nemesis/logs"), dst);
-        if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log"),
-                new File(dst, "nemesis.log.tmp"))) any = true;
-        if (copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"),
-                new File(dst, "nemesis.log.tmp.1"))) any = true;
+        int[] n = new int[2];
+        copyTree(new File("/data/nemesis/logs"), dst, n);
+        copyTree(new File("/data/local/tmp/nemesis/logs"), dst, n);
+        copyFile(new File("/data/local/tmp/nemesis/nemesis.log"), new File(dst, "nemesis.log.tmp"), n);
+        copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"), new File(dst, "nemesis.log.tmp.1"), n);
         /* The live daemon log, its rotated copy, and the package logs sit
          * beside logs/, not under it, so the tree walks above skip them. */
         File[] flat = new File("/data/nemesis").listFiles();
         if (flat != null) {
             for (int i = 0; i < flat.length; i++) {
-                String n = flat[i].getName();
+                String name = flat[i].getName();
                 if (!flat[i].isFile()) continue;
-                if (!n.endsWith(".log") && !n.endsWith(".log.1")) continue;
-                copyFile(flat[i], new File(dst, n));
+                if (!name.endsWith(".log") && !name.endsWith(".log.1")) continue;
+                copyFile(flat[i], new File(dst, name), n);
             }
         }
-        if (dst.isDirectory() && dst.list() != null && dst.list().length > 0) any = true;
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
-        return any;
+        return n[0] > 0 && n[1] == 0;
     }
 
-    private void copyTree(File src, File dst) {
+    private void copyTree(File src, File dst, int[] n) {
         if (src == null || !src.exists()) return;
         dst.mkdirs();
         File[] files = src.listFiles();
@@ -210,26 +208,27 @@ public class LogActivity extends Activity {
         for (int i = 0; i < files.length; i++) {
             File f = files[i];
             File t = new File(dst, f.getName());
-            if (f.isDirectory()) copyTree(f, t);
-            else copyFile(f, t);
+            if (f.isDirectory()) copyTree(f, t, n);
+            else copyFile(f, t, n);
         }
     }
 
-    private boolean copyFile(File src, File dst) {
+    /** n: how many were copied, and how many were not. One that this app may not read is in neither. */
+    private void copyFile(File src, File dst, int[] n) {
+        if (!src.isFile() || !src.canRead()) return;
         try {
-            if (!src.isFile()) return false;
             dst.getParentFile().mkdirs();
             FileInputStream in = new FileInputStream(src);
             FileOutputStream out = new FileOutputStream(dst);
             byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            int got;
+            while ((got = in.read(buf)) > 0) out.write(buf, 0, got);
             out.getFD().sync(); // the data must reach the stick, not just this process's buffer
             in.close();
             out.close();
-            return true;
+            n[0]++;
         } catch (Exception e) {
-            return false;
+            n[1]++;
         }
     }
 

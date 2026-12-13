@@ -514,8 +514,9 @@ public class MainActivity extends Activity {
     private void openComponent(final String component) {
         new Thread(new Runnable() {
             public void run() {
-                final int rc = Cli.runRc("root", "-c", "am start " + component);
-                if (rc == 0) return;
+                // am returns 0 even when there is no such screen; only its text tells.
+                Cli.Result r = Cli.exec("root", "-c", "am start " + component);
+                if (r.rc == 0 && !("\n" + r.out).contains("\nError: Activity")) return;
                 runOnUiThread(new Runnable() {
                     public void run() {
                         Ui.toast(MainActivity.this, R.string.open_fail);
