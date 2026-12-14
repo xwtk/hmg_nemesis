@@ -106,6 +106,28 @@ public class LearnPartTest {
         check("... and when none can tell, its body does, as in run()", m.runFor(set("Lx/Foo;", "Lx/Foo;\0a()V"), A)
                 && "d".equals(m.memMap().get("Lx/Foo;->a()V")), m.memMap());
 
+        // Bar.b's body changed here (h), and e has the body it had but calls x/f, not x/k: only Aaa, which runFor() does
+        // not read, says x/c is x/k. A pair from a body that read unknown names, then doubted: compare the whole app.
+        // Twice: b takes x/c (so its signature is not h's to the letter), and b()V with no caller at all.
+        String[][] lk = {{"(Lx/c;)V", "(Lx/f;)V", "(Lx/k;)V", "p1"}, {"()V", "()V", "()V", "p0"}};
+        for (String[] v : lk) {
+            A = texts("x/Aaa", method("use()V", "invoke-virtual {p0}, Lx/c;->m()V", "return-void"),
+                    "x/Bar", method("b" + v[0], "invoke-virtual {" + v[3] + "}, Lx/c;->m()V", "return-void"),
+                    "x/c", method("m()V", "const/4 v0, 0x5", "return-void"), "x/Far", far, other, far, "x/Far3", far, "x/Far4", far);
+            T = texts("x/Aaa", method("use()V", "invoke-virtual {p0}, Lx/k;->mm()V", "return-void"),
+                    "x/Bar", method("e" + v[1], "invoke-virtual {" + v[3] + "}, Lx/f;->n()V", "return-void")
+                            + method("h" + v[2], "const/4 v0, 0x1", "invoke-virtual {" + v[3] + "}, Lx/k;->mm()V", "return-void"),
+                    "x/k", method("mm()V", "const/4 v0, 0x5", "return-void"), "x/f", method("n()V", "const/4 v0, 0x7", "nop", "return-void"),
+                    "x/Far", far, other, far, "x/Far3", far, "x/Far4", far);
+            all = new Learn(Smali.fromTexts(A), Smali.fromTexts(T));
+            all.run();
+            m = new Learn(Tree.of(A), Tree.of(T));
+            boolean got = m.runFor(set("Lx/Bar;", "Lx/Bar;\0b" + v[0], "Lx/c;"), A);
+            check("a lookalike that calls another class " + v[0] + ": run() leaves b, runFor() gives up",
+                    !"e".equals(all.memMap().get("Lx/Bar;->b" + v[0])) && "Lx/k;".equals(all.clsMap().get("Lx/c;")) && !got,
+                    all.memMap() + " " + all.clsMap() + " / " + got + " " + m.memMap() + " " + m.clsMap());
+        }
+
         // ---- the names file keeps which names came from overrides ----
         File nf = File.createTempFile("names", null);
         Set<String> used = set("Lx/a;", "Lx/a;\0c()V"), back = new LinkedHashSet<String>();

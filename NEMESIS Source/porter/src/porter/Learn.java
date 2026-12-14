@@ -348,6 +348,8 @@ final class Learn {
                     mmap.put(mk(ca, k), Smali.name0(tk));
                     if (unify(tail(v), tail(tall.get(tk)))) {
                         byBody.put(mk(ca, k), tk);
+                        if (fa.toString().contains("L#;") || fa.toString().contains("->#"))
+                            blind.add(mk(ca, k));
                         gained++;
                     } else {
                         mmap.remove(mk(ca, k));
@@ -463,6 +465,8 @@ final class Learn {
     /** members paired by their body alone -> the target member; of those, the ones a caller has to confirm -> its name */
     private final Map<String, String> byBody = new HashMap<String, String>(), held = new LinkedHashMap<String, String>();
     private final Set<String> asked = new HashSet<String>();
+    /** of byBody, the members whose body read other short names it did not know yet: the pairs it taught came with it */
+    private final Set<String> blind = new HashSet<String>();
 
     /**
      * run() for the names in need (Fp.need) alone. It compares their own classes and, while a short name is still open,
@@ -480,8 +484,14 @@ final class Learn {
             only.add(owner(x));
         for (int few = 8; ; few *= 2) {
             int gained = round();
-            if (open(need).isEmpty() && !doubt(need))
-                return true;
+            if (open(need).isEmpty()) {
+                List<String> back = doubt(need);
+                if (back.isEmpty())
+                    return true;
+                // the pairs a doubted body taught stay, and run() may have known them otherwise: compare the whole app
+                if (!java.util.Collections.disjoint(back, blind))
+                    return false;
+            }
             if (gained != 0) {
                 few = 4;
                 continue;
@@ -540,10 +550,10 @@ final class Learn {
 
     /**
      * Takes back the short names in need that only a body told, where the target class has another free member of that
-     * signature with a body no free ref member has: the one meant may have a new body here, and the one paired the body
-     * it used to have. True when any.
+     * signature (class names aside: they may be the ones the body paired wrong) with a body no free ref member has: the
+     * one meant may have a new body here, and the one paired the body it used to have. Returns the ones taken back.
      */
-    private boolean doubt(Set<String> need) {
+    private List<String> doubt(Set<String> need) {
         Map<String, Set<String>> odd = new HashMap<String, Set<String>>();
         List<String> back = new ArrayList<String>();
         reverse();
@@ -554,12 +564,16 @@ final class Learn {
                 continue;
             if (!odd.containsKey(c))
                 odd.put(c, odd(A.get(c), T.get(cmap.get(c))));
-            if (odd.get(c).contains(byBody.get(x).substring(n.length())))
+            if (odd.get(c).contains(anyCls(byBody.get(x).substring(n.length()))))
                 back.add(x);
         }
         for (String x : back)
             held.put(x, mmap.remove(x));
-        return !back.isEmpty();
+        return back;
+    }
+
+    private static String anyCls(String sig) {
+        return sig.replaceAll("L[^;]*;", "L;");
     }
 
     /** the signatures of tc's free short-named members whose body no free member of ac has */
@@ -572,7 +586,7 @@ final class Learn {
         for (Map.Entry<String, List<String>> e : tc.members().entrySet()) {
             String n = Smali.name0(e.getKey());
             if (obfMem(n) && !rm.contains(mk(tc.name, e.getKey())) && !free.remove(fp(tc, e.getValue(), false)))
-                out.add(e.getKey().substring(n.length()));
+                out.add(anyCls(e.getKey().substring(n.length())));
         }
         return out;
     }
