@@ -70,9 +70,7 @@ final class Downloads {
     /** steps in install order; the last is what the user asked for, and only it takes risk. */
     static void start(Context c, List<StoreList.Entry> steps, boolean risk) {
         load(c);
-        // Asked for again: the try that failed would stay listed after this one installs.
-        String want = steps.get(steps.size() - 1).id;
-        for (Item old : ITEMS) if (old.last && old.state == FAILED && old.id.equals(want)) drop(c, old.group);
+        for (int k = 0; k < steps.size(); k++) dropFailed(steps.get(k).id);
         long g = System.currentTimeMillis();
         List<Item> mine = new ArrayList<Item>();
         for (int k = 0; k < steps.size(); k++) {
@@ -94,6 +92,19 @@ final class Downloads {
         ITEMS.addAll(mine);
         save(c);
         for (int k = 0; k < mine.size(); k++) begin(c, mine.get(k));
+    }
+
+    /** Asked for again: the try that failed would stay listed after this one installs. What that try
+     *  is still downloading goes on by itself: busy() left it out of the new request. */
+    private static void dropFailed(String id) {
+        for (Item old : ITEMS) {
+            if (!old.last || old.state != FAILED || !old.id.equals(id)) continue;
+            for (Item it : ITEMS) {
+                if (it.group != old.group) continue;
+                if (it.state == FAILED) ITEMS.remove(it);
+                else it.last = true;
+            }
+        }
     }
 
     /** Continue an interrupted or failed group from its first item still here. */
