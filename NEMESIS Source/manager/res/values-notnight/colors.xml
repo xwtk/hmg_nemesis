@@ -46,6 +46,7 @@
     <color name="menu_edge">#ffb3c0c5</color>
     <color name="log_bg">#ffffffff</color>
     <color name="log_ink">#ff2a3438</color>
+    <color name="log_handle">#cc7f8c91</color>
     <color name="popup">#ffffffff</color>
     <color name="popup_edge">#ffb3c0c5</color>
     <color name="popup_text">#ff3e5359</color>

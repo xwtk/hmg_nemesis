@@ -3,25 +3,20 @@
     android:background="@color/log_bg"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <ScrollView
-        android:id="@+id/log_scroll"
-        style="@style/Scroll"
-        android:fillViewport="true"
+    <ListView
+        android:id="@+id/log_lines"
+        style="@style/List"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
+        android:clipToPadding="false"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
-        <TextView
-            android:id="@+id/log_text"
-            android:textColor="@color/log_ink"
-            android:textSize="16sp"
-            android:typeface="monospace"
-            android:lineSpacingMultiplier="1.15"
-            android:paddingLeft="@dimen/page_pad"
-            android:paddingRight="@dimen/page_pad"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-    </ScrollView>
+        android:layout_height="match_parent" />
+    <com.nemesis.manager.Handle
+        android:id="@+id/log_handle"
+        android:visibility="gone"
+        android:layout_gravity="right"
+        android:layout_width="44dp"
+        android:layout_height="match_parent" />
     <com.nemesis.manager.Wait
         android:id="@+id/log_wait"
         android:textColor="@color/log_ink"

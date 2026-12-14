@@ -2,6 +2,7 @@
 <!-- A package: its icon, where it stands and its buttons on the left; what there is to read on the right. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
+    android:baselineAligned="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <LinearLayout

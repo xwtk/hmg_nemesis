@@ -4,8 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
-import android.widget.ScrollView;
-import android.widget.TextView;
+import android.widget.ListView;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -22,12 +21,19 @@ public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
     private static final File DIR = new File("/data/nemesis/logs");
-    /** As much of a log as nemesis itself gives. */
-    private static final int CAP = 128 * 1024;
+    /** nemesis starts a log over once it is longer than this. */
+    private static final int CAP = 2 * 1024 * 1024;
+    /** Rows, some ten screens of them: a longer log has the handle. */
+    private static final int MANY = 150;
     /** NEMESIS, LOGCAT, or "<pkg>/<svc>" of a per-service log. */
     private String current = NEMESIS;
-    /** The source whose text is on screen, or null. */
+    /** The source whose text is on screen, or null, and that text. */
     private String shown;
+    private LogLines lines;
+    /** Where the page stood before it was made again, or null. */
+    private Bundle place;
+    private ListView log;
+    private Handle handle;
     /** The copy to the USB drive goes on when the page is closed, so every page shows how it stands. COPIED is for a
      *  moment only. */
     private static final int IDLE = 0, COPYING = 1, COPIED = 2, COPIED_MS = 4000;
@@ -44,8 +50,15 @@ public class LogActivity extends Page {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (!open(LOGS, false, getString(R.string.logs), R.layout.log_tools, R.layout.log_body)) return;
+        log = (ListView) findViewById(R.id.log_lines);
+        log.setEmptyView(findViewById(R.id.log_wait));
+        handle = (Handle) findViewById(R.id.log_handle);
+        handle.fill(log);
         take(getIntent());
-        if (saved != null) current = saved.getString("current", NEMESIS);
+        if (saved != null) {
+            current = saved.getString("current", NEMESIS);
+            place = saved.getBundle("place");
+        }
         boolean small = Ui.narrow(this);
         findViewById(R.id.btn_copy).setVisibility(small ? View.GONE : View.VISIBLE);
         findViewById(R.id.btn_clear).setVisibility(small ? View.GONE : View.VISIBLE);
@@ -99,13 +112,14 @@ public class LogActivity extends Page {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("current", current);
+        out.putBundle("place", shown == null ? place : lines.place(log));
     }
 
     /** Also after the clear-log popup closes. */
     @Override
     protected void onResume() {
         super.onResume();
-        if (findViewById(R.id.log_text) != null) load();
+        if (log != null) load();
     }
 
     private void name() {
@@ -132,6 +146,8 @@ public class LogActivity extends Page {
         Ui.menu(findViewById(R.id.btn_source), items, keys.indexOf(current), 350, new Ui.Pick() {
             public void at(int i) {
                 current = keys.get(i);
+                // The same one again: its end, as it is now
+                shown = null;
                 load();
             }
         });
@@ -213,40 +229,44 @@ public class LogActivity extends Page {
         final String src = current;
         final int g = ++gen;
         // The same log again stays up until its new text is there.
-        if (!src.equals(shown)) loading(true);
+        if (!src.equals(shown)) {
+            shown = null;
+            say(null);
+            handle.show(false);
+            log.setAdapter(null);
+        }
         background(new Runnable() {
             public void run() {
-                String dump;
-                if (LOGCAT.equals(src)) {
-                    dump = Cli.run("log", "logcat", "-d", "-v", "time", "-t", "1500");
-                } else if (NEMESIS.equals(src)) {
-                    dump = Cli.run("log", "dump");
-                    if (dump.trim().length() == 0) dump = Queue.read(new File("/data/nemesis/nemesis.log"), CAP);
-                    if (dump.trim().length() == 0) dump = Queue.read(new File("/data/local/tmp/nemesis/nemesis.log"), CAP);
-                } else {
-                    dump = Cli.run("log", "service", src);
-                }
-                final String text = dump.trim().length() == 0 ? getString(R.string.log_is_empty) : dump;
+                final LogLines next = new LogLines(LogActivity.this, read(src));
                 post(g, new Runnable() {
                     public void run() {
+                        if (shown != null) place = lines.place(log);
                         shown = src;
-                        ((TextView) findViewById(R.id.log_text)).setText(text);
-                        loading(false);
-                        final ScrollView sv = (ScrollView) findViewById(R.id.log_scroll);
-                        sv.post(new Runnable() {
-                            public void run() {
-                                sv.fullScroll(View.FOCUS_DOWN);
-                            }
-                        });
+                        lines = next;
+                        say(getText(R.string.log_is_empty));
+                        handle.show(next.getCount() > MANY);
+                        log.setAdapter(next);
+                        next.go(log, place);
+                        place = null;
                     }
                 });
             }
         });
     }
 
-    private void loading(boolean on) {
-        findViewById(R.id.log_wait).setVisibility(on ? View.VISIBLE : View.GONE);
-        findViewById(R.id.log_scroll).setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+    /** In place of the lines, as long as there are none. */
+    private void say(CharSequence text) {
+        ((Wait) findViewById(R.id.log_wait)).say(text);
+    }
+
+    /** All of a file. What this app may not read, nemesis gives the end of. */
+    private static String read(String src) {
+        if (LOGCAT.equals(src)) return Cli.run("log", "logcat", "-d", "-v", "time", "-t", "1500");
+        boolean own = NEMESIS.equals(src);
+        String s = Queue.read(own ? new File("/data/nemesis/nemesis.log") : file(src), CAP);
+        if (s.length() == 0) s = own ? Cli.run("log", "dump") : Cli.run("log", "service", src);
+        if (own && s.trim().length() == 0) s = Queue.read(new File("/data/local/tmp/nemesis/nemesis.log"), CAP);
+        return s;
     }
 
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */

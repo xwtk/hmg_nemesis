@@ -1,0 +1,85 @@
+package com.nemesis.manager;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.util.AttributeSet;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.AbsListView;
+import android.widget.ListView;
+
+/** At the right edge of a very long list, in place of its scroll bar: a finger pulls it through the whole list.
+ *  Android's own one misses the first pull, and a head unit may have another. */
+public class Handle extends View implements AbsListView.OnScrollListener {
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
+    private final int wide, high, edge;
+    private ListView list;
+    /** 0: the start of the list, 1: its end. */
+    private float at;
+    /** How far below the top of the handle the finger holds it. */
+    private float grip;
+    private boolean held;
+
+    public Handle(Context c, AttributeSet a) {
+        super(c, a);
+        wide = Ui.dp(c, 10);
+        high = Ui.dp(c, 64);
+        edge = Ui.dp(c, 4);
+    }
+
+    void fill(ListView l) {
+        list = l;
+        l.setOnScrollListener(this);
+    }
+
+    void show(boolean on) {
+        setVisibility(on ? VISIBLE : GONE);
+        list.setVerticalScrollBarEnabled(!on);
+    }
+
+    private float room() {
+        return getHeight() - high - 2 * edge;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN) {
+            grip = e.getY() - edge - at * room();
+            // Beside it the finger is for the list.
+            if (grip < 0 || grip > high) return false;
+            held = true;
+            // Ends a fling
+            list.smoothScrollBy(0, 0);
+        } else if (what == MotionEvent.ACTION_MOVE) {
+            at = Math.max(0, Math.min(1, (e.getY() - edge - grip) / room()));
+            list.setSelection(at == 1 ? list.getCount() - 1 : (int) (at * (list.getCount() - list.getChildCount())));
+        } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
+            held = false;
+        }
+        invalidate();
+        return true;
+    }
+
+    @Override
+    public void onScroll(AbsListView l, int first, int shown, int all) {
+        if (held || all <= shown) return;
+        at = first / (float) (all - shown);
+        invalidate();
+    }
+
+    @Override
+    public void onScrollStateChanged(AbsListView l, int state) {
+    }
+
+    @Override
+    protected void onDraw(Canvas cv) {
+        float top = edge + at * room();
+        r.set(getWidth() - edge - wide, top, getWidth() - edge, top + high);
+        p.setColor(getResources().getColor(held ? R.color.accent : R.color.log_handle));
+        cv.drawRoundRect(r, wide / 2f, wide / 2f, p);
+    }
+}

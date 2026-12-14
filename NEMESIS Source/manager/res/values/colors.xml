@@ -53,6 +53,7 @@
     <color name="menu_edge">#ff000000</color>
     <color name="log_bg">#ff0a0e0f</color>
     <color name="log_ink">#ffb9c6cb</color>
+    <color name="log_handle">#cc7f8c91</color>
     <!-- Popups and the shortcut drawer -->
     <color name="popup">#ff1a1d1e</color>
     <color name="popup_edge">#ff2c3437</color>
