@@ -8,6 +8,7 @@
 #include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/wait.h>
@@ -2214,11 +2215,12 @@ enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 
 /* ---- port workers ----
  * Dalvik takes one lock for every allocation, so one porter VM keeps about one core busy whatever its threads do;
- * a second VM is what puts a second core to work. Each target ports in a worker process with its own porter, temp
- * dir, log and bar, largest target first; the job's bar sums the workers' bars. */
-#define LP_WORKERS 2
+ * more VMs are what puts other cores to work, three of the unit's four. Each target ports in a worker process with its
+ * own porter, temp dir, log and bar, largest target first; the job's bar sums the workers' bars. */
+#define LP_WORKERS 3
 #define WK_MEM_MB 384    /* MemFree + Cached that one more worker needs */
-#define WK_PORTER_MB 250 /* a porter's peak */
+#define WK_PORTER_MB 280 /* a porter's peak */
+#define WK_NICE 10       /* Android's background priority: what plays or draws meanwhile comes first */
 
 typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
@@ -2264,7 +2266,7 @@ static int wk_room(long long size, int say) {
     if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
     if ((p = strstr(buf, "\nCached:"))) kb += atol(p + 8);
     if (kb >= need && data_free() >= disk) return 1;
-    if (say) log_msg("livepatch: one port at a time (%ld MB memory, %lld MB storage free)", kb / 1024, data_free() / MB);
+    if (say) log_msg("livepatch: no room for another port yet (%ld MB memory, %lld MB storage free)", kb / 1024, data_free() / MB);
     return 0;
 }
 
@@ -2326,6 +2328,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         signal(SIGTERM, wk_die);
         prctl(PR_SET_PDEATHSIG, SIGTERM); /* and when the job dies (a shell's Ctrl-C) */
         if (getppid() != job) _exit(1);
+        setpriority(PRIO_PROCESS, 0, WK_NICE); /* its porter, tools and dexopt inherit it */
         snprintf(path, sizeof(path), "%s/err", w->dir);
         if ((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
             dup2(fd, 2);
@@ -2474,7 +2477,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], smd5[33], wo[MAX_PATH];
     char lbl[MAX_NAME];
     int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s;
-    int nw = sysconf(_SC_NPROCESSORS_CONF) > 1 ? LP_WORKERS : 1;
+    int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
     long long total = 0, fin = 0;
     lp_step tmp;
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
@@ -2532,7 +2535,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     }
     plan_load(id);
     for (i = 0; i < nt; i++) ord[i] = i;
-    for (i = 1; i < nt; i++) /* largest first: the two workers end close together */
+    for (i = 1; i < nt; i++) /* largest first: the workers end close together */
         for (j = i; j > 0 && tg[ord[j]].size > tg[ord[j - 1]].size; j--) {
             k = ord[j];
             ord[j] = ord[j - 1];
