@@ -47,7 +47,6 @@
 #define MANAGER_DIALOG "com.nemesis.manager/.DialogActivity"
 #define MANAGER_MAIN "com.nemesis.manager/.MainActivity"
 #define MANAGER_STORE "com.nemesis.manager/.StoreActivity"
-#define MANAGER_PKGMGR "com.nemesis.manager/.PackageManagerActivity"
 #define MANAGER_APK "/system/app/NEMESIS.apk"
 #define CACERTS_DIR "/system/etc/security/cacerts"
 #define OWNED_CACERTS "/data/nemesis/owned-cacerts"
@@ -215,6 +214,7 @@ int ini_has_section(const ini_file *ini, const char *sec);
 
 int zip_extract(const char *zip, const char *dest);
 int zip_extract_file(const char *zip, const char *member, char *out, size_t cap);
+int zip_is_package(const char *zip);
 int zip_extract_bin(const char *zip, const char *member, unsigned char *out, size_t cap, size_t *len);
 
 int pkg_list_load(pkg_rec **out, int *n);
@@ -253,7 +253,7 @@ void stop_daemons(void);
 int cmd_update(int argc, char **argv);
 int cacerts_install(const char *dir, char *added, size_t cap);
 int cmd_cacerts_install(const char *dir);
-int cmd_usb_info(int list);
+int cmd_usb_info(const char *opt);
 int cmd_compat_check(int argc, char **argv);
 int cmd_compat_batch(int argc, char **argv);
 int cmd_blacklist(int argc, char **argv);

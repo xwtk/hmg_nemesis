@@ -84,7 +84,7 @@ The verdict is about the head unit only. Dependencies are listed as reasons but 
 
 Uninstalling a package that others depend on exits 4 and lists them. A dependency can be updated while its dependents stay installed, as long as the new version still satisfies them. `install --force` does not skip these checks: it only carries on when the old version's uninstall hook or `pm` fails during an update.
 
-When a package needs something, Manager looks for it on the USB drive first and then online. If everything can be found, it lists what will be installed or updated and asks before continuing, dependencies first. If something cannot be found, the install stops and says what is missing.
+When a package needs something, Manager looks for it on the USB drive first and then online. This is the same whether the install starts from the Package Store or from the popup for a `type=install` stick (§5.3). If everything can be found, it lists what will be installed or updated and asks before continuing, dependencies first. If something cannot be found, the install stops and says what is missing, and which version the USB drive has when that one does not fit.
 
 ---
 
@@ -232,6 +232,8 @@ packages/my.tool.zip
 
 `path` must be relative (no `/`, no `..`, no shell metacharacters). Insert the stick. If Android is up, confirm install. If the id exists, you get an update prompt. If Android is down, the stick waits for Android unless its root also has `NEMESIS.emergency`.
 
+To install without internet, put the packages it needs on the same stick, in the root or in the folder of the zip that `path` names. Any file name works if it follows the `path` rules. Manager finds them by the id inside each zip, lists the ones that are missing on the unit and installs them first. An emergency install with Android down does not do this.
+
 **USB package list:** `type=list` opens the Package Store on the stick's own list. Each row is a section:
 
 ```ini
@@ -271,7 +273,7 @@ nemesis queue run                                  # works the queue; if it is a
 
 ```
 
-A `reboot` from a hook while a job runs does not reboot. It is held until the queue is empty. Then NEMESIS shows a 15 s countdown: **Restart Now**, or **Later** to skip the reboot. Outside a job, `reboot` and `nemesis reboot` reboot right away. Jobs that a reboot or power loss cut off are **Interrupted**. On the next boot Package Manager asks whether to continue them. One that stopped inside a script is flagged, because the unit may be half-changed.
+A `reboot` from a hook while a job runs does not reboot. It is held until the queue is empty. Then NEMESIS shows a 15 s countdown: **Restart Now**, or **Later** to skip the reboot. Outside a job, `reboot` and `nemesis reboot` reboot right away. Jobs that a reboot or power loss cut off are **Interrupted**. On the next boot Package Manager asks whether to continue them. One that stopped inside a script is flagged, because the unit may be half-changed. A job that failed stays there with **Retry** until it is deleted or the same package installs.
 
 ### 5.4 Uninstall
 

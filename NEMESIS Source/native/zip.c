@@ -256,6 +256,31 @@ int zip_extract_file(const char *zip, const char *member, char *out, size_t cap)
     return c.found ? 0 : -1;
 }
 
+/* 1 when the zip has a NEMESIS.data at its root or one folder down. Reads only the list of names at
+ * the end of the file: a stick may hold zips of any size that are not packages. */
+int zip_is_package(const char *zip) {
+    FILE *f = fopen(zip, "rb");
+    uint32_t cd_off;
+    uint16_t nument, i;
+    int found = 0;
+    if (!f) return 0;
+    if (zip_find_eocd(f, &cd_off, &nument) != 0 || fseek(f, (long)cd_off, SEEK_SET) != 0) nument = 0;
+    for (i = 0; i < nument && !found; i++) {
+        unsigned char hdr[46];
+        char name[MAX_PATH], *slash;
+        uint16_t n;
+        if (fread(hdr, 1, 46, f) != 46 || u32(hdr) != 0x02014b50) break;
+        n = u16(hdr + 28);
+        if (n >= sizeof(name) || fread(name, 1, n, f) != n) break;
+        name[n] = 0;
+        slash = strchr(name, '/');
+        found = !strcasecmp(slash ? slash + 1 : name, "NEMESIS.data");
+        if (fseek(f, (long)u16(hdr + 30) + (long)u16(hdr + 32), SEEK_CUR) != 0) break;
+    }
+    fclose(f);
+    return found;
+}
+
 struct syswrite_ctx {
     const char *version;
     int found;

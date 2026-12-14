@@ -134,7 +134,7 @@
     <string name="pkg_updates_one">Updates are ready to be installed for 1 package.</string>
     <string name="pkg_updates_many">Updates are ready to be installed for %d packages.</string>
     <string name="confirm_deps" formatted="false">\"%n\" needs these packages:%s\n\nInstall them, then \"%n\"?</string>
-    <string name="deps_update_from"> (update from %s)</string>
+    <string name="deps_update_from">\u0020(update from %s)</string>
     <string name="deps_unmet" formatted="false">\"%n\" needs these packages:%s\n\nInstall or update them from Package Store or a USB drive, then try again.</string>
     <string name="install_conflict" formatted="false">\"%n\" is incompatible with these installed packages. Uninstall them first:%s</string>
     <string name="update_blocked" formatted="false">This version of \"%n\" does not fit other installed packages that need it. Update or uninstall them first:%s</string>

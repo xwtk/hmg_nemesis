@@ -15,6 +15,7 @@ public class StoreLogicRun {
         dueWithBadClock();
         listParsing();
         unsafePathsDropped();
+        otherZipsOnTheStick();
         wrongTypeGivesNothing();
         compatNames();
         searchMatchesNameAndDescription();
@@ -109,6 +110,18 @@ public class StoreLogicRun {
         List<StoreList.Entry> l = StoreList.parseList("[nemesis]\ntype=list\n"
                 + "[package.0]\npath=../x.zip\n[package.1]\npath=ok.zip\n");
         check(l.size() == 1 && "ok.zip".equals(l.get(0).path), "bad path dropped, next row kept");
+    }
+
+    private static void otherZipsOnTheStick() {
+        List<StoreList.Entry> rows = new ArrayList<StoreList.Entry>();
+        StoreList.Entry main = new StoreList.Entry();
+        main.path = "app.zip";
+        rows.add(main);
+        List<StoreList.Entry> l = StoreList.otherZips("app.zip\ndep.zip\r\npackages/B.ZIP\ndep.zip\n../x.zip\nnoise\n\n", rows);
+        check(l.size() == 2 && "dep.zip".equals(l.get(0).path) && "packages/B.ZIP".equals(l.get(1).path),
+                "each other zip once, nothing else");
+        check("".equals(l.get(0).name) && rows.size() == 1, "named by its own zip, rows untouched");
+        check(StoreList.otherZips(null, rows).isEmpty(), "no answer, no zips");
     }
 
     private static void wrongTypeGivesNothing() {
@@ -248,6 +261,10 @@ public class StoreLogicRun {
                 StoreList.Entry e = store.get(id);
                 return e != null && UpdateRule.specMatch(spec, e.version) ? e : null;
             }
+
+            public String onStick(String id, String spec) {
+                return "old".equals(id) ? "2.0" : "stale".equals(id) ? "" : null;
+            }
         };
         DepPlan p = DepPlan.of("self", "a, ok@>=1, old@>=2", s);
         check(p.steps.size() == 3 && p.missing.isEmpty(), "a, b and old are steps; no loop");
@@ -257,6 +274,9 @@ public class StoreLogicRun {
         check("none".equals(p.missing.get(0)), "missing, any version");
         check("nine (need >=9)".equals(p.missing.get(1)), "missing, needs a version");
         check("ok (have 2.0, need >=9)".equals(p.missing.get(2)), "installed too old");
+        check("old (have 1.0, need >=9, USB drive has 2.0)".equals(p.missing.get(3)), "the stick's copy is too old as well");
+        p = DepPlan.of("self", "stale@>=1", s);
+        check("stale (need >=1, USB drive has no version)".equals(p.missing.get(0)), "the stick's copy has no version");
         p = DepPlan.of("self", "!ok, !bad@>=2, !absent, !old@<=1.0", s);
         check(p.steps.isEmpty() && p.missing.isEmpty(), "! items are not dependencies");
         check(p.conflicts.size() == 2 && p.conflicts.contains("ok") && p.conflicts.contains("old"), "installed conflicts only");

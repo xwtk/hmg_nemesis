@@ -99,11 +99,13 @@ OR
 - **LivePatch installs take less than half the time.** Up to three apps are ported at once when there is room for them, only the parts of an app that a patch touches are compared, and work that does not change between installs is reused from LivePatch's cache. Patching runs at background priority, so what is playing or on screen comes first.
 - **Packages can name what the porter cannot pair.** A `.names` file in a package's `overrides/<app>/` gives the name a method or class has on this build, for members renamed with a changed body. Packages that use it can require `usb-handler@>=1.17.4`. See [09 - LivePatch](09-LivePatch.md).
 - **The package list is written whole and under a lock.** A crash or a second writer can no longer leave `packages.db` or `services.db` half-written, and a package name with a `|` no longer breaks its record.
+- **A package on a USB stick brings what it needs.** When you say Yes to the popup for a stick with one package, Manager looks for missing dependencies among the other package zips on the stick, then online, and installs them first. Before, the install stopped and named them, and they had to be installed one by one.
 - **Store:** a request waits for a dependency that is held at the LivePatch warning instead of failing. Every row shows its version, and the details show the package's icon.
 - **Turning SELinux off** is offered only on units that enforce it, says why a switch failed, and is remembered only after it worked.
 - **Manager:**
   - Popup messages scroll, so the buttons stay on screen.
   - Lists keep their place when they refresh.
+  - Package Manager drops a package's failed installs once the package installs.
   - The home screen, popups, Store and drawer fit 8-inch Korean-market units.
   - Arabic names and summaries line up at the left.
   - The drawer drops an uninstalled package's shortcut and shows an update's new icon.

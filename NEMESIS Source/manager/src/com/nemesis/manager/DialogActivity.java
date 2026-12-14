@@ -240,10 +240,7 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("install_blocked".equals(mode)) {
-            // The handler has given up on this zip; from here this popup does the work.
-            writeReply("ok");
-            intent.removeExtra("session_dir");
-            usb = false;
+            takeOver("ok");
             onStoreYes();
             return;
         }
@@ -265,7 +262,6 @@ public class DialogActivity extends Activity {
             msg.setText(getString(R.string.confirm_store_install).replace("%s", name != null ? name : ""));
             confirm = true;
         } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
-            // confirm_reinstall is the USB handler's question: the handler does the work.
             String q = getString(R.string.confirm_store_update);
             msg.setText(name != null && name.length() > 0 ? q.replace("%s", name) : q.replace("\"%s\" ", ""));
             confirm = true;
@@ -550,9 +546,13 @@ public class DialogActivity extends Activity {
             onStoreYes();
             return;
         }
+        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode)) {
+            takeOver("manager");
+            onStoreYes();
+            return;
+        }
         writeReply("yes");
-        // A stick's package goes to the queue; the handler opens Package Manager on it.
-        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
+        if ("update".equals(mode)) {
             Ui.close(this);
             return;
         }
@@ -656,6 +656,13 @@ public class DialogActivity extends Activity {
         }).start();
     }
 
+    /** The USB handler is done with this stick; from here this popup does the work, as for a Store row. */
+    private void takeOver(String reply) {
+        writeReply(reply);
+        getIntent().removeExtra("session_dir");
+        usb = false;
+    }
+
     /** Works out what the package needs before anything is downloaded or changed. */
     private void onStoreYes() {
         storeRisk = "confirm_risk".equals(mode) || getIntent().getBooleanExtra("nemesis_risk", false);
@@ -687,6 +694,11 @@ public class DialogActivity extends Activity {
     private void planStore(StoreList.Entry main) {
         if (main.localZip.length() > 0) {
             Cli.Result info = Cli.exec("pkg-info", main.localZip);
+            if (info.rc != 0) {
+                boolean gone = !"1".equals(Cli.fields(Cli.run("usb-info")).get("mounted"));
+                goOnUi(gone ? "result_fail" : "invalid", gone ? getString(R.string.no_usb) : null, null, null);
+                return;
+            }
             Map<String, String> m = Cli.fields(info.out);
             if (m.get("id") != null) main.id = m.get("id");
             if (main.name.length() == 0 && m.get("name") != null) main.name = m.get("name");

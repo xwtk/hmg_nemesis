@@ -13,6 +13,10 @@ final class DepPlan {
 
         /** A row that can be installed and satisfies spec, or null. */
         StoreList.Entry find(String id, String spec);
+
+        /** After find() had nothing: the newest version on the stick that does not satisfy spec, ""
+         *  when it has none; null when the stick has no such copy. */
+        String onStick(String id, String spec);
     }
 
     /** To install or update, dependencies before what needs them. */
@@ -55,7 +59,7 @@ final class DepPlan {
             if (!seen.add(id)) continue;
             StoreList.Entry e = source.find(id, spec);
             if (e == null) {
-                missing.add(describe(id, spec, have));
+                missing.add(describe(id, spec, have, source.onStick(id, spec)));
                 continue;
             }
             walk(e.depends);
@@ -76,9 +80,14 @@ final class DepPlan {
         return ids;
     }
 
-    private static String describe(String id, String spec, String have) {
-        if (have != null) return id + " (have " + (have.length() > 0 ? have : "no version") + ", need " + spec + ")";
-        return "any".equals(spec) ? id : id + " (need " + spec + ")";
+    private static String describe(String id, String spec, String have, String stick) {
+        if (have == null && "any".equals(spec)) return id;
+        return id + " (" + (have == null ? "" : "have " + version(have) + ", ") + "need " + spec
+                + (stick == null ? "" : ", USB drive has " + version(stick)) + ")";
+    }
+
+    private static String version(String v) {
+        return v.length() > 0 ? v : "no version";
     }
 
     /** One bullet text per dep-missing or dep-version line of native output. */
@@ -90,7 +99,7 @@ final class DepPlan {
             if (f.length >= 2 && "dep-missing".equals(f[0])) {
                 l.add(f[1]);
             } else if (f.length >= 6 && "dep-version".equals(f[0])) {
-                l.add(describe(f[1], f[5], "unknown".equals(f[3]) ? "" : f[3]));
+                l.add(describe(f[1], f[5], "unknown".equals(f[3]) ? "" : f[3], null));
             }
         }
         return l;

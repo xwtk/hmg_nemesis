@@ -386,7 +386,6 @@ static void do_execute(const char *full, const char *root) {
 
 static void do_install(const char *full, char *reply, size_t cap) {
     char info_id[MAX_ID] = "", info_name[MAX_NAME] = "", info_ver[32] = "";
-    char nreply[128], meta_ver[16] = "";
     pkg_rec rec;
     int inst, locked = 0;
     ini_file zini;
@@ -401,8 +400,6 @@ static void do_install(const char *full, char *reply, size_t cap) {
             snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
             v = ini_get(&zini, "nemesis", "package-version");
             snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
-            v = ini_get(&zini, "nemesis", "version");
-            snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
             ini_free(&zini);
         }
     }
@@ -418,50 +415,20 @@ static void do_install(const char *full, char *reply, size_t cap) {
         usb_notify("forbidden", full, info_id, info_name, reply, cap);
         return;
     }
-    /* Android is down: no dialog, keep the recovery update. */
-    if (inst && !framework_up()) {
+    /* The Manager asks, and on a yes does the rest itself as for a Store row: what the package needs
+     * is looked for on this stick, then online, and Package Manager shows the progress. */
+    if (framework_up()) {
+        usb_notify(inst ? "confirm_reinstall" : "confirm_install", full, info_id, info_name, reply, cap);
+        return;
+    }
+    /* Android is down: nobody to ask. An installed package is the recovery update. */
+    {
         char cmd[MAX_PATH + 64];
         int rc;
-        snprintf(cmd, sizeof(cmd), "%s install --update --force '%s'", BIN_PATH, full);
+        snprintf(cmd, sizeof(cmd), inst ? "%s install --update --force '%s'" : "%s queue add '%s'", BIN_PATH, full);
         rc = run_cmd(cmd);
-        if (reply && cap) snprintf(reply, cap, "recovery");
-        usb_notify(rc == 0 ? "result_ok" : "result_fail", full, info_id, info_name,
-                   nreply, sizeof(nreply));
-        return;
-    }
-    /* Installed, Android up: replace in place, so packages depending on this one stay valid. */
-    if (inst) {
-        if (!usb_confirm("confirm_reinstall", full, info_id, info_name, reply, cap)) return;
-    } else if (!usb_confirm("confirm_install", full, info_id, info_name, reply, cap)) {
-        return;
-    }
-    if (zip_syswrite(full, meta_ver) &&
-        !usb_confirm("confirm_syswrite", full, info_id, info_name, reply, cap))
-        return;
-    /* Copied into the queue, so the stick may come out; Package Manager shows
-     * the progress, the risk prompt and any block reason. */
-    {
-        char cmd[MAX_PATH + 64], out[256], idv[MAX_ID];
-        char *argv[16];
-        int n = 0, rc;
-        snprintf(cmd, sizeof(cmd), "%s queue add '%s'", BIN_PATH, full);
-        rc = run_cmd_capture(cmd, out, sizeof(out));
-        log_msg("usb install %s: queue rc=%d %s", info_id, rc, out);
-        if (rc != 0) {
-            usb_notify("result_fail", full, info_id, info_name, nreply, sizeof(nreply));
-            return;
-        }
-        snprintf(idv, sizeof(idv), "%s", info_id);
-        sanitize_extra(idv);
-        argv[n++] = (char *)"am";
-        argv[n++] = (char *)"start";
-        argv[n++] = (char *)"-n";
-        argv[n++] = (char *)MANAGER_PKGMGR;
-        argv[n++] = (char *)"-f";
-        argv[n++] = (char *)"0x10000000";
-        add_es(argv, &n, "focus_id", idv);
-        argv[n++] = NULL;
-        spawn_am(argv);
+        log_msg("usb install %s: android down, rc=%d", info_id, rc);
+        snprintf(reply, cap, "recovery");
     }
 }
 
@@ -561,9 +528,29 @@ static int usb_ident_eq(const usb_ident *a, const usb_ident *b) {
            a->size == b->size && a->mtime == b->mtime;
 }
 
+/* The path of each package zip in root/sub, one per line; sub is "" or ends in a slash. */
+static void print_zips(const char *root, const char *sub) {
+    char dir[MAX_PATH], rel[MAX_PATH], full[MAX_PATH];
+    struct dirent *de;
+    DIR *d;
+    snprintf(dir, sizeof(dir), "%s/%s", root, sub);
+    d = opendir(dir);
+    if (!d) return;
+    while ((de = readdir(d))) {
+        size_t n = strlen(de->d_name);
+        if (de->d_name[0] == '.' || n < 5 || strcasecmp(de->d_name + n - 4, ".zip")) continue;
+        if (snprintf(rel, sizeof(rel), "%s%s", sub, de->d_name) >= (int)sizeof(rel) || !rel_ok(rel)) continue;
+        if (snprintf(full, sizeof(full), "%s/%s", root, rel) >= (int)sizeof(full)) continue;
+        if (is_file(full) && zip_is_package(full)) printf("%s\n", rel);
+    }
+    closedir(d);
+}
+
 /* usb-info: what the Manager needs to know about the stick, key=value.
- * --list prints the descriptor itself, for the Store. */
-int cmd_usb_info(int list) {
+ * --list prints the descriptor itself, for the Store. --zips prints the package zips in the stick's
+ * root and next to the one path= names: where a type=install stick keeps what that one needs. */
+int cmd_usb_info(const char *opt) {
+    int list = opt && !strcmp(opt, "--list"), zips = opt && !strcmp(opt, "--zips");
     char meta[MAX_PATH];
     ini_file ini;
     const char *type, *rel, *root;
@@ -583,13 +570,25 @@ int cmd_usb_info(int list) {
         fflush(stdout);
         return 0;
     }
-    printf("mounted=1\nmeta=%s\nroot=%s\n", meta, root);
+    if (!zips) printf("mounted=1\nmeta=%s\nroot=%s\n", meta, root);
     if (ini_load(&ini, meta) != 0) {
         fflush(stdout);
         return 1;
     }
     type = ini_get(&ini, "nemesis", "type");
     rel = ini_get(&ini, "nemesis", "path");
+    if (zips) {
+        const char *slash = rel && rel_ok(rel) ? strrchr(rel, '/') : NULL;
+        char sub[MAX_PATH];
+        print_zips(root, "");
+        if (slash) {
+            snprintf(sub, sizeof(sub), "%.*s", (int)(slash - rel) + 1, rel);
+            print_zips(root, sub);
+        }
+        ini_free(&ini);
+        fflush(stdout);
+        return 0;
+    }
     printf("type=%s\n", type ? type : "");
     if (rel && rel_ok(rel)) printf("path=%s/%s\n", root, rel);
     ini_free(&ini);

@@ -432,6 +432,16 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
     fflush(stdout);
 }
 
+/* The package is installed now: its installs that failed before are not worth a Retry. The LivePatch
+ * work they left went with this install. */
+static void drop_failed(const char *id) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0 && !strcmp(j.state, "failed") && !strcmp(j.action, "install") && !strcmp(j.id, id))
+            job_remove(seqs[i]);
+}
+
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
     pid_t pid;
@@ -485,6 +495,7 @@ static int run_job(qjob *j) {
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
+        if (!strcmp(j->action, "install")) drop_failed(j->id);
     } else {
         snprintf(j->state, sizeof(j->state), "failed");
         j->rc = rc;

@@ -23,8 +23,16 @@ final class PkgUpdates {
 
     /** The stick's rows, resolved. Empty when it has no packages. */
     static List<StoreList.Entry> usbRows() {
+        return usbRows(false);
+    }
+
+    /** all: for a stick with one package, the other package zips on it too. They are not offered
+     *  by themselves, only used when that package, or one from the Store, needs them. */
+    private static List<StoreList.Entry> usbRows(boolean all) {
         Map<String, String> info = Cli.fields(Cli.run("usb-info"));
         List<StoreList.Entry> rows = StoreActivity.usbRows(info);
+        if (all && !rows.isEmpty() && !"list".equals(info.get("type")))
+            rows.addAll(StoreList.otherZips(Cli.run("usb-info", "--zips"), rows));
         for (int i = 0; i < rows.size(); i++) StoreActivity.resolveUsb(rows.get(i), info.get("root"));
         return rows;
     }
@@ -84,7 +92,7 @@ final class PkgUpdates {
             }
 
             public StoreList.Entry find(String id, String spec) {
-                if (usb == null) usb = usbRows();
+                if (usb == null) usb = usbRows(true);
                 StoreList.Entry best = null;
                 for (int i = 0; i < usb.size(); i++) {
                     StoreList.Entry e = usb.get(i);
@@ -101,6 +109,16 @@ final class PkgUpdates {
                     CrashLog.note("update.log", "dependency " + id + ": " + t);
                     return null;
                 }
+            }
+
+            public String onStick(String id, String spec) {
+                String best = null;
+                for (int i = 0; usb != null && i < usb.size(); i++) {
+                    StoreList.Entry e = usb.get(i);
+                    if (!id.equals(e.id) || UpdateRule.specMatch(spec, e.version)) continue;
+                    if (best == null || UpdateRule.compare(e.version, best) > 0) best = e.version;
+                }
+                return best;
             }
         };
     }

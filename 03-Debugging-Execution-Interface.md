@@ -149,7 +149,7 @@ nemesis compat-batch (<os> <models> <depends>)... | -f <file>   # file: one os<T
 nemesis blacklist [<package-id> <package-version> [name]]
 nemesis update [--force] [--accept-risk] [--no-reboot] <zip>
 nemesis cacerts-install <dir>
-nemesis usb-info [--list]
+nemesis usb-info [--list|--zips]
 nemesis root [uid] [-c command]
 nemesis remount [rw|ro] [--bypass-livepatch]
 nemesis service start|status|stop|list <package-id>/<name>
@@ -168,7 +168,7 @@ Notes:
 - `blacklist` with no arguments prints the package versions this NEMESIS refuses, one `id@spec` per line, in `depends=` syntax. 1.17.1 has `hmgapi@<=1.0.99.9` (HMG-API 1.1.0-rc.9 and older). With an id and a package-version it exits 1 and prints the refusal when that version is listed, else exits 0. The Manager asks before it downloads or queues a package or its dependencies, and shows the refusal in a popup. A USB stick package that is listed opens the same popup instead of the install question.
 - `uninstall` exit codes: 4 other packages depend on it, 5 a hook or `pm uninstall` failed. `--force` carries on past 5, not past 4.
 - `update` exit codes are in [04 — Install and uninstall](04-Install-and-Uninstall.md).
-- `usb-info` prints `mounted=`, `meta=`, `root=`, `type=`, `path=`. `usb-info --list` prints the stick's `NEMESIS.data`.
+- `usb-info` prints `mounted=`, `meta=`, `root=`, `type=`, `path=`. `usb-info --list` prints the stick's `NEMESIS.data`. `usb-info --zips` prints the package zips in the stick's root and in the folder of the zip that `path` names, one relative path per line.
 - `service list` lines: `qname|mode|state|pid`.
 - `nemesis root` with no `-c` is an interactive root shell. `nemesis root -c 'id'` runs one command. Any UID may use this channel.
 - `nemesis remount rw` (or `ro`) remounts `/system` with `mount(2)` while keeping `nosuid`/`nodev`. Toolbox `mount -o remount,rw /system` returns `Operation not permitted` on this unit even as uid 0; do not use it. `nemesis root -c 'mount -o remount,rw /system'` is intercepted and uses the same path. Package hooks get `/data/nemesis/bin/mount` first on `PATH`.

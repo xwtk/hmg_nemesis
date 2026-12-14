@@ -70,6 +70,9 @@ final class Downloads {
     /** steps in install order; the last is what the user asked for, and only it takes risk. */
     static void start(Context c, List<StoreList.Entry> steps, boolean risk) {
         load(c);
+        // Asked for again: the try that failed would stay listed after this one installs.
+        String want = steps.get(steps.size() - 1).id;
+        for (Item old : ITEMS) if (old.last && old.state == FAILED && old.id.equals(want)) drop(c, old.group);
         long g = System.currentTimeMillis();
         List<Item> mine = new ArrayList<Item>();
         for (int k = 0; k < steps.size(); k++) {

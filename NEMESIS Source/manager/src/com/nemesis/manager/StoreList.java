@@ -128,6 +128,23 @@ final class StoreList {
         return out;
     }
 
+    /** The other package zips on a stick with one package: `nemesis usb-info --zips`, less the rows
+     *  already there. */
+    static List<Entry> otherZips(String text, List<Entry> rows) {
+        List<Entry> out = new ArrayList<Entry>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        for (int i = 0; i < rows.size(); i++) seen.add(rows.get(i).path);
+        String[] lines = text == null ? new String[0] : text.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String path = lines[i].trim();
+            if (!path.toLowerCase(java.util.Locale.US).endsWith(".zip") || !relOk(path) || !seen.add(path)) continue;
+            Entry e = new Entry();
+            e.path = path;
+            out.add(e);
+        }
+        return out;
+    }
+
     private static boolean hasWord(String list, String word) {
         if (list == null) return false;
         String[] p = list.split("[,\\s]+");
