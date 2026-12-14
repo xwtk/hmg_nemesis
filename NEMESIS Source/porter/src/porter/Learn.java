@@ -346,9 +346,10 @@ final class Learn {
                     done.add(mk(ca, k));
                     String tk = tfp.get(fa).get(0);
                     mmap.put(mk(ca, k), Smali.name0(tk));
-                    if (unify(tail(v), tail(tall.get(tk))))
+                    if (unify(tail(v), tail(tall.get(tk)))) {
+                        byBody.put(mk(ca, k), tk);
                         gained++;
-                    else {
+                    } else {
                         mmap.remove(mk(ca, k));
                         bad++;
                     }
@@ -459,13 +460,17 @@ final class Learn {
     /** the ref classes runFor() looks at (null: all of them), and the packages it compares whole */
     private Set<String> only;
     private final Set<String> whole = new HashSet<String>();
+    /** members paired by their body alone -> the target member; of those, the ones a caller has to confirm -> its name */
+    private final Map<String, String> byBody = new HashMap<String, String>(), held = new LinkedHashMap<String, String>();
+    private final Set<String> asked = new HashSet<String>();
 
     /**
      * run() for the names in need (Fp.need) alone. It compares their own classes and, while a short name is still open,
      * paired classes that mention it (texts: the ref texts), a few at a time and the shortest first: one use that did not
      * change settles a name. A name no mention settles may share its body with another member of its class, so then those
-     * are looked for too, and last its package is compared whole, as bySimilarity() only pairs within one. False when
-     * names stay open all the same, or most of the app was needed.
+     * are looked for too, and last its package is compared whole, as bySimilarity() only pairs within one. A name is open
+     * again when only its body told it and another member could be meant (doubt()). False when names stay open all the
+     * same, or most of the app was needed.
      */
     boolean runFor(Set<String> need, final Map<String, String> texts) {
         if (only == null)
@@ -475,7 +480,7 @@ final class Learn {
             only.add(owner(x));
         for (int few = 8; ; few *= 2) {
             int gained = round();
-            if (open(need).isEmpty())
+            if (open(need).isEmpty() && !doubt(need))
                 return true;
             if (gained != 0) {
                 few = 4;
@@ -501,6 +506,17 @@ final class Learn {
                 return false;
             if (only.size() > had)
                 continue;
+            if (!held.isEmpty()) { // no caller tells: what the bodies say stands, as in run()
+                Set<String> claimed = claims();
+                for (Map.Entry<String, String> e : held.entrySet())
+                    if (!mmap.containsKey(e.getKey())) {
+                        if (claimed.contains(mk(Names.get(cmap, owner(e.getKey())), byBody.get(e.getKey()))))
+                            return false;
+                        mmap.put(e.getKey(), e.getValue());
+                    }
+                held.clear();
+                continue;
+            }
             int wanted = want.size();
             Set<String> classes = new HashSet<String>();
             for (String x : open(need))
@@ -520,6 +536,45 @@ final class Learn {
             if (only.size() == had && bySimilarity() == 0)
                 return false;
         }
+    }
+
+    /**
+     * Takes back the short names in need that only a body told, where the target class has another free member of that
+     * signature with a body no free ref member has: the one meant may have a new body here, and the one paired the body
+     * it used to have. True when any.
+     */
+    private boolean doubt(Set<String> need) {
+        Map<String, Set<String>> odd = new HashMap<String, Set<String>>();
+        List<String> back = new ArrayList<String>();
+        reverse();
+        rm = claims();
+        for (String x : need) {
+            String n = byBody.containsKey(x) && asked.add(x) ? mmap.get(x) : null, c = owner(x);
+            if (n == null || !obfMem(n))
+                continue;
+            if (!odd.containsKey(c))
+                odd.put(c, odd(A.get(c), T.get(cmap.get(c))));
+            if (odd.get(c).contains(byBody.get(x).substring(n.length())))
+                back.add(x);
+        }
+        for (String x : back)
+            held.put(x, mmap.remove(x));
+        return !back.isEmpty();
+    }
+
+    /** the signatures of tc's free short-named members whose body no free member of ac has */
+    private Set<String> odd(Smali.Cls ac, Smali.Cls tc) {
+        List<List<String>> free = new ArrayList<List<String>>();
+        for (Map.Entry<String, List<String>> e : ac.members().entrySet())
+            if (!mmap.containsKey(mk(ac.name, e.getKey())))
+                free.add(fp(ac, e.getValue(), true));
+        Set<String> out = new HashSet<String>();
+        for (Map.Entry<String, List<String>> e : tc.members().entrySet()) {
+            String n = Smali.name0(e.getKey());
+            if (obfMem(n) && !rm.contains(mk(tc.name, e.getKey())) && !free.remove(fp(tc, e.getValue(), false)))
+                out.add(e.getKey().substring(n.length()));
+        }
+        return out;
     }
 
     private static String owner(String x) {

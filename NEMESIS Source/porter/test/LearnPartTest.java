@@ -88,6 +88,23 @@ public class LearnPartTest {
                 && "d".equals(m.memMap().get("Lx/a;->w()Z")), m.memMap());
         check("... and no Far", !read.toString().contains("Far"), read);
 
+        // Foo.a's body changed here (c), and d has the body it had: only the caller tells that a is c
+        String was = method("a()V", "const/4 v0, 0x5", "return-void"), other = "x/Far2", u = "x/User";
+        A = texts("x/Foo", was, u, method("use()V", "invoke-virtual {p0}, Lx/Foo;->a()V", "return-void"), "x/Far", far, other, far, "x/Far3", far);
+        T = texts("x/Foo", method("c()V", "const/4 v0, 0x6", "return-void") + was.replace("a()V", "d()V"), u,
+                method("use()V", "invoke-virtual {p0}, Lx/Foo;->c()V", "return-void"), "x/Far", far, other, far, "x/Far3", far);
+        m = new Learn(Tree.of(A), Tree.of(T));
+        check("a member another one looks like: its callers decide", m.runFor(set("Lx/Foo;", "Lx/Foo;\0a()V"), A)
+                && "c".equals(m.memMap().get("Lx/Foo;->a()V")), m.memMap());
+        T.put("x/User.smali", T.get("x/User.smali").replace("->c()V", "->d()V"));
+        m = new Learn(Tree.of(A), Tree.of(T));
+        check("... and can say it is the lookalike", m.runFor(set("Lx/Foo;", "Lx/Foo;\0a()V"), A)
+                && "d".equals(m.memMap().get("Lx/Foo;->a()V")), m.memMap());
+        T.put("x/User.smali", T.get("x/User.smali").replace("return-void", "nop"));
+        m = new Learn(Tree.of(A), Tree.of(T));
+        check("... and when none can tell, its body does, as in run()", m.runFor(set("Lx/Foo;", "Lx/Foo;\0a()V"), A)
+                && "d".equals(m.memMap().get("Lx/Foo;->a()V")), m.memMap());
+
         // ---- Tree: the classes of Smali.fromTexts, in its order ----
         Map<String, Smali.Cls> f = Smali.fromTexts(A), l = Tree.of(A);
         check("the same classes in the same order", new ArrayList<String>(f.keySet()).equals(new ArrayList<String>(l.keySet())),
