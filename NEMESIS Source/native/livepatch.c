@@ -8,6 +8,7 @@
 #include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/wait.h>
@@ -2219,6 +2220,7 @@ enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 #define LP_WORKERS 3
 #define WK_MEM_MB 384    /* MemFree + Cached that one more worker needs */
 #define WK_PORTER_MB 280 /* a porter's peak */
+#define WK_NICE 10       /* Android's background priority: what plays or draws meanwhile comes first */
 
 typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
@@ -2326,6 +2328,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         signal(SIGTERM, wk_die);
         prctl(PR_SET_PDEATHSIG, SIGTERM); /* and when the job dies (a shell's Ctrl-C) */
         if (getppid() != job) _exit(1);
+        setpriority(PRIO_PROCESS, 0, WK_NICE); /* its porter, tools and dexopt inherit it */
         snprintf(path, sizeof(path), "%s/err", w->dir);
         if ((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
             dup2(fd, 2);
