@@ -303,7 +303,7 @@ final class Learn {
         int gained = 0;
         for (Map.Entry<String, String> ce : new ArrayList<Map.Entry<String, String>>(copy(cmap).entrySet())) {
             String ca = ce.getKey(), ct = ce.getValue();
-            if (finished.contains(ca))
+            if (finished.contains(ca) || only != null && !only.contains(ca))
                 continue;
             Smali.Cls ac = A.get(ca), tc = T.get(ct);
             Map<List<String>, List<String>> tfp = null;
@@ -390,10 +390,10 @@ final class Learn {
         reverse();
         List<String> ua = new ArrayList<String>(), ut = new ArrayList<String>();
         for (String c : A.keySet())
-            if (!cmap.containsKey(c))
+            if (!cmap.containsKey(c) && (only == null || whole.contains(pkg(c))))
                 ua.add(c);
         for (String c : T.keySet())
-            if (!mappedT.contains(c))
+            if (!mappedT.contains(c) && (only == null || whole.contains(pkg(c))))
                 ut.add(c);
         Map<String, Map<List<String>, Integer>> tp = new HashMap<String, Map<List<String>, Integer>>();
         Map<String, Integer> tsum = new HashMap<String, Integer>();
@@ -454,6 +454,88 @@ final class Learn {
         for (int v : m.values())
             s += v;
         return s;
+    }
+
+    /** the ref classes runFor() looks at (null: all of them), and the packages it compares whole */
+    private Set<String> only;
+    private final Set<String> whole = new HashSet<String>();
+
+    /**
+     * run() for the names in need (Fp.need) alone. It compares their own classes and, while a short name is still open,
+     * paired classes that mention it (texts: the ref texts), a few at a time and the shortest first: one use that did not
+     * change settles a name. A name no mention settles may share its body with another member of its class, so then those
+     * are looked for too, and last its package is compared whole, as bySimilarity() only pairs within one. False when
+     * names stay open all the same, or most of the app was needed.
+     */
+    boolean runFor(Set<String> need, final Map<String, String> texts) {
+        if (only == null)
+            only = new HashSet<String>();
+        Set<String> want = new java.util.LinkedHashSet<String>(need);
+        for (String x : need)
+            only.add(owner(x));
+        for (int few = 8; ; few *= 2) {
+            int gained = round();
+            if (open(need).isEmpty())
+                return true;
+            if (gained != 0) {
+                few = 4;
+                continue;
+            }
+            List<String> open = open(want), by = new ArrayList<String>();
+            int had = only.size();
+            for (Map.Entry<String, String> e : texts.entrySet())
+                for (int i = 0; i < open.size(); i++)
+                    if (e.getValue().contains(open.get(i)) && cmap.containsKey(Tree.name(e.getKey()))
+                            && !only.contains(Tree.name(e.getKey()))) {
+                        by.add(e.getKey());
+                        break;
+                    }
+            java.util.Collections.sort(by, new java.util.Comparator<String>() {
+                public int compare(String a, String b) {
+                    return texts.get(a).length() - texts.get(b).length();
+                }
+            });
+            for (String p : by.subList(0, Math.min(few, by.size())))
+                only.add(Tree.name(p));
+            if (only.size() > A.size() * 3 / 4)
+                return false;
+            if (only.size() > had)
+                continue;
+            int wanted = want.size();
+            Set<String> classes = new HashSet<String>();
+            for (String x : open(need))
+                classes.add(x.indexOf("->") < 0 ? x : x.substring(0, x.indexOf("->")));
+            for (String c : classes)
+                for (String k : A.get(c).members().keySet())
+                    want.add(mk(c, k));
+            if (want.size() > wanted)
+                continue;
+            for (String c : classes)
+                whole.add(pkg(c));
+            for (String c : A.keySet())
+                if (whole.contains(pkg(c))) {
+                    only.add(c);
+                    want.add(c);
+                }
+            if (only.size() == had && bySimilarity() == 0)
+                return false;
+        }
+    }
+
+    private static String owner(String x) {
+        int i = x.indexOf('\0');
+        return i < 0 ? x : x.substring(0, i);
+    }
+
+    /** the short names in need that are not paired yet, as code writes them */
+    private List<String> open(Set<String> need) {
+        List<String> out = new ArrayList<String>();
+        for (String x : need) {
+            int i = x.indexOf('\0');
+            if (i < 0 ? obfCls(x) && !cmap.containsKey(x) : obfMem(Smali.name0(x.substring(i + 1))) && !mmap.containsKey(x))
+                out.add(x.replace("\0", "->"));
+        }
+        return out;
     }
 
     void run() {

@@ -136,6 +136,13 @@ final class Names {
         return d[0] + " " + get(rmem, key(tcls, m.group(1), m.group(2)), m.group(1)) + sig(m.group(2), rcls) + d[2];
     }
 
+    /** target member line (a definition) has a reference member of another name */
+    boolean paired(String tcls, String line) {
+        Matcher m = Smali.NAME.matcher(defSplit(line)[1]);
+        m.matches();
+        return rmem.containsKey(key(tcls, m.group(1), m.group(2)));
+    }
+
     String defToTgt(String rc, String line) {
         if (cls.isEmpty() && mem.isEmpty())
             return line;
