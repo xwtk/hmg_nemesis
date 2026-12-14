@@ -143,6 +143,18 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Logs: no USB drive](10.25-inch-night/44-logs-no-usb-drive.png)
 
+#### Logs: a long one, with a handle to pull it by
+
+![Logs: a long one, with a handle to pull it by](10.25-inch-night/50-logs-a-long-one.png)
+
+#### Logs: pulling the handle
+
+![Logs: pulling the handle](10.25-inch-night/51-logs-pulling-the-handle.png)
+
+#### Logs: empty
+
+![Logs: empty](10.25-inch-night/52-logs-empty.png)
+
 #### Settings: top
 
 ![Settings: top](10.25-inch-night/20-settings-top.png)
@@ -249,6 +261,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Logs](10.25-inch-day/08-logs.png)
 
+#### Logs: a long one
+
+![Logs: a long one](10.25-inch-day/17-logs-a-long-one.png)
+
 #### Settings: top
 
 ![Settings: top](10.25-inch-day/09-settings-top.png)
@@ -338,6 +354,10 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Logs: copied to USB
 
 ![Logs: copied to USB](8-inch/23-logs-copied.png)
+
+#### Logs: a long one
+
+![Logs: a long one](8-inch/27-logs-a-long-one.png)
 
 #### Settings: top
 
