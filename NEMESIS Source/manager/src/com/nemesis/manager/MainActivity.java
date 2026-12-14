@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         if (fallback) return;
+        refreshWifiTile();
         reloadPackages();
         reloadApps();
         handler.removeCallbacks(statusPoll);
@@ -492,9 +493,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The module's feature file (not on units without one) or its network interface. */
+    /** On resume: show the WiFi tile if Wi-Fi turned up since launch (wlan0 came up). Never hides it:
+     *  wlan0 goes away when Wi-Fi is turned off, and the tile is how the user turns it back on. */
+    private void refreshWifiTile() {
+        if (builtin == LABELS.length || !hasWifi()) return;
+        builtin = LABELS.length;
+        if (findViewById(R.id.pager) != null) bindIcons();
+    }
+
+    /** Show WiFi when Android declares any Wi-Fi feature (including stock HMG hotspot/module
+     *  features on units that omit android.hardware.wifi.xml) or wlan0 is already up. */
     private boolean hasWifi() {
-        return getPackageManager().hasSystemFeature("android.hardware.wifi")
+        android.content.pm.PackageManager pm = getPackageManager();
+        return pm.hasSystemFeature("android.hardware.wifi")
+                || pm.hasSystemFeature("com.hkmc.software.wifi.module")
+                || pm.hasSystemFeature("com.hkmc.software.wifihotspot")
                 || new java.io.File("/sys/class/net/wlan0").exists();
     }
 
