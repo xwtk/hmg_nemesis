@@ -493,12 +493,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Re-check Wi-Fi availability on resume so the tile appears without recreating the Activity
-     *  if wlan0 comes up after launch. */
+    /** On resume: show the WiFi tile if Wi-Fi turned up since launch (wlan0 came up). Never hides it:
+     *  wlan0 goes away when Wi-Fi is turned off, and the tile is how the user turns it back on. */
     private void refreshWifiTile() {
-        int next = hasWifi() ? LABELS.length : LABELS.length - 1;
-        if (next == builtin) return;
-        builtin = next;
+        if (builtin == LABELS.length || !hasWifi()) return;
+        builtin = LABELS.length;
         if (findViewById(R.id.pager) != null) bindIcons();
     }
 
