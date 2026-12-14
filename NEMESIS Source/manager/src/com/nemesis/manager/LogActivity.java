@@ -16,13 +16,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** One log at a time, at its end: NEMESIS's, logcat, or a package service's ("open" names it). */
+/** One log at a time: NEMESIS's, logcat, or a package service's ("open" names it). It opens at its end and follows what
+ *  is added there; scrolled away from the end it stays where it is. */
 public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
     private static final File DIR = new File("/data/nemesis/logs");
-    /** nemesis starts a log over once it is longer than this. */
-    private static final int CAP = 2 * 1024 * 1024;
     /** Rows, some ten screens of them: a longer log has the handle. */
     private static final int MANY = 150;
     /** NEMESIS, LOGCAT, or "<pkg>/<svc>" of a per-service log. */
@@ -30,6 +29,17 @@ public class LogActivity extends Page {
     /** The source whose text is on screen, or null, and that text. */
     private String shown;
     private LogLines lines;
+    /** Reads current while the page is in front, or null. */
+    private LogFeed feed;
+    /** lines are from feed, not from one before it. */
+    private boolean live;
+    /** Until the feed has something to show. */
+    private final Runnable first = new Runnable() {
+        public void run() {
+            if (feed.ready()) show();
+            else handler.postDelayed(this, 50);
+        }
+    };
     /** Where the page stood before it was made again, or null. */
     private Bundle place;
     private ListView log;
@@ -122,6 +132,12 @@ public class LogActivity extends Page {
         if (log != null) load();
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stop();
+    }
+
     private void name() {
         ((Btn) findViewById(R.id.btn_source)).setText(Glyph.after(this, label(current, services()), Glyph.DOWN, 22));
     }
@@ -188,6 +204,7 @@ public class LogActivity extends Page {
     void poll() {
         super.poll();
         showCopy();
+        follow();
     }
 
     /** On the button, or over the page where that is in a menu; a fault always there. */
@@ -226,32 +243,57 @@ public class LogActivity extends Page {
 
     private void load() {
         name();
-        final String src = current;
-        final int g = ++gen;
+        stop();
         // The same log again stays up until its new text is there.
-        if (!src.equals(shown)) {
+        if (!current.equals(shown)) {
             shown = null;
             say(null);
             handle.show(false);
             log.setAdapter(null);
         }
-        background(new Runnable() {
-            public void run() {
-                final LogLines next = new LogLines(LogActivity.this, read(src));
-                post(g, new Runnable() {
-                    public void run() {
-                        if (shown != null) place = lines.place(log);
-                        shown = src;
-                        lines = next;
-                        say(getText(R.string.log_is_empty));
-                        handle.show(next.getCount() > MANY);
-                        log.setAdapter(next);
-                        next.go(log, place);
-                        place = null;
-                    }
-                });
-            }
-        });
+        feed = feed(current);
+        background(feed);
+        handler.post(first);
+    }
+
+    private void stop() {
+        handler.removeCallbacks(first);
+        if (feed != null) feed.close();
+        feed = null;
+        live = false;
+    }
+
+    private void show() {
+        if (shown != null) place = lines.place(log);
+        shown = current;
+        lines = new LogLines(this);
+        feed.into(lines, true);
+        say(getText(R.string.log_is_empty));
+        handle.show(lines.getCount() > MANY);
+        log.setAdapter(lines);
+        lines.go(log, place);
+        place = null;
+        live = true;
+    }
+
+    /** What the log got since the last time. At its end the page goes along with it, and lets go of the oldest rows. */
+    private void follow() {
+        if (shown == null || feed != null && !live || !handle.still()) return;
+        // Its place is not known yet. An empty list is not on screen and has none.
+        if (log.isLayoutRequested() && lines.getCount() > 0) return;
+        boolean end = lines.atEnd(log);
+        if (feed == null) {
+            if (end) load();
+            return;
+        }
+        // Nobody reads that far: from here on the log is read again once the page is back at the end.
+        if (!end && lines.size() > 2 * LogFeed.CAP) {
+            stop();
+            return;
+        }
+        if (!feed.into(lines, end)) return;
+        handle.show(lines.getCount() > MANY);
+        if (end) log.setSelection(lines.getCount() - 1);
     }
 
     /** In place of the lines, as long as there are none. */
@@ -259,14 +301,12 @@ public class LogActivity extends Page {
         ((Wait) findViewById(R.id.log_wait)).say(text);
     }
 
-    /** All of a file. What this app may not read, nemesis gives the end of. */
-    private static String read(String src) {
-        if (LOGCAT.equals(src)) return Cli.run("log", "logcat", "-d", "-v", "time", "-t", "1500");
-        boolean own = NEMESIS.equals(src);
-        String s = Queue.read(own ? new File("/data/nemesis/nemesis.log") : file(src), CAP);
-        if (s.length() == 0) s = own ? Cli.run("log", "dump") : Cli.run("log", "service", src);
-        if (own && s.trim().length() == 0) s = Queue.read(new File("/data/local/tmp/nemesis/nemesis.log"), CAP);
-        return s;
+    /** A file that this app may not read comes from nemesis, its end only and as it is now. */
+    private static LogFeed feed(String src) {
+        if (LOGCAT.equals(src)) return new LogFeed(null);
+        if (!NEMESIS.equals(src)) return new LogFeed(file(src), "log", "service", src);
+        File own = new File("/data/nemesis/nemesis.log"), early = new File("/data/local/tmp/nemesis/nemesis.log");
+        return new LogFeed(own.length() == 0 && early.length() > 0 && early.canRead() ? early : own, "log", "dump");
     }
 
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */

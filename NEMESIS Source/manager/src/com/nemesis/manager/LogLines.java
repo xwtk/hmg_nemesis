@@ -9,72 +9,77 @@ import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** A log as a list, a row for each of its lines: only those on screen are laid out, however long it is. */
 final class LogLines extends BaseAdapter {
-    /** A longer line goes on in the next row: a row is laid out in one go. */
-    private static final int LONG = 2000;
-    /** As much of the text as finds a place in it again. */
-    private static final int MARK = 200;
+    /** As many rows as find a place in the log again. */
+    private static final int MARK = 3;
     private final LayoutInflater inf;
-    private final String text;
-    /** Where the rows start in text; the first n count. */
-    private int[] at = new int[256];
-    private int n;
+    private final ArrayList<String> rows = new ArrayList<String>();
+    private int chars;
 
-    /** Goes through all of text, so not on the main thread. */
-    LogLines(Context c, String text) {
+    LogLines(Context c) {
         inf = LayoutInflater.from(c);
-        this.text = text;
-        int len = text.trim().length() == 0 ? 0 : text.length(), end = -1;
-        for (int from = 0; from < len; from = end - from > LONG ? from + LONG : end + 1) {
-            if (end < from) end = text.indexOf('\n', from);
-            if (end < 0) end = len;
-            if (n == at.length) at = Arrays.copyOf(at, n * 2);
-            at[n++] = from;
-        }
+    }
+
+    /** more goes in the place of the last `again` rows; the oldest rows go when more than most characters are left. */
+    void add(List<String> more, int again, int most) {
+        for (; again > 0 && !rows.isEmpty(); again--) chars -= rows.remove(rows.size() - 1).length();
+        for (String s : more) chars += s.length();
+        rows.addAll(more);
+        chars = LogFeed.trim(rows, chars, most);
+        notifyDataSetChanged();
+    }
+
+    /** In characters. */
+    int size() {
+        return chars;
+    }
+
+    boolean atEnd(ListView l) {
+        return l.getChildCount() == 0 || l.getLastVisiblePosition() >= rows.size() - 1;
     }
 
     /** Where l is scrolled to, for go; null at its end. */
     Bundle place(ListView l) {
-        if (l.getChildCount() == 0 || l.getLastVisiblePosition() >= n - 1) return null;
-        int from = at[l.getFirstVisiblePosition()];
+        if (atEnd(l)) return null;
+        int row = l.getFirstVisiblePosition();
         Bundle b = new Bundle();
-        b.putInt("from", from);
-        b.putString("text", text.substring(from, Math.min(from + MARK, text.length())));
+        b.putInt("row", row);
+        b.putStringArray("text", rows.subList(row, Math.min(row + MARK, rows.size())).toArray(new String[0]));
         b.putInt("top", l.getChildAt(0).getTop());
         return b;
     }
 
     /** To that place again, or to the end when the log does not have it any more. */
     void go(ListView l, Bundle place) {
-        int from = -1;
-        if (place != null) {
-            String s = place.getString("text");
-            from = place.getInt("from");
-            // A file only grows; logcat also loses its first lines.
-            if (!text.startsWith(s, from)) from = text.indexOf(s);
-        }
-        if (from < 0) {
-            l.setSelection(n - 1);
-            return;
-        }
-        int i = Arrays.binarySearch(at, 0, n, from);
+        int i = place == null ? -1 : find(Arrays.asList(place.getStringArray("text")), place.getInt("row"));
         // A list that has not been on screen yet has no padding to add.
-        l.setSelectionFromTop(i < 0 ? -i - 2 : i, place.getInt("top") - l.getListPaddingTop());
+        if (i < 0) l.setSelection(rows.size() - 1);
+        else l.setSelectionFromTop(i, place.getInt("top") - l.getListPaddingTop());
+    }
+
+    /** The row nearest to `near` where text starts, or -1: a log also loses its oldest rows. */
+    private int find(List<String> text, int near) {
+        int last = rows.size() - text.size();
+        for (int d = 0; near - d >= 0 || near + d <= last; d++) {
+            if (near - d >= 0 && near - d <= last && rows.subList(near - d, near - d + text.size()).equals(text)) return near - d;
+            if (near + d <= last && rows.subList(near + d, near + d + text.size()).equals(text)) return near + d;
+        }
+        return -1;
     }
 
     @Override
     public int getCount() {
-        return n;
+        return rows.size();
     }
 
     @Override
     public String getItem(int i) {
-        int from = at[i], to = i + 1 < n ? at[i + 1] : text.length();
-        while (to > from && (text.charAt(to - 1) == '\n' || text.charAt(to - 1) == '\r')) to--;
-        return text.substring(from, to);
+        return rows.get(i);
     }
 
     @Override
@@ -85,7 +90,7 @@ final class LogLines extends BaseAdapter {
     @Override
     public View getView(int i, View v, ViewGroup parent) {
         if (v == null) v = inf.inflate(R.layout.log_line, parent, false);
-        ((TextView) v).setText(getItem(i));
+        ((TextView) v).setText(rows.get(i));
         return v;
     }
 }
