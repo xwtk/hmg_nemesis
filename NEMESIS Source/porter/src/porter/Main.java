@@ -166,7 +166,7 @@ public final class Main {
         }
     }
 
-    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem) {
+    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem, Set<String> used) {
         String t;
         try {
             t = Py.readText(f);
@@ -174,12 +174,15 @@ public final class Main {
             return false; // none, or the other port's cache trim took it: relearn
         }
         Map<String, String> c = new LinkedHashMap<String, String>(), m = new LinkedHashMap<String, String>();
+        Set<String> u = new java.util.LinkedHashSet<String>();
         for (String l : t.split("\n")) {
             String[] x = l.split("\t", 3);
             if (x.length == 3 && x[0].equals("C"))
                 c.put(x[1], x[2]);
             else if (x.length == 3 && x[0].equals("M"))
                 m.put(x[1], x[2]);
+            else if (x.length > 1 && x[0].equals("O"))
+                u.add(x.length == 2 ? x[1] : x[1] + "\0" + x[2]);
             else if (!l.equals("END"))
                 return false; // truncated or foreign: relearn
         }
@@ -187,15 +190,18 @@ public final class Main {
             return false;
         cls.putAll(c);
         mem.putAll(m);
+        used.addAll(u);
         return true;
     }
 
-    static void saveNames(File f, Map<String, String> cls, Map<String, String> mem) throws IOException {
+    static void saveNames(File f, Map<String, String> cls, Map<String, String> mem, Set<String> used) throws IOException {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : cls.entrySet())
             b.append("C\t").append(e.getKey()).append('\t').append(e.getValue()).append('\n');
         for (Map.Entry<String, String> e : mem.entrySet())
             b.append("M\t").append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        for (String x : used)
+            b.append("O\t").append(x.replace('\0', '\t')).append('\n');
         b.append("END\n");
         f.getParentFile().mkdirs();
         File tmp = new File(f.getPath() + ".tmp");
@@ -315,7 +321,7 @@ public final class Main {
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
         // every ref class byte-identical in the target: Learn's answer is the identity (13 builds x 6 apps agree)
         boolean identity = same.size() == A.size();
-        if (!identity && (cache == null || !loadNames(cache, cls, mem))) {
+        if (!identity && (cache == null || !loadNames(cache, cls, mem, new HashSet<String>()))) {
             Learn m = new Learn(A, fp ? Fp.learnTree(tgt) : Smali.fromTexts(tgt));
             if (System.getenv("PORTER_SEED") != null) // shortcut: not exact (neev_can_v14 PhoneProjection differs), off until proven
                 m.seed(same);
@@ -324,7 +330,7 @@ public final class Main {
             mem = m.memMap();
             m = null;
             if (cache != null)
-                saveNames(cache, cls, mem);
+                saveNames(cache, cls, mem, java.util.Collections.<String>emptySet());
         }
         long tl = System.currentTimeMillis();
         ui(app, "porting", 43);
@@ -552,13 +558,16 @@ public final class Main {
         Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
         File cache = cacheFile(app, part, pTexts, overrides, Dex.lastMd5, readHints(new File(pk, "overrides/" + app), hc, hm));
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
+        Set<String> used = new java.util.LinkedHashSet<String>(); // what need gets from the overrides a port takes
         String how;
         Learn m = null;
         if (same) { // every ref class that is read is byte-identical in the stock target: the names are the identity
             how = "identical";
             phase("same build", 50, 50);
-        } else if (cache != null && loadNames(cache, cls, mem)) {
+        } else if (cache != null && loadNames(cache, cls, mem, used)) {
             how = "names hit";
+            if (part)
+                need.addAll(used);
             proto("H names " + cache.getName());
             phase("names cached", 50, 50);
         } else {
@@ -586,7 +595,7 @@ public final class Main {
             nm = new Names(c2, m2, res);
             phase("porting", 65, 70);
             r = fp ? Fp.port(A, delta, Tree.of(tgt), overrides, nm) : Port.port(A, P, Tree.of(tgt), overrides, nm);
-            if (part && !how.equals("names hit") && overrideNames(A, r, need)) { // an override's own names are needed too
+            if (part && overrideNames(A, r, need, used)) { // the saved names may be from a port that took others
                 if (m == null) {
                     how = "learned";
                     m = new Learn(A, Fp.learnTree(S));
@@ -654,7 +663,7 @@ public final class Main {
         if (m != null && cache != null) {
             String nw = System.getenv("PORTER_NEW");
             File f = nw != null ? new File(nw, cache.getName()) : cache;
-            saveNames(f, cls, mem);
+            saveNames(f, cls, mem, used);
             if (nw != null)
                 proto("C names " + f.getPath());
         }
@@ -686,12 +695,14 @@ public final class Main {
         return null;
     }
 
-    /** adds the names in the overrides a port used to need; true when any of them are new */
-    private static boolean overrideNames(Map<String, Smali.Cls> A, Port.Result r, Set<String> need) {
-        int n = need.size();
+    /** adds the names in the overrides a port took, if not in need yet, to need and used; true when there were any */
+    private static boolean overrideNames(Map<String, Smali.Cls> A, Port.Result r, Set<String> need, Set<String> used) {
+        Set<String> x = new java.util.LinkedHashSet<String>();
         for (String ov : r.overridden.values())
-            Fp.names(A, java.util.Arrays.asList(ov.split("\n")), need);
-        return need.size() > n;
+            Fp.names(A, java.util.Arrays.asList(ov.split("\n")), x);
+        x.removeAll(need);
+        used.addAll(x);
+        return need.addAll(x);
     }
 
     /** the packages below, as a message names them: the nearest one alone, else all, nearest first */

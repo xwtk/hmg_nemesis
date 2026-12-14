@@ -1,5 +1,6 @@
 package porter;
 
+import java.io.File;
 import java.util.*;
 
 /**
@@ -45,7 +46,7 @@ public class LearnPartTest {
         return new LinkedHashSet<String>(Arrays.asList(x));
     }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws java.io.IOException {
         // Foo calls a.c on the stock build and b.d on this one; only User tells which of Foo's two fields is a; Far is never needed
         String far = method("far()V", "const/4 v0, 0x7", "return-void");
         String[] ref = {"x/a", method("c()V", "const/4 v0, 0x5", "return-void"),
@@ -104,6 +105,15 @@ public class LearnPartTest {
         m = new Learn(Tree.of(A), Tree.of(T));
         check("... and when none can tell, its body does, as in run()", m.runFor(set("Lx/Foo;", "Lx/Foo;\0a()V"), A)
                 && "d".equals(m.memMap().get("Lx/Foo;->a()V")), m.memMap());
+
+        // ---- the names file keeps which names came from overrides ----
+        File nf = File.createTempFile("names", null);
+        Set<String> used = set("Lx/a;", "Lx/a;\0c()V"), back = new LinkedHashSet<String>();
+        Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
+        Main.saveNames(nf, all.clsMap(), all.memMap(), used);
+        check("names saved and read back", Main.loadNames(nf, cls, mem, back) && cls.equals(all.clsMap()) && mem.equals(all.memMap())
+                && back.equals(used), cls + " " + mem + " " + back);
+        nf.delete();
 
         // ---- Tree: the classes of Smali.fromTexts, in its order ----
         Map<String, Smali.Cls> f = Smali.fromTexts(A), l = Tree.of(A);
