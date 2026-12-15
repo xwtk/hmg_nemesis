@@ -236,7 +236,7 @@ From 1.17.3:
 
 `dexopt` succeeds even when Android's verifier turns a class down. The app then installs and starts, and fails when it first uses that class. LivePatch therefore reads the verifier's result from the finished odex and stops the job with `Android's verifier rejects <class>` when it turned down a class the package adds, or one it accepts in the stock app. Every such class is listed in `livepatch-<id>.log`. Nothing is mounted, and what was installed before stays.
 
-- Classes that use a shared library (`<uses-library>` in the app's manifest) are judged with that library loaded, as they will be in the app. If a library cannot be loaded for that, what is still turned down is only written to the log.
+- Classes that use a shared library (`<uses-library>` in the app's manifest) are judged with all of those libraries loaded together, as they will be in the app. If a library cannot be loaded for that, what is still turned down is only written to the log.
 - Calling a method, or reading a field, that the firmware does not have is enough for the verifier, even behind a `try`/`catch`. Use reflection for something only some builds have.
 - An uninstall that rebuilds the rest of a chain only logs what it finds, so the other packages stay as they were.
 - Files an `exec` tool writes are not checked.

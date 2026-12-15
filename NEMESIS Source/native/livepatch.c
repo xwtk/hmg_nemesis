@@ -1718,55 +1718,57 @@ static int app_libs(const char *target, char (*jar)[MAX_PATH], int cap) {
     return n;
 }
 
-/* dexopt with libs (":<jar>" each) after the boot class path, and data as Android's /data. */
-static int dexopt_with(const char *libs, const char *data, const char *in, const char *odex, const char *logf) {
+/* dexopt with libs (":<jar>" each) after the boot class path, and data as Android's /data. how: dexopt's flags. */
+static int dexopt_with(const char *libs, const char *data, const char *in, const char *odex, const char *how,
+                       const char *logf) {
     char cmd[16 * MAX_PATH];
     unlink(odex);
-    if (snprintf(cmd, sizeof(cmd),
-                 "ANDROID_DATA='%s' BOOTCLASSPATH='%s%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
-                 data, boot_cp(), libs, in, odex, logf) >= (int)sizeof(cmd))
+    if (snprintf(cmd, sizeof(cmd), "ANDROID_DATA='%s' BOOTCLASSPATH='%s%s' /system/bin/dexopt --preopt '%s' '%s' '%s' >> '%s' 2>&1",
+                 data, boot_cp(), libs, in, odex, how, logf) >= (int)sizeof(cmd))
         return -1;
     return run_cmd(cmd);
 }
 
-/* Has the verifier judge the classes in list again, with the shared libraries the app declares, and takes out those it
- * accepts: dexopt does not load these libraries, so a class that uses one is turned down although it works in the app.
- * The odex made here is thrown away, as the app's must name the boot class path alone. A library whose odex is beside
- * its jar loads only right after the boot class path it was made with, so those take turns. -1 when a library did not
- * load: what is left then proves nothing. */
+/* Has the verifier judge the classes in list again, with every shared library the app declares loaded together, and
+ * takes out those it accepts: dexopt does not load these libraries, so a class that uses one is turned down although
+ * it works in the app. The odex made here is thrown away, as the app's must name the boot class path alone. A library
+ * whose odex is beside its jar loads only right after the boot class path it was made with, so its dex is copied
+ * into a jar of ours as it is and loaded from there, after the ones before it. -1 when a library did not load: what
+ * is left then proves nothing. */
 static int dex_retry(const char *app, char (*jar)[MAX_PATH], int n, const char *zip, const char *logf, char *list) {
-    char data[MAX_PATH], odex[MAX_PATH], p[2 * MAX_PATH], libs[8 * MAX_PATH], *c;
-    int i, k, turn, turns = 0, r = 0, own[LIBS_MAX];
+    char data[MAX_PATH], odex[MAX_PATH], dir[MAX_PATH], p[2 * MAX_PATH], lib[MAX_PATH], libs[8 * MAX_PATH] = "", *c;
+    const char *how;
+    int i, r = 0;
     size_t l;
-    for (i = 0; i < n; i++) {
-        snprintf(p, sizeof(p), "%.*sodex", (int)strlen(jar[i]) - 3, jar[i]);
-        turns += own[i] = is_file(p);
-    }
+    if (n <= 0 || !list[0]) return 0;
     snprintf(data, sizeof(data), "%s/lib", wtmp); /* not Android's: a library's odex it finds stale there is emptied */
     snprintf(odex, sizeof(odex), "%s/%s.lib.odex", wtmp, app);
-    for (turn = 0; n > 0 && list[0] && turn < (turns ? turns : 1); turn++) {
-        int bad = 0;
-        snprintf(p, sizeof(p), "%s/dalvik-cache", data);
-        mkdir_p(p, 0700);
-        for (i = k = 0, libs[0] = 0; i < n; i++)
-            if (own[i] && k++ == turn) snprintf(libs, sizeof(libs), ":%s", jar[i]);
-        for (i = 0; i < n; i++) {
-            if (own[i]) continue;
-            l = snprintf(p, sizeof(p), "%s/dalvik-cache/", data);
-            snprintf(p + l, sizeof(p) - l, "%s@classes.dex", jar[i] + 1);
-            for (c = p + l; *c; c++)
-                if (*c == '/') *c = '@';
-            dexopt_with(libs, data, jar[i], p, logf);
-            l = strlen(libs);
-            snprintf(libs + l, sizeof(libs) - l, ":%s", jar[i]);
+    rm_rf(data);
+    for (i = 0; i < n && r == 0; i++) {
+        snprintf(p, sizeof(p), "%.*sodex", (int)strlen(jar[i]) - 3, jar[i]);
+        how = "v=a o=v m=y u=n";
+        snprintf(lib, sizeof(lib), "%s", jar[i]);
+        if (is_file(p)) { /* not optimized again: dexopt only takes it in */
+            snprintf(lib, sizeof(lib), "%s/%d/%s", data, i, base_of(jar[i]));
+            how = "v=n o=n m=y u=n";
+            parent_of(lib, dir, sizeof(dir));
+            if (mkdir_p(dir, 0700) != 0 || dex_to_zip(p, lib) != 0) r = -1;
         }
-        if (dexopt_with(libs, data, zip, odex, logf) != 0) bad = 1;
-        for (i = k = 0; i < n && !bad; i++)
-            if (!own[i] || k++ == turn) bad = !verify_loaded(odex, jar[i]);
-        if (bad || verify_filter(odex, list, VERIFY_BAD | VERIFY_NONE) != 0) r = -1;
-        unlink(odex);
-        rm_rf(data);
+        l = snprintf(p, sizeof(p), "%s/dalvik-cache/", data);
+        snprintf(p + l, sizeof(p) - l, "%s@classes.dex", lib + 1);
+        for (c = p + l; *c; c++)
+            if (*c == '/') *c = '@';
+        parent_of(p, dir, sizeof(dir));
+        if (r == 0 && mkdir_p(dir, 0700) == 0) dexopt_with(libs, data, lib, p, how, logf);
+        l = strlen(libs);
+        snprintf(libs + l, sizeof(libs) - l, ":%s", lib);
     }
+    if (r != 0 || dexopt_with(libs, data, zip, odex, "v=a o=v m=y u=n", logf) != 0) r = -1;
+    for (i = 0; i < n && r == 0; i++)
+        if (!verify_loaded(odex, jar[i])) r = -1;
+    if (r == 0 && verify_filter(odex, list, VERIFY_BAD | VERIFY_NONE) != 0) r = -1;
+    unlink(odex);
+    rm_rf(data);
     return r;
 }
 
