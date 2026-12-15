@@ -44,10 +44,18 @@ def bootstrap_script(elf_skip: int, elf_len: int, apk_skip: int, apk_len: int,
     porter = ""
     if por_len:
         porter = f"""mkdir -p /data/nemesis/livepatch/engine
-extract_blob /data/nemesis/livepatch/engine/porter.jar {por_skip} {por_len}
+if ! extract_blob /data/nemesis/livepatch/engine/porter.jar {por_skip} {por_len}; then
+    fail "the LivePatch engine could not be staged"
+fi
+if ! has_size /data/nemesis/livepatch/engine/porter.jar.new "{por_len}"; then
+    rm -f /data/nemesis/livepatch/engine/porter.jar.new
+    fail "the LivePatch engine copied short"
+fi
+mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar
 chmod 644 /data/nemesis/livepatch/engine/porter.jar
 echo {por_out} > /data/nemesis/livepatch/engine/porter.out
 """
+    recovery_size = len(recovery.encode("utf-8"))
     return f"""#!/system/bin/sh
 # execl'd from /storage/upgrade/troubleShooter during OTA MAP_PREPARE (before ota_info check).
 export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin
@@ -59,16 +67,58 @@ ELF_LEN={elf_len}
 APK_SKIP={apk_skip}
 APK_LEN={apk_len}
 
+# toolbox has no stat, so read the size out of ls -l. The size is its own field,
+# which is what makes this work whatever the date format. A file that is empty,
+# short, or doubled is rejected here — and an empty file still "runs", as an
+# empty shell script exiting 0, so a run test cannot reject it alone.
+has_size() {{
+    for _w in $(ls -l "$1" 2>/dev/null); do
+        if [ "$_w" = "$2" ]; then
+            return 0
+        fi
+    done
+    return 1
+}}
+
+# Stages the slice at "$_dest.new" and verifies it. The caller renames it into
+# place once it is satisfied, so a destination is never removed before its
+# replacement exists. Returns non-zero if the copy was short.
 extract_blob() {{
     _dest="$1"
     _skip="$2"
     _len="$3"
     _tmp="/data/nemesis/.extract.$$"
+    _new="$_dest.new"
     # Slice the concatenated payload; never dd onto a live /system path.
     dd if="$SELF" of="$_tmp" bs=1 skip="$_skip" count="$_len" 2>/dev/null
-    rm -f "$_dest"
-    cp -f "$_tmp" "$_dest"
+    # dd exits 0 on a short read, so compare against the length we asked for.
+    if ! has_size "$_tmp" "$_len"; then
+        rm -f "$_tmp" "$_new"
+        return 1
+    fi
+    if ! cp -f "$_tmp" "$_new" 2>/dev/null; then
+        rm -f "$_tmp" "$_new"
+        return 1
+    fi
     rm -f "$_tmp"
+    return 0
+}}
+
+# Announce the failure, leave /system as it was, and clean up this insertion.
+# Same shape as the compat refusal below: no reboot, so the unit stays usable.
+fail() {{
+    am broadcast -a {TOAST_ACTION} \\
+      -e {TOAST_MSG_EXTRA} "NEMESIS: $1" \\
+      --ez {TOAST_POPUP_EXTRA} true 2>&1 || true
+    sync
+    cat > /data/nemesis/ota-finish.sh << 'END'
+#!/system/bin/sh
+sleep 5
+rm -rf /storage/upgrade/*
+sync
+END
+    chmod 755 /data/nemesis/ota-finish.sh
+    exec /data/nemesis/ota-finish.sh
 }}
 
 mkdir -p /data/nemesis /data/nemesis/apps /data/local/tmp/nemesis
@@ -100,7 +150,13 @@ am broadcast -a {TOAST_ACTION} \\
   -e {TOAST_MSG_EXTRA} "Installing..." \\
   --ez {TOAST_POPUP_EXTRA} true 2>&1 || true
 
-mount -o remount,rw /system 2>&1 || mount -o rw,remount / 2>&1
+# /system must accept a write, or every write below fails silently and the unit
+# is told the installation succeeded.
+mount -o remount,rw /system 2>/dev/null || mount -o rw,remount / 2>/dev/null
+if ! touch /system/.nemesis-probe 2>/dev/null; then
+    fail "/system is read-only, nothing was changed"
+fi
+rm -f /system/.nemesis-probe
 
 kill_pidfile() {{
     _pf="$1"
@@ -114,32 +170,75 @@ kill_pidfile() {{
     grep -q nemesis "/proc/$_p/cmdline" 2>/dev/null || return 0
     kill -KILL "$_p" 2>/dev/null || true
 }}
-kill_pidfile /data/nemesis/watchdog.pid
-kill_pidfile /data/nemesis/svcmgr.pid
-kill_pidfile /data/nemesis/pids/usb-handler+usb-handler
-kill_pidfile /data/local/tmp/nemesis/watchdog.pid
-kill_pidfile /data/local/tmp/nemesis/svcmgr.pid
-kill_pidfile /data/local/tmp/nemesis/pids/usb-handler+usb-handler
 
-extract_blob /system/xbin/nemesis "$ELF_SKIP" "$ELF_LEN"
-chown root:root /system/xbin/nemesis 2>/dev/null || true
-chmod 4755 /system/xbin/nemesis
+{porter}if ! extract_blob /system/xbin/nemesis "$ELF_SKIP" "$ELF_LEN"; then
+    fail "the new binary could not be staged"
+fi
+chown root:root /system/xbin/nemesis.new 2>/dev/null || true
+chmod 4755 /system/xbin/nemesis.new
+if ! has_size /system/xbin/nemesis.new "$ELF_LEN"; then
+    rm -f /system/xbin/nemesis.new
+    fail "the new binary copied short"
+fi
+# Prove it runs before it replaces the working one. Mirrors staged_binary_runs()
+# in native/update.c; that code turns exec's EACCES into 125 itself, but a shell
+# reports it as 126, so any non-zero status here is simply a failure.
+/system/xbin/nemesis.new version >/dev/null 2>&1
+if [ "$?" -ne 0 ]; then
+    rm -f /system/xbin/nemesis.new
+    fail "the new binary will not run on this unit"
+fi
+if ! mv /system/xbin/nemesis.new /system/xbin/nemesis; then
+    rm -f /system/xbin/nemesis.new
+    fail "could not put the new binary in place"
+fi
 
-extract_blob /system/app/NEMESIS.apk "$APK_SKIP" "$APK_LEN"
-chmod 644 /system/app/NEMESIS.apk
-{porter}rm -f /data/dalvik-cache/system@app@NEMESIS.apk@classes.dex \\
+if ! extract_blob /system/app/NEMESIS.apk "$APK_SKIP" "$APK_LEN"; then
+    fail "the Manager APK could not be staged"
+fi
+chmod 644 /system/app/NEMESIS.apk.new
+if ! has_size /system/app/NEMESIS.apk.new "$APK_LEN"; then
+    rm -f /system/app/NEMESIS.apk.new
+    fail "the Manager APK copied short"
+fi
+if ! mv /system/app/NEMESIS.apk.new /system/app/NEMESIS.apk; then
+    rm -f /system/app/NEMESIS.apk.new
+    fail "could not put the Manager in place"
+fi
+rm -f /data/dalvik-cache/system@app@NEMESIS.apk@classes.dex \\
       /cache/dalvik-cache/system@app@NEMESIS.apk@classes.dex \\
       /data/dalvik-cache/arm/system@app@NEMESIS.apk@classes.dex
 
-cat > /system/etc/install-recovery.sh << 'RECOVERY_EOF'
+cat > /system/etc/install-recovery.sh.new << 'RECOVERY_EOF'
 {recovery}RECOVERY_EOF
-chmod 755 /system/etc/install-recovery.sh
+chmod 755 /system/etc/install-recovery.sh.new
+if ! has_size /system/etc/install-recovery.sh.new "{recovery_size}"; then
+    rm -f /system/etc/install-recovery.sh.new
+    fail "the boot hook did not write fully"
+fi
+if ! mv /system/etc/install-recovery.sh.new /system/etc/install-recovery.sh; then
+    rm -f /system/etc/install-recovery.sh.new
+    fail "could not put the boot hook in place"
+fi
 
+# Built on /data and verified there before anything is written in place: a short
+# append would leave a broken quickboot script, and the marker above would stop a
+# retry from repairing it.
 if [ -f /system/etc/qb_runtime.sh ] && ! grep -q NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
-    cat >> /system/etc/qb_runtime.sh << 'QB_EOF'
+    cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.new 2>/dev/null || fail "cannot stage the quickboot hook"
+    cat >> /data/nemesis/qb_runtime.new << 'QB_EOF'
 
 {qb_hook}
 QB_EOF
+    grep -q NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new || fail "the quickboot hook did not build correctly"
+    cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null || true
+    cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
+    if ! grep -q NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
+        cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh 2>/dev/null || true
+        rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
+        fail "the quickboot hook did not write fully, it was restored"
+    fi
+    rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
 fi
 
 # Root CAs for HTTPS: only the ones the unit lacks; owned-cacerts lists them.
@@ -147,6 +246,16 @@ rm -rf /data/nemesis/cacerts-new
 mkdir -p /data/nemesis/cacerts-new
 {cacerts}/system/xbin/nemesis cacerts-install /data/nemesis/cacerts-new 2>&1 || true
 rm -rf /data/nemesis/cacerts-new
+
+# Only now stop the running processes. Every failure path above leaves them
+# alone, so a failed install never takes a working unit down. The reboot below
+# starts them on the new file.
+kill_pidfile /data/nemesis/watchdog.pid
+kill_pidfile /data/nemesis/svcmgr.pid
+kill_pidfile /data/nemesis/pids/usb-handler+usb-handler
+kill_pidfile /data/local/tmp/nemesis/watchdog.pid
+kill_pidfile /data/local/tmp/nemesis/svcmgr.pid
+kill_pidfile /data/local/tmp/nemesis/pids/usb-handler+usb-handler
 
 sync
 
@@ -214,6 +323,11 @@ def main() -> None:
         elf_skip = len(hdr)
     else:
         raise SystemExit("bootstrap header length did not stabilize")
+
+    # A placeholder left unreplaced ships as literal text, and every size gate
+    # built from it would then compare against that string forever.
+    for _tok in ("{recovery}", "{qb_hook}", "{cacerts}", "{por_out}", "{recovery_size}"):
+        assert _tok not in script, f"unreplaced placeholder {_tok!r}"
 
     data = hdr + elf + apk + por
     OUT.parent.mkdir(parents=True, exist_ok=True)
