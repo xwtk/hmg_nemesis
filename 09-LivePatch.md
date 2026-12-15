@@ -15,6 +15,7 @@ LivePatch is part of NEMESIS 1.17 and later. The packages `adb.tcp`, `wireless.p
 | Properties without `build.prop` | `[prop.N]` sections set system properties at every boot, before zygote starts. `build.prop` is not edited. The stock value comes back when the package is gone. |
 | Boot safety net | The patches are applied by a small wrapper around zygote (`/system/bin/app_process`). If Android fails to come up several times in a row, the next boot runs stock. See [4. Safe mode](#4-safe-mode). |
 | Integrity checks | At boot, each target is checked against the stock file it was built from and against the expected output. If the firmware changed the stock file, or the output on `/data` is damaged, that target stays stock and a repair job is queued. |
+| Verified code | After a dex patch, every class of the app is checked with Android's own verifier. If the patch would leave the app with a class Android rejects, the install is refused and the app stays as it was (1.17.4). |
 | Chains | Several packages may patch the same file. Each one is applied on top of the one installed before it. Real conflicts are refused at install with a clear reason. |
 | Re-port on uninstall | Removing a package from the middle of a chain rebuilds the rest of the chain on stock. The old output stays mounted until the new one is ready. |
 | One reboot for the queue | When the install queue finishes, the Manager counts down a single reboot for every package that changed a file. `[prop.N]` changes apply at once. |
@@ -49,6 +50,7 @@ When the queue is empty, the Manager counts down a reboot: **Restart Now**, or *
 | `Conflicts with <pkg>: key=value` | Both packages set the same property to different values |
 | `Name clash with <pkg>: <name>` | Both packages add a class or member with the same name, and it cannot be renamed |
 | `<app>: no override for <method>` | The package's code does not fit this firmware's build of the app |
+| `<app>: Android's verifier rejects <class>` | The patched app has a class Android would refuse to run, so the app would fail once it used it. The package does not fit this firmware, or its code has a mistake. See [Android's verifier](#androids-verifier-1174) |
 | `<file>: patching failed: <reason>` | An `exec` tool failed. The reason is the last line it printed |
 | `Not enough space for LivePatch outputs` | Checked before any work starts, on the partition the outputs live on (`oem_data` since 1.17.4) |
 | `[patch.N]: <target> matches no file` | A required target is missing on this firmware |
@@ -229,6 +231,15 @@ From 1.17.3:
   - `<key>.ref` for a member that differs, referenced from code the package adds. Its comments hold the member's text on this build.
 - A unit can carry its own overrides and `.ref` files, without repacking the package, in `/data/nemesis/overrides/<id>/<app>/`. They win over the pack's, and they are part of the key LivePatch caches outputs under, so an output built without them is not reused. `<id>` is the package whose step they fix, here and in the templates' folder: they are used whenever that step is ported, also when another package's install, update or uninstall ports it again. Older templates named the folder of the job that ported the step: a file saved that way for another package's step is not used, so move it. Copy a template there, edit it if it says so, then install the package again. For a package that is already installed, run `nemesis livepatch repair <id>`; an app an uninstall left stock (`stays stock`) is not rebuilt by a repair, so install the package again. A fix that holds for a firmware belongs in the package's `overrides/<app>/` too, so other units get it.
 - An override's constructor calls and `invoke-direct` calls must exist even when the pack's build does not have that member. This covers a class only the target build has, or a name that means a different class there. The override is written in the pack's names, so a name the pack's build also uses is translated to its class on the target. A call that ends up on a member the target class does not declare stops the port with `missing (an override references it)`, instead of building an app that fails when that line runs. An override cannot yet name a class that only the target build has when the pack's build uses that name for another class (#142).
+
+#### Android's verifier (1.17.4)
+
+`dexopt` succeeds even when Android's verifier turns a class down. The app then installs and starts, and fails when it first uses that class. LivePatch therefore reads the verifier's result from the finished odex and stops the job with `Android's verifier rejects <class>` when it turned down a class the package adds, or one it accepts in the stock app. Every such class is listed in `livepatch-<id>.log`. Nothing is mounted, and what was installed before stays.
+
+- Classes that use a shared library (`<uses-library>` in the app's manifest) are judged with all of those libraries loaded together, as they will be in the app. If a library cannot be loaded for that, what is still turned down is only written to the log.
+- Calling a method, or reading a field, that the firmware does not have is enough for the verifier, even behind a `try`/`catch`. Use reflection for something only some builds have.
+- An uninstall that rebuilds the rest of a chain only logs what it finds, so the other packages stay as they were.
+- Files an `exec` tool writes are not checked.
 
 ### 3.6 Example
 
