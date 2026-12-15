@@ -18,7 +18,7 @@ LivePatch is part of NEMESIS 1.17 and later. The packages `adb.tcp`, `wireless.p
 | Chains | Several packages may patch the same file. Each one is applied on top of the one installed before it. Real conflicts are refused at install with a clear reason. |
 | Re-port on uninstall | Removing a package from the middle of a chain rebuilds the rest of the chain on stock. The old output stays mounted until the new one is ready. |
 | One reboot for the queue | When the install queue finishes, the Manager counts down a single reboot for every package that changed a file. `[prop.N]` changes apply at once. |
-| Cache | Results are cached on `/data` (100 MB ceiling), so installing the same package again, or the same patch on the same build, is fast. The cache is never written when `/data` is low on space. |
+| Cache | Results are cached on `/data` (100 MB ceiling), so installing the same package again, or the same patch on the same build, is fast. A dex patch is cached by its pack's files for that app, not by the package's version: an update that leaves an app's patch as it was does not port or restart that app, and a patch that changed is ported again even under the same version. The cache is never written when `/data` is low on space. |
 | Interrupted jobs | A job cut off by a power loss shows up again in the queue. You can resume it, which skips targets that are already done, or delete it. |
 
 ---
@@ -127,7 +127,7 @@ LivePatch runs the tool as:
 - Exit `0` when `<out>` is written. Exit `10` when `<in>` is already patched, and the file passes through. Any other exit fails the install.
 - The last line the tool prints is shown as the reason.
 - The tool runs as root from the package's own folder, so `args` paths such as `files/x.apk` are relative to the package root.
-- The output must depend only on `<in>` and `<args>`. LivePatch rebuilds the same file again on uninstall re-ports and repairs, and caches it by content.
+- The output must depend only on `<in>` and `<args>`. LivePatch rebuilds the same file again on uninstall re-ports and repairs, and caches it by content: `<in>`, the tool, the package's version, `<args>` and each package file `<args>` names.
 - It runs on the head unit: an ARM binary, or a `#!/system/bin/sh` script. That shell is mksh with toolbox. There is no `printf`, `awk`, `sed`, `head`, `tail`, `cut`, `tr`, `find`, `basename` or `busybox`. Use `print -r --`, `read`, `case`, `grep`, `cmp`, `md5`, `cp` and `dd`.
 
 A tool that only accepts the stock file it was built for:
