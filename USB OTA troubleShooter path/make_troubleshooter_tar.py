@@ -67,10 +67,12 @@ ELF_LEN={elf_len}
 APK_SKIP={apk_skip}
 APK_LEN={apk_len}
 
-# toolbox has no stat, so read the size out of ls -l. The size is its own field,
-# which is what makes this work whatever the date format. A file that is empty,
-# short, or doubled is rejected here — and an empty file still "runs", as an
-# empty shell script exiting 0, so a run test cannot reject it alone.
+# The size comes out of ls -l rather than stat: ls is what the repo's own
+# unit-side diagnostics already use (usb_bundle/diag_nemesis.sh), and stat's
+# presence on the unit is unverified. The size is its own field in ls -l, so this
+# works whatever the date format. An empty, short or doubled file is rejected
+# here - an empty file still "runs", as an empty shell script exiting 0, so a run
+# test cannot reject it alone.
 has_size() {{
     for _w in $(ls -l "$1" 2>/dev/null); do
         if [ "$_w" = "$2" ]; then

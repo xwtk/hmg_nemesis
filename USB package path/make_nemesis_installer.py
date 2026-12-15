@@ -165,10 +165,12 @@ FIN_EOF
     exec /system/bin/sh $FIN
 }}
 
-# toolbox has no stat, so read the size out of ls -l. The size is its own field,
-# which is what makes this work whatever the date format. A file that is empty,
-# short, or doubled is rejected here — and an empty file still "runs", as an
-# empty shell script exiting 0, so the run test below cannot reject it alone.
+# The size comes out of ls -l rather than stat: ls is what the repo's own
+# unit-side diagnostics already use (usb_bundle/diag_nemesis.sh), and stat's
+# presence on the unit is unverified. The size is its own field in ls -l, so this
+# works whatever the date format. An empty, short or doubled file is rejected
+# here - an empty file still "runs", as an empty shell script exiting 0, so the
+# run test below cannot reject it alone.
 has_size() {{
     for _w in $(ls -l "$1" 2>/dev/null); do
         if [ "$_w" = "$2" ]; then
@@ -377,13 +379,16 @@ def build_control_script() -> bytes:
     # not terminate a `<< 'EOF'` heredoc.
     cacerts = cacerts_heredocs(CACERTS_DIR)
     pidfile_kills = "\n".join(f"    kill_pidfile {pf}" for pf in PIDFILES)
+    # Check the build outputs before anything reads them, so a missing payload
+    # names the one to build instead of raising from read_text().
+    for label, p in (("native/nemesis", ELF_PATH), ("manager/NEMESIS.apk", MANAGER_APK),
+                     ("out/porter.jar (run `make porter`)", PORTER_PATH),
+                     ("out/porter.out (run `make porter`)", PORTER_PATH.with_name("porter.out"))):
+        if not p.is_file():
+            raise SystemExit(f"{label} is missing - build it before packaging")
     por_out = PORTER_PATH.with_name("porter.out").read_text().strip()
     if not por_out.isdigit():
         raise SystemExit("out/porter.out must hold the porter output version number")
-    for label, p in (("native/nemesis", ELF_PATH), ("manager/NEMESIS.apk", MANAGER_APK),
-                     ("out/porter.jar (run `make porter`)", PORTER_PATH)):
-        if not p.is_file():
-            raise SystemExit(f"{label} is missing - build it before packaging")
     ctrl = control_script(recovery, qb_hook, cacerts, por_out).replace("{pidfile_kills}", pidfile_kills)
     ctrl = ctrl.replace("{compat}", read_text(COMPAT_PATH))
     # The staged payload's exact sizes, so the control script can reject a short
