@@ -1,6 +1,7 @@
 /* LivePatch: patched system files are kept in /data/nemesis/livepatch and bind-mounted over the
  * stock ones. Package syntax and rules: 09-LivePatch.md (repository root). */
 #include "nemesis.h"
+#include <ctype.h>
 #include <dirent.h>
 #include <fnmatch.h>
 #include <signal.h>
@@ -2346,7 +2347,7 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
 
 /* ---- targets of a package ---- */
 
-typedef struct { char t[MAX_PATH]; long long size; } lp_tgt;
+typedef struct { char t[MAX_PATH]; long long size, work; } lp_tgt;
 
 static int tgt_add(lp_tgt *v, int n, int cap, const char *t) {
     int i;
@@ -2354,7 +2355,7 @@ static int tgt_add(lp_tgt *v, int n, int cap, const char *t) {
         if (!strcmp(v[i].t, t)) return n;
     if (n >= cap) return n;
     snprintf(v[n].t, sizeof(v[n].t), "%s", t);
-    v[n].size = 0;
+    v[n].size = v[n].work = 0;
     return n + 1;
 }
 
@@ -2506,11 +2507,12 @@ static void job_log(const char *id, char *out, size_t cap) {
 /* ---- port workers ----
  * Dalvik takes one lock for every allocation, so one porter VM keeps about one core busy whatever its threads do;
  * more VMs are what puts other cores to work, three of the unit's four. Each target ports in a worker process with its
- * own porter, temp dir, log and bar, largest target first; the job's bar sums the workers' bars. */
+ * own porter, temp dir, log and bar, the longest port first; the job's bar sums the workers' bars. */
 #define LP_WORKERS 3
 #define WK_MEM_MB 384    /* MemFree + Cached that one more worker needs */
 #define WK_PORTER_MB 280 /* a porter's peak */
 #define WK_NICE 10       /* Android's background priority: what plays or draws meanwhile comes first */
+#define WK_NAME 24576    /* one obfuscated name takes a port about as long as this many bytes of the app */
 
 typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
@@ -2759,6 +2761,55 @@ static void wk_kill(const char *logf) {
         if (wk[i].pid < 0) wk_end(&wk[i], logf, NULL, 0);
 }
 
+static int name_char(char c) { return c == '_' || c == '$' || isalnum((unsigned char)c); }
+
+/* How many different members "Lclass;->name" a delta uses whose class or own name has three letters at most, as
+ * obfuscated ones do. Platform classes do not count. */
+static int short_names(const char *b, size_t n) {
+    static unsigned seen[4096];
+    const char *p = b, *end = b + n;
+    int hits = 0;
+    memset(seen, 0, sizeof(seen));
+    while (hits < 3000 && (p = memchr(p, ';', end - p))) {
+        const char *cls = p, *last, *name = p + 3, *e = name;
+        unsigned h = 5381, k;
+        if (end - p++ < 4 || cls[1] != '-' || cls[2] != '>') continue;
+        for (last = cls; last > b && name_char(last[-1]); last--) {}
+        for (cls = last; cls > b && (name_char(cls[-1]) || cls[-1] == '/'); cls--) {}
+        if (last == cls) last++; /* no package: the L is not part of the name */
+        while (e < end && name_char(*e)) e++;
+        if (name - 3 - last > 3 && e - name > 3) continue;
+        if (!strncmp(cls, "Ljava/", 6) || !strncmp(cls, "Landroid/", 9)) continue;
+        for (; cls < e; cls++) h = h * 33 + (unsigned char)*cls;
+        h += !h;
+        for (k = h % 4096; seen[k] && seen[k] != h; k = (k + 1) % 4096) {}
+        if (!seen[k]) hits++;
+        seen[k] = h;
+    }
+    return hits;
+}
+
+/* A guess at how long a target takes to port, for the order only: reading the app goes by its size, and finding the
+ * names a patch uses by how many of them are obfuscated. Those have to be told apart by what they do. */
+static long long port_work(long long size, const lp_step *ch, int n) {
+    char p[MAX_PATH], *b;
+    int i, l;
+    for (i = 0; i < n; i++) {
+        long long len;
+        if (ch[i].kind != 2 || snprintf(p, sizeof(p), "%s/delta/%s.delta", ch[i].path, ch[i].app) >= (int)sizeof(p)) continue;
+        len = file_size(p);
+        if (len <= 0 || len > 16 * MB || !(b = malloc(len + 1))) continue;
+        if ((l = read_file(p, b, len + 1)) > 0) size += (long long)short_names(b, l) * WK_NAME;
+        free(b);
+    }
+    return size;
+}
+
+/* The steps target t has after this job. staged: the new package, which takes the place of the installed one. */
+static int job_chain(const char *t, const char *id, const char *staged, int mode, lp_step *ch) {
+    return chain_for(t, mode == MODE_REPAIR ? NULL : id, staged, 0, ch, CHAIN_MAX);
+}
+
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt, no cache. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode) {
@@ -2768,6 +2819,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], smd5[33], wo[MAX_PATH];
     char lbl[MAX_NAME];
     int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s;
+    const char *staged = has_new && mode == MODE_INSTALL ? sdir : NULL;
     int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
     long long total = 0, fin = 0;
     lp_step tmp;
@@ -2824,11 +2876,12 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         tg[i].size = file_size(sv);
         if (!tg[i].size) tg[i].size = 4096;
         total += tg[i].size;
+        tg[i].work = port_work(tg[i].size, nch, job_chain(tg[i].t, id, staged, mode, nch));
     }
     plan_load(id);
     for (i = 0; i < nt; i++) ord[i] = i;
-    for (i = 1; i < nt; i++) /* largest first: the workers end close together */
-        for (j = i; j > 0 && tg[ord[j]].size > tg[ord[j - 1]].size; j--) {
+    for (i = 1; i < nt; i++) /* the longest first: the workers end close together */
+        for (j = i; j > 0 && tg[ord[j]].work > tg[ord[j - 1]].work; j--) {
             k = ord[j];
             ord[j] = ord[j - 1];
             ord[j - 1] = k;
@@ -2849,10 +2902,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 snprintf(okh, sizeof(okh), "%s", rows[j].key);
             }
         on = chain_for(t, NULL, NULL, 1, och, CHAIN_MAX);
-        if (mode == MODE_INSTALL) {
-            nn = chain_for(t, id, has_new ? sdir : NULL, 0, nch, CHAIN_MAX);
-        } else if (mode == MODE_UNINSTALL) nn = chain_for(t, id, NULL, 0, nch, CHAIN_MAX);
-        else nn = chain_for(t, NULL, NULL, 0, nch, CHAIN_MAX);
+        nn = job_chain(t, id, staged, mode, nch);
         chain_key(och, ostock[0] ? on : 0, ostock, okey, sizeof(okey), over, sizeof(over));
         /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
          * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
@@ -3162,6 +3212,16 @@ static int selftest(void) {
     if (strcmp(h, "84983e441c3bd26ebaae4aa1f95129e5e54670f1")) {
         fprintf(stderr, "sha1 448: %s\n", h);
         return 1;
+    }
+    {
+        static const char d[] = "invoke-virtual {p0}, La/b;->run(Lcom/x/c;)V\niget v0, p0, Lcom/x/Main;->a:I\n"
+                                "iget v1, p0, Lcom/x/Main;->a:I\niget v1, p0, Lcom/x/Main;->speed:I\n"
+                                "invoke-static {}, Lab;->values()V\ninvoke-static {}, Ljava/a;->b()V\nconst v0, 1 # ;->";
+        int n = short_names(d, sizeof(d) - 1);
+        if (n != 3) {
+            fprintf(stderr, "short names: %d\n", n);
+            return 1;
+        }
     }
     printf("livepatch selftest ok\n");
     return 0;
