@@ -1610,7 +1610,11 @@ static int porter_start(const char *logf) {
         dup2(out[1], 1);
         if (fd >= 0) dup2(fd, 2);
         for (fd = 3; fd < 256; fd++) close(fd);
-        if (chdir(LP_DIR) != 0) _exit(127);
+        if (chdir(LP_DIR) != 0) {
+            /* fd 2 is this worker's log by now, and dex_step() points there. */
+            fprintf(stderr, "porter: cannot enter %s: %s\n", LP_DIR, strerror(errno));
+            _exit(127);
+        }
         setenv("ANDROID_DATA", LP_DIR "/porter", 1);
         setenv("ANDROID_ROOT", "/system", 1);
         setenv("BOOTCLASSPATH", boot_cp(), 1);
@@ -1623,6 +1627,7 @@ static int porter_start(const char *logf) {
          * its first collection */
         execl("/system/bin/dalvikvm", "dalvikvm", "-Xms64m", "-Xmx512m", "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=128m",
               "-cp", LP_ENGINE "/porter.jar", "porter.Main", "serve", "/system/framework", "/system/app", (char *)NULL);
+        fprintf(stderr, "porter: cannot start dalvikvm: %s\n", strerror(errno));
         _exit(127);
     }
     close(in[0]);
@@ -1639,12 +1644,14 @@ static int porter_start(const char *logf) {
     return por_w && por_r ? 0 : -1;
 }
 
-static void porter_stop(void) {
+/* Reports the JVM's status when the caller wants to know why it went, NULL when it does
+ * not - a worker stopping its own porter at the end of a target is not a failure. */
+static void porter_stop(int *status) {
     if (por_pid <= 0) return;
     if (por_w) fclose(por_w);
     if (por_r) fclose(por_r);
     por_w = por_r = NULL;
-    waitpid(por_pid, NULL, 0);
+    waitpid(por_pid, status, 0);
     por_pid = -1;
 }
 
@@ -1673,8 +1680,23 @@ static int porter_port(const char *req, char *res, size_t rcap, char *detail, si
         }
     }
 dead:
-    snprintf(res, rcap, "fail other porter stopped");
-    porter_stop();
+    /* The JVM is the only thing that knows why it stopped answering. Report what it
+     * did, not why - a non-zero exit can also be a heap reservation or an uncaught Java
+     * exception, and only 127 is attributable, to the two _exit(127) sites above. The
+     * word after "fail" is read by dex_step(): "jvm" has it name the app and the job's
+     * log, and "other" keeps its generic message, which is right for a clean stop. */
+    {
+        int st = 0;
+        porter_stop(&st);
+        if (WIFSIGNALED(st))
+            snprintf(res, rcap, "fail jvm stopped unexpectedly (signal %d)", WTERMSIG(st));
+        else if (WEXITSTATUS(st) == 127)
+            snprintf(res, rcap, "fail jvm could not start");
+        else if (WEXITSTATUS(st))
+            snprintf(res, rcap, "fail jvm exited %d without answering", WEXITSTATUS(st));
+        else
+            snprintf(res, rcap, "fail other porter stopped");
+    }
     return -1;
 }
 
@@ -1740,7 +1762,9 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
                  bpk, !strcmp(s->id, id));
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
-            if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
+            if (msg && !strncmp(t + 1, "jvm ", 4))
+                fprintf(stderr, "%s: the porter %s, see livepatch-%s.log\n", s->app, msg + 1, id);
+            else if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
             if (is_dir(tpl))
                 fprintf(stderr, "%s: override templates for this build in %s (see 09-LivePatch.md)\n", s->app, tpl);
@@ -2341,7 +2365,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         if (ui_fixed) ui_text("Re-porting ", ch[n - 1].kind == 2 ? ch[n - 1].app : base_of(t), "");
         rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, w->log, 0, 100, detail,
                           sizeof(detail));
-        porter_stop();
+        porter_stop(NULL);
         snprintf(path, sizeof(path), "%s/detail", w->dir);
         if (rc == 0) write_file(path, detail, 0600);
         _exit(rc ? 1 : 0);
