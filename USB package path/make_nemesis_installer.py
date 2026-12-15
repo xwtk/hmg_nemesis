@@ -223,7 +223,11 @@ install_nemesis() {{
         return 1
     fi
     chmod 644 /data/nemesis/livepatch/engine/porter.jar.new
-    mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar
+    if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
+        rm -f /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: could not put the LivePatch engine in place. Nothing was changed."
+        return 1
+    fi
 
     # Stage beside the target, prove it is the right size AND that it runs, then
     # swap it in. The old binary is never deleted first: a replacement that cannot

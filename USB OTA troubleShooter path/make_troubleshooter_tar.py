@@ -51,7 +51,10 @@ if ! has_size /data/nemesis/livepatch/engine/porter.jar.new "{por_len}"; then
     rm -f /data/nemesis/livepatch/engine/porter.jar.new
     fail "the LivePatch engine copied short"
 fi
-mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar
+if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
+    rm -f /data/nemesis/livepatch/engine/porter.jar.new
+    fail "the LivePatch engine could not be put in place"
+fi
 chmod 644 /data/nemesis/livepatch/engine/porter.jar
 echo {por_out} > /data/nemesis/livepatch/engine/porter.out
 """
