@@ -192,21 +192,24 @@ typedef struct {
  * their length; a length takes two units when its top bit is set. */
 static int pool_is(const axml_pool *p, uint32_t i, const char *s) {
     size_t o, l, k, n = strlen(s);
+    uint32_t r;
     if (i >= p->n) return 0;
-    o = p->strs + rd32(p->x + p->offs + 4 * i);
+    r = rd32(p->x + p->offs + 4 * i);
+    if (r > p->end - p->strs) return 0; /* compared, not added: size_t is 32-bit on the unit and the sum can wrap */
+    o = p->strs + r;
     if (p->utf8) {
         for (k = 0; k < 2; k++) {
-            if (o + 2 > p->end) return 0;
+            if (p->end - o < 2) return 0;
             l = p->x[o] & 0x80 ? (size_t)(p->x[o] & 0x7f) << 8 | p->x[o + 1] : p->x[o];
             o += p->x[o] & 0x80 ? 2 : 1;
         }
-        return l == n && o + n <= p->end && !memcmp(p->x + o, s, n);
+        return l == n && n <= p->end - o && !memcmp(p->x + o, s, n);
     }
-    if (o + 4 > p->end) return 0;
+    if (p->end - o < 4) return 0;
     l = rd16(p->x + o);
     if (l & 0x8000) l = (l & 0x7fff) << 16 | rd16(p->x + (o += 2));
     o += 2;
-    if (l != n || o + 2 * n > p->end) return 0;
+    if (l != n || p->end - o < 2 * n) return 0;
     for (k = 0; k < n; k++)
         if (rd16(p->x + o + 2 * k) != (unsigned char)s[k]) return 0;
     return 1;
@@ -231,8 +234,9 @@ int manifest_uses(const unsigned char *x, size_t len, const char *lib) {
             p.n = rd32(x + c + 8);
             p.utf8 = (rd32(x + c + 16) & 0x100) != 0;
             p.offs = c + hs;
+            if (rd32(x + c + 20) > sz) return 0;
             p.strs = c + rd32(x + c + 20);
-            if (!fits(p.end, p.offs, p.n, 4) || p.strs > p.end) return 0;
+            if (!fits(p.end, p.offs, p.n, 4)) return 0;
         } else if (t == 0x0180) { /* resource ids of the first strings */
             p.ids = c + hs;
             p.nids = (sz - hs) / 4;
