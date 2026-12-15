@@ -1063,9 +1063,15 @@ int cmd_install(int argc, char **argv) {
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
         if (strcmp(was, zmd5) && is_file(oldmeta)) resumed = 0;
         if (!resumed) kept_drop(kept);
-        /* on storage before the rename: an empty one after a power cut would cost the kept folder */
-        if ((!resumed || strcmp(was, zmd5)) && (write_file(forf, zmd5, 0644) != 0 || fsync_path(forf) != 0))
+        /* On storage before anything changes: without it, a run after a power cut would take this update's way
+         * back for a leftover and delete it. */
+        if ((!resumed || strcmp(was, zmd5)) && (write_file(forf, zmd5, 0644) != 0 || fsync_path(forf) != 0)) {
             log_msg("update %s: cannot write %s", id, forf);
+            fprintf(stderr, "update failed: %s: cannot write %s\n", id, forf);
+            ini_free(&ini);
+            rm_rf(stage_top);
+            return 1;
+        }
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
             /* Same rule as uninstall: a failed removal keeps the old version
