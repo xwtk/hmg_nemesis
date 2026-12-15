@@ -706,6 +706,15 @@ static void kept_dir(const char *id, char *out, size_t cap) {
     snprintf(out, cap, "%s/.%s.old", NEMESIS_APPS, id);
 }
 
+/* Renamed first: a power cut leaves the kept folder whole or gone, never half of it. */
+static void kept_drop(const char *kept) {
+    char del[MAX_PATH];
+    snprintf(del, sizeof(del), "%s.del", kept);
+    rm_rf(del);
+    if (rename(kept, del) == 0) rm_rf(del);
+    else rm_rf(kept);
+}
+
 /* force: carry on when preuninstall or pm uninstall fails. Without it the
  * package stays registered with its files, and its services run again. */
 static int uninstall_tree(const char *id, int allow_locked, int force) {
@@ -766,7 +775,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     }
     rm_rf(root);
     kept_dir(id, root, sizeof(root));
-    rm_rf(root); /* an update a power cut stopped kept it */
+    kept_drop(root); /* an update a power cut stopped kept it */
     pkg_remove(id);
     lp_finish_remove(id);
     remove_pkg_logs(id);
@@ -835,13 +844,14 @@ static int reinstall_kept(const char *kept, const char *id, int locked) {
     return rc;
 }
 
-/* stdout and stderr to /dev/null and back. log_msg still writes nemesis.log. */
+/* stdout and stderr to /dev/null and back. log_msg still writes nemesis.log. The saved ones close on exec:
+ * a process a script leaves running must not hold the caller's pipe open. */
 static void out_hide(int *saved) {
-    int fd;
+    int fd, i;
     fflush(stdout);
     fflush(stderr);
-    saved[0] = dup(1);
-    saved[1] = dup(2);
+    for (i = 0; i < 2; i++)
+        if ((saved[i] = dup(i + 1)) >= 0) fcntl(saved[i], F_SETFD, FD_CLOEXEC);
     if (saved[0] < 0 || saved[1] < 0 || (fd = open("/dev/null", O_WRONLY)) < 0) return;
     dup2(fd, 1);
     dup2(fd, 2);
@@ -1035,14 +1045,20 @@ int cmd_install(int argc, char **argv) {
     if (have_existing && update) {
         char oldmeta[MAX_PATH];
         ini_file oldini;
+        int resumed;
+        /* A run of this update that a power cut stopped kept the version from before it. What apps/<id> holds is
+         * that run's, so it is removed, and the kept one stays the way back until the new version is in. */
+        snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", kept);
+        resumed = is_file(oldmeta);
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
             /* Same rule as uninstall: a failed removal keeps the old version
-             * working. --core and --force (recovery, Android down) carry on. */
+             * working. --core and --force (recovery, Android down) carry on, and so does a resumed run. */
+            int stop = !core && !force && !resumed;
             int hook = run_named_hook(&oldini, oldroot, "preuninstall");
-            int apks = hook && !core && !force ? 0 : pm_uninstall_apks(&oldini, oldroot);
-            if ((hook || apks) && !core && !force) {
+            int apks = hook && stop ? 0 : pm_uninstall_apks(&oldini, oldroot);
+            if ((hook || apks) && stop) {
                 log_msg("update %s: old version could not be removed", id);
                 fprintf(stderr, "update failed: %s: old version could not be removed\n", id);
                 ini_free(&oldini);
@@ -1054,10 +1070,12 @@ int cmd_install(int argc, char **argv) {
             svc_remove_prefix(id);
             run_named_hook(&oldini, oldroot, "postuninstall");
             ini_free(&oldini);
-            rm_rf(kept);
-            if (rename(oldroot, kept) != 0) log_msg("update %s: old version not kept errno=%d", id, errno);
+            if (!resumed) {
+                rm_rf(kept);
+                if (rename(oldroot, kept) != 0) log_msg("update %s: old version not kept errno=%d", id, errno);
+            }
         } else {
-            svc_remove_prefix(id); /* resumed: the run a power cut stopped removed it and kept its folder */
+            svc_remove_prefix(id);
         }
         rm_rf(oldroot);
         log_msg("update replacing %s", id);
@@ -1096,7 +1114,7 @@ int cmd_install(int argc, char **argv) {
             if (!off) fprintf(stderr, "LivePatch could not take off the old version's patches\n");
         }
     }
-    if (have_existing) rm_rf(kept);
+    if (have_existing) kept_drop(kept);
     if (i == 0) fprintf(stdout, "ok %s %s\n", have_existing ? "updated" : "installed", id);
     return i;
 }
