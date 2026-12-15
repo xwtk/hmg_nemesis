@@ -227,6 +227,15 @@ final class Portal {
     static final class Cancelled extends IOException {
     }
 
+    /** Made by nemesis (storage.c), ours alone: downloads go to NEMESIS storage instead of /data. */
+    static final String STORAGE_DL = "/data/nemesis/storage/downloads";
+
+    /** Where downloads go: NEMESIS storage, or the cache on /data while that folder is missing. */
+    static File downloadDir(Context c) {
+        File d = new File(STORAGE_DL);
+        return d.isDirectory() && d.canWrite() ? d : c.getCacheDir();
+    }
+
     /** cancel, when given, is read at every buffer; the partial file is removed. */
     static File download(Context c, String url, String sha256, String name, AtomicBoolean cancel) throws Exception {
         return download(c, url, sha256, name, cancel, null);
@@ -235,7 +244,7 @@ final class Portal {
     /** prog, when given, gets {bytes so far, Content-Length}; prog[1] is kept when the server sends none. */
     static File download(Context c, String url, String sha256, String name, AtomicBoolean cancel,
                          long[] prog) throws Exception {
-        File dir = c.getCacheDir();
+        File dir = downloadDir(c);
         File out = new File(dir, name);
         File tmp = new File(dir, name + ".part");
         HttpURLConnection h = open(c, url);
