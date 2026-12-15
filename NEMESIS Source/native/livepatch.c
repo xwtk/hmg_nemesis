@@ -41,6 +41,7 @@
 #define WRAPPER_REAL "/system/bin/app_process.real"
 #define LP_MAX 128
 #define CHAIN_MAX 16
+#define LIBS_MAX 16
 #define MB (1LL << 20)
 #define CACHE_CAP (100 * MB)
 #define NAMES_CAP (10 * MB)
@@ -1531,22 +1532,29 @@ out:
     return r;
 }
 
-/* A plain dex (the porter's output) -> a zip holding it as classes.dex, stored, for dexopt. */
+/* A plain dex (the porter's output), or the dex inside an odex -> a zip holding it as classes.dex, stored, for dexopt. */
 static int dex_to_zip(const char *dexp, const char *zip) {
     struct stat st;
-    unsigned char *dex = NULL, lh[30], cd[46], eo[22];
+    unsigned char *file = NULL, *dex, lh[30], cd[46], eo[22];
     unsigned crc, size;
     FILE *f = NULL;
     int fd, r = -1;
     static const char NAME[] = "classes.dex";
-    if (stat(dexp, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || !(dex = malloc(st.st_size))) goto out;
+    if (stat(dexp, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || !(file = malloc(st.st_size))) goto out;
     if ((fd = open(dexp, O_RDONLY)) < 0) goto out;
-    if (read(fd, dex, st.st_size) != st.st_size) {
+    if (read(fd, file, st.st_size) != st.st_size) {
         close(fd);
         goto out;
     }
     close(fd);
+    dex = file;
     size = (unsigned)st.st_size;
+    if (!memcmp(file, "dey\n", 4)) {
+        unsigned off = get32(file + 8), len = get32(file + 12);
+        if (off > size || len < 112 || len > size - off) goto out;
+        dex += off;
+        size = len;
+    }
     if (memcmp(dex, "dex\n", 4) || get32(dex + 32) != size) goto out;
     crc = crc32(0, dex, size);
     memset(lh, 0, sizeof(lh));
@@ -1564,7 +1572,7 @@ static int dex_to_zip(const char *dexp, const char *zip) {
         r = 0;
     if (fclose(f) != 0) r = -1;
 out:
-    free(dex);
+    free(file);
     if (r) unlink(zip);
     return r;
 }
@@ -1586,6 +1594,8 @@ static const char *boot_cp(void) {
 static pid_t por_pid = -1;
 static FILE *por_w, *por_r;
 static char wtmp[MAX_PATH] = LP_TMP; /* the worker's own temp dir: step files, the dexopt zip */
+enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
+static int wk_mode; /* the worker's job */
 
 static int porter_start(const char *logf) {
     int in[2], out[2], fd;
@@ -1678,9 +1688,130 @@ dead:
     return -1;
 }
 
-/* A plain dex -> odex, by dexopt. span > 0: the bar creeps through base..base+span meanwhile. */
-static int dex_opt(const char *id, const char *app, const char *dexp, const char *odex, const char *logf, double base,
-                   double span) {
+/* The jars of the shared libraries that the app of an odex target declares in its manifest. -1 when it cannot be read. */
+static int app_libs(const char *target, char (*jar)[MAX_PATH], int cap) {
+    static const char DIRP[] = "/system/etc/permissions";
+    unsigned char *man = malloc(MB);
+    char *xml = malloc(64 << 10), p[MAX_PATH], name[MAX_NAME], *e, *end, *a;
+    struct dirent *de;
+    size_t len = 0;
+    int n = 0;
+    DIR *d = NULL;
+    snprintf(p, sizeof(p), "%.*s.apk", (int)strlen(target) - 5, target);
+    if (man && xml && zip_extract_bin(p, "AndroidManifest.xml", man, MB, &len) == 0) d = opendir(DIRP);
+    else if (is_file(p)) n = -1;
+    while (d && (de = readdir(d))) {
+        snprintf(p, sizeof(p), "%s/%s", DIRP, de->d_name);
+        if (fnmatch("*.xml", de->d_name, 0) || read_file(p, xml, 64 << 10) <= 0) continue;
+        for (e = xml; n < cap && (e = strstr(e, "<library")) && (end = strchr(e, '>')); e = end + 1) {
+            *end = 0;
+            if (!(a = strstr(e, "name=\"")) || sscanf(a + 6, "%127[^\"]", name) != 1 || !manifest_has(man, len, name) ||
+                !(a = strstr(e, "file=\"")) || sscanf(a + 6, "%255[^\"]", p) != 1 || strchr(p, '\'') || strlen(p) < 5 ||
+                strstr(boot_cp(), p))
+                continue;
+            snprintf(jar[n++], MAX_PATH, "%s", p);
+        }
+    }
+    if (d) closedir(d);
+    free(man);
+    free(xml);
+    return n;
+}
+
+/* dexopt with libs (":<jar>" each) after the boot class path, and data as Android's /data. */
+static int dexopt_with(const char *libs, const char *data, const char *in, const char *odex, const char *logf) {
+    char cmd[16 * MAX_PATH];
+    unlink(odex);
+    if (snprintf(cmd, sizeof(cmd),
+                 "ANDROID_DATA='%s' BOOTCLASSPATH='%s%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
+                 data, boot_cp(), libs, in, odex, logf) >= (int)sizeof(cmd))
+        return -1;
+    return run_cmd(cmd);
+}
+
+/* Has the verifier judge the classes in list again, with the shared libraries the app declares, and takes out those it
+ * accepts: dexopt does not load these libraries, so a class that uses one is turned down although it works in the app.
+ * The odex made here is thrown away, as the app's must name the boot class path alone. A library whose odex is beside
+ * its jar loads only right after the boot class path it was made with, so those take turns. -1 when a library did not
+ * load: what is left then proves nothing. */
+static int dex_retry(const char *app, char (*jar)[MAX_PATH], int n, const char *zip, const char *logf, char *list) {
+    char data[MAX_PATH], odex[MAX_PATH], p[2 * MAX_PATH], libs[8 * MAX_PATH], *c;
+    int i, k, turn, turns = 0, r = 0, own[LIBS_MAX];
+    size_t l;
+    for (i = 0; i < n; i++) {
+        snprintf(p, sizeof(p), "%.*sodex", (int)strlen(jar[i]) - 3, jar[i]);
+        turns += own[i] = is_file(p);
+    }
+    snprintf(data, sizeof(data), "%s/lib", wtmp); /* not Android's: a library's odex it finds stale there is emptied */
+    snprintf(odex, sizeof(odex), "%s/%s.lib.odex", wtmp, app);
+    for (turn = 0; n > 0 && list[0] && turn < (turns ? turns : 1); turn++) {
+        int bad = 0;
+        snprintf(p, sizeof(p), "%s/dalvik-cache", data);
+        mkdir_p(p, 0700);
+        for (i = k = 0, libs[0] = 0; i < n; i++)
+            if (own[i] && k++ == turn) snprintf(libs, sizeof(libs), ":%s", jar[i]);
+        for (i = 0; i < n; i++) {
+            if (own[i]) continue;
+            l = snprintf(p, sizeof(p), "%s/dalvik-cache/", data);
+            snprintf(p + l, sizeof(p) - l, "%s@classes.dex", jar[i] + 1);
+            for (c = p + l; *c; c++)
+                if (*c == '/') *c = '@';
+            dexopt_with(libs, data, jar[i], p, logf);
+            l = strlen(libs);
+            snprintf(libs + l, sizeof(libs) - l, ":%s", jar[i]);
+        }
+        if (dexopt_with(libs, data, zip, odex, logf) != 0) bad = 1;
+        for (i = k = 0; i < n && !bad; i++)
+            if (!own[i] || k++ == turn) bad = !verify_loaded(odex, jar[i]);
+        if (bad || verify_filter(odex, list, VERIFY_BAD | VERIFY_NONE) != 0) r = -1;
+        unlink(odex);
+        rm_rf(data);
+    }
+    return r;
+}
+
+/* dexopt succeeds whatever Android's verifier says: a class it turns down is only left unmarked, and the app fails
+ * once it uses it. 0 when the verifier accepts every class of odex but those it turns down in the factory app too. */
+static int dex_verified(const char *id, const char *app, const char *target, const char *stock, const char *zip,
+                        const char *odex, const char *logf) {
+    static char list[64 << 10], own[64 << 10];
+    char jar[LIBS_MAX][MAX_PATH], szip[MAX_PATH], line[700], cls[300], *c;
+    int n = verify_rejected(odex, list, sizeof(list)), libs, sure;
+    if (n < 0) log_msg("livepatch: %s: cannot read what the verifier said", app);
+    if (n <= 0) return 0;
+    libs = app_libs(target, jar, LIBS_MAX);
+    sure = dex_retry(app, jar, libs, zip, logf, list) == 0 && libs >= 0;
+    if (!list[0]) return 0;
+    /* those the factory app has unmarked as well: it is judged the same way. dexopt rewrites only the classes it
+     * accepts, so the dex in the factory odex still has these as they were built. */
+    memcpy(own, list, sizeof(own));
+    if (verify_filter(stock, own, VERIFY_BAD) != 0) sure = 0;
+    else if (own[0]) {
+        snprintf(szip, sizeof(szip), "%s/%s.stock.zip", wtmp, app);
+        if (dex_to_zip(stock, szip) == 0) dex_retry(app, jar, libs, szip, logf, own);
+        unlink(szip);
+        verify_except(list, own);
+        if (!list[0]) return 0;
+    }
+    append_file(logf, "Android's verifier rejects:\n");
+    append_file(logf, list);
+    snprintf(cls, sizeof(cls), "%.*s", (int)strcspn(list + 1, ";\n"), list + 1);
+    for (c = cls; *c; c++)
+        if (*c == '/') *c = '.';
+    for (n = 0, c = list; *c; c++) n += *c == '\n';
+    if (n > 1) snprintf(line, sizeof(line), "%s: Android's verifier rejects %s and %d more", app, cls, n - 1);
+    else snprintf(line, sizeof(line), "%s: Android's verifier rejects %s", app, cls);
+    if (!sure || wk_mode == MODE_UNINSTALL) { /* an uninstall brings nothing new: it was like this before */
+        log_msg("livepatch: %s%s; kept", line, sure ? "" : ", but a library it may need did not load");
+        return 0;
+    }
+    fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
+    return -1;
+}
+
+/* A plain dex -> odex, by dexopt, checked against stock's. span > 0: the bar creeps through base..base+span meanwhile. */
+static int dex_opt(const char *id, const char *app, const char *target, const char *stock, const char *dexp,
+                   const char *odex, const char *logf, double base, double span) {
     char sig[41], zip[MAX_PATH], cmd[4 * MAX_PATH + 600];
     int rc;
     ui_app(app, "optimizing");
@@ -1693,14 +1824,18 @@ static int dex_opt(const char *id, const char *app, const char *dexp, const char
     snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
              boot_cp(), zip, odex, logf);
     rc = span > 0 ? run_tool(cmd, base, span) : run_cmd(cmd);
-    unlink(zip);
     if (rc != 0 || odex_sig(odex, sig) != 0) {
         fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", app, id);
-        unlink(odex);
-        return -1;
-    }
-    return 0;
+        rc = -1;
+    } else
+        rc = dex_verified(id, app, target, stock, zip, odex, logf);
+    unlink(zip);
+    if (rc != 0) unlink(odex);
+    return rc;
 }
+
+/* What the chain starts from: the factory file, or the package file that replaces it. */
+static const char *first_file(const lp_step *ch, const char *stockp) { return ch[0].kind == 0 ? ch[0].path : stockp; }
 
 /* One dex step: in (an odex, or the plain dex of the dex step below) -> dexp, the plain dex, and when odex is set
  * that dex optimized into odex. Always ported on the unit (no per-build outputs ship). The apk stays stock. */
@@ -1754,7 +1889,8 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         }
         ui_pct = ui_pct > (int)(base + span * 0.995) ? ui_pct : (int)(base + span * 0.995);
     }
-    return odex ? dex_opt(id, s->app, dexp, odex, logf, 0, 0) : 0; /* no odex: the dex step above reads the plain dex */
+    /* no odex: the dex step above reads the plain dex */
+    return odex ? dex_opt(id, s->app, target, first_file(ch, stockp), dexp, odex, logf, 0, 0) : 0;
 }
 
 /* The last non-empty line the tool wrote to the job log after byte offset off: the reason a patch step failed. */
@@ -1820,7 +1956,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         log_msg("livepatch: %s: %d of %d steps from cache", target, k0, n);
         if (k0 == n) {
             snprintf(nxt, sizeof(nxt), "%s/step%d", wtmp, n - 1);
-            if (dex_opt(id, ch[n - 1].app, cur, nxt, logf, base, span) != 0) return -1;
+            if (dex_opt(id, ch[n - 1].app, target, first_file(ch, stockp), cur, nxt, logf, base, span) != 0) return -1;
             snprintf(cur, sizeof(cur), "%s", nxt);
             snprintf(detail, dcap, "from cache");
             own = 1;
@@ -2211,8 +2347,6 @@ static void job_log(const char *id, char *out, size_t cap) {
     snprintf(out, cap, "%s/livepatch-%s.log", NEMESIS_LOGS, id);
 }
 
-enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
-
 /* ---- port workers ----
  * Dalvik takes one lock for every allocation, so one porter VM keeps about one core busy whatever its threads do;
  * more VMs are what puts other cores to work, three of the unit's four. Each target ports in a worker process with its
@@ -2336,6 +2470,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         }
         snprintf(ui_dir, sizeof(ui_dir), "%s", w->dir);
         snprintf(wtmp, sizeof(wtmp), "%s", w->dir);
+        wk_mode = mode;
         ui_pct = -1;
         ui_fixed = mode == MODE_UNINSTALL;
         if (ui_fixed) ui_text("Re-porting ", ch[n - 1].kind == 2 ? ch[n - 1].app : base_of(t), "");
