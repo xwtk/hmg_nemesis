@@ -196,7 +196,8 @@ static void engine_ver(char *out, size_t cap) {
 
 /* ---- table: target output stock-md5 output-md5 ("-" stock = new file) ---- */
 
-typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33]; } lp_row;
+/* key: the hash half of the chain key the output was built with ("" in a table from before it was kept). */
+typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33], key[41]; } lp_row;
 
 static int lp_load(lp_row *rows, int cap) {
     static char buf[LP_MAX * 1200];
@@ -206,7 +207,10 @@ static int lp_load(lp_row *rows, int cap) {
     for (p = buf; *p && n < cap; p = nl ? nl + 1 : p + strlen(p)) {
         nl = strchr(p, '\n');
         if (nl) *nl = 0;
-        if (sscanf(p, "%511s %511s %32s %32s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5) == 4) n++;
+        rows[n].key[0] = 0;
+        if (sscanf(p, "%511s %511s %32s %32s %40s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5,
+                   rows[n].key) >= 4)
+            n++;
         if (!nl) break;
     }
     return n;
@@ -218,7 +222,8 @@ static int lp_save(const lp_row *rows, int n) {
     int i;
     buf[0] = 0;
     for (i = 0; i < n; i++)
-        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s\n", rows[i].target, rows[i].output, rows[i].stock, rows[i].out_md5);
+        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s%s%s\n", rows[i].target, rows[i].output, rows[i].stock,
+                      rows[i].out_md5, rows[i].key[0] ? " " : "", rows[i].key);
     return write_atomic(LP_TABLE, buf);
 }
 
@@ -539,6 +544,7 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
 }
 
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+static int cmp_ptr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 /* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali and .ref) as a short SHA-1 of their
  * names and md5s, so adding, changing or removing one re-ports. 0 when there are none. */
@@ -575,10 +581,124 @@ static int user_ov_sig(const char *id, char *out, size_t cap) {
     return 1;
 }
 
-/* <stock md5>.<SHA-1 of the ordered id@version list + engine version>, "-" for an empty chain. */
+/* The name (pre + its path under dir) and md5 of every file under dir, in name order. only keeps the files named
+ * <only>.* in dir itself, sfx the files whose name ends so. A folder that is not there adds nothing. -1 when
+ * something cannot be read. */
+static int tree_sig(sha1_ctx *c, const char *dir, const char *pre, const char *only, const char *sfx, int depth) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    struct stat st;
+    char **n = NULL, **t, f[MAX_PATH], rel[MAX_PATH], m[33];
+    size_t ol = only ? strlen(only) : 0, sl = sfx ? strlen(sfx) : 0, l;
+    int k = 0, cap = 0, i, rc = 0;
+    if (!d) return errno == ENOENT ? 0 : -1;
+    while (rc == 0 && (e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (only && (strncmp(e->d_name, only, ol) || e->d_name[ol] != '.')) continue;
+        if (k == cap) {
+            if (!(t = realloc(n, (cap ? cap * 2 : 64) * sizeof(*n)))) {
+                rc = -1;
+                break;
+            }
+            n = t;
+            cap = cap ? cap * 2 : 64;
+        }
+        if (!(n[k] = strdup(e->d_name))) rc = -1;
+        else k++;
+    }
+    closedir(d);
+    if (rc == 0 && k) qsort(n, k, sizeof(*n), cmp_ptr);
+    for (i = 0; i < k && rc == 0; i++) {
+        if (snprintf(f, sizeof(f), "%s/%s", dir, n[i]) >= (int)sizeof(f) ||
+            snprintf(rel, sizeof(rel), "%s%s/", pre, n[i]) >= (int)sizeof(rel) || stat(f, &st) != 0)
+            rc = -1;
+        else if (S_ISDIR(st.st_mode))
+            rc = depth < 32 ? tree_sig(c, f, rel, NULL, sfx, depth + 1) : -1;
+        else if (!sfx || ((l = strlen(n[i])) > sl && !strcmp(n[i] + l - sl, sfx))) {
+            rel[strlen(rel) - 1] = 0;
+            md5_file_hex(f, m);
+            if (!m[0]) rc = -1;
+            sha1_update(c, rel, strlen(rel) + 1);
+            sha1_update(c, m, 33);
+        }
+    }
+    for (i = 0; i < k; i++) free(n[i]);
+    free(n);
+    return rc;
+}
+
+/* What a dex step's output depends on in a package, as a SHA-1. With app: the pack's files for that app, as the
+ * porter reads them (path is the pack). Without: every .so in the package (path is its folder), which the porter
+ * reads for the step above when a name that step adds clashes. Kept for the job (prepare clears it): a package's
+ * files do not change while it runs. */
+static struct { char path[MAX_PATH], app[64], sig[41]; } sigs[4 * CHAIN_MAX];
+static int nsigs;
+
+static void pkg_sig(const char *path, const char *app, char *out, size_t cap) {
+    static const char *const flat[] = {"ref", "fp", "delta"}, *const tree[] = {"patched", "overrides"};
+    static unsigned bad;
+    char d[MAX_PATH], pre[16], hex[41];
+    sha1_ctx c;
+    int i, rc = 0;
+    for (i = 0; i < nsigs; i++)
+        if (!strcmp(sigs[i].path, path) && !strcmp(sigs[i].app, app ? app : "")) {
+            snprintf(out, cap, "%s", sigs[i].sig);
+            return;
+        }
+    sha1_init(&c);
+    if (!app) rc = tree_sig(&c, path, "", NULL, ".so", 0);
+    for (i = 0; app && i < 3 && rc == 0; i++) { /* ref/<app>.zip and .res, fp/<app>.zip and .ids, delta/<app>.delta */
+        snprintf(d, sizeof(d), "%s/%s", path, flat[i]);
+        snprintf(pre, sizeof(pre), "%s/", flat[i]);
+        rc = tree_sig(&c, d, pre, app, NULL, 0);
+    }
+    for (i = 0; app && i < 2 && rc == 0; i++) {
+        snprintf(d, sizeof(d), "%s/%s/%s", path, tree[i], app);
+        snprintf(pre, sizeof(pre), "%s/", tree[i]);
+        rc = tree_sig(&c, d, pre, NULL, NULL, 0);
+    }
+    if (rc != 0) { /* matches nothing: the step is ported again */
+        log_msg("livepatch: cannot read %s%s%s", path, app ? " for " : "", app ? app : "");
+        char tok[40] = "";
+        boot_token(tok, sizeof(tok)); /* with the pid alone, a later boot could make the same key */
+        snprintf(out, cap, "unread %s.%d.%u", tok, (int)getpid(), ++bad);
+        return;
+    }
+    sha1_hex(&c, hex);
+    snprintf(out, cap, "%s", hex);
+    if (nsigs < (int)(sizeof(sigs) / sizeof(sigs[0]))) {
+        snprintf(sigs[nsigs].path, sizeof(sigs[0].path), "%s", path);
+        snprintf(sigs[nsigs].app, sizeof(sigs[0].app), "%s", app ? app : "");
+        snprintf(sigs[nsigs++].sig, sizeof(sigs[0].sig), "%s", hex);
+    }
+}
+
+/* An exec tool's args, and the md5 of each one that names a file in the package (the tool runs in its copy of the
+ * package root): its output depends on them. */
+static void args_sig(const lp_step *s, sha1_ctx *c) {
+    char a[sizeof(s->args)], *p, *sv, f[MAX_PATH], m[33];
+    snprintf(a, sizeof(a), "%s", s->args);
+    sha1_update(c, "args ", 5);
+    sha1_update(c, s->args, strlen(s->args) + 1);
+    for (p = strtok_r(a, " \t", &sv); p; p = strtok_r(NULL, " \t", &sv)) {
+        size_t l = strlen(p);
+        if (l > 1 && (*p == '\'' || *p == '"') && p[l - 1] == *p) {
+            p[l - 1] = 0;
+            p++;
+        }
+        if (!safe_rel(p) || snprintf(f, sizeof(f), "%s/tools/%s", s->dir, p) >= (int)sizeof(f) || !is_file(f)) continue;
+        md5_file_hex(f, m);
+        sha1_update(c, p, strlen(p) + 1);
+        sha1_update(c, m, 33);
+    }
+}
+
+/* <stock md5>.<SHA-1 of the ordered steps + engine version>, "-" for an empty chain. A dex step counts by its pack's
+ * files for its app, not by the package's version: an update that leaves an app's patch as it was does not port it
+ * again, and a patch that changed under the same version is ported. Other steps keep their version too. */
 static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, size_t cap, char *over, size_t ocap) {
     sha1_ctx c;
-    char hex[41], ev[32], m[33], line[MAX_ID + 120], ov[16];
+    char hex[41], ev[32], m[33], line[MAX_ID + 220], ov[16], ps[41], so[50] = "";
     int i, dex = 0;
     if (!n) {
         snprintf(key, cap, "-");
@@ -590,16 +710,22 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
     for (i = 0; i < n; i++) {
         if (ch[i].kind == 2) {
             dex = 1;
-            /* the unit's own overrides only when there are some: other units' keys stay as they were */
+            pkg_sig(ch[i].path, ch[i].app, ps, sizeof(ps));
+            if (i) { /* the package below's .so */
+                memcpy(so, " so ", 4);
+                pkg_sig(ch[i - 1].dir, NULL, so + 4, sizeof(so) - 4);
+            }
+            /* the unit's own overrides only when there are some */
             if (user_ov_sig(ch[i].id, ov, sizeof(ov)))
-                snprintf(line, sizeof(line), "%s@%s porter %s ov %s\n", ch[i].id, ch[i].ver, ev, ov);
+                snprintf(line, sizeof(line), "%s pack %s%s porter %s ov %s\n", ch[i].id, ps, so, ev, ov);
             else
-                snprintf(line, sizeof(line), "%s@%s porter %s\n", ch[i].id, ch[i].ver, ev);
+                snprintf(line, sizeof(line), "%s pack %s%s porter %s\n", ch[i].id, ps, so, ev);
         } else {
             md5_file_hex(ch[i].path, m);
             snprintf(line, sizeof(line), "%s@%s %s %s\n", ch[i].id, ch[i].ver, ch[i].kind ? "tool" : "file", m);
         }
         sha1_update(&c, line, strlen(line));
+        if (ch[i].kind == 1 && ch[i].args[0]) args_sig(&ch[i], &c); /* none: the key stays as it was */
     }
     sha1_hex(&c, hex);
     snprintf(key, cap, "%s.%s", smd5, hex);
@@ -2645,6 +2771,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
     long long total = 0, fin = 0;
     lp_step tmp;
+    nsigs = 0; /* packages may have changed since the last job */
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
@@ -2708,7 +2835,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
     for (oi = 0; oi < nt; oi++) {
         const char *t = tg[ord[oi]].t;
-        char nkey[80], okey[80], nver[16], over[16], ostock[33] = "";
+        char nkey[80], okey[80], nver[16], over[16], ostock[33] = "", okh[41] = "";
         int on, nn, is_new, pi = -1;
         lp_plan *l;
         i = ord[oi];
@@ -2717,13 +2844,20 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         if (is_new) snprintf(smd5, sizeof(smd5), "-");
         else md5_file_hex(sv, smd5);
         for (j = 0; j < nr; j++)
-            if (!strcmp(rows[j].target, t)) snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+            if (!strcmp(rows[j].target, t)) {
+                snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+                snprintf(okh, sizeof(okh), "%s", rows[j].key);
+            }
         on = chain_for(t, NULL, NULL, 1, och, CHAIN_MAX);
         if (mode == MODE_INSTALL) {
             nn = chain_for(t, id, has_new ? sdir : NULL, 0, nch, CHAIN_MAX);
         } else if (mode == MODE_UNINSTALL) nn = chain_for(t, id, NULL, 0, nch, CHAIN_MAX);
         else nn = chain_for(t, NULL, NULL, 0, nch, CHAIN_MAX);
         chain_key(och, ostock[0] ? on : 0, ostock, okey, sizeof(okey), over, sizeof(over));
+        /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
+         * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
+        if (ostock[0] && okh[0]) snprintf(okey, sizeof(okey), "%s.%s", ostock, okh);
+        else if (ostock[0]) snprintf(okey, sizeof(okey), "old");
         chain_key(nch, nn, smd5, nkey, sizeof(nkey), nver, sizeof(nver));
         if (mode != MODE_REPAIR && !strcmp(nkey, okey)) goto skip;
         for (j = 0; j < pn; j++)
@@ -2871,7 +3005,7 @@ int lp_commit(const char *id) {
         if (strcmp(l->state, "done")) continue;
         snprintf(out, sizeof(out), "%s%s", LP_OUT, l->target);
         work_out(id, l->target, wo, sizeof(wo));
-        if (is_file(out) && strcmp(l->okey, "-")) {
+        if (is_file(out) && strcmp(l->okey, "-") && strcmp(l->okey, "old")) {
             if (!strcmp(l->okey, l->nkey)) cache_forget("out", l->okey); /* repair: that inode is damaged */
             else cache_add("out", out, l->okey, l->over, 0);
         }
@@ -2898,6 +3032,7 @@ int lp_commit(const char *id) {
             snprintf(rows[j].output, MAX_PATH, "%s", out);
             snprintf(rows[j].stock, sizeof(rows[j].stock), "%.32s", l->nkey);
             rows[j].stock[strcspn(rows[j].stock, ".")] = 0;
+            snprintf(rows[j].key, sizeof(rows[j].key), "%s", strchr(l->nkey, '.') ? strchr(l->nkey, '.') + 1 : "");
             snprintf(rows[j].out_md5, sizeof(rows[j].out_md5), "%s", md5);
         }
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
