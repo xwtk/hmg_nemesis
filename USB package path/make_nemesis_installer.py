@@ -165,31 +165,173 @@ FIN_EOF
     exec /system/bin/sh $FIN
 }}
 
+# The size comes out of ls -l rather than stat: ls is what the repo's own
+# unit-side diagnostics already use (usb_bundle/diag_nemesis.sh), and stat's
+# presence on the unit is unverified. The size is its own field in ls -l, so this
+# works whatever the date format. An empty, short or doubled file is rejected
+# here - an empty file still "runs", as an empty shell script exiting 0, so the
+# run test below cannot reject it alone.
+has_size() {{
+    for _w in $(ls -l "$1" 2>/dev/null); do
+        if [ "$_w" = "$2" ]; then
+            return 0
+        fi
+    done
+    return 1
+}}
+
 install_nemesis() {{
     toast "Installing NEMESIS..."
-    mount -o remount,rw /system 2>&1 || mount -o rw,remount / 2>&1
-{{pidfile_kills}}
-    rm -f /system/xbin/nemesis
-    cp -f "$STAGE/nemesis.bin" /system/xbin/nemesis
-    chown root:root /system/xbin/nemesis 2>/dev/null || true
-    chmod 4755 /system/xbin/nemesis
 
-    rm -f /system/app/NEMESIS.apk
-    cp -f "$STAGE/NEMESIS.apk" /system/app/NEMESIS.apk
-    chmod 644 /system/app/NEMESIS.apk
+    # /system must accept a write. A failed remount used to let every write below
+    # fail silently and we still reported success.
+    if ! mount -o remount,rw /system 2>/dev/null; then
+        mount -o rw,remount / 2>/dev/null
+    fi
+    if ! touch /system/.nemesis-probe 2>/dev/null; then
+        toast "NEMESIS: /system is read-only. Nothing was changed."
+        return 1
+    fi
+    rm -f /system/.nemesis-probe
+
+    # Reject a short or over-read payload before touching /system at all, so a
+    # bad stick costs nothing.
+    if ! has_size "$STAGE/nemesis.bin" "{{elf_size}}"; then
+        toast "NEMESIS: staged binary is not the right size. Nothing was changed."
+        return 1
+    fi
+    if ! has_size "$STAGE/NEMESIS.apk" "{{apk_size}}"; then
+        toast "NEMESIS: staged Manager APK is not the right size. Nothing was changed."
+        return 1
+    fi
+    if ! has_size "$STAGE/porter.jar" "{{porter_size}}"; then
+        toast "NEMESIS: staged LivePatch engine is not the right size. Nothing was changed."
+        return 1
+    fi
+
+    # LivePatch engine staged first: it lives on /data, so a failure here changes
+    # nothing. It goes in place only once the new binary is in, so a binary that
+    # cannot go in leaves the old binary with its own engine.
+    mkdir -p /data/nemesis/livepatch/engine
+    if ! cp -f "$STAGE/porter.jar" /data/nemesis/livepatch/engine/porter.jar.new 2>/dev/null; then
+        rm -f /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: cannot stage the LivePatch engine. Nothing was changed."
+        return 1
+    fi
+    if ! has_size /data/nemesis/livepatch/engine/porter.jar.new "{{porter_size}}"; then
+        rm -f /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: the LivePatch engine copied short. Nothing was changed."
+        return 1
+    fi
+    chmod 644 /data/nemesis/livepatch/engine/porter.jar.new
+
+    # Stage beside the target, prove it is the right size AND that it runs, then
+    # swap it in. The old binary is never deleted first: a replacement that cannot
+    # run must not take its place. The run test mirrors staged_binary_runs() in
+    # native/update.c; that code translates exec's EACCES into 125 itself, but a
+    # shell reports it as 126, so a non-zero status here is simply a failure.
+    if ! cp -f "$STAGE/nemesis.bin" /system/xbin/nemesis.new 2>/dev/null; then
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: cannot write /system/xbin. Nothing was changed."
+        return 1
+    fi
+    chown root:root /system/xbin/nemesis.new 2>/dev/null || true
+    chmod 4755 /system/xbin/nemesis.new
+    if ! has_size /system/xbin/nemesis.new "{{elf_size}}"; then
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: the new binary copied short. Nothing was changed."
+        return 1
+    fi
+    /system/xbin/nemesis.new version >/dev/null 2>&1
+    if [ "$?" -ne 0 ]; then
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: the new binary will not run on this unit. Nothing was changed."
+        return 1
+    fi
+    if ! mv /system/xbin/nemesis.new /system/xbin/nemesis; then
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: could not put the new binary in place. Nothing was changed."
+        return 1
+    fi
+
+    if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
+        rm -f /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: could not put the LivePatch engine in place. The binary is in place, the engine is not."
+        return 1
+    fi
+
+    if ! cp -f "$STAGE/NEMESIS.apk" /system/app/NEMESIS.apk.new 2>/dev/null; then
+        rm -f /system/app/NEMESIS.apk.new
+        toast "NEMESIS: cannot write /system/app. The binary is in place, the Manager is not."
+        return 1
+    fi
+    chmod 644 /system/app/NEMESIS.apk.new
+    if ! has_size /system/app/NEMESIS.apk.new "{{apk_size}}"; then
+        rm -f /system/app/NEMESIS.apk.new
+        toast "NEMESIS: the Manager APK copied short. Retry when there is room."
+        return 1
+    fi
+    if ! mv /system/app/NEMESIS.apk.new /system/app/NEMESIS.apk; then
+        rm -f /system/app/NEMESIS.apk.new
+        toast "NEMESIS: could not put the Manager in place."
+        return 1
+    fi
     rm -f /data/dalvik-cache/system@app@NEMESIS.apk@classes.dex \\
           /cache/dalvik-cache/system@app@NEMESIS.apk@classes.dex \\
           /data/dalvik-cache/arm/system@app@NEMESIS.apk@classes.dex
 
-    cat > /system/etc/install-recovery.sh << 'RECOVERY_EOF'
+    cat > /system/etc/install-recovery.sh.new << 'RECOVERY_EOF'
 {recovery}RECOVERY_EOF
-    chmod 755 /system/etc/install-recovery.sh
+    chmod 755 /system/etc/install-recovery.sh.new
+    if ! has_size /system/etc/install-recovery.sh.new "{{recovery_size}}"; then
+        rm -f /system/etc/install-recovery.sh.new
+        toast "NEMESIS: the boot hook did not write fully. Retry when there is room."
+        return 1
+    fi
+    if ! mv /system/etc/install-recovery.sh.new /system/etc/install-recovery.sh; then
+        rm -f /system/etc/install-recovery.sh.new
+        toast "NEMESIS: could not put the boot hook in place."
+        return 1
+    fi
 
+    # Built on /data and verified there before anything is written in place: a
+    # short append would leave a broken quickboot script, and the marker above
+    # would stop a retry from repairing it.
     if [ -f /system/etc/qb_runtime.sh ] && ! grep -q NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
-        cat >> /system/etc/qb_runtime.sh << 'QB_EOF'
+        if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.new 2>/dev/null; then
+            toast "NEMESIS: cannot stage the quickboot hook."
+            return 1
+        fi
+        cat >> /data/nemesis/qb_runtime.new << 'QB_EOF'
 
 {qb_hook}
 QB_EOF
+        if ! grep -q NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new; then
+            rm -f /data/nemesis/qb_runtime.new
+            toast "NEMESIS: the quickboot hook did not build correctly."
+            return 1
+        fi
+        # A whole backup before the live script is touched; every write is compared
+        # in full, as the marker sits on the hook's first line.
+        if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null ||
+           ! cmp /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak >/dev/null 2>&1; then
+            rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
+            toast "NEMESIS: cannot back up the quickboot script. The quickboot hook was not added."
+            return 1
+        fi
+        cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
+        if ! cmp /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+            cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
+            rm -f /data/nemesis/qb_runtime.new
+            if cmp /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+                rm -f /data/nemesis/qb_runtime.bak
+                toast "NEMESIS: the quickboot hook did not write fully. It was restored."
+            else
+                toast "NEMESIS: the quickboot script could not be restored. Its copy is /data/nemesis/qb_runtime.bak."
+            fi
+            return 1
+        fi
+        rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
     fi
 
     rm -rf /data/nemesis/cacerts-new
@@ -197,14 +339,16 @@ QB_EOF
 {cacerts}    /system/xbin/nemesis cacerts-install /data/nemesis/cacerts-new 2>&1 || true
     rm -rf /data/nemesis/cacerts-new
 
-    # LivePatch dex engine: 1.17 left it out, so LivePatch installs said "engine missing"
-    mkdir -p /data/nemesis/livepatch/engine
-    cp -f "$STAGE/porter.jar" /data/nemesis/livepatch/engine/porter.jar
-    chmod 644 /data/nemesis/livepatch/engine/porter.jar
     echo {por_out} > /data/nemesis/livepatch/engine/porter.out
+
+    # Only now stop the running processes. Every failure path above leaves them
+    # alone, so a failed install never takes a working unit down and the Handler
+    # is still there to retry with. The reboot below starts them on the new file.
+{{pidfile_kills}}
 
     sync
     toast "NEMESIS installed. Restarting."
+    return 0
 }}
 
 agree=""
@@ -217,7 +361,10 @@ case "$agree" in
         cleanup_installer
         finish 0
     fi
-    install_nemesis
+    if ! install_nemesis; then
+        cleanup_installer
+        finish 0
+    fi
     cleanup_installer
     sync
     finish 1
@@ -250,11 +397,26 @@ def build_control_script() -> bytes:
     # not terminate a `<< 'EOF'` heredoc.
     cacerts = cacerts_heredocs(CACERTS_DIR)
     pidfile_kills = "\n".join(f"    kill_pidfile {pf}" for pf in PIDFILES)
+    # Check the build outputs before anything reads them, so a missing payload
+    # names the one to build instead of raising from read_text().
+    for label, p in (("native/nemesis", ELF_PATH), ("manager/NEMESIS.apk", MANAGER_APK),
+                     ("out/porter.jar (run `make porter`)", PORTER_PATH),
+                     ("out/porter.out (run `make porter`)", PORTER_PATH.with_name("porter.out"))):
+        if not p.is_file():
+            raise SystemExit(f"{label} is missing - build it before packaging")
     por_out = PORTER_PATH.with_name("porter.out").read_text().strip()
     if not por_out.isdigit():
         raise SystemExit("out/porter.out must hold the porter output version number")
     ctrl = control_script(recovery, qb_hook, cacerts, por_out).replace("{pidfile_kills}", pidfile_kills)
     ctrl = ctrl.replace("{compat}", read_text(COMPAT_PATH))
+    # The staged payload's exact sizes, so the control script can reject a short
+    # or over-read copy before it touches /system. Baked in at build time; this
+    # costs the unit nothing but a comparison.
+    for token, value in (("{elf_size}", ELF_PATH.stat().st_size),
+                         ("{apk_size}", MANAGER_APK.stat().st_size),
+                         ("{porter_size}", PORTER_PATH.stat().st_size),
+                         ("{recovery_size}", len(recovery.encode("utf-8")))):
+        ctrl = ctrl.replace(token, str(value))
     _selfcheck_ctrl(ctrl)
     return ctrl.encode("utf-8")
 
@@ -266,6 +428,15 @@ def _selfcheck_ctrl(ctrl: str) -> None:
     assert "read agree <" in ctrl and "pm uninstall" in ctrl
     assert "/livepatch/engine/porter.jar" in ctrl, "control script must place the LivePatch engine"
     assert "nemesis_compat() {" in ctrl and "if ! nemesis_compat; then" in ctrl, "control script must run the compat check"
+    # A token left unreplaced would ship as literal text and the size gate would
+    # compare against it forever.
+    for tok in ("{elf_size}", "{apk_size}", "{porter_size}", "{recovery_size}",
+                "{pidfile_kills}", "{compat}"):
+        assert tok not in ctrl, f"unreplaced placeholder {tok!r}"
+    assert 'mv /system/xbin/nemesis.new /system/xbin/nemesis' in ctrl, \
+        "control script must swap the binary in, not delete it first"
+    assert '/system/xbin/nemesis.new version' in ctrl, \
+        "control script must prove the new binary runs before it replaces the old one"
     # Every `<< 'DELIM'` must be closed by a line that is exactly DELIM at
     # column 0 — the emulator caught an indented CA_EOF earlier.
     pending = None

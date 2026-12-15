@@ -34,8 +34,13 @@ if [ -n "$chown_n" ] && [ -n "$chmod_n" ] && [ "$chown_n" -gt "$chmod_n" ]; then
     exit 1
 fi
 printf '%s\n' "$script" | grep -q 'dalvik-cache' || { echo "ERROR: script should drop stale NEMESIS odex"; exit 1; }
-printf '%s\n' "$script" | grep -q 'cp -f "$_tmp" "$_dest"' || { echo "ERROR: payload must cp/mv onto /system, not dd in place"; exit 1; }
+# The payload is sliced to a scratch file on /data, copied beside its destination
+# and renamed onto it. It must never be dd'd or copied straight over a live
+# /system path, and the working file must never be removed first.
+printf '%s\n' "$script" | grep -q 'cp -f "$_tmp" "$_new"' || { echo "ERROR: payload must be copied onto /system, not dd in place"; exit 1; }
+printf '%s\n' "$script" | grep -q 'mv /system/xbin/nemesis.new /system/xbin/nemesis' || { echo "ERROR: staged binary must be renamed into place, not copied over the working one"; exit 1; }
 printf '%s\n' "$script" | grep -q 'dd if="$SELF" of="$_dest"' && { echo "ERROR: must not dd onto /system dest"; exit 1; }
+printf '%s\n' "$script" | grep -q '^rm -f /system/xbin/nemesis$' && { echo "ERROR: must not remove the working binary before its replacement is proven"; exit 1; }
 rec="$DIR/../NEMESIS Source/boot/install-recovery.sh"
 if [ -f "$rec" ] && grep -q 'dalvik-cache' "$rec"; then
     echo "ERROR: install-recovery.sh must not clear odex on every boot"
