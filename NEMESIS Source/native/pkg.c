@@ -340,9 +340,9 @@ int pkg_compat(const pkg_meta *m, char *reasons, size_t cap) {
 /*
  * Installed packages (other than `id`) whose depends= name `id`. With `newver`
  * set, only those whose version spec `newver` would not satisfy are listed.
- * Prints "dependent <id>|<name>" per hit; returns the count.
+ * With `say`, prints "dependent <id>|<name>" per hit; returns the count.
  */
-static int print_dependents(const char *id, const char *newver) {
+static int print_dependents(const char *id, const char *newver, int say) {
     pkg_rec *list = NULL;
     int n = 0, i, hits = 0;
     pkg_list_load(&list, &n);
@@ -353,7 +353,7 @@ static int print_dependents(const char *id, const char *newver) {
         if (installed_meta(list[i].id, &m) != 0) continue;
         if (!meta_dep_spec(m.depends, id, spec, sizeof(spec))) continue;
         if (newver && dep_spec_match(spec, newver)) continue;
-        printf("dependent %s|%s\n", list[i].id, list[i].name);
+        if (say) printf("dependent %s|%s\n", list[i].id, list[i].name);
         hits++;
     }
     free(list);
@@ -701,6 +701,11 @@ static void remove_pkg_logs(const char *id) {
     free(list);
 }
 
+/* An update keeps the old version's folder here until the new one is in. Ids never start with a dot. */
+static void kept_dir(const char *id, char *out, size_t cap) {
+    snprintf(out, cap, "%s/.%s.old", NEMESIS_APPS, id);
+}
+
 /* force: carry on when preuninstall or pm uninstall fails. Without it the
  * package stays registered with its files, and its services run again. */
 static int uninstall_tree(const char *id, int allow_locked, int force) {
@@ -760,6 +765,8 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
         ini_free(&ini);
     }
     rm_rf(root);
+    kept_dir(id, root, sizeof(root));
+    rm_rf(root); /* an update a power cut stopped kept it */
     pkg_remove(id);
     lp_finish_remove(id);
     remove_pkg_logs(id);
@@ -767,9 +774,10 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     return 0;
 }
 
-/* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. */
+/* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. again: the
+ * old version going back after a failed update, whose outputs are still there: no room to check for. */
 static int do_fresh_install(const char *stage, ini_file *ini, const char *id, const char *name,
-                            const char *version, const char *types, int locked) {
+                            const char *version, const char *types, int locked, int again) {
     char dest[MAX_PATH];
     pkg_rec rec;
     int rc;
@@ -779,12 +787,13 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         log_msg("preinstall failed rc=%d", rc);
         return rc;
     }
-    if (lp_check(ini, id) != 0) return 25;
+    if (!again && lp_check(ini, id) != 0) return 25;
     if (lp_prepare(id, ini, name, version, stage) != 0) return 26;
     rm_rf(dest);
     mkdir_p(dest, 0755);
     if (copy_tree(stage, dest) != 0) {
         log_msg("copy tree failed %s -> %s", stage, dest);
+        rm_rf(dest);
         return 1;
     }
     if (install_apks(ini, dest) != 0) {
@@ -809,6 +818,45 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     lp_swap_flush();
     start_pkg_services(id);
     return rc;
+}
+
+/* A failed update installs the old version again from its kept folder. Its LivePatch entries never left,
+ * so nothing is ported. */
+static int reinstall_kept(const char *kept, const char *id, int locked) {
+    char meta[MAX_PATH], err[128];
+    ini_file ini;
+    pkg_meta m;
+    int rc = -1;
+    snprintf(meta, sizeof(meta), "%s/NEMESIS.data", kept);
+    if (!is_file(meta) || ini_load(&ini, meta) != 0) return -1;
+    if (meta_parse(&ini, &m, err, sizeof(err)) == 0)
+        rc = do_fresh_install(kept, &ini, id, m.name, m.pkg_ver, m.types, locked, 1);
+    ini_free(&ini);
+    return rc;
+}
+
+/* stdout and stderr to /dev/null and back. log_msg still writes nemesis.log. */
+static void out_hide(int *saved) {
+    int fd;
+    fflush(stdout);
+    fflush(stderr);
+    saved[0] = dup(1);
+    saved[1] = dup(2);
+    if (saved[0] < 0 || saved[1] < 0 || (fd = open("/dev/null", O_WRONLY)) < 0) return;
+    dup2(fd, 1);
+    dup2(fd, 2);
+    close(fd);
+}
+
+static void out_back(const int *saved) {
+    int i;
+    fflush(stdout);
+    fflush(stderr);
+    for (i = 0; i < 2; i++)
+        if (saved[i] >= 0) {
+            dup2(saved[i], i + 1);
+            close(saved[i]);
+        }
 }
 
 /* Any spelling counts; it is renamed to NEMESIS.data, the only name readers of
@@ -868,6 +916,7 @@ int cmd_install(int argc, char **argv) {
     ini_file ini;
     pkg_meta meta;
     pkg_rec existing;
+    char oldroot[MAX_PATH], kept[MAX_PATH];
     int have_existing;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--update")) update = 1;
@@ -912,7 +961,7 @@ int cmd_install(int argc, char **argv) {
         ini_free(&ini);
         return 3;
     }
-    if (have_existing && print_dependents(id, meta.pkg_ver[0] ? meta.pkg_ver : "0") > 0) {
+    if (have_existing && print_dependents(id, meta.pkg_ver[0] ? meta.pkg_ver : "0", 1) > 0) {
         fprintf(stderr, "update blocked: %s %s does not satisfy installed dependents\n",
                 id, meta.pkg_ver[0] ? meta.pkg_ver : "(no version)");
         ini_free(&ini);
@@ -981,10 +1030,11 @@ int cmd_install(int argc, char **argv) {
         if (strcmp(pkgroot, stage))
             snprintf(stage, sizeof(stage), "%s", pkgroot);
     }
+    snprintf(oldroot, sizeof(oldroot), "%s/%s", NEMESIS_APPS, id);
+    kept_dir(id, kept, sizeof(kept));
     if (have_existing && update) {
-        char oldroot[MAX_PATH], oldmeta[MAX_PATH];
+        char oldmeta[MAX_PATH];
         ini_file oldini;
-        snprintf(oldroot, sizeof(oldroot), "%s/%s", NEMESIS_APPS, id);
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
@@ -1004,28 +1054,49 @@ int cmd_install(int argc, char **argv) {
             svc_remove_prefix(id);
             run_named_hook(&oldini, oldroot, "postuninstall");
             ini_free(&oldini);
+            rm_rf(kept);
+            if (rename(oldroot, kept) != 0) log_msg("update %s: old version not kept errno=%d", id, errno);
         } else {
-            svc_remove_prefix(id);
+            svc_remove_prefix(id); /* resumed: the run a power cut stopped removed it and kept its folder */
         }
         rm_rf(oldroot);
         log_msg("update replacing %s", id);
     }
-    i = do_fresh_install(stage, &ini, id, meta.name, meta.pkg_ver, meta.types, core);
+    i = do_fresh_install(stage, &ini, id, meta.name, meta.pkg_ver, meta.types, core, 0);
     ini_free(&ini);
     rm_rf(stage_top);
-    /* The old version is gone: do not keep listing a package with no files, nor keep its
-     * patches mounted. The new version's ports go to the cache first. */
+    /* The new version did not get in: the old one goes back. The new version's ports go to the cache. What this
+     * prints stays out of the job's last line, which the Manager shows: why the update failed. */
     if (i != 0 && have_existing) {
         char left[MAX_PATH];
-        snprintf(left, sizeof(left), "%s/%s/NEMESIS.data", NEMESIS_APPS, id);
+        int saved[2], r, deps = 0, off = 1;
+        snprintf(left, sizeof(left), "%s/NEMESIS.data", oldroot);
         if (!is_file(left)) {
+            out_hide(saved);
             lp_discard(id);
-            if (lp_prepare(id, NULL, NULL, NULL, NULL) != 0 || lp_commit(id) != 0)
-                fprintf(stderr, "LivePatch could not take off the old version's patches\n");
-            pkg_remove(id);
-            lp_finish_remove(id);
+            r = reinstall_kept(kept, id, existing.locked);
+            if (is_file(left)) { /* back, though its postinstall may have failed, as on any install */
+                log_msg("update %s failed: the old version is installed again (rc=%d)", id, r);
+            } else {
+                lp_discard(id); /* what that attempt left */
+                log_msg("update %s failed, and the old version could not be installed again (rc=%d)", id, r);
+                if ((deps = print_dependents(id, NULL, 0)) > 0) {
+                    rename(kept, oldroot); /* packages built on it keep their base: it stays, patches and all */
+                } else {
+                    /* Gone too: do not keep listing a package with no files, nor keep its patches mounted. */
+                    off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
+                    pkg_remove(id);
+                    lp_finish_remove(id);
+                }
+            }
+            out_back(saved);
+            if (deps)
+                fprintf(stderr, "%s could not be installed again. Packages that depend on it keep its patches: "
+                                "install it again\n", meta.name);
+            if (!off) fprintf(stderr, "LivePatch could not take off the old version's patches\n");
         }
     }
+    if (have_existing) rm_rf(kept);
     if (i == 0) fprintf(stdout, "ok %s %s\n", have_existing ? "updated" : "installed", id);
     return i;
 }
@@ -1043,7 +1114,7 @@ int cmd_uninstall(int argc, char **argv) {
     }
     ensure_dirs();
     job_guard("uninstall");
-    if (pkg_find(id, NULL) == 0 && print_dependents(id, NULL) > 0) {
+    if (pkg_find(id, NULL) == 0 && print_dependents(id, NULL, 1) > 0) {
         fprintf(stderr, "uninstall blocked: other packages depend on %s\n", id);
         return 4;
     }
@@ -1184,7 +1255,7 @@ int cmd_pkg_info(const char *arg) {
     fflush(stdout);
     /* For a zip: what else would stop installing it right now. */
     if (is_file(arg)) {
-        if (inst) print_dependents(m.id, m.pkg_ver[0] ? m.pkg_ver : "0");
+        if (inst) print_dependents(m.id, m.pkg_ver[0] ? m.pkg_ver : "0", 1);
         print_conflicts(&m);
     }
     return 0;
