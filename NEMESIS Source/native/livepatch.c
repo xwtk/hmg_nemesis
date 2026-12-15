@@ -195,7 +195,8 @@ static void engine_ver(char *out, size_t cap) {
 
 /* ---- table: target output stock-md5 output-md5 ("-" stock = new file) ---- */
 
-typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33]; } lp_row;
+/* key: the hash half of the chain key the output was built with ("" in a table from before it was kept). */
+typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33], key[41]; } lp_row;
 
 static int lp_load(lp_row *rows, int cap) {
     static char buf[LP_MAX * 1200];
@@ -205,7 +206,10 @@ static int lp_load(lp_row *rows, int cap) {
     for (p = buf; *p && n < cap; p = nl ? nl + 1 : p + strlen(p)) {
         nl = strchr(p, '\n');
         if (nl) *nl = 0;
-        if (sscanf(p, "%511s %511s %32s %32s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5) == 4) n++;
+        rows[n].key[0] = 0;
+        if (sscanf(p, "%511s %511s %32s %32s %40s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5,
+                   rows[n].key) >= 4)
+            n++;
         if (!nl) break;
     }
     return n;
@@ -217,7 +221,8 @@ static int lp_save(const lp_row *rows, int n) {
     int i;
     buf[0] = 0;
     for (i = 0; i < n; i++)
-        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s\n", rows[i].target, rows[i].output, rows[i].stock, rows[i].out_md5);
+        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s%s%s\n", rows[i].target, rows[i].output, rows[i].stock,
+                      rows[i].out_md5, rows[i].key[0] ? " " : "", rows[i].key);
     return write_atomic(LP_TABLE, buf);
 }
 
@@ -653,7 +658,9 @@ static void pkg_sig(const char *path, const char *app, char *out, size_t cap) {
     }
     if (rc != 0) { /* matches nothing: the step is ported again */
         log_msg("livepatch: cannot read %s%s%s", path, app ? " for " : "", app ? app : "");
-        snprintf(out, cap, "unread %d.%u", (int)getpid(), ++bad);
+        char tok[40] = "";
+        boot_token(tok, sizeof(tok)); /* with the pid alone, a later boot could make the same key */
+        snprintf(out, cap, "unread %s.%d.%u", tok, (int)getpid(), ++bad);
         return;
     }
     sha1_hex(&c, hex);
@@ -2663,7 +2670,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
     for (oi = 0; oi < nt; oi++) {
         const char *t = tg[ord[oi]].t;
-        char nkey[80], okey[80], nver[16], over[16], ostock[33] = "";
+        char nkey[80], okey[80], nver[16], over[16], ostock[33] = "", okh[41] = "";
         int on, nn, is_new, pi = -1;
         lp_plan *l;
         i = ord[oi];
@@ -2672,13 +2679,20 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         if (is_new) snprintf(smd5, sizeof(smd5), "-");
         else md5_file_hex(sv, smd5);
         for (j = 0; j < nr; j++)
-            if (!strcmp(rows[j].target, t)) snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+            if (!strcmp(rows[j].target, t)) {
+                snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+                snprintf(okh, sizeof(okh), "%s", rows[j].key);
+            }
         on = chain_for(t, NULL, NULL, 1, och, CHAIN_MAX);
         if (mode == MODE_INSTALL) {
             nn = chain_for(t, id, has_new ? sdir : NULL, 0, nch, CHAIN_MAX);
         } else if (mode == MODE_UNINSTALL) nn = chain_for(t, id, NULL, 0, nch, CHAIN_MAX);
         else nn = chain_for(t, NULL, NULL, 0, nch, CHAIN_MAX);
         chain_key(och, ostock[0] ? on : 0, ostock, okey, sizeof(okey), over, sizeof(over));
+        /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
+         * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
+        if (ostock[0] && okh[0]) snprintf(okey, sizeof(okey), "%s.%s", ostock, okh);
+        else if (ostock[0]) snprintf(okey, sizeof(okey), "old");
         chain_key(nch, nn, smd5, nkey, sizeof(nkey), nver, sizeof(nver));
         if (mode != MODE_REPAIR && !strcmp(nkey, okey)) goto skip;
         for (j = 0; j < pn; j++)
@@ -2826,7 +2840,7 @@ int lp_commit(const char *id) {
         if (strcmp(l->state, "done")) continue;
         snprintf(out, sizeof(out), "%s%s", LP_OUT, l->target);
         work_out(id, l->target, wo, sizeof(wo));
-        if (is_file(out) && strcmp(l->okey, "-")) {
+        if (is_file(out) && strcmp(l->okey, "-") && strcmp(l->okey, "old")) {
             if (!strcmp(l->okey, l->nkey)) cache_forget("out", l->okey); /* repair: that inode is damaged */
             else cache_add("out", out, l->okey, l->over, 0);
         }
@@ -2853,6 +2867,7 @@ int lp_commit(const char *id) {
             snprintf(rows[j].output, MAX_PATH, "%s", out);
             snprintf(rows[j].stock, sizeof(rows[j].stock), "%.32s", l->nkey);
             rows[j].stock[strcspn(rows[j].stock, ".")] = 0;
+            snprintf(rows[j].key, sizeof(rows[j].key), "%s", strchr(l->nkey, '.') ? strchr(l->nkey, '.') + 1 : "");
             snprintf(rows[j].out_md5, sizeof(rows[j].out_md5), "%s", md5);
         }
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
