@@ -209,8 +209,9 @@ install_nemesis() {{
         return 1
     fi
 
-    # LivePatch engine first: it lives on /data, so doing it before anything on
-    # /system means a failure here genuinely has changed nothing.
+    # LivePatch engine staged first: it lives on /data, so a failure here changes
+    # nothing. It goes in place only once the new binary is in, so a binary that
+    # cannot go in leaves the old binary with its own engine.
     mkdir -p /data/nemesis/livepatch/engine
     if ! cp -f "$STAGE/porter.jar" /data/nemesis/livepatch/engine/porter.jar.new 2>/dev/null; then
         rm -f /data/nemesis/livepatch/engine/porter.jar.new
@@ -223,11 +224,6 @@ install_nemesis() {{
         return 1
     fi
     chmod 644 /data/nemesis/livepatch/engine/porter.jar.new
-    if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
-        rm -f /data/nemesis/livepatch/engine/porter.jar.new
-        toast "NEMESIS: could not put the LivePatch engine in place. Nothing was changed."
-        return 1
-    fi
 
     # Stage beside the target, prove it is the right size AND that it runs, then
     # swap it in. The old binary is never deleted first: a replacement that cannot
@@ -235,26 +231,32 @@ install_nemesis() {{
     # native/update.c; that code translates exec's EACCES into 125 itself, but a
     # shell reports it as 126, so a non-zero status here is simply a failure.
     if ! cp -f "$STAGE/nemesis.bin" /system/xbin/nemesis.new 2>/dev/null; then
-        rm -f /system/xbin/nemesis.new
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
         toast "NEMESIS: cannot write /system/xbin. Nothing was changed."
         return 1
     fi
     chown root:root /system/xbin/nemesis.new 2>/dev/null || true
     chmod 4755 /system/xbin/nemesis.new
     if ! has_size /system/xbin/nemesis.new "{{elf_size}}"; then
-        rm -f /system/xbin/nemesis.new
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
         toast "NEMESIS: the new binary copied short. Nothing was changed."
         return 1
     fi
     /system/xbin/nemesis.new version >/dev/null 2>&1
     if [ "$?" -ne 0 ]; then
-        rm -f /system/xbin/nemesis.new
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
         toast "NEMESIS: the new binary will not run on this unit. Nothing was changed."
         return 1
     fi
     if ! mv /system/xbin/nemesis.new /system/xbin/nemesis; then
-        rm -f /system/xbin/nemesis.new
+        rm -f /system/xbin/nemesis.new /data/nemesis/livepatch/engine/porter.jar.new
         toast "NEMESIS: could not put the new binary in place. Nothing was changed."
+        return 1
+    fi
+
+    if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
+        rm -f /data/nemesis/livepatch/engine/porter.jar.new
+        toast "NEMESIS: could not put the LivePatch engine in place. The binary is in place, the engine is not."
         return 1
     fi
 
@@ -309,12 +311,24 @@ QB_EOF
             toast "NEMESIS: the quickboot hook did not build correctly."
             return 1
         fi
-        cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null || true
-        cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
-        if ! grep -q NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
-            cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh 2>/dev/null || true
+        # A whole backup before the live script is touched; every write is compared
+        # in full, as the marker sits on the hook's first line.
+        if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null ||
+           ! cmp /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak >/dev/null 2>&1; then
             rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
-            toast "NEMESIS: the quickboot hook did not write fully. It was restored."
+            toast "NEMESIS: cannot back up the quickboot script. The quickboot hook was not added."
+            return 1
+        fi
+        cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
+        if ! cmp /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+            cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
+            rm -f /data/nemesis/qb_runtime.new
+            if cmp /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+                rm -f /data/nemesis/qb_runtime.bak
+                toast "NEMESIS: the quickboot hook did not write fully. It was restored."
+            else
+                toast "NEMESIS: the quickboot script could not be restored. Its copy is /data/nemesis/qb_runtime.bak."
+            fi
             return 1
         fi
         rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak

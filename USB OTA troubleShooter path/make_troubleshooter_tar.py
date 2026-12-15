@@ -41,7 +41,7 @@ COMPAT_PATH = SOURCE_ROOT / "boot" / "compat.sh"  # units NEMESIS 1.17+ refuses
 def bootstrap_script(elf_skip: int, elf_len: int, apk_skip: int, apk_len: int,
                      recovery: str, qb_hook: str, cacerts: str,
                      por_skip: int = 0, por_len: int = 0, por_out: str = "") -> str:
-    porter = ""
+    porter = porter_place = ""
     if por_len:
         porter = f"""mkdir -p /data/nemesis/livepatch/engine
 if ! extract_blob /data/nemesis/livepatch/engine/porter.jar {por_skip} {por_len}; then
@@ -51,11 +51,13 @@ if ! has_size /data/nemesis/livepatch/engine/porter.jar.new "{por_len}"; then
     rm -f /data/nemesis/livepatch/engine/porter.jar.new
     fail "the LivePatch engine copied short"
 fi
-if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
+chmod 644 /data/nemesis/livepatch/engine/porter.jar.new
+"""
+        # in place only once the new binary is: a binary that cannot go in keeps its own engine
+        porter_place = f"""if ! mv /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.jar; then
     rm -f /data/nemesis/livepatch/engine/porter.jar.new
     fail "the LivePatch engine could not be put in place"
 fi
-chmod 644 /data/nemesis/livepatch/engine/porter.jar
 echo {por_out} > /data/nemesis/livepatch/engine/porter.out
 """
     recovery_size = len(recovery.encode("utf-8"))
@@ -197,7 +199,7 @@ if ! mv /system/xbin/nemesis.new /system/xbin/nemesis; then
     rm -f /system/xbin/nemesis.new
     fail "could not put the new binary in place"
 fi
-
+{porter_place}
 if ! extract_blob /system/app/NEMESIS.apk "$APK_SKIP" "$APK_LEN"; then
     fail "the Manager APK could not be staged"
 fi
@@ -236,12 +238,22 @@ if [ -f /system/etc/qb_runtime.sh ] && ! grep -q NEMESIS_QB_HOOK /system/etc/qb_
 {qb_hook}
 QB_EOF
     grep -q NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new || fail "the quickboot hook did not build correctly"
-    cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null || true
-    cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
-    if ! grep -q NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
-        cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh 2>/dev/null || true
+    # A whole backup before the live script is touched; every write is compared in
+    # full, as the marker sits on the hook's first line.
+    if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null ||
+       ! cmp /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak >/dev/null 2>&1; then
         rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
-        fail "the quickboot hook did not write fully, it was restored"
+        fail "cannot back up the quickboot script, the quickboot hook was not added"
+    fi
+    cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
+    if ! cmp /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+        cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
+        rm -f /data/nemesis/qb_runtime.new
+        if cmp /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+            rm -f /data/nemesis/qb_runtime.bak
+            fail "the quickboot hook did not write fully, it was restored"
+        fi
+        fail "the quickboot script could not be restored, its copy is /data/nemesis/qb_runtime.bak"
     fi
     rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
 fi
