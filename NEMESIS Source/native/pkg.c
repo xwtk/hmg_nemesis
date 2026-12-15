@@ -927,7 +927,7 @@ int cmd_install(int argc, char **argv) {
     pkg_meta meta;
     pkg_rec existing;
     char oldroot[MAX_PATH], kept[MAX_PATH];
-    int have_existing;
+    int have_existing, kept_stays = 0;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--update")) update = 1;
         else if (!strcmp(argv[i], "--accept-risk")) accept_risk = 1;
@@ -1097,9 +1097,15 @@ int cmd_install(int argc, char **argv) {
                 log_msg("update %s failed: the old version is installed again (rc=%d)", id, r);
             } else {
                 lp_discard(id); /* what that attempt left */
+                rm_rf(oldroot); /* and in its folder, which has no NEMESIS.data: no version is installed there */
                 log_msg("update %s failed, and the old version could not be installed again (rc=%d)", id, r);
                 if ((deps = print_dependents(id, NULL, 0)) > 0) {
-                    rename(kept, oldroot); /* packages built on it keep their base: it stays, patches and all */
+                    /* Packages built on it keep their base: it stays, patches and all. If the kept folder cannot
+                     * move back, it stays where it is. */
+                    if (rename(kept, oldroot) != 0) {
+                        kept_stays = 1;
+                        log_msg("update %s: the old version stays in %s errno=%d", id, kept, errno);
+                    }
                 } else {
                     /* Gone too: do not keep listing a package with no files, nor keep its patches mounted. */
                     off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
@@ -1114,7 +1120,7 @@ int cmd_install(int argc, char **argv) {
             if (!off) fprintf(stderr, "LivePatch could not take off the old version's patches\n");
         }
     }
-    if (have_existing) kept_drop(kept);
+    if (have_existing && !kept_stays) kept_drop(kept);
     if (i == 0) fprintf(stdout, "ok %s %s\n", have_existing ? "updated" : "installed", id);
     return i;
 }
