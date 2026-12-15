@@ -14,20 +14,22 @@ static void check(int ok, const char *what) {
     fprintf(stderr, "FAIL: %s\n", what);
 }
 
-static unsigned char f[8192];
+static unsigned char f[256 << 10];
 
-static void w32(unsigned off, uint32_t v) {
-    f[off] = v;
-    f[off + 1] = v >> 8;
-    f[off + 2] = v >> 16;
-    f[off + 3] = v >> 24;
+static void w32x(unsigned char *x, size_t off, uint32_t v) {
+    x[off] = v;
+    x[off + 1] = v >> 8;
+    x[off + 2] = v >> 16;
+    x[off + 3] = v >> 24;
 }
+
+static void w32(unsigned off, uint32_t v) { w32x(f, off, v); }
 
 /* An odex whose classes are the names of list, one per word; a '-' before a name: the verifier turned it down. */
 static void make(const char *path, const char *list, const char *dep) {
     enum { DEX = 40, STR = 112 };
     unsigned n = 0, i, typ, cls, data, len;
-    char names[32][64];
+    static char names[1600][64];
     const char *p = list;
     FILE *o;
     memset(f, 0, sizeof(f));
@@ -69,6 +71,69 @@ static void make(const char *path, const char *list, const char *dep) {
     fclose(o);
 }
 
+/* A binary manifest: <manifest><application android:label=label><uses-library android:name=lib/>, its strings in
+ * UTF-8 or UTF-16. bare: the attribute names are empty strings, known by their resource ids only. */
+static size_t axml(unsigned char *x, int utf8, const char *label, const char *lib, int bare) {
+    const char *str[7] = {bare ? "" : "name", bare ? "" : "label", "manifest", "application", "uses-library", label, lib};
+    size_t c, o, k, e;
+    unsigned i, el;
+    memset(x, 0, 4096);
+    x[0] = 3;
+    x[2] = 8;
+    c = 8; /* the string pool */
+    x[c] = 1;
+    x[c + 2] = 28;
+    w32x(x, c + 8, 7);
+    w32x(x, c + 16, utf8 ? 0x100 : 0);
+    w32x(x, c + 20, 28 + 4 * 7);
+    for (i = 0, o = 0; i < 7; i++) {
+        size_t n = strlen(str[i]), s0 = c + 28 + 4 * 7 + o;
+        w32x(x, c + 28 + 4 * i, (uint32_t)o);
+        if (utf8) {
+            x[s0] = x[s0 + 1] = (unsigned char)n;
+            memcpy(x + s0 + 2, str[i], n);
+            o += n + 3;
+        } else {
+            x[s0] = (unsigned char)n;
+            for (k = 0; k < n; k++) x[s0 + 2 + 2 * k] = (unsigned char)str[i][k];
+            o += 2 * n + 4;
+        }
+    }
+    o = (28 + 4 * 7 + o + 3) & ~(size_t)3;
+    w32x(x, c + 4, (uint32_t)o);
+    c += o; /* resource ids of name and label */
+    x[c] = 0x80;
+    x[c + 1] = 1;
+    x[c + 2] = 8;
+    w32x(x, c + 4, 16);
+    w32x(x, c + 8, 0x01010003);
+    w32x(x, c + 12, 0x01010001);
+    c += 16;
+    for (el = 2; el <= 4; el++, c = e) { /* the elements, each starting; uses-library's name as a typed string */
+        e = c + 36 + (el > 2 ? 20 : 0);
+        x[c] = 2;
+        x[c + 1] = 1;
+        x[c + 2] = 16;
+        w32x(x, c + 4, (uint32_t)(e - c));
+        w32x(x, c + 12, 0xffffffff);
+        w32x(x, c + 16, 0xffffffff);
+        w32x(x, c + 20, el);
+        x[c + 24] = 20;
+        x[c + 26] = 20;
+        x[c + 28] = el > 2;
+        if (el > 2) {
+            w32x(x, c + 36, 0xffffffff);
+            w32x(x, c + 40, el == 3 ? 1 : 0);
+            w32x(x, c + 44, el == 3 ? 5 : 0xffffffff);
+            x[c + 48] = 8;
+            x[c + 51] = 3;
+            w32x(x, c + 52, el == 3 ? 5 : 6);
+        }
+    }
+    w32x(x, 4, (uint32_t)c);
+    return c;
+}
+
 static void cut(const char *path, unsigned off, uint32_t v) { /* one field changed */
     FILE *o;
     size_t n;
@@ -83,21 +148,30 @@ static void cut(const char *path, unsigned off, uint32_t v) { /* one field chang
 
 int main(void) {
     static const char S[] = "out/verify_stock.odex", N[] = "out/verify_new.odex", L[] = "out/verify_lib.odex";
-    static const unsigned char M16[] = {9, 9, 6, 0, 'c', 0, 'o', 0, 'm', 0, '.', 0, 'b', 0, 't', 0, 0, 0, 1, 1},
-                               M8[] = {9, 6, 6, 'c', 'o', 'm', '.', 'b', 't', 0, 1};
-    char out[512], all[512], small[12];
+    static unsigned char m[4096];
+    static char many[1600 * 64];
+    char *out, *all, *p;
     unsigned i, bad = 0;
+    size_t ml, l;
 
     make(S, "La; Lb; -Lc; -Ld;", "");
-    check(verify_rejected(S, out, sizeof(out)) == 2 && !strcmp(out, "Lc;\nLd;\n"), "the classes turned down");
+    check(verify_rejected(S, &out) == 2 && !strcmp(out, "Lc;\nLd;\n"), "the classes turned down");
+    free(out);
     make(N, "La; Lb;", "");
-    check(verify_rejected(N, out, sizeof(out)) == 0 && !out[0], "none turned down");
-    make(N, "La; -Lb; -Lc; -Lnew; -Lnew$1;", "");
-    check(verify_rejected(N, small, sizeof(small)) == 4 && !strcmp(small, "Lb;\nLc;\n"), "a short buffer holds whole names");
+    check(verify_rejected(N, &out) == 0 && out && !out[0], "none turned down");
+    free(out);
+    for (i = 0, l = 0; i < 1500; i++) /* more than 64 KiB of names */
+        l += snprintf(many + l, sizeof(many) - l, " -Lcom/example/a/rather/long/package/name/for/the/test/C%04u;", i);
+    make(N, many, "");
+    i = verify_rejected(N, &out);
+    for (l = 0, p = out; p && *p; p++) l += *p == '\n';
+    check(i == 1500 && l == 1500 && strlen(out) > 64 << 10 && strstr(out, "/C1499;\n"), "every class, however many");
+    free(out);
 
-    verify_rejected(N, out, sizeof(out));
+    make(N, "La; -Lb; -Lc; -Lnew; -Lnew$1;", "");
+    verify_rejected(N, &out);
     check(verify_filter(S, out, VERIFY_BAD) == 0 && !strcmp(out, "Lc;\n"), "those the factory app has turned down");
-    verify_rejected(N, all, sizeof(all));
+    verify_rejected(N, &all);
     verify_except(all, out);
     check(!strcmp(all, "Lb;\nLnew;\nLnew$1;\n"), "taken out of the list");
     verify_except(all, "Lnew;");
@@ -117,21 +191,39 @@ int main(void) {
 
     strcpy(out, "La;\n");
     check(verify_filter("out/none", out, VERIFY_OK) == -1 && !strcmp(out, "La;\n"), "no file: the list stays");
-    check(verify_rejected("out/none", out, sizeof(out)) == -1, "no file");
+    free(out);
+    free(all);
+    check(verify_rejected("out/none", &out) == -1 && !out, "no file");
     for (i = 0; i < 152; i += 4) { /* a damaged header must not be read past the file's end */
         make(N, "La; -Lb;", "");
         cut(N, i, 0xfffffff0);
-        bad += verify_rejected(N, out, sizeof(out)) > 2;
+        bad += verify_rejected(N, &out) > 2;
+        free(out);
         make(N, "La; -Lb;", "");
         cut(N, i, 0x7ff);
-        bad += verify_rejected(N, out, sizeof(out)) > 2;
+        bad += verify_rejected(N, &out) > 2;
+        free(out);
         verify_loaded(N, "/a.jar");
     }
     check(!bad, "damaged headers");
 
-    check(manifest_has(M16, sizeof(M16), "com.bt") && manifest_has(M8, sizeof(M8), "com.bt"), "manifest strings");
-    check(!manifest_has(M16, sizeof(M16), "com.b") && !manifest_has(M8, sizeof(M8), "om.bt") && !manifest_has(M8, 8, "com.bt"),
-          "only whole strings");
+    for (i = 0; i < 4; i++) {
+        ml = axml(m, i & 1, "Bluetooth", "com.y.lib", i >> 1);
+        check(manifest_uses(m, ml, "com.y.lib"), "a library the manifest uses");
+        check(!manifest_uses(m, ml, "com.y.li") && !manifest_uses(m, ml, "Bluetooth") && !manifest_uses(m, ml, "manifest"),
+              "only a uses-library name, whole");
+        ml = axml(m, i & 1, "com.y.lib", "com.z.other", i >> 1);
+        check(!manifest_uses(m, ml, "com.y.lib") && manifest_uses(m, ml, "com.z.other"), "a library name as a label");
+    }
+    ml = axml(m, 1, "Bluetooth", "com.y.lib", 0);
+    for (l = 0, bad = 0; l < ml; l++) bad += manifest_uses(m, l, "com.y.lib"); /* cut short: none is whole */
+    for (l = 0; l < ml; l++) {
+        unsigned char k = m[l];
+        m[l] = 0xff;
+        manifest_uses(m, ml, "com.y.lib"); /* a damaged byte: must not be read past the end */
+        m[l] = k;
+    }
+    check(!bad, "a manifest cut short");
 
     unlink(S);
     unlink(N);

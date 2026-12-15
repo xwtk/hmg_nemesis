@@ -14,6 +14,7 @@ typedef struct {
 } odex_view;
 
 static uint32_t rd32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint32_t rd16(const unsigned char *p) { return p[0] | p[1] << 8; }
 
 /* n items of w bytes at off, all inside len */
 static int fits(size_t len, uint32_t off, uint32_t n, unsigned w) { return off <= len && n <= (len - off) / w; }
@@ -71,24 +72,31 @@ static const char *odex_class(const odex_view *o, uint32_t i, int *ok) {
     return (const char *)o->dex + p;
 }
 
-/* The classes of odex the verifier turned down, one descriptor per line in out, as many as fit. Returns how many,
- * -1 when odex cannot be read. */
-int verify_rejected(const char *odex, char *out, size_t cap) {
+/* The classes of odex the verifier turned down, one descriptor per line in *out, all of them (the caller frees it).
+ * Returns how many, -1 when odex cannot be read. */
+int verify_rejected(const char *odex, char **out) {
     odex_view o;
     uint32_t i;
-    size_t l = 0;
+    size_t l = 0, cap = 1;
+    const char *name;
     int ok, n = 0;
-    out[0] = 0;
+    *out = NULL;
     if (odex_open(odex, &o) != 0) return -1;
-    for (i = 0; i < o.classes && n >= 0; i++) {
-        const char *name = odex_class(&o, i, &ok);
-        if (!name) n = -1;
-        else if (!ok) {
+    for (i = 0; i < o.classes && n >= 0; i++)
+        if (!(name = odex_class(&o, i, &ok))) n = -1;
+        else if (!ok) cap += strlen(name) + 1;
+    if (n == 0 && !(*out = malloc(cap))) n = -1;
+    for (i = 0; i < o.classes && n >= 0; i++)
+        if ((name = odex_class(&o, i, &ok)) && !ok) {
             n++;
-            if (l + strlen(name) + 2 <= cap) l += snprintf(out + l, cap - l, "%s\n", name);
+            l += snprintf(*out + l, cap - l, "%s\n", name);
         }
-    }
+    if (*out) (*out)[l] = 0;
     odex_close(&o);
+    if (n < 0) {
+        free(*out);
+        *out = NULL;
+    }
     return n;
 }
 
@@ -172,16 +180,77 @@ int verify_loaded(const char *odex, const char *jar) {
     return r;
 }
 
-/* Whether a binary AndroidManifest.xml holds the string s: its pool is UTF-16 or UTF-8, each string after its length. */
-int manifest_has(const unsigned char *x, size_t len, const char *s) {
-    size_t n = strlen(s), i, k;
-    if (!n || n > 127) return 0;
-    for (i = 0; i + n + 2 <= len; i++) {
-        if (x[i] != n) continue;
-        if (!memcmp(x + i + 1, s, n) && !x[i + 1 + n]) return 1;
-        if (x[i + 1] || i + 2 * n + 4 > len) continue;
-        for (k = 0; k < n && x[i + 2 + 2 * k] == (unsigned char)s[k] && !x[i + 3 + 2 * k]; k++) {}
-        if (k == n && !x[i + 2 + 2 * n] && !x[i + 3 + 2 * n]) return 1;
+/* The string pool of a binary XML, and its resource ids: an attribute's name may be known by its id alone. */
+typedef struct {
+    const unsigned char *x;
+    size_t end, offs, strs, ids;
+    uint32_t n, nids;
+    int utf8;
+} axml_pool;
+
+/* Whether string i of the pool is s (ASCII). UTF-8 strings start with their UTF-16 then UTF-8 length, UTF-16 ones with
+ * their length; a length takes two units when its top bit is set. */
+static int pool_is(const axml_pool *p, uint32_t i, const char *s) {
+    size_t o, l, k, n = strlen(s);
+    if (i >= p->n) return 0;
+    o = p->strs + rd32(p->x + p->offs + 4 * i);
+    if (p->utf8) {
+        for (k = 0; k < 2; k++) {
+            if (o + 2 > p->end) return 0;
+            l = p->x[o] & 0x80 ? (size_t)(p->x[o] & 0x7f) << 8 | p->x[o + 1] : p->x[o];
+            o += p->x[o] & 0x80 ? 2 : 1;
+        }
+        return l == n && o + n <= p->end && !memcmp(p->x + o, s, n);
+    }
+    if (o + 4 > p->end) return 0;
+    l = rd16(p->x + o);
+    if (l & 0x8000) l = (l & 0x7fff) << 16 | rd16(p->x + (o += 2));
+    o += 2;
+    if (l != n || o + 2 * n > p->end) return 0;
+    for (k = 0; k < n; k++)
+        if (rd16(p->x + o + 2 * k) != (unsigned char)s[k]) return 0;
+    return 1;
+}
+
+/* Whether a binary AndroidManifest.xml has <uses-library android:name="lib">: only then does Android give the app that
+ * library. Its chunks: a string pool, resource ids, then one per element start and end. */
+int manifest_uses(const unsigned char *x, size_t len, const char *lib) {
+    axml_pool p;
+    size_t c, a;
+    uint32_t i, cnt, step, v, t, hs, sz;
+    memset(&p, 0, sizeof(p));
+    if (len < 8 || rd16(x) != 0x0003) return 0;
+    for (c = rd16(x + 2); c + 8 <= len; c += sz) {
+        t = rd16(x + c);
+        hs = rd16(x + c + 2);
+        sz = rd32(x + c + 4);
+        if (sz < 8 || sz > len - c || hs < 8 || hs > sz) return 0;
+        if (t == 0x0001 && !p.x && hs >= 28) { /* the string pool */
+            p.x = x;
+            p.end = c + sz;
+            p.n = rd32(x + c + 8);
+            p.utf8 = (rd32(x + c + 16) & 0x100) != 0;
+            p.offs = c + hs;
+            p.strs = c + rd32(x + c + 20);
+            if (!fits(p.end, p.offs, p.n, 4) || p.strs > p.end) return 0;
+        } else if (t == 0x0180) { /* resource ids of the first strings */
+            p.ids = c + hs;
+            p.nids = (sz - hs) / 4;
+        } else if (t == 0x0102 && p.x && hs >= 16 && sz >= hs + 20) { /* an element starts */
+            a = c + hs;
+            if (!pool_is(&p, rd32(x + a + 4), "uses-library")) continue;
+            step = rd16(x + a + 10);
+            cnt = rd16(x + a + 12);
+            a += rd16(x + a + 8);
+            if (step < 20 || !fits(c + sz, a, cnt, step)) return 0;
+            for (i = 0; i < cnt; i++, a += step) {
+                v = rd32(x + a + 4);
+                if (!pool_is(&p, v, "name") && !(v < p.nids && rd32(x + p.ids + 4 * v) == 0x01010003)) continue;
+                v = rd32(x + a + 8); /* its raw string, or a string value */
+                if (v == 0xffffffff && x[a + 15] == 0x03) v = rd32(x + a + 16);
+                if (pool_is(&p, v, lib)) return 1;
+            }
+        }
     }
     return 0;
 }

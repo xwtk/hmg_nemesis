@@ -1705,7 +1705,7 @@ static int app_libs(const char *target, char (*jar)[MAX_PATH], int cap) {
         if (fnmatch("*.xml", de->d_name, 0) || read_file(p, xml, 64 << 10) <= 0) continue;
         for (e = xml; n < cap && (e = strstr(e, "<library")) && (end = strchr(e, '>')); e = end + 1) {
             *end = 0;
-            if (!(a = strstr(e, "name=\"")) || sscanf(a + 6, "%127[^\"]", name) != 1 || !manifest_has(man, len, name) ||
+            if (!(a = strstr(e, "name=\"")) || sscanf(a + 6, "%127[^\"]", name) != 1 || !manifest_uses(man, len, name) ||
                 !(a = strstr(e, "file=\"")) || sscanf(a + 6, "%255[^\"]", p) != 1 || strchr(p, '\'') || strlen(p) < 5 ||
                 strstr(boot_cp(), p))
                 continue;
@@ -1776,24 +1776,24 @@ static int dex_retry(const char *app, char (*jar)[MAX_PATH], int n, const char *
  * once it uses it. 0 when the verifier accepts every class of odex but those it turns down in the factory app too. */
 static int dex_verified(const char *id, const char *app, const char *target, const char *stock, const char *zip,
                         const char *odex, const char *logf) {
-    static char list[64 << 10], own[64 << 10];
-    char jar[LIBS_MAX][MAX_PATH], szip[MAX_PATH], line[700], cls[300], *c;
-    int n = verify_rejected(odex, list, sizeof(list)), libs, sure;
+    char jar[LIBS_MAX][MAX_PATH], szip[MAX_PATH], line[700], cls[300], *list, *own = NULL, *c;
+    int n = verify_rejected(odex, &list), libs, sure, rc = 0;
+    if (n > 0 && !(own = malloc(strlen(list) + 1))) n = -1;
     if (n < 0) log_msg("livepatch: %s: cannot read what the verifier said", app);
-    if (n <= 0) return 0;
+    if (n <= 0) goto out;
     libs = app_libs(target, jar, LIBS_MAX);
     sure = dex_retry(app, jar, libs, zip, logf, list) == 0 && libs >= 0;
-    if (!list[0]) return 0;
+    if (!list[0]) goto out;
     /* those the factory app has unmarked as well: it is judged the same way. dexopt rewrites only the classes it
      * accepts, so the dex in the factory odex still has these as they were built. */
-    memcpy(own, list, sizeof(own));
+    strcpy(own, list);
     if (verify_filter(stock, own, VERIFY_BAD) != 0) sure = 0;
     else if (own[0]) {
         snprintf(szip, sizeof(szip), "%s/%s.stock.zip", wtmp, app);
         if (dex_to_zip(stock, szip) == 0) dex_retry(app, jar, libs, szip, logf, own);
         unlink(szip);
         verify_except(list, own);
-        if (!list[0]) return 0;
+        if (!list[0]) goto out;
     }
     append_file(logf, "Android's verifier rejects:\n");
     append_file(logf, list);
@@ -1803,12 +1803,16 @@ static int dex_verified(const char *id, const char *app, const char *target, con
     for (n = 0, c = list; *c; c++) n += *c == '\n';
     if (n > 1) snprintf(line, sizeof(line), "%s: Android's verifier rejects %s and %d more", app, cls, n - 1);
     else snprintf(line, sizeof(line), "%s: Android's verifier rejects %s", app, cls);
-    if (!sure || wk_mode == MODE_UNINSTALL) { /* an uninstall brings nothing new: it was like this before */
+    if (!sure || wk_mode == MODE_UNINSTALL) /* an uninstall brings nothing new: it was like this before */
         log_msg("livepatch: %s%s; kept", line, sure ? "" : ", but a library it may need did not load");
-        return 0;
+    else {
+        fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
+        rc = -1;
     }
-    fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
-    return -1;
+out:
+    free(list);
+    free(own);
+    return rc;
 }
 
 /* A plain dex -> odex, by dexopt, checked against stock's. span > 0: the bar creeps through base..base+span meanwhile. */

@@ -214,11 +214,11 @@ const char *ini_get(const ini_file *ini, const char *sec, const char *key);
 int ini_has_section(const ini_file *ini, const char *sec);
 
 enum { VERIFY_OK = 1, VERIFY_BAD = 2, VERIFY_NONE = 4 };
-int verify_rejected(const char *odex, char *out, size_t cap);
+int verify_rejected(const char *odex, char **out);
 int verify_filter(const char *odex, char *list, int what);
 void verify_except(char *list, const char *other);
 int verify_loaded(const char *odex, const char *jar);
-int manifest_has(const unsigned char *x, size_t len, const char *s);
+int manifest_uses(const unsigned char *x, size_t len, const char *lib);
 
 int zip_extract(const char *zip, const char *dest);
 int zip_extract_file(const char *zip, const char *member, char *out, size_t cap);
