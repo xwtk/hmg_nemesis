@@ -1052,15 +1052,20 @@ int cmd_install(int argc, char **argv) {
         /* A run of this update that a power cut stopped kept the version from before it. What apps/<id> holds is
          * that run's, so it is removed, and the kept one stays the way back until the new version is in.
          * .<id>.old.for holds the md5 of the zip whose update kept the folder: only a run of that update resumes.
-         * A folder an earlier job left behind is not the way back from this one, so it goes. */
+         * A folder an earlier job left behind is not the way back from this one, so it goes, unless apps/<id> holds
+         * no version: then it is the only one left. */
         md5_file_hex(zip, zmd5);
         snprintf(forf, sizeof(forf), "%s.for", kept);
         read_file(forf, was, sizeof(was));
         was[strcspn(was, "\n")] = 0;
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", kept);
-        resumed = is_file(oldmeta) && !strcmp(was, zmd5);
-        if (!resumed) kept_drop(kept);
+        resumed = is_file(oldmeta);
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
+        if (strcmp(was, zmd5) && is_file(oldmeta)) resumed = 0;
+        if (!resumed) kept_drop(kept);
+        /* on storage before the rename: an empty one after a power cut would cost the kept folder */
+        if ((!resumed || strcmp(was, zmd5)) && (write_file(forf, zmd5, 0644) != 0 || fsync_path(forf) != 0))
+            log_msg("update %s: cannot write %s", id, forf);
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
             /* Same rule as uninstall: a failed removal keeps the old version
@@ -1080,10 +1085,8 @@ int cmd_install(int argc, char **argv) {
             svc_remove_prefix(id);
             run_named_hook(&oldini, oldroot, "postuninstall");
             ini_free(&oldini);
-            if (!resumed) {
-                if (write_file(forf, zmd5, 0644) != 0) log_msg("update %s: cannot write %s", id, forf);
-                if (rename(oldroot, kept) != 0) log_msg("update %s: old version not kept errno=%d", id, errno);
-            }
+            if (!resumed && rename(oldroot, kept) != 0)
+                log_msg("update %s: old version not kept errno=%d", id, errno);
         } else {
             svc_remove_prefix(id);
         }
