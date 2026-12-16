@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The NEMESIS Manager's popup: why this unit is refused, work under way, or how it ended and what to press. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="#99000000"
+    android:clickable="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="vertical"
+        android:background="@drawable/popup_bg"
+        android:layout_gravity="center"
+        android:layout_width="590dp"
+        android:layout_height="wrap_content">
+        <TextView
+            android:text="@string/title"
+            android:gravity="center_vertical"
+            android:background="@drawable/popup_title_bg"
+            android:paddingLeft="22dp"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/brand"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:layout_width="match_parent"
+            android:layout_height="60dp" />
+        <!-- Weighted, so a long message scrolls and the buttons stay on screen. -->
+        <ScrollView
+            style="@style/Scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1">
+            <LinearLayout
+                android:orientation="vertical"
+                android:paddingLeft="36dp"
+                android:paddingRight="36dp"
+                android:paddingTop="28dp"
+                android:paddingBottom="8dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <com.nemesis.installer.PathText
+                    android:id="@+id/message"
+                    style="@style/Text"
+                    android:gravity="center"
+                    android:textColor="@color/popup_text"
+                    android:textSize="24sp" />
+                <!-- What follows the message's first paragraph -->
+                <com.nemesis.installer.PathText
+                    android:id="@+id/detail"
+                    style="@style/Text"
+                    android:gravity="center"
+                    android:textSize="19sp"
+                    android:layout_marginTop="12dp" />
+            </LinearLayout>
+        </ScrollView>
+        <com.nemesis.installer.SweepBar
+            android:id="@+id/bar"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="28dp"
+            android:layout_marginLeft="36dp"
+            android:layout_marginRight="36dp"
+            android:layout_width="match_parent"
+            android:layout_height="8dp" />
+        <!-- While a stick with the installer's files is in; the buttons wait for it to come out -->
+        <TextView
+            android:id="@+id/stick_card"
+            android:text="@string/stick_out"
+            style="@style/Text"
+            android:gravity="center"
+            android:textColor="@color/ink"
+            android:background="@color/warn_ground"
+            android:textSize="19sp"
+            android:padding="14dp"
+            android:layout_marginLeft="36dp"
+            android:layout_marginRight="36dp"
+            android:layout_marginTop="8dp"
+            android:visibility="gone" />
+        <!-- One or both, by what the owner can do now -->
+        <LinearLayout
+            android:id="@+id/buttons"
+            android:orientation="horizontal"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="21dp"
+            android:layout_marginBottom="21dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/yes"
+                style="@style/Btn"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp" />
+            <TextView
+                android:id="@+id/no"
+                style="@style/Btn"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp" />
+        </LinearLayout>
+        <!-- For a photo in a bug report, not for the owner: small, under a line of its own. -->
+        <LinearLayout
+            android:id="@+id/facts_box"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <View
+                android:background="@color/line"
+                android:layout_width="match_parent"
+                android:layout_height="1dp" />
+            <com.nemesis.installer.PathText
+                android:id="@+id/facts"
+                style="@style/Text"
+                android:textSize="14sp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="12dp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

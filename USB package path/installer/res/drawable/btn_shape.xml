@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A raised button: an edge, a light line under it, the fill, and a light over it all while pressed. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="@color/btn_edge" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape>
+            <solid android:color="@color/btn_top" />
+            <corners android:radius="5dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape>
+            <solid android:color="@color/btn_light" />
+            <corners android:radius="5dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="2dp" android:right="1dp" android:bottom="1dp">
+        <shape>
+            <gradient android:angle="270" android:startColor="@color/btn_top" android:endColor="@color/btn_bottom" />
+            <corners android:radius="5dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <selector>
+            <item android:state_pressed="true">
+                <shape>
+                    <solid android:color="@color/press" />
+                    <corners android:radius="5dp" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <solid android:color="#00000000" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</layer-list>

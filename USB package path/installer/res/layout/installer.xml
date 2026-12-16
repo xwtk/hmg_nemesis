@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one page, in the NEMESIS Manager's look, and the card that covers it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@color/bg"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/title_bg"
+            android:paddingRight="@dimen/page_pad"
+            android:layout_width="match_parent"
+            android:layout_height="64dp">
+            <TextView
+                android:text="@string/title"
+                android:gravity="center_vertical"
+                android:paddingLeft="@dimen/rail_pad"
+                android:singleLine="true"
+                android:includeFontPadding="false"
+                android:textColor="@color/brand"
+                android:textSize="@dimen/brand_text"
+                android:textStyle="bold"
+                android:layout_width="@dimen/rail_w"
+                android:layout_height="match_parent" />
+            <View
+                android:background="@color/line"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginBottom="1dp" />
+            <TextView
+                android:text="@string/page"
+                android:singleLine="true"
+                android:includeFontPadding="false"
+                android:textColor="@color/ink"
+                android:textSize="26sp"
+                android:textStyle="bold"
+                android:layout_marginLeft="@dimen/page_pad"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+            <TextView
+                android:text="@string/credit"
+                style="@style/Credit" />
+            <ImageView
+                android:src="@drawable/am_flag"
+                style="@style/Flag" />
+            <TextView
+                android:text="@string/sin_credit"
+                style="@style/Credit" />
+            <ImageView
+                android:src="@drawable/ua_flag"
+                style="@style/Flag" />
+        </LinearLayout>
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <LinearLayout
+                android:orientation="vertical"
+                android:gravity="center"
+                android:background="@color/rail"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:layout_width="@dimen/rail_w"
+                android:layout_height="match_parent">
+                <FrameLayout
+                    android:background="@drawable/qr_plate"
+                    android:padding="6dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+                    <ImageView
+                        android:src="@drawable/qr_nemesis"
+                        android:scaleType="fitXY"
+                        android:layout_width="@dimen/qr"
+                        android:layout_height="@dimen/qr" />
+                </FrameLayout>
+                <TextView
+                    android:text="@string/learn"
+                    style="@style/Text"
+                    android:gravity="center"
+                    android:textSize="@dimen/small_text"
+                    android:layout_marginLeft="8dp"
+                    android:layout_marginRight="8dp"
+                    android:layout_marginTop="16dp" />
+                <TextView
+                    android:text="@string/qr_url"
+                    style="@style/Text"
+                    android:gravity="center"
+                    android:textColor="@color/ink"
+                    android:textSize="@dimen/small_text"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+            <View
+                android:background="@color/line"
+                android:layout_width="1dp"
+                android:layout_height="match_parent" />
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1">
+                <ScrollView
+                    style="@style/Scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+                    <LinearLayout
+                        android:orientation="vertical"
+                        android:paddingLeft="@dimen/page_pad"
+                        android:paddingRight="@dimen/page_pad"
+                        android:paddingTop="22dp"
+                        android:paddingBottom="16dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            android:text="@string/welcome"
+                            style="@style/Text"
+                            android:textColor="@color/ink"
+                            android:textSize="@dimen/head_text" />
+                        <TextView
+                            android:text="@string/warning"
+                            style="@style/Text"
+                            android:textColor="@color/ink"
+                            android:background="@color/warn_ground"
+                            android:padding="16dp"
+                            android:layout_marginTop="18dp" />
+                        <TextView
+                            android:text="@string/decline_sum"
+                            style="@style/Text"
+                            android:layout_marginTop="18dp" />
+                    </LinearLayout>
+                </ScrollView>
+                <!-- While a stick with the installer's files is in; the buttons wait for it to come out -->
+                <TextView
+                    android:id="@+id/stick_page"
+                    android:text="@string/stick_out"
+                    style="@style/Text"
+                    android:textColor="@color/ink"
+                    android:background="@color/warn_ground"
+                    android:paddingLeft="@dimen/page_pad"
+                    android:paddingRight="@dimen/page_pad"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:visibility="gone" />
+                <View
+                    android:background="@color/line"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp" />
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingLeft="@dimen/page_pad"
+                    android:paddingRight="@dimen/page_pad"
+                    android:layout_width="match_parent"
+                    android:layout_height="84dp">
+                    <TextView
+                        android:id="@+id/proceed"
+                        android:text="@string/proceed"
+                        style="@style/Btn"
+                        android:textColor="@color/accent"
+                        android:layout_marginRight="12dp" />
+                    <TextView
+                        android:id="@+id/decline"
+                        android:text="@string/decline"
+                        style="@style/Btn" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <include
+        android:id="@+id/card"
+        layout="@layout/card"
+        android:visibility="gone" />
+</FrameLayout>

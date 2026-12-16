@@ -1,22 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@color/hkmc_bg</item>
+        <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
     </style>
-    <!-- Full-screen translucent window. The card is centered in the layout so
-         the head unit cannot turn Theme.Dialog into a panel from the bottom. -->
-    <style name="Hkmc.Dialog" parent="@android:style/Theme.Translucent.NoTitleBar">
-        <item name="android:windowIsFloating">false</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowCloseOnTouchOutside">false</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowContentOverlay">@null</item>
+    <style name="Btn">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">54dp</item>
+        <item name="android:minWidth">170dp</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">22dp</item>
+        <item name="android:background">@drawable/btn_bg</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
     </style>
-    <style name="title_bar_text">
-        <item name="android:textSize">28sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/text_title_bar</item>
+    <style name="Text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:lineSpacingMultiplier">1.1</item>
+        <item name="android:textSize">@dimen/body_text</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <!-- Who made it, with their flag -->
+    <style name="Credit">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginLeft">@dimen/credit_gap</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">@dimen/credit_text</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <style name="Flag">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">20dp</item>
+        <item name="android:layout_marginLeft">8dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <!-- Whatever scrolls: it fades where there is more to see -->
+    <style name="Scroll">
+        <item name="android:requiresFadingEdge">vertical</item>
+        <item name="android:fadingEdgeLength">30dp</item>
+        <item name="android:fadeScrollbars">false</item>
+        <item name="android:scrollbarSize">4dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/scroll_thumb</item>
     </style>
 </resources>

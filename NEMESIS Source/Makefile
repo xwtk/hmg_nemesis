@@ -72,6 +72,7 @@ test-hooks:
 	python3 tests/drawer_logic_test.py
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
+	bash tests/usb_installer_test.sh
 	python3 tests/pkg_livepatch_check.py
 	@# head-unit toolbox mv takes no options: `mv -f` fails and moves nothing
 	@! grep -rnE --include='*.sh' --include='*.py' --include=NEMESIS.data '(^|[^a-z_])mv -[a-z]' \

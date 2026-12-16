@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Day -->
+<resources>
+    <color name="bg">#fff3f5f6</color>
+    <color name="rail">#ffe2e7e9</color>
+    <color name="line">#ffd0d8db</color>
+    <color name="ink">#ff172022</color>
+    <color name="sub">#ff56656a</color>
+    <color name="accent">#ff00849f</color>
+    <color name="brand">#ff4b6167</color>
+    <color name="warn">#ff9a6200</color>
+    <color name="warn_ground">#1f9a6200</color>
+    <color name="track">#ffd0d9dc</color>
+    <color name="press">#1a000000</color>
+    <color name="bar_top">#ffffffff</color>
+    <color name="bar_bottom">#ffe6ebed</color>
+    <color name="bar_edge">#ffc3ccd0</color>
+    <color name="btn_top">#ffffffff</color>
+    <color name="btn_bottom">#ffe4e9eb</color>
+    <color name="btn_edge">#ffb3c0c5</color>
+    <color name="btn_light">#e6ffffff</color>
+    <color name="popup">#ffffffff</color>
+    <color name="popup_edge">#ffb3c0c5</color>
+    <color name="popup_text">#ff3e5359</color>
+    <!-- Under a night and a day name, as KitKat would else keep the first one it drew when the other comes. -->
+    <item type="drawable" name="title_bg">@drawable/title_shape</item>
+    <item type="drawable" name="popup_bg">@drawable/popup_shape</item>
+    <item type="drawable" name="popup_title_bg">@drawable/popup_title_shape</item>
+    <item type="drawable" name="btn_bg">@drawable/btn_shape</item>
+</resources>
