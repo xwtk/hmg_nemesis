@@ -1241,14 +1241,20 @@ static void force_stop_list(const char *stops, char *done, size_t cap) {
     }
 }
 
-/* stop and start each init service in a "a,b c" list; [prop.N] uses it too. */
+/* stop and start each init service in a "a,b c" list; [prop.N] uses it too. Read in place, so a
+ * long list is never cut into another service's name. */
 void lp_restart_list(const char *svcs) {
-    char list[256], *t, *sv = NULL, cmd[200];
-    snprintf(list, sizeof(list), "%s", svcs);
-    for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
-        if (strspn(t, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(t)) continue;
-        snprintf(cmd, sizeof(cmd), "stop %s; start %s", t, t);
-        run_cmd(cmd);
+    char cmd[200];
+    size_t n;
+    for (;;) {
+        svcs += strspn(svcs, ", ");
+        if (!*svcs) break;
+        n = strcspn(svcs, ", ");
+        if (n <= 90 && strspn(svcs, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == n) {
+            snprintf(cmd, sizeof(cmd), "stop %.*s; start %.*s", (int)n, svcs, (int)n, svcs);
+            run_cmd(cmd);
+        }
+        svcs += n;
     }
 }
 
