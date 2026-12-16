@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <fnmatch.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <sys/file.h>
 #include <sys/mount.h>
@@ -2269,6 +2270,17 @@ static int max_seq(const char *skip, int *mine) {
     return mx;
 }
 
+/* Appends at *o; once full, *o stays at cap - 1 and nothing more is written. */
+static void text_add(char *buf, size_t cap, size_t *o, const char *fmt, ...) {
+    va_list ap;
+    int r;
+    if (*o >= cap - 1) return;
+    va_start(ap, fmt);
+    r = vsnprintf(buf + *o, cap - *o, fmt, ap);
+    va_end(ap);
+    *o = r < 0 || (size_t)r >= cap - *o ? cap - 1 : *o + (size_t)r;
+}
+
 /* work/<id>/pkg: entries (paths rewritten to tools/, files/, pack/) + hardlinked copies. */
 static int stage_pkg(const char *id, const ini_file *ini, const char *name, const char *version, const char *root,
                      const char *pdir) {
@@ -2289,11 +2301,11 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
         for (f = 0; f < 3; f++) {
             snprintf(sec, sizeof(sec), "%s.%d", f == 0 ? "file" : f == 1 ? "patch" : "prop", k);
             if (!ini_has_section(ini, sec)) continue;
-            o += snprintf(text + o, sizeof(text) - o, "\n[%s]\n", sec);
+            text_add(text, sizeof(text), &o, "\n[%s]\n", sec);
             if (f == 1) {
                 const char *eng = ini_get(ini, sec, "engine");
                 if (eng && !strcmp(eng, "dex") && !ini_get(ini, sec, "pack"))
-                    o += snprintf(text + o, sizeof(text) - o, "pack=pack/files/porter\n");
+                    text_add(text, sizeof(text), &o, "pack=pack/files/porter\n");
                 if (eng && !strcmp(eng, "dex") && !ini_get(ini, sec, "pack") && ns < 64) {
                     snprintf(skip[ns++], MAX_PATH, "files/porter");
                     snprintf(s, sizeof(s), "%s/files/porter", root);
@@ -2310,14 +2322,14 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
                 else if (f == 1 && !strcmp(kv->key, "pack")) pre = "pack";
                 if (f == 0 && !strcmp(kv->key, "create")) continue; /* dropped: new files come from the farm */
                 if (!pre) {
-                    o += snprintf(text + o, sizeof(text) - o, "%s=%s\n", kv->key, kv->val);
+                    text_add(text, sizeof(text), &o, "%s=%s\n", kv->key, kv->val);
                     continue;
                 }
                 if (!safe_rel(kv->val)) {
                     fprintf(stderr, "[%s]: %s= must be a path inside the package\n", sec, kv->key);
                     return -1;
                 }
-                o += snprintf(text + o, sizeof(text) - o, "%s=%s/%s\n", kv->key, pre, kv->val);
+                text_add(text, sizeof(text), &o, "%s=%s/%s\n", kv->key, pre, kv->val);
                 snprintf(s, sizeof(s), "%s/%s", root, kv->val);
                 snprintf(t, sizeof(t), "%s/%s/%s", pdir, pre, kv->val);
                 if (strcmp(pre, "tools") && link_one(s, t) != 0) {

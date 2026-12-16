@@ -1735,7 +1735,7 @@ int qb_rewrite(const char *hook) {
  * watchdog, so killing the watchdog does not end the wipe. */
 static int daemon_role(pid_t pid) {
     char path[64], buf[256];
-    int fd, n;
+    int fd, n, a1;
     snprintf(path, sizeof(path), "/proc/%d/cmdline", (int)pid);
     fd = open(path, O_RDONLY);
     if (fd < 0) return 0;
@@ -1745,8 +1745,9 @@ static int daemon_role(pid_t pid) {
     buf[n] = 0;
     /* argv[0] then argv[1], NUL separated. */
     if (!strstr(buf, "nemesis")) return 0;
-    n = (int)strlen(buf) + 1;
-    if (!strcmp(buf + n, "watchdog") || !strcmp(buf + n, "svcmgr")) return 1;
+    a1 = (int)strlen(buf) + 1;
+    if (a1 >= n) return 0; /* no argv[1] in what was read */
+    if (!strcmp(buf + a1, "watchdog") || !strcmp(buf + a1, "svcmgr")) return 1;
     return 0;
 }
 
