@@ -951,6 +951,12 @@ static void cache_add(const char *kind, const char *src, const char *name, const
         idx_unlock(lk);
         return;
     }
+    if (cn >= CMAX) { /* a full index takes nothing new, and the sweep deletes its files: the oldest line goes */
+        int old = 0;
+        for (i = 1; i < cn; i++)
+            if (cidx[i].hit < cidx[old].hit) old = i;
+        idx_drop(old);
+    }
     if (cn < CMAX) {
         cent *c = &cidx[cn++];
         snprintf(c->kind, sizeof(c->kind), "%s", kind);
