@@ -34,6 +34,7 @@
     <string name="installer_left">The installer could not remove itself. Press Remove Installer.</string>
     <string name="still_running">No result after 10 minutes, and the install script is still running. Do not turn off the car.\n\nPress Check Status to look again.</string>
     <string name="stopped">The install script stopped without a result, and NEMESIS is not in place.\n\nPress Proceed or Decline to try again.</string>
+    <string name="stopped_part">The install script stopped without a result, before all of NEMESIS was in place.\n\nPress Proceed or Decline to try again.</string>
     <string name="stopped_same">The install script stopped without a result. This NEMESIS version was already on this unit, and its files were not replaced.\n\nPress Proceed or Decline to try again.</string>
     <string name="stopped_remove">The install script stopped without a result, and the installer is still here.\n\nYou can try again.</string>
     <string name="facts_head">For a bug report, a photo of this screen helps:</string>

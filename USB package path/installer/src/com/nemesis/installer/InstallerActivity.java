@@ -50,6 +50,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     private static final String STAGE = "/data/local/tmp/nemesis/";
     private static final String CLI = "/system/xbin/nemesis";
     private static final String MANAGER = "/system/app/NEMESIS.apk";
+    private static final String RECOVERY = "/system/etc/install-recovery.sh";
     // On a stick with the installer's files: what the unit's updater looks for, at each start as well
     private static final String STICK = "/storage/usb0/NEW_TarList.txt_encrypted";
     // The poke turns QuickBoot's setting off; QB_WAS keeps what it was, for the script to put back
@@ -63,7 +64,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     // Remove Installer/Install Anyway (NEMESIS is on the unit)
     private static final int ASK = 0, WAIT = 1, CHECK = 2, REMOVE = 3, HAVE = 4;
     private static final String P_TOKEN = "token", P_AGREE = "agree", P_BIN = "bin", P_APK = "apk", P_AT = "at";
-    private static final String P_BIN_T = "bin_t", P_APK_T = "apk_t";
+    private static final String P_BIN_T = "bin_t", P_APK_T = "apk_t", P_REC_T = "rec_t";
 
     // One attempt per process, shown by whichever screen is open (the car can recreate it).
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -370,7 +371,8 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                 .putLong(P_BIN, new File(STAGE + "nemesis.bin").length())
                 .putLong(P_APK, new File(STAGE + "NEMESIS.apk").length())
                 .putLong(P_BIN_T, new File(CLI).lastModified())
-                .putLong(P_APK_T, new File(MANAGER).lastModified()).commit();
+                .putLong(P_APK_T, new File(MANAGER).lastModified())
+                .putLong(P_REC_T, new File(RECOVERY).lastModified()).commit();
         show(getString(R.string.sending), WAIT);
         final String poke = (retry ? "service call com.hkmc.misc 6 s16 NEMESISSVCX; " : "")
                 + "service call com.hkmc.misc 6 s16 NEMESISSVC";
@@ -525,8 +527,9 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
         } else if (agree && installedFiles()) {
             show(app.getString(R.string.installed_left) + "\n\n" + app.getString(R.string.installer_left), REMOVE);
         } else {
-            // nothing running and nothing new in place: safe to try again
+            // nothing running and NEMESIS not all in place: safe to try again
             again(app.getString(!agree ? R.string.stopped_remove
+                    : placedFiles() ? R.string.stopped_part
                     : sameSizes() ? R.string.stopped_same : R.string.stopped));
         }
     }
@@ -764,9 +767,15 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     }
 
     /** ...and both were written since the press: an install replaces each with a new file. */
-    private static boolean installedFiles() {
+    private static boolean placedFiles() {
         return sameSizes() && new File(CLI).lastModified() != prefs().getLong(P_BIN_T, -1)
                 && new File(MANAGER).lastModified() != prefs().getLong(P_APK_T, -1);
+    }
+
+    /** ...and so was the boot script, the last file the install puts in place. */
+    private static boolean installedFiles() {
+        File rec = new File(RECOVERY);
+        return placedFiles() && rec.exists() && rec.lastModified() != prefs().getLong(P_REC_T, -1);
     }
 
     /** A system property, or "" when it is not set or cannot be read. */
