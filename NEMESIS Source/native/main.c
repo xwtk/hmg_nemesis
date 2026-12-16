@@ -1,5 +1,6 @@
 #include "nemesis.h"
 
+#include <limits.h>
 #include <sys/prctl.h>
 
 #ifndef CAP_SYS_ADMIN
@@ -12,7 +13,7 @@
  * daemon was started by init and keeps them, so such a command runs there. Its cwd is not ours, so
  * a relative path to an existing file is passed as an absolute one. */
 static int via_daemon(int argc, char **argv) {
-    static char abs_buf[SU_FWD_MAX][MAX_PATH];
+    static char abs_buf[SU_FWD_MAX][PATH_MAX]; /* realpath() writes up to PATH_MAX */
     char *fwd[SU_FWD_MAX + 1];
     struct stat st;
     int i, k = 0;

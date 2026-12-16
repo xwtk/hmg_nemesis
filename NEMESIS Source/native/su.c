@@ -193,14 +193,14 @@ static void run_captured(int fd, int argc, char **argv) {
             size_t ncap = cap * 2;
             char *nb;
             if (ncap > SU_MAX_OUT) ncap = SU_MAX_OUT;
-            if (used + (size_t)r > ncap) {
-                used = ncap;
-                continue;
+            if (ncap > cap) {
+                nb = (char *)realloc(body, ncap);
+                if (!nb) break;
+                body = nb;
+                cap = ncap;
             }
-            nb = (char *)realloc(body, ncap);
-            if (!nb) break;
-            body = nb;
-            cap = ncap;
+            /* Full: keep what fits and read on, so the command is not stuck on its pipe. */
+            if (used + (size_t)r > cap) r = (ssize_t)(cap - used);
         }
         memcpy(body + used, buf, (size_t)r);
         used += (size_t)r;

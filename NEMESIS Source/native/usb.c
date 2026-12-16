@@ -104,8 +104,10 @@ int cmd_root(int argc, char **argv) {
             return remount_system(rw) == 0 ? 0 : 1;
         }
     }
-    setgid(gid);
-    setuid(uid);
+    if (setgid(gid) != 0 || setuid(uid) != 0) {
+        fprintf(stderr, "nemesis: cannot switch to uid %d\n", (int)uid);
+        return 1;
+    }
     setenv("PATH", NEMESIS_PATH, 1);
     if (have_c && cmd[0]) {
         execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
