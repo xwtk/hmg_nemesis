@@ -1241,7 +1241,8 @@ static void force_stop_list(const char *stops, char *done, size_t cap) {
     }
 }
 
-static void restart_list(const char *svcs) {
+/* stop and start each init service in a "a,b c" list; [prop.N] uses it too. */
+void lp_restart_list(const char *svcs) {
     char list[256], *t, *sv = NULL, cmd[200];
     snprintf(list, sizeof(list), "%s", svcs);
     for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
@@ -1279,7 +1280,7 @@ static void after_swap(const char *target, const char *stops, const char *restar
     if (!framework_up()) return;
     if (stops[0]) force_stop_list(stops, done, cap);
     maps_users(target, SIGKILL);
-    if (restart[0]) restart_list(restart);
+    if (restart[0]) lp_restart_list(restart);
 }
 
 /* Inside a queue job with Android up, the apps would need a restart and some (EPP) only pick the

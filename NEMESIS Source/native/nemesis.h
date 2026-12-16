@@ -298,6 +298,7 @@ void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
 int lp_aside_active(void);
+void lp_restart_list(const char *svcs);
 int lp_props_check(const ini_file *ini, const char *id);
 int cmd_prop(int argc, char **argv);
 void lp_props_remove(const char *id);
