@@ -249,14 +249,16 @@ result() {{
 # The copies an install makes beside their targets before it puts them in place
 COPIES="/system/xbin/nemesis.new /system/app/NEMESIS.apk.new /system/etc/install-recovery.sh.new
 /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.out.new
-/data/nemesis/qb_runtime.bak.new /data/nemesis/qb_runtime.bak /data/nemesis/qb_runtime.new"
+/data/nemesis/qb_runtime.orig.new /data/nemesis/qb_runtime.orig /data/nemesis/qb_runtime.new"
 
 # qb_cut: the QuickBoot script is neither the original its copy holds nor the script built with the
 # hook, so a run stopped (power cut) or failed while it wrote it. The copy is whole: it gets its name
-# only once it compares equal.
+# only once it compares equal. No earlier version writes that name. 1.17.4 copied the script to
+# qb_runtime.bak in place, where a power cut can leave it short, so that file is never put back and
+# is left as it is.
 qb_cut() {{
-    [ -f /data/nemesis/qb_runtime.bak ] || return 1
-    same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh && return 1
+    [ -f /data/nemesis/qb_runtime.orig ] || return 1
+    same /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh && return 1
     [ -f /data/nemesis/qb_runtime.new ] && same /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh && return 1
     return 0
 }}
@@ -264,8 +266,8 @@ qb_cut() {{
 # qb_back: the QuickBoot script as its copy holds it
 qb_back() {{
     log "putting the QuickBoot script back from its copy"
-    cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
-    same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh
+    cat /data/nemesis/qb_runtime.orig > /system/etc/qb_runtime.sh
+    same /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh
 }}
 
 # drop_copies: one rm each, since toolbox's stops at the first file it cannot remove. The QuickBoot
@@ -524,7 +526,7 @@ install_nemesis() {{
     rm -f /system/.nemesis-probe
     # A run cut short while it wrote the QuickBoot script left the original only in its copy
     qb_cut && ! qb_back &&
-        step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.bak"
+        step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.orig"
 
     # LivePatch dex engine (1.17 left it out, so LivePatch installs said "engine missing")
     step "copying the LivePatch engine"
@@ -573,9 +575,9 @@ install_nemesis() {{
 {qb_hook}
 QB_EOF
         has_text NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new || step_failed "build the QuickBoot script"
-        cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak.new &&
-            same /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak.new &&
-            mv /data/nemesis/qb_runtime.bak.new /data/nemesis/qb_runtime.bak ||
+        cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.orig.new &&
+            same /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.orig.new &&
+            mv /data/nemesis/qb_runtime.orig.new /data/nemesis/qb_runtime.orig ||
             step_failed "keep a copy of the QuickBoot script"
         _qb=1
     fi
@@ -589,7 +591,7 @@ QB_EOF
         if ! cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh ||
            ! same /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh; then
             qb_back && step_failed "add NEMESIS to the QuickBoot script"
-            step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.bak"
+            step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.orig"
         fi
     fi
     # The binary before its engine: a binary that cannot go in leaves the old one with its own engine
@@ -603,7 +605,7 @@ QB_EOF
           /data/dalvik-cache/arm/system@app@NEMESIS.apk@classes.dex
     mv /system/etc/install-recovery.sh.new /system/etc/install-recovery.sh ||
         step_failed "put the NEMESIS boot script in place"
-    rm -f /data/nemesis/qb_runtime.bak /data/nemesis/qb_runtime.new
+    rm -f /data/nemesis/qb_runtime.orig /data/nemesis/qb_runtime.new
 
     step "adding root certificates"
     rm -rf /data/nemesis/cacerts-new
@@ -736,11 +738,11 @@ def _selfcheck_ctrl(ctrl: str) -> None:
             f"control script must check the copy of {target} before it takes the file's place"
         # No file takes its place until every one is ready: a failed step leaves no mix of versions
         assert swap < ctrl.index(f"mv {target}.new {target} "), f"control script must swap {target} in after all are ready"
-    for step in copies + ("/system/xbin/nemesis.new version", "qb_runtime.bak ||"):
+    for step in copies + ("/system/xbin/nemesis.new version", "qb_runtime.orig ||"):
         assert ctrl.index(step) < swap, f"control script must finish {step!r} before it replaces any file"
     assert ctrl.index("mv /system/xbin/nemesis.new ") < ctrl.index("mv /data/nemesis/livepatch/engine/porter.jar.new "), \
         "control script must put the binary in place before its LivePatch engine"
-    assert "qb_back && step_failed" in ctrl and "same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh" in ctrl, \
+    assert "qb_back && step_failed" in ctrl and "same /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh" in ctrl, \
         "control script must check that the QuickBoot script was put back"
     assert ctrl.index("qb_cut && ! qb_back") < ctrl.index('step "copying the LivePatch engine"'), \
         "control script must put back a QuickBoot script a cut-short run left before it copies anything"
