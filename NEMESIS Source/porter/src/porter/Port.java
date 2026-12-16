@@ -88,9 +88,9 @@ final class Port {
             r.files.put(c.path, c.src);
         names.asup = supers(A);
         names.tsup = supers(T);
-        for (String cname : P.keySet()) { // a new inner class follows its outer class's target name
+        for (String cname : P.keySet()) { // a new inner class follows its outer class's target name, unless Main renamed it
             String outer = cname.split("\\$", -1)[0] + ";";
-            if (!A.containsKey(cname) && cname.contains("$") && names.cls.containsKey(outer)) {
+            if (!A.containsKey(cname) && cname.contains("$") && names.cls.containsKey(outer) && !names.cls.containsKey(cname)) {
                 String o = names.cls.get(outer);
                 names.cls.put(cname, o.substring(0, o.length() - 1) + cname.substring(outer.length() - 1));
                 names.rcls.put(names.cls.get(cname), cname);

@@ -598,9 +598,9 @@ final class Fp {
                 r.files.put(c.path, c.src);
         names.asup = Port.supers(FA);
         names.tsup = Port.supers(T);
-        for (DCls dc : d.classes) { // a new inner class follows its outer class's target name
+        for (DCls dc : d.classes) { // a new inner class follows its outer class's target name, unless Main renamed it
             String cname = dc.name, outer = cname.split("\\$", -1)[0] + ";";
-            if (dc.text != null && cname.contains("$") && names.cls.containsKey(outer)) {
+            if (dc.text != null && cname.contains("$") && names.cls.containsKey(outer) && !names.cls.containsKey(cname)) {
                 String o = names.cls.get(outer);
                 names.cls.put(cname, o.substring(0, o.length() - 1) + cname.substring(outer.length() - 1));
                 names.rcls.put(names.cls.get(cname), cname);
