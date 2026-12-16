@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The NEMESIS Manager's popup: why this unit is refused, work under way, or what went wrong. -->
+<!-- The NEMESIS Manager's popup: why this unit is refused, work under way, or how it ended and what to press. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:background="#99000000"
     android:clickable="true"
@@ -23,7 +23,7 @@
             android:textStyle="bold"
             android:layout_width="match_parent"
             android:layout_height="60dp" />
-        <!-- Weighted, so a long message scrolls and the button stays on screen. -->
+        <!-- Weighted, so a long message scrolls and the buttons stay on screen. -->
         <ScrollView
             style="@style/Scroll"
             android:layout_width="match_parent"
@@ -37,14 +37,14 @@
                 android:paddingBottom="8dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
-                <TextView
+                <com.nemesis.installer.PathText
                     android:id="@+id/message"
                     style="@style/Text"
                     android:gravity="center"
                     android:textColor="@color/popup_text"
                     android:textSize="24sp" />
                 <!-- What follows the message's first paragraph -->
-                <TextView
+                <com.nemesis.installer.PathText
                     android:id="@+id/detail"
                     style="@style/Text"
                     android:gravity="center"
@@ -60,12 +60,58 @@
             android:layout_marginRight="36dp"
             android:layout_width="match_parent"
             android:layout_height="8dp" />
+        <!-- While a stick with the installer's files is in; the buttons wait for it to come out -->
         <TextView
-            android:id="@+id/ok"
-            android:text="@string/ok"
-            style="@style/Btn"
+            android:id="@+id/stick_card"
+            android:text="@string/stick_out"
+            style="@style/Text"
+            android:gravity="center"
+            android:textColor="@color/ink"
+            android:background="@color/warn_ground"
+            android:textSize="19sp"
+            android:padding="14dp"
+            android:layout_marginLeft="36dp"
+            android:layout_marginRight="36dp"
+            android:layout_marginTop="8dp"
+            android:visibility="gone" />
+        <!-- One or both, by what the owner can do now -->
+        <LinearLayout
+            android:id="@+id/buttons"
+            android:orientation="horizontal"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="21dp"
-            android:layout_marginBottom="21dp" />
+            android:layout_marginBottom="21dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/yes"
+                style="@style/Btn"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp" />
+            <TextView
+                android:id="@+id/no"
+                style="@style/Btn"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp" />
+        </LinearLayout>
+        <!-- For a photo in a bug report, not for the owner: small, under a line of its own. -->
+        <LinearLayout
+            android:id="@+id/facts_box"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <View
+                android:background="@color/line"
+                android:layout_width="match_parent"
+                android:layout_height="1dp" />
+            <com.nemesis.installer.PathText
+                android:id="@+id/facts"
+                style="@style/Text"
+                android:textSize="14sp"
+                android:paddingLeft="22dp"
+                android:paddingRight="22dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="12dp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>
