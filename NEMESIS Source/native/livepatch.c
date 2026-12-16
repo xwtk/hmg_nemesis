@@ -1409,7 +1409,7 @@ static int is_wrapper(void) {
     return n > 0 && !strncmp(buf, "#!/system/bin/sh\n# NEMESIS LivePatch", 36);
 }
 
-static int fsync_path(const char *path) {
+int fsync_path(const char *path) {
     int fd = open(path, O_RDONLY), r;
     if (fd < 0) return -1;
     r = fsync(fd);
@@ -3010,6 +3010,16 @@ int lp_commit(const char *id) {
         lp_props_remove(id);
     }
     nr = lp_load(rows, LP_MAX);
+    /* The outputs move in before the table is written. These rows have no key until then: after a power cut in
+     * between, a later job would take the new output for the old one, and cache it as that. Its folder is synced
+     * too: the outputs can be on the storage partition, whose changes may reach the disk before this one's. */
+    for (i = 0; i < pn; i++)
+        for (j = 0; j < nr; j++)
+            if (!strcmp(plan[i].state, "done") && !strcmp(rows[j].target, plan[i].target)) rows[j].key[0] = 0;
+    if (lp_save(rows, nr) != 0 || fsync_path(LP_DIR) != 0) {
+        fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
+        return 1;
+    }
     swl[0] = 0;
     for (i = 0; i < pn; i++) {
         lp_plan *l = &plan[i];
