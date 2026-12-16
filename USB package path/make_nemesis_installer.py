@@ -90,8 +90,6 @@ FINISHER = RUNTIME_DIR + "/nemesis-finish.sh"
 # The QuickBoot setting the Installer found before its first poke on the unit ("was=true", "was=false"
 # or "was=" for a property that was not set): what teardown puts back
 QB_WAS = RUNTIME_DIR + "/NEMESISQB"
-# The stock QuickBoot script, kept when a failed write could not be undone whole
-QB_ORIG = "/data/nemesis/qb_runtime.orig"
 # init.daudio.rc's `on property:persist.sys.swverify=nemesis` starts the oneshot
 # root service at exactly this path. The misc service's transaction 6 reads an
 # int equal to the s16 arg's *length*: a 10-char arg -> setSystem(10) sets
@@ -251,11 +249,32 @@ result() {{
 # The copies an install makes beside their targets before it puts them in place
 COPIES="/system/xbin/nemesis.new /system/app/NEMESIS.apk.new /system/etc/install-recovery.sh.new
 /data/nemesis/livepatch/engine/porter.jar.new /data/nemesis/livepatch/engine/porter.out.new
-/data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak"
+/data/nemesis/qb_runtime.bak.new /data/nemesis/qb_runtime.bak /data/nemesis/qb_runtime.new"
 
-# drop_copies: one rm each, since toolbox's stops at the first file it cannot remove
+# qb_cut: the QuickBoot script is neither the original its copy holds nor the script built with the
+# hook, so a run stopped (power cut) or failed while it wrote it. The copy is whole: it gets its name
+# only once it compares equal.
+qb_cut() {{
+    [ -f /data/nemesis/qb_runtime.bak ] || return 1
+    same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh && return 1
+    [ -f /data/nemesis/qb_runtime.new ] && same /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh && return 1
+    return 0
+}}
+
+# qb_back: the QuickBoot script as its copy holds it
+qb_back() {{
+    log "putting the QuickBoot script back from its copy"
+    cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
+    same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh
+}}
+
+# drop_copies: one rm each, since toolbox's stops at the first file it cannot remove. The QuickBoot
+# script's copies stay while it is cut short: the next run puts it back from them first.
 drop_copies() {{
+    _keep=
+    qb_cut && _keep=1
     for _f in $COPIES; do
+        case $_f in */qb_runtime.*) [ -n "$_keep" ] && continue ;; esac
         [ -e "$_f" ] && rm -f "$_f"
     done
     return 0
@@ -273,14 +292,17 @@ left_copies() {{
 drop_leftovers() {{
     left_copies || return 0
     log "removing the copies an earlier run left"
-    drop_copies 2>/dev/null  # a read-only /system refuses here, and is made writable next
-    left_copies || return 0
+    if ! qb_cut; then
+        drop_copies 2>/dev/null  # a read-only /system refuses here, and is made writable next
+        left_copies || return 0
+    fi
     _back=
     if mount -o remount,rw /system 2>&1; then
         _back=/system
     elif mount -o rw,remount / 2>&1; then
         _back=/
     fi
+    qb_cut && qb_back
     drop_copies
     [ -n "$_back" ] && mount -o remount,ro $_back 2>&1
     left_copies && log "some of the copies could not be removed"
@@ -500,6 +522,9 @@ install_nemesis() {{
     mount -o remount,rw /system 2>&1 || mount -o rw,remount / 2>&1
     (: > /system/.nemesis-probe) || step_failed "make /system writable"
     rm -f /system/.nemesis-probe
+    # A run cut short while it wrote the QuickBoot script left the original only in its copy
+    qb_cut && ! qb_back &&
+        step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.bak"
 
     # LivePatch dex engine (1.17 left it out, so LivePatch installs said "engine missing")
     step "copying the LivePatch engine"
@@ -537,8 +562,8 @@ install_nemesis() {{
         step_failed "write all of the NEMESIS boot script"
 
     # The QuickBoot script with NEMESIS's hook is built on /data and checked there, and the original
-    # is kept beside it. The marker is the hook's first line, so a short append could not be repaired
-    # by a retry: the next run would find the marker and skip it.
+    # is kept beside it, named only once it compares equal. The marker is the hook's first line, so a
+    # short append could not be repaired by a retry: the next run would find the marker and skip it.
     _qb=
     if [ -f /system/etc/qb_runtime.sh ] && ! has_text NEMESIS_QB_HOOK /system/etc/qb_runtime.sh; then
         cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.new ||
@@ -548,27 +573,23 @@ install_nemesis() {{
 {qb_hook}
 QB_EOF
         has_text NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new || step_failed "build the QuickBoot script"
-        cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak &&
-            same /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak ||
+        cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak.new &&
+            same /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak.new &&
+            mv /data/nemesis/qb_runtime.bak.new /data/nemesis/qb_runtime.bak ||
             step_failed "keep a copy of the QuickBoot script"
         _qb=1
     fi
 
     # Everything is ready: from here the unit changes. The QuickBoot script goes first. It is the one
     # write that is not a rename (written in place, it keeps its owner and mode) and it is put back
-    # if it fails, so a failure there still leaves the unit as it was. A put-back that falls short
-    # too keeps the original under a name no later run writes over, and the reason names it.
+    # if it fails, so a failure there still leaves the unit as it was. If the put-back falls short
+    # too, its copy stays, and the next run puts it back before anything else.
     step "putting NEMESIS in place"
     if [ -n "$_qb" ]; then
         if ! cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh ||
            ! same /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh; then
-            cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
-            same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh &&
-                step_failed "add NEMESIS to the QuickBoot script"
-            log "failed to add NEMESIS to the QuickBoot script, or to put it back"
-            [ -e {QB_ORIG} ] || mv /data/nemesis/qb_runtime.bak {QB_ORIG}
-            drop_copies
-            fail "could not add NEMESIS to the QuickBoot script, or put it back whole. Its original is {QB_ORIG}."
+            qb_back && step_failed "add NEMESIS to the QuickBoot script"
+            step_failed "put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.bak"
         fi
     fi
     # The binary before its engine: a binary that cannot go in leaves the old one with its own engine
@@ -582,7 +603,7 @@ QB_EOF
           /data/dalvik-cache/arm/system@app@NEMESIS.apk@classes.dex
     mv /system/etc/install-recovery.sh.new /system/etc/install-recovery.sh ||
         step_failed "put the NEMESIS boot script in place"
-    rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
+    rm -f /data/nemesis/qb_runtime.bak /data/nemesis/qb_runtime.new
 
     step "adding root certificates"
     rm -rf /data/nemesis/cacerts-new
@@ -719,8 +740,10 @@ def _selfcheck_ctrl(ctrl: str) -> None:
         assert ctrl.index(step) < swap, f"control script must finish {step!r} before it replaces any file"
     assert ctrl.index("mv /system/xbin/nemesis.new ") < ctrl.index("mv /data/nemesis/livepatch/engine/porter.jar.new "), \
         "control script must put the binary in place before its LivePatch engine"
-    assert "same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh" in ctrl, \
+    assert "qb_back && step_failed" in ctrl and "same /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh" in ctrl, \
         "control script must check that the QuickBoot script was put back"
+    assert ctrl.index("qb_cut && ! qb_back") < ctrl.index('step "copying the LivePatch engine"'), \
+        "control script must put back a QuickBoot script a cut-short run left before it copies anything"
     last = 'step_failed "put the NEMESIS boot script in place"'
     assert "step_failed" not in ctrl[ctrl.index(last) + len(last):], \
         "nothing after the last file is in place may stop the install"

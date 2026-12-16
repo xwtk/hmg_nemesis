@@ -90,7 +90,7 @@ for a; do last=$a; done
 if [ -e /bad-copy ]; then
     case $last in */NEMESIS.apk.new) printf DAMAGED-ON-THE-WAY | /usr/bin/dd of="$last" bs=1 seek=7 conv=notrunc 2>/dev/null ;; esac
 fi
-[ -e /short-bak ] && case $last in */qb_runtime.bak) printf stock > "$last" ;; esac
+[ -e /short-bak ] && case $last in */qb_runtime.bak.new) printf stock > "$last" ;; esac
 exit $rc'
 # /cut-qb-1, /cut-qb-2: the first or the second write into the QuickBoot script stops after the bytes
 # the file names
@@ -273,7 +273,8 @@ idle() { # idle <case>: no answer to act on: clears the trigger and leaves the r
 ro_system() { mount --bind "$r/system" "$r/system"; mount -o remount,bind,ro "$r/system"; } # a remount that did not take
 rw_system() { umount "$r/system"; }
 no_copies() { [ ! -e "$r/system/xbin/nemesis.new" -a ! -e "$r/system/app/NEMESIS.apk.new" -a ! -e "$r/system/etc/install-recovery.sh.new" \
-    -a ! -e "$r/data/nemesis/qb_runtime.new" -a ! -e "$r/data/nemesis/qb_runtime.bak" -a ! -e "$r/data/nemesis/livepatch/engine/porter.jar.new" \
+    -a ! -e "$r/data/nemesis/qb_runtime.new" -a ! -e "$r/data/nemesis/qb_runtime.bak" -a ! -e "$r/data/nemesis/qb_runtime.bak.new" \
+    -a ! -e "$r/data/nemesis/livepatch/engine/porter.jar.new" \
     -a ! -e "$r/data/nemesis/livepatch/engine/porter.out.new" ]; }
 # with_old: a NEMESIS already on the unit. all_old <case>: a failed step replaced none of its files
 with_old() {
@@ -300,6 +301,7 @@ alive() { local st; st=$(cut -d' ' -f3 "/proc/$1/stat" 2>/dev/null || true); [ -
 untouched() { check "$1: /system untouched" [ -z "$(ls -A "$r/system/xbin")" -a -z "$(ls -A "$r/system/app")" ]; }
 
 reset; run "1 t-ok"; installed "finished install"
+cp "$r/system/etc/qb_runtime.sh" "$USBI_T/qb-hooked"  # the QuickBoot script as an install leaves it
 check "log: what is installed" in_log "installs NEMESIS "
 check "log: the Installer's build" in_log "installer build $USBI_BUILD"
 check "log: the unit" in_log "unit: TEST.USA.0000.V000.000.000000"
@@ -419,16 +421,52 @@ reset; touch "$r/no-md5"; echo 40 > "$r/cut-qb-1"; run "1 t-qbcut"
 kept "QuickBoot write stops inside the hook" t-qbcut "could not add NEMESIS to the QuickBoot script" "putting NEMESIS in place"
 none_placed "QuickBoot write stops inside the hook"
 check "QuickBoot write stops inside the hook: no copies left" no_copies
-# ...and when putting it back falls short too, the original is kept where no later run writes over it
+# ...and when putting it back falls short too, its copy stays, and the next run puts it back first
 reset; echo 40 > "$r/cut-qb-1"; echo 5 > "$r/cut-qb-2"; run "1 t-qbback"
-check "QuickBoot not put back: exit 1" [ "$rc" = 1 ]
-check "QuickBoot not put back: owner told where the original is" told "Its original is /data/nemesis/qb_runtime.orig."
-check "QuickBoot not put back: original kept" [ "$(cat "$r/data/nemesis/qb_runtime.orig")" = "stock line" ]
-check "QuickBoot not put back: no copies left" no_copies
+kept "QuickBoot not put back" t-qbback "could not put the QuickBoot script back whole. Its original stays in /data/nemesis/qb_runtime.bak" \
+    "putting NEMESIS in place"
+check "QuickBoot not put back: its copy kept" [ "$(cat "$r/data/nemesis/qb_runtime.bak")" = "stock line" ]
+check "QuickBoot not put back: the other copies gone" [ ! -e "$r/system/xbin/nemesis.new" -a ! -e "$r/system/app/NEMESIS.apk.new" ]
 check "QuickBoot not put back: nothing else put in place" [ ! -e "$r/system/xbin/nemesis" -a ! -e "$r/data/nemesis/livepatch/engine/porter.jar" ]
-check "QuickBoot not put back: Installer kept" [ -f "$r/data/app/NEMESIS-Installer.apk" ]
-echo 40 > "$r/cut-qb-1"; echo 5 > "$r/cut-qb-2"; run "1 t-qbback2"; run "0 t-qbback3"
-check "QuickBoot not put back twice, then Decline: the first original kept" [ "$(cat "$r/data/nemesis/qb_runtime.orig")" = "stock line" ]
+: > "$r/log"; run "1 t-qbback2"
+installed "Proceed after the QuickBoot script was not put back"
+check "Proceed after the QuickBoot script was not put back: put back, then hooked" cmp -s "$USBI_T/qb-hooked" "$r/system/etc/qb_runtime.sh"
+
+# A power cut while the QuickBoot script was written leaves it part written and the original in its
+# copy, with the other copies of that run. Decline, and a retry that fails early, keep the copy until
+# the script is put back from it; Proceed puts it back first.
+cut_qb() { # cut_qb <bytes of the hooked script left in the live one>
+    mkdir -p "$r/data/nemesis/livepatch/engine"
+    cp "$USBI_T/qb-hooked" "$r/data/nemesis/qb_runtime.new"
+    printf 'stock line\n' > "$r/data/nemesis/qb_runtime.bak"
+    head -c "$1" "$USBI_T/qb-hooked" > "$r/system/etc/qb_runtime.sh"
+    for f in system/xbin/nemesis.new system/app/NEMESIS.apk.new system/etc/install-recovery.sh.new \
+             data/nemesis/livepatch/engine/porter.jar.new; do echo cut > "$r/$f"; done
+}
+reset; cut_qb 40; run "0 t-qbcut0"
+check "QuickBoot write cut, then Decline: exit 0" [ "$rc" = 0 ]
+check "QuickBoot write cut, then Decline: put back" [ "$(cat "$r/system/etc/qb_runtime.sh")" = "stock line" ]
+check "QuickBoot write cut, then Decline: no copies left" no_copies
+check "QuickBoot write cut, then Decline: logged" in_log "putting the QuickBoot script back from its copy"
+reset; cut_qb 40; touch "$r/fail-mount"; ro_system; run "1 t-qbcutro"; rw_system
+check "QuickBoot write cut, then a retry that fails early: its copy kept" [ "$(cat "$r/data/nemesis/qb_runtime.bak")" = "stock line" ]
+check "QuickBoot write cut, then a retry that fails early: the hooked one kept" cmp -s "$USBI_T/qb-hooked" "$r/data/nemesis/qb_runtime.new"
+rm "$r/fail-mount"; : > "$r/log"; run "1 t-qbcut1"
+installed "QuickBoot write cut, then Proceed"
+check "QuickBoot write cut, then Proceed: put back, then hooked" cmp -s "$USBI_T/qb-hooked" "$r/system/etc/qb_runtime.sh"
+check "QuickBoot write cut, then Proceed: logged" in_log "putting the QuickBoot script back from its copy"
+# ...a /system that cannot be made writable keeps the copy for a later run
+reset; cut_qb 40; touch "$r/fail-mount"; ro_system; run "0 t-qbcutstuck"; rw_system
+check "QuickBoot write cut, /system stuck read-only, Decline: its copy kept" [ "$(cat "$r/data/nemesis/qb_runtime.bak")" = "stock line" ]
+check "QuickBoot write cut, /system stuck read-only, Decline: Installer removed" logged "pm uninstall com.nemesis.installer"
+# ...a cut after the write was whole keeps the hook, and one before it began changes nothing
+reset; cut_qb 100000; run "0 t-qbdone"
+check "cut after the QuickBoot write, then Decline: the hook kept" cmp -s "$USBI_T/qb-hooked" "$r/system/etc/qb_runtime.sh"
+check "cut after the QuickBoot write, then Decline: no copies left" no_copies
+reset; cut_qb 0; printf 'stock line\n' > "$r/system/etc/qb_runtime.sh"; rm "$r/data/nemesis/qb_runtime.bak"
+echo sto > "$r/data/nemesis/qb_runtime.bak.new"; run "0 t-qbbaknew"
+check "cut while the QuickBoot copy was made, then Decline: the script as it was" [ "$(cat "$r/system/etc/qb_runtime.sh")" = "stock line" ]
+check "cut while the QuickBoot copy was made, then Decline: no copies left" no_copies
 
 # Over a working NEMESIS, a binary that cannot take its place leaves the old one with its own engine
 reset; with_old; touch "$r/bad-mv-bin"; run "1 t-mvbin"
@@ -493,7 +531,8 @@ check "QuickBoot note of another kind: turned on" qb_is true
 leave_copies() {
     local f
     for f in system/xbin/nemesis.new system/app/NEMESIS.apk.new system/etc/install-recovery.sh.new \
-             data/nemesis/livepatch/engine/porter.jar.new data/nemesis/qb_runtime.bak; do echo cut > "$r/$f"; done
+             data/nemesis/livepatch/engine/porter.jar.new data/nemesis/qb_runtime.bak.new; do echo cut > "$r/$f"; done
+    cp "$r/system/etc/qb_runtime.sh" "$r/data/nemesis/qb_runtime.bak"  # its copy, whole once named
 }
 system_ro() { ! touch "$r/system/.probe" 2>/dev/null; }
 reset; with_old; leave_copies; run "0 t-left"
