@@ -132,7 +132,7 @@ public class LearnPartTest {
         File nf = File.createTempFile("names", null);
         Set<String> used = set("Lx/a;", "Lx/a;\0c()V"), back = new LinkedHashSet<String>();
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
-        Main.saveNames(nf, all.clsMap(), all.memMap(), used);
+        Main.write(nf, Main.namesText(all.clsMap(), all.memMap(), used));
         check("names saved and read back", Main.loadNames(nf, cls, mem, back) && cls.equals(all.clsMap()) && mem.equals(all.memMap())
                 && back.equals(used), cls + " " + mem + " " + back);
         nf.delete();
