@@ -232,13 +232,17 @@ static int lp_save(const lp_row *rows, int n) {
     return write_atomic(LP_TABLE, buf);
 }
 
+/* 1, or 2 when the top bind's output was replaced since (listed as "<target>\040(deleted)"). */
 static int lp_mounted(const char *target) {
     char line[1024], mp[512];
     FILE *f = fopen("/proc/self/mounts", "r");
+    size_t l = strlen(target);
     int hit = 0;
     if (!f) return 0;
     while (fgets(line, sizeof(line), f))
-        if (sscanf(line, "%*s %511s", mp) == 1 && !strcmp(mp, target)) hit = 1;
+        if (sscanf(line, "%*s %511s", mp) == 1 && !strncmp(mp, target, l) &&
+            (!mp[l] || !strcmp(mp + l, "\\040(deleted)")))
+            hit = mp[l] ? 2 : 1;
     fclose(f);
     return hit;
 }
@@ -1444,7 +1448,7 @@ void lp_step_back(const char *why) {
 static int lp_boot_apply(void) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
-    char buf[200], bid[64] = "", old[64] = "", d[MAX_PATH];
+    char buf[200], bid[64] = "", old[64] = "", d[MAX_PATH], sp[MAX_PATH];
     int tries = 0, zy = 0, n, i, safe = 0;
     lp_dirs();
     if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
@@ -1485,9 +1489,18 @@ static int lp_boot_apply(void) {
     n = lp_load(rows, LP_MAX);
     lower_on();
     for (i = 0; i < n; i++) {
+        const char *m = rows[i].target;
+        int mt;
         ok[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
-        if (lp_mounted(rows[i].target) || dir_farmed(d)) continue; /* zygote restart: already applied */
+        if (dir_farmed(d)) continue; /* zygote restart: the farm has it */
+        /* below a farmed dir the bind in use is on its stock/ path; one left on the target itself is hidden */
+        if (under_farm(rows[i].target, sp, sizeof(sp))) m = sp;
+        if ((mt = lp_mounted(m)) == 2) { /* a job replaced it since */
+            single_unbind(rows[i].target);
+            mt = lp_mounted(m);
+        }
+        if (mt) continue; /* zygote restart: already applied */
         if (aside_has(d) || aside_has(rows[i].target)) continue;
         if (!strcmp(rows[i].out_md5, rows[i].stock)) continue; /* a copy of stock (older versions kept those) */
         ok[i] = row_ok(&rows[i]);
