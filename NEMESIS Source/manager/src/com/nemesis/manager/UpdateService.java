@@ -117,7 +117,9 @@ public class UpdateService extends IntentService {
     /** The downloaded update, or null when none is newer than this install. A zip that is
      *  no newer (updated since, by stick or online) or unreadable is deleted. */
     private static File held(Context c) {
-        File f = new File(c.getCacheDir(), ZIP_NAME);
+        File f = new File(Portal.downloadDir(c), ZIP_NAME);
+        File cached = new File(c.getCacheDir(), ZIP_NAME);
+        if (!cached.equals(f)) cached.delete(); // from before downloads moved to NEMESIS storage
         if (!f.isFile()) return null;
         String v = zipVersion(f);
         if (v != null && UpdateRule.compare(v, Ui.versionName(c)) > 0) return f;
@@ -134,9 +136,13 @@ public class UpdateService extends IntentService {
      *  downloads are Downloads' own: it clears their leftovers when it first loads. */
     static void sweep(Context c) {
         if (DialogActivity.visible) return;
-        File[] all = c.getCacheDir().listFiles();
-        if (all != null) for (File f : all)
-            if (f.getName().startsWith(ZIP_NAME) && f.getName().endsWith(".part")) f.delete();
+        // Downloads moved to NEMESIS storage; the cache holds ones from before, or from while it was missing.
+        File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
+        for (File d : dirs) {
+            File[] all = d.listFiles();
+            if (all != null) for (File f : all)
+                if (f.getName().startsWith(ZIP_NAME) && f.getName().endsWith(".part")) f.delete();
+        }
         held(c);
     }
 

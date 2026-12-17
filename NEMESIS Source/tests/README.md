@@ -1,16 +1,20 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-db test-hooks`. They need `cc`, `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-db test-log test-verify test-modem test-hooks`. They need `cc`, `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
 | `meta_host_test.c` | `NEMESIS.data` parser (`make test-meta`) |
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
+| `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved (`make test-log`) |
+| `verify_host_test.c` | Reading from an odex which classes Android's verifier turned down and which libraries it was made with, on made-up and damaged files (`make test-verify`) |
+| `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
 | `pkg_live_snapshot.sh` | `adb.toggle` example hooks and `adbctl.sh`, in a private namespace |
 | `pkg_livepatch_check.py` | LivePatch packages: every `[patch]`/`[file]` points at a shipped file, no hook writes `/system`, head-unit scripts call only commands the unit has |
+| `hu_script_check.py` | Head-unit scripts outside LivePatch packages (`boot/`, `usb_bundle/`, the packages' `bin`/`scripts`/`svc`) parse under mksh and call only commands the unit has; `--built` also checks the generated USB-installer control script and OTA troubleShooter bootstrap |
 | `porter_fp_test.sh` | A fingerprint pack (`porter convert`) ports exactly like its smali pack (given as the argument, e.g. projection.carplay-aa's `native/porter`), in batch and serve mode, on every build in the porter corpus (`UNIVERSAL`, skipped when it is missing; needs a JDK and `d8`) |
 
 The emulator tests (the QEMU lab that boots a Gen5W system image and installs NEMESIS in it) are not published, because they depend on a firmware image that cannot be redistributed. `make test-emu` is kept for reference and stops unless `NEMESIS_EMU_DIR` points at such a lab. A host run does not prove a head-unit script: the unit's shell has no `printf`, `awk` or `sed`, so run changed scripts on a real unit or an emulator before relying on them.

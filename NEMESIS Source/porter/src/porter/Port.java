@@ -295,6 +295,8 @@ final class Port {
     }
 
     static Map<String, String> supers(Map<String, Smali.Cls> tree) {
+        if (tree instanceof Tree)
+            return ((Tree) tree).sup;
         Map<String, String> m = new HashMap<String, String>();
         for (Map.Entry<String, Smali.Cls> e : tree.entrySet())
             m.put(e.getKey(), e.getValue().sup);

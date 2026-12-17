@@ -52,12 +52,30 @@ import org.jf.smali.smaliTreeWalker;
 final class Dex {
     private Dex() {}
 
-    /** smali/baksmali -j: one class per task, shared builder/options, as the command-line tools do */
-    static final int JOBS = Math.max(1, Runtime.getRuntime().availableProcessors());
+    /**
+     * smali/baksmali -j: one class per task, shared builder/options, as the command-line tools do. 1 on the unit (serve):
+     * Dalvik takes one lock for every allocation, and more threads make a port slower.
+     */
+    static int JOBS = Math.max(1, Runtime.getRuntime().availableProcessors());
 
     static <T> List<T> parallel(List<Callable<T>> in) throws IOException {
-        ExecutorService ex = Executors.newFixedThreadPool(JOBS);
         final int total = in.size();
+        if (JOBS == 1) {
+            List<T> out = new ArrayList<T>(total);
+            for (Callable<T> t : in)
+                try {
+                    out.add(t.call());
+                    Main.tick((double) out.size() / total);
+                } catch (IOException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IOException(e);
+                }
+            return out;
+        }
+        ExecutorService ex = Executors.newFixedThreadPool(JOBS);
         final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
         List<Callable<T>> tasks = new ArrayList<Callable<T>>(total);
         for (final Callable<T> t : in)
@@ -169,11 +187,10 @@ final class Dex {
      * port of the same stock file skips the analyzer. Entries are only deleted by LivePatch's cache trim.
      */
     static boolean lastHit;
+    static String lastMd5; // of the odex, for Main.cacheFile
 
     static DexFile deodexCached(File odex, List<String> dirs) throws IOException {
         String dir = System.getenv("PORTER_DEODEX");
-        if (dir == null)
-            return deodexDex(odex, dirs);
         StringBuilder h = new StringBuilder();
         try {
             for (byte b : java.security.MessageDigest.getInstance("MD5").digest(Py.readBytes(odex)))
@@ -181,6 +198,9 @@ final class Dex {
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
+        lastMd5 = h.toString();
+        if (dir == null)
+            return deodexDex(odex, dirs);
         File f = new File(dir, h + ".dex");
         byte[] b = null;
         try {
@@ -208,8 +228,15 @@ final class Dex {
             tmp.delete(); // a cache miss next time, nothing worse
         else if (nw != null)
             Main.proto("C deodex " + f.getPath());
-        // the reloaded form, so a cold run and a hit feed the same classes to the rest of the port
-        return new DexBackedDexFile(Opcodes.forApi(17), m.getData());
+        // these classes, not the file's: they go into the output dex in a third of the time. In the file's order, so that a
+        // cold run and a hit build the same dex
+        Map<String, ClassDef> by = new java.util.HashMap<String, ClassDef>();
+        for (ClassDef c : d.getClasses())
+            by.put(c.getType(), c);
+        List<ClassDef> out = new ArrayList<ClassDef>();
+        for (ClassDef c : new DexBackedDexFile(Opcodes.forApi(17), m.getData()).getClasses())
+            out.add(by.get(c.getType()));
+        return dexFile(out);
     }
 
     /** a plain dex as it was written: its size and checksum match (a power loss can leave a cache file short) */
@@ -260,7 +287,7 @@ final class Dex {
     /** null: see deodexClass */
     private static Method deodexMethod(Method m, BaksmaliOptions o) throws IOException {
         MethodImplementation impl = m.getImplementation();
-        if (impl == null)
+        if (impl == null || !quick(impl))
             return m;
         MethodAnalyzer a = new MethodAnalyzer(o.classPath, m, o.inlineResolver, false);
         if (a.getAnalysisException() != null)
@@ -272,6 +299,14 @@ final class Dex {
                 m.getAccessFlags(), m.getAnnotations(), m.getHiddenApiRestrictions(),
                 new ImmutableMethodImplementation(impl.getRegisterCount(), a.getInstructions(), impl.getTryBlocks(),
                         impl.getDebugItems()));
+    }
+
+    /** it has an instruction only an odex has; the analyzer would hand any other body back as it is */
+    private static boolean quick(MethodImplementation impl) {
+        for (Instruction i : impl.getInstructions())
+            if (i.getOpcode().odexOnly())
+                return true;
+        return false;
     }
 
     /** baksmali d of a dex file that is already in memory (classes, not bytes) */
@@ -290,32 +325,97 @@ final class Dex {
         return o;
     }
 
-    private static Map<String, String> write(DexFile d, final BaksmaliOptions o) throws IOException {
+    private static List<ClassDef> sorted(DexFile d) {
         List<ClassDef> classes = new ArrayList<ClassDef>(d.getClasses());
         Collections.sort(classes, new java.util.Comparator<ClassDef>() {
             public int compare(ClassDef a, ClassDef b) { // Ordering.natural(): BaseTypeReference compares types
                 return a.getType().compareTo(b.getType());
             }
         });
+        return classes;
+    }
+
+    private static String path(ClassDef cd) throws IOException {
+        // shortcut: baksmali's ClassFileNameHandler renames only on a case-insensitive output dir (the
+        // trees here are made on ext4, and a.smali/A.smali coexist) or for names over 255 bytes; port it if
+        // a tree is ever made on a case-insensitive file system.
+        String path = Main.pathOf(cd.getType());
+        for (String part : path.split("/"))
+            if (part.getBytes(Py.UTF8).length > 245)
+                throw new IOException("class name too long for the simple path rule: " + cd.getType());
+        return path;
+    }
+
+    private static String write(ClassDef cd, BaksmaliOptions o) throws IOException {
+        StringWriter w = new StringWriter();
+        BaksmaliWriter bw = new BaksmaliWriter(w, null);
+        new ClassDefinition(o, cd).writeTo(bw);
+        bw.close();
+        return Py.newlines(w.toString()); // baksmali ends lines with line.separator (CR LF on Windows)
+    }
+
+    /** text(d), class by class: a text is made when it is first asked for, and kept */
+    static final class Texts extends java.util.AbstractMap<String, String> {
+        private final Map<String, ClassDef> classes = new LinkedHashMap<String, ClassDef>();
+        private final Map<String, String> made = new java.util.HashMap<String, String>();
+        private final BaksmaliOptions o;
+
+        Texts(DexFile d) throws IOException {
+            for (ClassDef cd : sorted(d))
+                if (classes.put(path(cd), cd) != null)
+                    throw new IOException("duplicate class path " + path(cd));
+            o = options(d);
+        }
+
+        String sup(String path) {
+            return classes.get(path).getSuperclass();
+        }
+
+        @Override
+        public String get(Object path) {
+            String t = made.get(path);
+            ClassDef cd = t == null ? classes.get(path) : null;
+            if (cd != null)
+                try {
+                    made.put((String) path, t = write(cd, o));
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            return t;
+        }
+
+        @Override
+        public boolean containsKey(Object path) {
+            return classes.containsKey(path);
+        }
+
+        @Override
+        public int size() {
+            return classes.size();
+        }
+
+        @Override
+        public java.util.Set<String> keySet() {
+            return Collections.unmodifiableSet(classes.keySet());
+        }
+
+        @Override
+        public java.util.Set<Map.Entry<String, String>> entrySet() { // makes them all
+            Map<String, String> all = new LinkedHashMap<String, String>();
+            for (String p : classes.keySet())
+                all.put(p, get(p));
+            return all.entrySet();
+        }
+    }
+
+    private static Map<String, String> write(DexFile d, final BaksmaliOptions o) throws IOException {
         List<String> paths = new ArrayList<String>();
         List<Callable<String>> tasks = new ArrayList<Callable<String>>();
-        for (final ClassDef cd : classes) {
-            String t = cd.getType();
-            // shortcut: baksmali's ClassFileNameHandler renames only on a case-insensitive output dir (the
-            // trees here are made on ext4, and a.smali/A.smali coexist) or for names over 255 bytes; port it if
-            // a tree is ever made on a case-insensitive file system.
-            String path = t.substring(1, t.length() - 1) + ".smali";
-            for (String part : path.split("/"))
-                if (part.getBytes(Py.UTF8).length > 245)
-                    throw new IOException("class name too long for the simple path rule: " + t);
-            paths.add(path);
+        for (final ClassDef cd : sorted(d)) {
+            paths.add(path(cd));
             tasks.add(new Callable<String>() {
                 public String call() throws IOException {
-                    StringWriter w = new StringWriter();
-                    BaksmaliWriter bw = new BaksmaliWriter(w, null);
-                    new ClassDefinition(o, cd).writeTo(bw);
-                    bw.close();
-                    return Py.newlines(w.toString()); // baksmali ends lines with line.separator (CR LF on Windows)
+                    return write(cd, o);
                 }
             });
         }
@@ -328,26 +428,68 @@ final class Dex {
     }
 
     /**
-     * smali a -a <api> over files, where classes whose text equals baseText's are copied from base (baseText
-     * is base disassembled) instead of being reassembled. Same classes as assemble(files, api); layout may differ.
+     * base with the classes in files (path -> text) changed or added, as smali a -a <api> over the whole tree makes it
+     * (the layout may differ). A class whose text is still baseText's (base disassembled) is copied from base, and so is
+     * each method that a changed class keeps as it was: reassembling is slow on the unit.
      */
     static byte[] assembleOver(DexFile base, Map<String, String> baseText, Map<String, String> files, int api)
             throws IOException {
         Map<String, String> changed = new LinkedHashMap<String, String>();
-        for (Map.Entry<String, String> f : files.entrySet())
-            if (!f.getValue().equals(baseText.get(f.getKey())))
-                changed.put(f.getKey(), f.getValue());
-        DexPool pool = new DexPool(Opcodes.forApi(api));
-        for (ClassDef cd : base.getClasses()) {
-            String p = cd.getType().substring(1, cd.getType().length() - 1) + ".smali";
-            if (files.containsKey(p) && !changed.containsKey(p))
-                pool.internClass(cd);
+        Map<String, java.util.Set<String>> kept = new java.util.HashMap<String, java.util.Set<String>>();
+        for (Map.Entry<String, String> f : files.entrySet()) {
+            String p = f.getKey(), was = baseText.get(p);
+            if (f.getValue().equals(was))
+                continue;
+            java.util.Set<String> same = new java.util.HashSet<String>();
+            changed.put(p, was == null ? f.getValue() : without(new Smali.Cls(p, f.getValue()), new Smali.Cls(p, was), same));
+            kept.put(p, same);
         }
-        for (ClassDef cd : new DexBackedDexFile(Opcodes.forApi(api), assemble(changed, api)).getClasses())
-            pool.internClass(cd);
+        DexPool pool = new DexPool(Opcodes.forApi(api));
+        Map<String, ClassDef> old = new java.util.HashMap<String, ClassDef>();
+        for (ClassDef cd : base.getClasses())
+            if (changed.containsKey(Main.pathOf(cd.getType())))
+                old.put(cd.getType(), cd);
+            else
+                pool.internClass(ImmutableClassDef.of(cd)); // read once: the pool goes over a class many times
+        for (ClassDef cd : new DexBackedDexFile(Opcodes.forApi(api), assemble(changed, api)).getClasses()) {
+            java.util.Set<String> same = kept.get(Main.pathOf(cd.getType()));
+            if (!same.isEmpty()) {
+                List<Method> ms = new ArrayList<Method>();
+                for (Method m : cd.getMethods())
+                    ms.add(m);
+                for (Method m : old.get(cd.getType()).getMethods())
+                    if (same.contains(key(m)))
+                        ms.add(m);
+                cd = new ImmutableClassDef(cd.getType(), cd.getAccessFlags(), cd.getSuperclass(), cd.getInterfaces(),
+                        cd.getSourceFile(), cd.getAnnotations(), cd.getFields(), ms);
+            }
+            pool.internClass(ImmutableClassDef.of(cd));
+        }
         MemoryDataStore m = new MemoryDataStore();
         pool.writeTo(m);
         return m.getData();
+    }
+
+    /** now's text less the methods it has from was as they are; their keys (Smali.msig) go to same */
+    private static String without(Smali.Cls now, Smali.Cls was, java.util.Set<String> same) {
+        Map<String, List<String>> old = was.methods();
+        StringBuilder b = new StringBuilder();
+        for (Smali.Seg s : now.segs) {
+            List<String> l = s.lines;
+            String k = !l.isEmpty() && l.get(0).startsWith(".method ") ? Smali.msig(l.get(0)) : null;
+            if (k != null && l.equals(old.get(k)))
+                same.add(k);
+            else
+                b.append(Py.join("\n", l)).append('\n');
+        }
+        return b.toString();
+    }
+
+    private static String key(Method m) {
+        StringBuilder b = new StringBuilder(m.getName()).append('(');
+        for (CharSequence p : m.getParameterTypes())
+            b.append(p);
+        return b.append(')').append(m.getReturnType()).toString();
     }
 
     /** smali a -a <api> over the tree; throws on any syntax error */

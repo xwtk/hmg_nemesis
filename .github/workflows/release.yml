@@ -1,0 +1,157 @@
+name: Release
+
+# A release is a v<NEMESIS_VERSION> tag on a commit that is on main. It starts from:
+#  - a tag pushed by a maintainer (git tag -a v1.17.4 -m "NEMESIS 1.17.4" && git push origin v1.17.4),
+#  - auto-tag.yml after a version bump lands on main (when the repo variable NEMESIS_AUTO_TAG is true),
+#  - or by hand from the Actions tab (for an existing tag).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (v1.2.3)
+        required: true
+        type: string
+      draft:
+        description: Create the release as a draft
+        type: boolean
+        default: false
+      skip_usb_package:
+        description: Release without nemesis-usb-update-package.7z (no USB template secret yet)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-24.04
+    # Secrets can live here, and required reviewers set on this environment hold every release
+    # until one of them approves it (Settings > Environments > release).
+    environment: release
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Check the tag
+        id: meta
+        run: |
+          META=.github/scripts/release_meta.py
+          python3 "$META" check-tag "$TAG"
+          VER=$(python3 "$META" version)
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "::error::$TAG ($(git rev-parse --short HEAD)) is not on main; merge first, then tag"; exit 1; }
+          python3 "$META" changelog "$VER" > /dev/null
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::a release for $TAG already exists; delete it first to rebuild"; exit 1
+          fi
+          PREV=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "prev=$PREV" >> "$GITHUB_OUTPUT"
+          echo "Releasing NEMESIS $VER from $(git rev-parse --short HEAD); previous release: ${PREV:-none}"
+
+      - uses: ./.github/actions/setup-nemesis
+
+      - name: Signing keys and USB template
+        env:
+          MANAGER_KEYSTORE_B64: ${{ secrets.NEMESIS_MANAGER_KEYSTORE_B64 }}
+          INSTALLER_KEYSTORE_B64: ${{ secrets.NEMESIS_INSTALLER_KEYSTORE_B64 }}
+          USB_TEMPLATE_B64: ${{ secrets.NEMESIS_USB_TEMPLATE_B64 }}
+          USB_TEMPLATE_URL: ${{ secrets.NEMESIS_USB_TEMPLATE_URL }}
+          USB_TEMPLATE_TOKEN: ${{ secrets.NEMESIS_USB_TEMPLATE_TOKEN }}
+          SKIP_USB: ${{ inputs.skip_usb_package && 'true' || 'false' }}
+        run: |
+          K="$RUNNER_TEMP/keys"
+          mkdir -p "$K" && chmod 700 "$K"
+          if [ -z "$MANAGER_KEYSTORE_B64" ]; then
+            echo "::error::secret NEMESIS_MANAGER_KEYSTORE_B64 is not set: a release must be signed with the release key"; exit 1
+          fi
+          base64 -d <<< "$MANAGER_KEYSTORE_B64" > "$K/manager.keystore"
+          echo "MANAGER_KEYSTORE=$K/manager.keystore" >> "$GITHUB_ENV"
+          if [ -n "$INSTALLER_KEYSTORE_B64" ]; then
+            base64 -d <<< "$INSTALLER_KEYSTORE_B64" > "$K/installer.keystore"
+            echo "INSTALLER_KEYSTORE=$K/installer.keystore" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$USB_TEMPLATE_B64" ]; then
+            base64 -d <<< "$USB_TEMPLATE_B64" > "$K/usb-template.tar"
+          elif [ -n "$USB_TEMPLATE_URL" ]; then
+            H=()
+            [ -z "$USB_TEMPLATE_TOKEN" ] || H=(-H "Authorization: Bearer $USB_TEMPLATE_TOKEN" -H "Accept: application/octet-stream")
+            curl -fsSL "${H[@]}" -o "$K/usb-template.tar" "$USB_TEMPLATE_URL"
+          elif [ "$SKIP_USB" = true ]; then
+            echo "::warning::releasing without nemesis-usb-update-package.7z (skip_usb_package)"
+          else
+            echo "::error::no USB template (secret NEMESIS_USB_TEMPLATE_B64 or NEMESIS_USB_TEMPLATE_URL); run by hand with skip_usb_package to release without the USB package"; exit 1
+          fi
+          if [ -f "$K/usb-template.tar" ]; then
+            tar -tf "$K/usb-template.tar" > /dev/null || { echo "::error::USB template is not a tar"; exit 1; }
+            echo "USB_TEMPLATE=$K/usb-template.tar" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        env:
+          OUT: ${{ github.workspace }}/dist
+          REQUIRE_SIGNING: "1"
+          MANAGER_ALIAS: ${{ secrets.NEMESIS_MANAGER_KEY_ALIAS }}
+          MANAGER_PASS: ${{ secrets.NEMESIS_MANAGER_KEY_PASS }}
+          INSTALLER_ALIAS: ${{ secrets.NEMESIS_INSTALLER_KEY_ALIAS }}
+          INSTALLER_PASS: ${{ secrets.NEMESIS_INSTALLER_KEY_PASS }}
+        run: bash .github/scripts/build_all.sh
+
+      - name: Same signing key as the previous release
+        env:
+          PREV: ${{ steps.meta.outputs.prev }}
+        run: |
+          VER=${{ steps.meta.outputs.version }}
+          cert() { keytool -printcert -jarfile "$1" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1; }
+          NEW=$(cert "NEMESIS Source/manager/NEMESIS.apk")
+          echo "Manager cert SHA-256: $NEW"
+          [ -n "$NEW" ] || { echo "::error::could not read the new Manager's certificate"; exit 1; }
+          if [ -z "$PREV" ]; then echo "no earlier release to compare with"; exit 0; fi
+          D=$(mktemp -d)
+          gh release download "$PREV" -p 'nemesis-update-*.zip' -D "$D"
+          unzip -q -o "$D"/nemesis-update-*.zip core/NEMESIS.apk -d "$D"
+          OLD=$(cert "$D/core/NEMESIS.apk")
+          echo "$PREV Manager cert SHA-256: $OLD"
+          if [ "$OLD" != "$NEW" ]; then
+            echo "::error::Manager $VER is signed with a different key than $PREV: units could not update it in place"; exit 1
+          fi
+
+      - name: Publish
+        env:
+          DRAFT: ${{ (inputs.draft || vars.NEMESIS_RELEASE_DRAFT == 'true') && 'true' || 'false' }}
+        run: |
+          VER=${{ steps.meta.outputs.version }}
+          python3 .github/scripts/release_meta.py notes "$VER" > "$RUNNER_TEMP/notes.md"
+          [ -f dist/nemesis-usb-update-package.7z ] \
+            || sed -i '/nemesis-usb-update-package.7z/d' "$RUNNER_TEMP/notes.md"
+          FLAGS=(--verify-tag --title "NEMESIS $VER" --notes-file "$RUNNER_TEMP/notes.md")
+          if [ "$DRAFT" = true ]; then FLAGS+=(--draft); else FLAGS+=(--latest); fi
+          gh release create "$TAG" "${FLAGS[@]}" dist/*
+          {
+            echo "### NEMESIS $VER"
+            echo
+            echo "Release: $(gh release view "$TAG" --json url --jq .url)$([ "$DRAFT" = true ] && echo ' (draft)')"
+            echo
+            echo '```'
+            cat dist/sha256sums.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

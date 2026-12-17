@@ -10,7 +10,7 @@ done
 
 OUT=/data/local/tmp/nemesis/diag.log
 [ -n "$USB" ] && OUT="$USB/NEMESIS-diag.log"
-mkdir -p "$(dirname "$OUT")" 2>/dev/null || true
+mkdir -p "${OUT%/*}" 2>/dev/null || true
 
 {
     echo "=== NEMESIS diag $(date) ==="

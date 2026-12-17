@@ -37,7 +37,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
-/** xwtk.Portal over HTTPS. Endpoints are described in 07-Cloud-Store-API.md (repository root). */
+/** xwtk.Portal over HTTPS. Endpoints are described on the wiki: https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API. */
 final class Portal {
     private static final String NET_PREFS = "network";
     private static final String KEY_TELEMATICS = "use_telematics";
@@ -266,11 +266,20 @@ final class Portal {
     static final class Cancelled extends IOException {
     }
 
-    /** Download into the Manager's private cache, so no other app can swap the
+    /** Made by nemesis (storage.c), ours alone: downloads go to NEMESIS storage instead of /data. */
+    static final String STORAGE_DL = "/data/nemesis/storage/downloads";
+
+    /** Where downloads go: NEMESIS storage, or the cache on /data while that folder is missing. */
+    static File downloadDir(Context c) {
+        File d = new File(STORAGE_DL);
+        return d.isDirectory() && d.canWrite() ? d : c.getCacheDir();
+    }
+
+    /** Download into a folder only the Manager writes (downloadDir), so no other app can swap the
      *  file between the hash check and the install. Null when the hash is wrong. watch: a Fetch, or null. */
     static File download(Context c, String url, String sha256, String name, Fetch watch) throws Exception {
         if (watch == null) watch = new Fetch();
-        File dir = c.getCacheDir();
+        File dir = downloadDir(c);
         File out = new File(dir, name);
         // Its own file: one that was stopped may still be writing.
         File tmp = new File(dir, name + "." + System.nanoTime() + ".part");

@@ -1,13 +1,16 @@
 /* LivePatch: patched system files are kept in /data/nemesis/livepatch and bind-mounted over the
- * stock ones. Package syntax and rules: 09-LivePatch.md (repository root). */
+ * stock ones. Package syntax and rules: https://github.com/xwtk/hmg_nemesis/wiki/LivePatch. */
 #include "nemesis.h"
+#include <ctype.h>
 #include <dirent.h>
 #include <fnmatch.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/wait.h>
@@ -42,7 +45,8 @@
 #define WRAPPER_REAL "/system/bin/app_process.real"
 #define LP_MAX 128
 #define CHAIN_MAX 16
-#define LP_WORKERS 2 /* targets ported at once */
+#define LIBS_MAX 16
+#define LP_WORKERS 3 /* targets ported at once at most (port workers) */
 #define MB (1LL << 20)
 #define CACHE_CAP (100 * MB)
 #define NAMES_CAP (10 * MB)
@@ -197,7 +201,8 @@ static void engine_ver(char *out, size_t cap) {
 
 /* ---- table: target output stock-md5 output-md5 ("-" stock = new file) ---- */
 
-typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33]; } lp_row;
+/* key: the hash half of the chain key the output was built with ("" in a table from before it was kept). */
+typedef struct { char target[MAX_PATH], output[MAX_PATH], stock[33], out_md5[33], key[41]; } lp_row;
 
 static int lp_load(lp_row *rows, int cap) {
     static char buf[LP_MAX * 1200];
@@ -207,7 +212,10 @@ static int lp_load(lp_row *rows, int cap) {
     for (p = buf; *p && n < cap; p = nl ? nl + 1 : p + strlen(p)) {
         nl = strchr(p, '\n');
         if (nl) *nl = 0;
-        if (sscanf(p, "%511s %511s %32s %32s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5) == 4) n++;
+        rows[n].key[0] = 0;
+        if (sscanf(p, "%511s %511s %32s %32s %40s", rows[n].target, rows[n].output, rows[n].stock, rows[n].out_md5,
+                   rows[n].key) >= 4)
+            n++;
         if (!nl) break;
     }
     return n;
@@ -219,7 +227,8 @@ static int lp_save(const lp_row *rows, int n) {
     int i;
     buf[0] = 0;
     for (i = 0; i < n; i++)
-        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s\n", rows[i].target, rows[i].output, rows[i].stock, rows[i].out_md5);
+        o += snprintf(buf + o, sizeof(buf) - o, "%s %s %s %s%s%s\n", rows[i].target, rows[i].output, rows[i].stock,
+                      rows[i].out_md5, rows[i].key[0] ? " " : "", rows[i].key);
     return write_atomic(LP_TABLE, buf);
 }
 
@@ -540,6 +549,7 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
 }
 
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+static int cmp_ptr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 /* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali and .ref) as a short SHA-1 of their
  * names and md5s, so adding, changing or removing one re-ports. 0 when there are none. */
@@ -576,10 +586,124 @@ static int user_ov_sig(const char *id, char *out, size_t cap) {
     return 1;
 }
 
-/* <stock md5>.<SHA-1 of the ordered id@version list + engine version>, "-" for an empty chain. */
+/* The name (pre + its path under dir) and md5 of every file under dir, in name order. only keeps the files named
+ * <only>.* in dir itself, sfx the files whose name ends so. A folder that is not there adds nothing. -1 when
+ * something cannot be read. */
+static int tree_sig(sha1_ctx *c, const char *dir, const char *pre, const char *only, const char *sfx, int depth) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    struct stat st;
+    char **n = NULL, **t, f[MAX_PATH], rel[MAX_PATH], m[33];
+    size_t ol = only ? strlen(only) : 0, sl = sfx ? strlen(sfx) : 0, l;
+    int k = 0, cap = 0, i, rc = 0;
+    if (!d) return errno == ENOENT ? 0 : -1;
+    while (rc == 0 && (e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (only && (strncmp(e->d_name, only, ol) || e->d_name[ol] != '.')) continue;
+        if (k == cap) {
+            if (!(t = realloc(n, (cap ? cap * 2 : 64) * sizeof(*n)))) {
+                rc = -1;
+                break;
+            }
+            n = t;
+            cap = cap ? cap * 2 : 64;
+        }
+        if (!(n[k] = strdup(e->d_name))) rc = -1;
+        else k++;
+    }
+    closedir(d);
+    if (rc == 0 && k) qsort(n, k, sizeof(*n), cmp_ptr);
+    for (i = 0; i < k && rc == 0; i++) {
+        if (snprintf(f, sizeof(f), "%s/%s", dir, n[i]) >= (int)sizeof(f) ||
+            snprintf(rel, sizeof(rel), "%s%s/", pre, n[i]) >= (int)sizeof(rel) || stat(f, &st) != 0)
+            rc = -1;
+        else if (S_ISDIR(st.st_mode))
+            rc = depth < 32 ? tree_sig(c, f, rel, NULL, sfx, depth + 1) : -1;
+        else if (!sfx || ((l = strlen(n[i])) > sl && !strcmp(n[i] + l - sl, sfx))) {
+            rel[strlen(rel) - 1] = 0;
+            md5_file_hex(f, m);
+            if (!m[0]) rc = -1;
+            sha1_update(c, rel, strlen(rel) + 1);
+            sha1_update(c, m, 33);
+        }
+    }
+    for (i = 0; i < k; i++) free(n[i]);
+    free(n);
+    return rc;
+}
+
+/* What a dex step's output depends on in a package, as a SHA-1. With app: the pack's files for that app, as the
+ * porter reads them (path is the pack). Without: every .so in the package (path is its folder), which the porter
+ * reads for the step above when a name that step adds clashes. Kept for the job (prepare clears it): a package's
+ * files do not change while it runs. */
+static struct { char path[MAX_PATH], app[64], sig[41]; } sigs[4 * CHAIN_MAX];
+static int nsigs;
+
+static void pkg_sig(const char *path, const char *app, char *out, size_t cap) {
+    static const char *const flat[] = {"ref", "fp", "delta"}, *const tree[] = {"patched", "overrides"};
+    static unsigned bad;
+    char d[MAX_PATH], pre[16], hex[41];
+    sha1_ctx c;
+    int i, rc = 0;
+    for (i = 0; i < nsigs; i++)
+        if (!strcmp(sigs[i].path, path) && !strcmp(sigs[i].app, app ? app : "")) {
+            snprintf(out, cap, "%s", sigs[i].sig);
+            return;
+        }
+    sha1_init(&c);
+    if (!app) rc = tree_sig(&c, path, "", NULL, ".so", 0);
+    for (i = 0; app && i < 3 && rc == 0; i++) { /* ref/<app>.zip and .res, fp/<app>.zip and .ids, delta/<app>.delta */
+        snprintf(d, sizeof(d), "%s/%s", path, flat[i]);
+        snprintf(pre, sizeof(pre), "%s/", flat[i]);
+        rc = tree_sig(&c, d, pre, app, NULL, 0);
+    }
+    for (i = 0; app && i < 2 && rc == 0; i++) {
+        snprintf(d, sizeof(d), "%s/%s/%s", path, tree[i], app);
+        snprintf(pre, sizeof(pre), "%s/", tree[i]);
+        rc = tree_sig(&c, d, pre, NULL, NULL, 0);
+    }
+    if (rc != 0) { /* matches nothing: the step is ported again */
+        log_msg("livepatch: cannot read %s%s%s", path, app ? " for " : "", app ? app : "");
+        char tok[40] = "";
+        boot_token(tok, sizeof(tok)); /* with the pid alone, a later boot could make the same key */
+        snprintf(out, cap, "unread %s.%d.%u", tok, (int)getpid(), ++bad);
+        return;
+    }
+    sha1_hex(&c, hex);
+    snprintf(out, cap, "%s", hex);
+    if (nsigs < (int)(sizeof(sigs) / sizeof(sigs[0]))) {
+        snprintf(sigs[nsigs].path, sizeof(sigs[0].path), "%s", path);
+        snprintf(sigs[nsigs].app, sizeof(sigs[0].app), "%s", app ? app : "");
+        snprintf(sigs[nsigs++].sig, sizeof(sigs[0].sig), "%s", hex);
+    }
+}
+
+/* An exec tool's args, and the md5 of each one that names a file in the package (the tool runs in its copy of the
+ * package root): its output depends on them. */
+static void args_sig(const lp_step *s, sha1_ctx *c) {
+    char a[sizeof(s->args)], *p, *sv, f[MAX_PATH], m[33];
+    snprintf(a, sizeof(a), "%s", s->args);
+    sha1_update(c, "args ", 5);
+    sha1_update(c, s->args, strlen(s->args) + 1);
+    for (p = strtok_r(a, " \t", &sv); p; p = strtok_r(NULL, " \t", &sv)) {
+        size_t l = strlen(p);
+        if (l > 1 && (*p == '\'' || *p == '"') && p[l - 1] == *p) {
+            p[l - 1] = 0;
+            p++;
+        }
+        if (!safe_rel(p) || snprintf(f, sizeof(f), "%s/tools/%s", s->dir, p) >= (int)sizeof(f) || !is_file(f)) continue;
+        md5_file_hex(f, m);
+        sha1_update(c, p, strlen(p) + 1);
+        sha1_update(c, m, 33);
+    }
+}
+
+/* <stock md5>.<SHA-1 of the ordered steps + engine version>, "-" for an empty chain. A dex step counts by its pack's
+ * files for its app, not by the package's version: an update that leaves an app's patch as it was does not port it
+ * again, and a patch that changed under the same version is ported. Other steps keep their version too. */
 static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, size_t cap, char *over, size_t ocap) {
     sha1_ctx c;
-    char hex[41], ev[32], m[33], line[MAX_ID + 120], ov[16];
+    char hex[41], ev[32], m[33], line[MAX_ID + 220], ov[16], ps[41], so[50] = "";
     int i, dex = 0;
     if (!n) {
         snprintf(key, cap, "-");
@@ -591,16 +715,22 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
     for (i = 0; i < n; i++) {
         if (ch[i].kind == 2) {
             dex = 1;
-            /* the unit's own overrides only when there are some: other units' keys stay as they were */
+            pkg_sig(ch[i].path, ch[i].app, ps, sizeof(ps));
+            if (i) { /* the package below's .so */
+                memcpy(so, " so ", 4);
+                pkg_sig(ch[i - 1].dir, NULL, so + 4, sizeof(so) - 4);
+            }
+            /* the unit's own overrides only when there are some */
             if (user_ov_sig(ch[i].id, ov, sizeof(ov)))
-                snprintf(line, sizeof(line), "%s@%s porter %s ov %s\n", ch[i].id, ch[i].ver, ev, ov);
+                snprintf(line, sizeof(line), "%s pack %s%s porter %s ov %s\n", ch[i].id, ps, so, ev, ov);
             else
-                snprintf(line, sizeof(line), "%s@%s porter %s\n", ch[i].id, ch[i].ver, ev);
+                snprintf(line, sizeof(line), "%s pack %s%s porter %s\n", ch[i].id, ps, so, ev);
         } else {
             md5_file_hex(ch[i].path, m);
             snprintf(line, sizeof(line), "%s@%s %s %s\n", ch[i].id, ch[i].ver, ch[i].kind ? "tool" : "file", m);
         }
         sha1_update(&c, line, strlen(line));
+        if (ch[i].kind == 1 && ch[i].args[0]) args_sig(&ch[i], &c); /* none: the key stays as it was */
     }
     sha1_hex(&c, hex);
     snprintf(key, cap, "%s.%s", smd5, hex);
@@ -826,6 +956,12 @@ static void cache_add(const char *kind, const char *src, const char *name, const
         idx_unlock(lk);
         return;
     }
+    if (cn >= CMAX) { /* a full index takes nothing new, and the sweep deletes its files: the oldest line goes */
+        int old = 0;
+        for (i = 1; i < cn; i++)
+            if (cidx[i].hit < cidx[old].hit) old = i;
+        idx_drop(old);
+    }
     if (cn < CMAX) {
         cent *c = &cidx[cn++];
         snprintf(c->kind, sizeof(c->kind), "%s", kind);
@@ -879,11 +1015,12 @@ static void cache_drop_file(const char *path) {
 /* What takes time in a port: an exec tool, porting a dex, dexopt. */
 enum { T_TOOL, T_PORT, T_OPT, T_KINDS };
 
-/* md5: the stock file's, read once ("-" for a new file). For the time estimate: left, the steps still to run by
- * kind, and t0, when the running one began (0: no worker has the target). */
+/* work: a guess at how long its port takes, for the order (port_work). md5: the stock file's, read once ("-" for
+ * a new file). For the time estimate: left, the steps still to run by kind, and t0, when the running one began (0: no
+ * worker has the target). */
 typedef struct {
     char t[MAX_PATH];
-    long long size;
+    long long size, work;
     char md5[33];
     int left[T_KINDS];
     double t0;
@@ -1377,7 +1514,7 @@ static int is_wrapper(void) {
     return n > 0 && !strncmp(buf, "#!/system/bin/sh\n# NEMESIS LivePatch", 36);
 }
 
-static int fsync_path(const char *path) {
+int fsync_path(const char *path) {
     int fd = open(path, O_RDONLY), r;
     if (fd < 0) return -1;
     r = fsync(fd);
@@ -1627,22 +1764,29 @@ out:
     return r;
 }
 
-/* A plain dex (the porter's output) -> a zip holding it as classes.dex, stored, for dexopt. */
+/* A plain dex (the porter's output), or the dex inside an odex -> a zip holding it as classes.dex, stored, for dexopt. */
 static int dex_to_zip(const char *dexp, const char *zip) {
     struct stat st;
-    unsigned char *dex = NULL, lh[30], cd[46], eo[22];
+    unsigned char *file = NULL, *dex, lh[30], cd[46], eo[22];
     unsigned crc, size;
     FILE *f = NULL;
     int fd, r = -1;
     static const char NAME[] = "classes.dex";
-    if (stat(dexp, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || !(dex = malloc(st.st_size))) goto out;
+    if (stat(dexp, &st) != 0 || st.st_size < 112 || st.st_size > 64 << 20 || !(file = malloc(st.st_size))) goto out;
     if ((fd = open(dexp, O_RDONLY)) < 0) goto out;
-    if (read(fd, dex, st.st_size) != st.st_size) {
+    if (read(fd, file, st.st_size) != st.st_size) {
         close(fd);
         goto out;
     }
     close(fd);
+    dex = file;
     size = (unsigned)st.st_size;
+    if (!memcmp(file, "dey\n", 4)) {
+        unsigned off = get32(file + 8), len = get32(file + 12);
+        if (off > size || len < 112 || len > size - off) goto out;
+        dex += off;
+        size = len;
+    }
     if (memcmp(dex, "dex\n", 4) || get32(dex + 32) != size) goto out;
     crc = crc32(0, dex, size);
     memset(lh, 0, sizeof(lh));
@@ -1660,7 +1804,7 @@ static int dex_to_zip(const char *dexp, const char *zip) {
         r = 0;
     if (fclose(f) != 0) r = -1;
 out:
-    free(dex);
+    free(file);
     if (r) unlink(zip);
     return r;
 }
@@ -1682,6 +1826,8 @@ static const char *boot_cp(void) {
 static pid_t por_pid = -1;
 static FILE *por_w, *por_r;
 static char wtmp[MAX_PATH] = LP_TMP; /* the worker's own temp dir: step files, the dexopt zip */
+enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
+static int wk_mode; /* the worker's job */
 
 /* One finished step of this worker, for the job's time estimate (wk_steps). */
 static void step_done(int kind, double t0) {
@@ -1714,7 +1860,11 @@ static int porter_start(const char *logf) {
         dup2(out[1], 1);
         if (fd >= 0) dup2(fd, 2);
         for (fd = 3; fd < 256; fd++) close(fd);
-        if (chdir(LP_DIR) != 0) _exit(127);
+        if (chdir(LP_DIR) != 0) {
+            /* fd 2 is this worker's log by now, and dex_step() points there. */
+            fprintf(stderr, "porter: cannot enter %s: %s\n", LP_DIR, strerror(errno));
+            _exit(127);
+        }
         setenv("ANDROID_DATA", LP_DIR "/porter", 1);
         setenv("ANDROID_ROOT", "/system", 1);
         setenv("BOOTCLASSPATH", boot_cp(), 1);
@@ -1727,6 +1877,7 @@ static int porter_start(const char *logf) {
          * its first collection */
         execl("/system/bin/dalvikvm", "dalvikvm", "-Xms64m", "-Xmx512m", "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=128m",
               "-cp", LP_ENGINE "/porter.jar", "porter.Main", "serve", "/system/framework", "/system/app", (char *)NULL);
+        fprintf(stderr, "porter: cannot start dalvikvm: %s\n", strerror(errno));
         _exit(127);
     }
     close(in[0]);
@@ -1743,12 +1894,14 @@ static int porter_start(const char *logf) {
     return por_w && por_r ? 0 : -1;
 }
 
-static void porter_stop(void) {
+/* Reports the JVM's status when the caller wants to know why it went, NULL when it does
+ * not - a worker stopping its own porter at the end of a target is not a failure. */
+static void porter_stop(int *status) {
     if (por_pid <= 0) return;
     if (por_w) fclose(por_w);
     if (por_r) fclose(por_r);
     por_w = por_r = NULL;
-    waitpid(por_pid, NULL, 0);
+    waitpid(por_pid, status, 0);
     por_pid = -1;
 }
 
@@ -1777,14 +1930,156 @@ static int porter_port(const char *req, char *res, size_t rcap, char *detail, si
         }
     }
 dead:
-    snprintf(res, rcap, "fail other porter stopped");
-    porter_stop();
+    /* The JVM is the only thing that knows why it stopped answering. Report what it
+     * did, not why - a non-zero exit can also be a heap reservation or an uncaught Java
+     * exception, and only 127 is attributable, to the two _exit(127) sites above. The
+     * word after "fail" is read by dex_step(): "jvm" has it name the app and the job's
+     * log, and "other" keeps its generic message, which is right for a clean stop. */
+    {
+        int st = 0;
+        porter_stop(&st);
+        if (WIFSIGNALED(st))
+            snprintf(res, rcap, "fail jvm stopped unexpectedly (signal %d)", WTERMSIG(st));
+        else if (WEXITSTATUS(st) == 127)
+            snprintf(res, rcap, "fail jvm could not start");
+        else if (WEXITSTATUS(st))
+            snprintf(res, rcap, "fail jvm exited %d without answering", WEXITSTATUS(st));
+        else
+            snprintf(res, rcap, "fail other porter stopped");
+    }
     return -1;
 }
 
-/* A plain dex -> odex, by dexopt. span > 0: the bar creeps through base..base+span meanwhile. */
-static int dex_opt(const char *id, const char *app, const char *dexp, const char *odex, const char *logf, double base,
-                   double span) {
+/* The jars of the shared libraries that the app of an odex target declares in its manifest. -1 when it cannot be read. */
+static int app_libs(const char *target, char (*jar)[MAX_PATH], int cap) {
+    static const char DIRP[] = "/system/etc/permissions";
+    unsigned char *man = malloc(MB);
+    char *xml = malloc(64 << 10), p[MAX_PATH], name[MAX_NAME], *e, *end, *a;
+    struct dirent *de;
+    size_t len = 0;
+    int n = 0;
+    DIR *d = NULL;
+    snprintf(p, sizeof(p), "%.*s.apk", (int)strlen(target) - 5, target);
+    if (man && xml && zip_extract_bin(p, "AndroidManifest.xml", man, MB, &len) == 0) d = opendir(DIRP);
+    else if (is_file(p)) n = -1;
+    while (d && (de = readdir(d))) {
+        snprintf(p, sizeof(p), "%s/%s", DIRP, de->d_name);
+        if (fnmatch("*.xml", de->d_name, 0) || read_file(p, xml, 64 << 10) <= 0) continue;
+        for (e = xml; n < cap && (e = strstr(e, "<library")) && (end = strchr(e, '>')); e = end + 1) {
+            *end = 0;
+            if (!(a = strstr(e, "name=\"")) || sscanf(a + 6, "%127[^\"]", name) != 1 || !manifest_uses(man, len, name) ||
+                !(a = strstr(e, "file=\"")) || sscanf(a + 6, "%255[^\"]", p) != 1 || strchr(p, '\'') || strlen(p) < 5 ||
+                strstr(boot_cp(), p))
+                continue;
+            snprintf(jar[n++], MAX_PATH, "%s", p);
+        }
+    }
+    if (d) closedir(d);
+    free(man);
+    free(xml);
+    return n;
+}
+
+/* dexopt with libs (":<jar>" each) after the boot class path, and data as Android's /data. how: dexopt's flags. */
+static int dexopt_with(const char *libs, const char *data, const char *in, const char *odex, const char *how,
+                       const char *logf) {
+    char cmd[16 * MAX_PATH];
+    unlink(odex);
+    if (snprintf(cmd, sizeof(cmd), "ANDROID_DATA='%s' BOOTCLASSPATH='%s%s' /system/bin/dexopt --preopt '%s' '%s' '%s' >> '%s' 2>&1",
+                 data, boot_cp(), libs, in, odex, how, logf) >= (int)sizeof(cmd))
+        return -1;
+    return run_cmd(cmd);
+}
+
+/* Has the verifier judge the classes in list again, with every shared library the app declares loaded together, and
+ * takes out those it accepts: dexopt does not load these libraries, so a class that uses one is turned down although
+ * it works in the app. The odex made here is thrown away, as the app's must name the boot class path alone. A library
+ * whose odex is beside its jar loads only right after the boot class path it was made with, so its dex is copied
+ * into a jar of ours as it is and loaded from there, after the ones before it. -1 when a library did not load: what
+ * is left then proves nothing. */
+static int dex_retry(const char *app, char (*jar)[MAX_PATH], int n, const char *zip, const char *logf, char *list) {
+    char data[MAX_PATH], odex[MAX_PATH], dir[MAX_PATH], p[2 * MAX_PATH], lib[MAX_PATH], libs[8 * MAX_PATH] = "", *c;
+    const char *how;
+    int i, r = 0;
+    size_t l;
+    if (n <= 0 || !list[0]) return 0;
+    snprintf(data, sizeof(data), "%s/lib", wtmp); /* not Android's: a library's odex it finds stale there is emptied */
+    snprintf(odex, sizeof(odex), "%s/%s.lib.odex", wtmp, app);
+    rm_rf(data);
+    for (i = 0; i < n && r == 0; i++) {
+        snprintf(p, sizeof(p), "%.*sodex", (int)strlen(jar[i]) - 3, jar[i]);
+        how = "v=a o=v m=y u=n";
+        snprintf(lib, sizeof(lib), "%s", jar[i]);
+        if (is_file(p)) { /* not optimized again: dexopt only takes it in */
+            snprintf(lib, sizeof(lib), "%s/%d/%s", data, i, base_of(jar[i]));
+            how = "v=n o=n m=y u=n";
+            parent_of(lib, dir, sizeof(dir));
+            if (mkdir_p(dir, 0700) != 0 || dex_to_zip(p, lib) != 0) r = -1;
+        }
+        l = snprintf(p, sizeof(p), "%s/dalvik-cache/", data);
+        snprintf(p + l, sizeof(p) - l, "%s@classes.dex", lib + 1);
+        for (c = p + l; *c; c++)
+            if (*c == '/') *c = '@';
+        parent_of(p, dir, sizeof(dir));
+        if (r == 0 && mkdir_p(dir, 0700) == 0) dexopt_with(libs, data, lib, p, how, logf);
+        l = strlen(libs);
+        snprintf(libs + l, sizeof(libs) - l, ":%s", lib);
+    }
+    if (r != 0 || dexopt_with(libs, data, zip, odex, "v=a o=v m=y u=n", logf) != 0) r = -1;
+    for (i = 0; i < n && r == 0; i++)
+        if (!verify_loaded(odex, jar[i])) r = -1;
+    if (r == 0 && verify_filter(odex, list, VERIFY_BAD | VERIFY_NONE) != 0) r = -1;
+    unlink(odex);
+    rm_rf(data);
+    return r;
+}
+
+/* dexopt succeeds whatever Android's verifier says: a class it turns down is only left unmarked, and the app fails
+ * once it uses it. 0 when the verifier accepts every class of odex but those it turns down in the factory app too. */
+static int dex_verified(const char *id, const char *app, const char *target, const char *stock, const char *zip,
+                        const char *odex, const char *logf) {
+    char jar[LIBS_MAX][MAX_PATH], szip[MAX_PATH], line[700], cls[300], *list, *own = NULL, *c;
+    int n = verify_rejected(odex, &list), libs, sure, rc = 0;
+    if (n > 0 && !(own = malloc(strlen(list) + 1))) n = -1;
+    if (n < 0) log_msg("livepatch: %s: cannot read what the verifier said", app);
+    if (n <= 0) goto out;
+    libs = app_libs(target, jar, LIBS_MAX);
+    sure = dex_retry(app, jar, libs, zip, logf, list) == 0 && libs >= 0;
+    if (!list[0]) goto out;
+    /* those the factory app has unmarked as well: it is judged the same way. dexopt rewrites only the classes it
+     * accepts, so the dex in the factory odex still has these as they were built. */
+    strcpy(own, list);
+    if (verify_filter(stock, own, VERIFY_BAD) != 0) sure = 0;
+    else if (own[0]) {
+        snprintf(szip, sizeof(szip), "%s/%s.stock.zip", wtmp, app);
+        if (dex_to_zip(stock, szip) == 0) dex_retry(app, jar, libs, szip, logf, own);
+        unlink(szip);
+        verify_except(list, own);
+        if (!list[0]) goto out;
+    }
+    append_file(logf, "Android's verifier rejects:\n");
+    append_file(logf, list);
+    snprintf(cls, sizeof(cls), "%.*s", (int)strcspn(list + 1, ";\n"), list + 1);
+    for (c = cls; *c; c++)
+        if (*c == '/') *c = '.';
+    for (n = 0, c = list; *c; c++) n += *c == '\n';
+    if (n > 1) snprintf(line, sizeof(line), "%s: Android's verifier rejects %s and %d more", app, cls, n - 1);
+    else snprintf(line, sizeof(line), "%s: Android's verifier rejects %s", app, cls);
+    if (!sure || wk_mode == MODE_UNINSTALL) /* an uninstall brings nothing new: it was like this before */
+        log_msg("livepatch: %s%s; kept", line, sure ? "" : ", but a library it may need did not load");
+    else {
+        fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
+        rc = -1;
+    }
+out:
+    free(list);
+    free(own);
+    return rc;
+}
+
+/* A plain dex -> odex, by dexopt, checked against stock's. span > 0: the bar creeps through base..base+span meanwhile. */
+static int dex_opt(const char *id, const char *app, const char *target, const char *stock, const char *dexp,
+                   const char *odex, const char *logf, double base, double span) {
     char sig[41], zip[MAX_PATH], cmd[4 * MAX_PATH + 600];
     double t0 = mono_sec();
     int rc;
@@ -1798,15 +2093,19 @@ static int dex_opt(const char *id, const char *app, const char *dexp, const char
     snprintf(cmd, sizeof(cmd), "BOOTCLASSPATH='%s' /system/bin/dexopt --preopt '%s' '%s' 'v=a o=v m=y u=n' >> '%s' 2>&1",
              boot_cp(), zip, odex, logf);
     rc = span > 0 ? run_tool(cmd, base, span) : run_cmd(cmd);
-    unlink(zip);
     if (rc != 0 || odex_sig(odex, sig) != 0) {
         fprintf(stderr, "%s: optimizing failed, see livepatch-%s.log\n", app, id);
-        unlink(odex);
-        return -1;
-    }
-    step_done(T_OPT, t0);
-    return 0;
+        rc = -1;
+    } else
+        rc = dex_verified(id, app, target, stock, zip, odex, logf);
+    unlink(zip);
+    if (rc != 0) unlink(odex);
+    else step_done(T_OPT, t0);
+    return rc;
 }
+
+/* What the chain starts from: the factory file, or the package file that replaces it. */
+static const char *first_file(const lp_step *ch, const char *stockp) { return ch[0].kind == 0 ? ch[0].path : stockp; }
 
 /* One dex step: in (an odex, or the plain dex of the dex step below) -> dexp, the plain dex, and when odex is set
  * that dex optimized into odex. Always ported on the unit (no per-build outputs ship). The apk stays stock. */
@@ -1847,10 +2146,12 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
                  bpk, !strcmp(s->id, id));
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL;
-            if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
+            if (msg && !strncmp(t + 1, "jvm ", 4))
+                fprintf(stderr, "%s: the porter %s, see livepatch-%s.log\n", s->app, msg + 1, id);
+            else if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
             if (is_dir(tpl))
-                fprintf(stderr, "%s: override templates for this build in %s (see 09-LivePatch.md)\n", s->app, tpl);
+                fprintf(stderr, "%s: override templates for this build in %s (see https://github.com/xwtk/hmg_nemesis/wiki/LivePatch)\n", s->app, tpl);
             return -1;
         }
         {
@@ -1862,7 +2163,8 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         step_done(T_PORT, t0);
         ui_pct = ui_pct > (int)(base + span * 0.995) ? ui_pct : (int)(base + span * 0.995);
     }
-    return odex ? dex_opt(id, s->app, dexp, odex, logf, 0, 0) : 0; /* no odex: the dex step above reads the plain dex */
+    /* no odex: the dex step above reads the plain dex */
+    return odex ? dex_opt(id, s->app, target, first_file(ch, stockp), dexp, odex, logf, 0, 0) : 0;
 }
 
 /* The last non-empty line the tool wrote to the job log after byte offset off: the reason a patch step failed. */
@@ -1936,7 +2238,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         log_msg("livepatch: %s: %d of %d steps from cache", target, k0, n);
         if (k0 == n) {
             snprintf(nxt, sizeof(nxt), "%s/step%d", wtmp, n - 1);
-            if (dex_opt(id, ch[n - 1].app, cur, nxt, logf, base, span) != 0) return -1;
+            if (dex_opt(id, ch[n - 1].app, target, first_file(ch, stockp), cur, nxt, logf, base, span) != 0) return -1;
             snprintf(cur, sizeof(cur), "%s", nxt);
             snprintf(detail, dcap, "from cache");
             own = 1;
@@ -2095,6 +2397,17 @@ static int max_seq(const char *skip, int *mine) {
     return mx;
 }
 
+/* Appends at *o; once full, *o stays at cap - 1 and nothing more is written. */
+static void text_add(char *buf, size_t cap, size_t *o, const char *fmt, ...) {
+    va_list ap;
+    int r;
+    if (*o >= cap - 1) return;
+    va_start(ap, fmt);
+    r = vsnprintf(buf + *o, cap - *o, fmt, ap);
+    va_end(ap);
+    *o = r < 0 || (size_t)r >= cap - *o ? cap - 1 : *o + (size_t)r;
+}
+
 /* work/<id>/pkg: entries (paths rewritten to tools/, files/, pack/) + hardlinked copies. */
 static int stage_pkg(const char *id, const ini_file *ini, const char *name, const char *version, const char *root,
                      const char *pdir) {
@@ -2115,11 +2428,11 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
         for (f = 0; f < 3; f++) {
             snprintf(sec, sizeof(sec), "%s.%d", f == 0 ? "file" : f == 1 ? "patch" : "prop", k);
             if (!ini_has_section(ini, sec)) continue;
-            o += snprintf(text + o, sizeof(text) - o, "\n[%s]\n", sec);
+            text_add(text, sizeof(text), &o, "\n[%s]\n", sec);
             if (f == 1) {
                 const char *eng = ini_get(ini, sec, "engine");
                 if (eng && !strcmp(eng, "dex") && !ini_get(ini, sec, "pack"))
-                    o += snprintf(text + o, sizeof(text) - o, "pack=pack/files/porter\n");
+                    text_add(text, sizeof(text), &o, "pack=pack/files/porter\n");
                 if (eng && !strcmp(eng, "dex") && !ini_get(ini, sec, "pack") && ns < 64) {
                     snprintf(skip[ns++], MAX_PATH, "files/porter");
                     snprintf(s, sizeof(s), "%s/files/porter", root);
@@ -2136,14 +2449,14 @@ static int stage_pkg(const char *id, const ini_file *ini, const char *name, cons
                 else if (f == 1 && !strcmp(kv->key, "pack")) pre = "pack";
                 if (f == 0 && !strcmp(kv->key, "create")) continue; /* dropped: new files come from the farm */
                 if (!pre) {
-                    o += snprintf(text + o, sizeof(text) - o, "%s=%s\n", kv->key, kv->val);
+                    text_add(text, sizeof(text), &o, "%s=%s\n", kv->key, kv->val);
                     continue;
                 }
                 if (!safe_rel(kv->val)) {
                     fprintf(stderr, "[%s]: %s= must be a path inside the package\n", sec, kv->key);
                     return -1;
                 }
-                o += snprintf(text + o, sizeof(text) - o, "%s=%s/%s\n", kv->key, pre, kv->val);
+                text_add(text, sizeof(text), &o, "%s=%s/%s\n", kv->key, pre, kv->val);
                 snprintf(s, sizeof(s), "%s/%s", root, kv->val);
                 snprintf(t, sizeof(t), "%s/%s/%s", pdir, pre, kv->val);
                 if (strcmp(pre, "tools") && link_one(s, t) != 0) {
@@ -2179,7 +2492,7 @@ static int tgt_add(lp_tgt *v, int n, int cap, const char *t) {
         if (!strcmp(v[i].t, t)) return n;
     if (n >= cap) return n;
     snprintf(v[n].t, sizeof(v[n].t), "%s", t);
-    v[n].size = 0;
+    v[n].size = v[n].work = 0;
     return n + 1;
 }
 
@@ -2328,37 +2641,14 @@ static void job_log(const char *id, char *out, size_t cap) {
     snprintf(out, cap, "%s/livepatch-%s.log", NEMESIS_LOGS, id);
 }
 
-enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
-
-/* Target g's chain before (och) and after (nch) the job, and their keys (80 and 16 bytes); the stock md5 is read
- * once, into g. extra: the new package's staged dir, or NULL. Returns the new chain's length. */
-static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, const char *extra, int mode,
-                      lp_step *och, int *onp, lp_step *nch, char *okey, char *over, char *nkey, char *nver) {
-    char sv[MAX_PATH], ostock[33] = "";
-    int on, nn, j;
-    if (!g->md5[0]) {
-        stock_view(g->t, sv, sizeof(sv));
-        if (!is_file(sv)) snprintf(g->md5, sizeof(g->md5), "-");
-        else md5_file_hex(sv, g->md5);
-    }
-    for (j = 0; j < nr; j++)
-        if (!strcmp(rows[j].target, g->t)) snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
-    on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX);
-    if (mode == MODE_INSTALL) nn = chain_for(g->t, id, extra, 0, nch, CHAIN_MAX);
-    else if (mode == MODE_UNINSTALL) nn = chain_for(g->t, id, NULL, 0, nch, CHAIN_MAX);
-    else nn = chain_for(g->t, NULL, NULL, 0, nch, CHAIN_MAX);
-    *onp = on;
-    chain_key(och, ostock[0] ? on : 0, ostock, okey, 80, over, 16);
-    chain_key(nch, nn, g->md5, nkey, 80, nver, 16);
-    return nn;
-}
-
 /* ---- port workers ----
  * Dalvik takes one lock for every allocation, so one porter VM keeps about one core busy whatever its threads do;
- * a second VM is what puts a second core to work. Each target ports in a worker process with its own porter, temp
- * dir, log and bar, largest target first; the job's bar sums the workers' bars. */
+ * more VMs are what puts other cores to work, three of the unit's four. Each target ports in a worker process with its
+ * own porter, temp dir, log and bar, the longest port first; the job's bar sums the workers' bars. */
 #define WK_MEM_MB 384    /* MemFree + Cached that one more worker needs */
-#define WK_PORTER_MB 250 /* a porter's peak */
+#define WK_PORTER_MB 280 /* a porter's peak */
+#define WK_NICE 10       /* Android's background priority: what plays or draws meanwhile comes first */
+#define WK_NAME 24576    /* one obfuscated name takes a port about as long as this many bytes of the app */
 
 typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
@@ -2406,7 +2696,7 @@ static int wk_room(long long size, int say) {
     if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
     if ((p = strstr(buf, "\nCached:"))) kb += atol(p + 8);
     if (kb >= need && data_free() >= disk) return 1;
-    if (say) log_msg("livepatch: one port at a time (%ld MB memory, %lld MB storage free)", kb / 1024, data_free() / MB);
+    if (say) log_msg("livepatch: no room for another port yet (%ld MB memory, %lld MB storage free)", kb / 1024, data_free() / MB);
     return 0;
 }
 
@@ -2490,6 +2780,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         signal(SIGTERM, wk_die);
         prctl(PR_SET_PDEATHSIG, SIGTERM); /* and when the job dies (a shell's Ctrl-C) */
         if (getppid() != job) _exit(1);
+        setpriority(PRIO_PROCESS, 0, WK_NICE); /* its porter, tools and dexopt inherit it */
         snprintf(path, sizeof(path), "%s/err", w->dir);
         if ((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600)) >= 0) {
             dup2(fd, 2);
@@ -2497,12 +2788,13 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         }
         snprintf(ui_dir, sizeof(ui_dir), "%s", w->dir);
         snprintf(wtmp, sizeof(wtmp), "%s", w->dir);
+        wk_mode = mode;
         ui_pct = -1;
         ui_fixed = mode == MODE_UNINSTALL;
         if (ui_fixed) ui_text("Re-porting ", ch[n - 1].kind == 2 ? ch[n - 1].app : base_of(t), "");
         rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, w->log, 0, 100, detail,
                           sizeof(detail));
-        porter_stop();
+        porter_stop(NULL);
         snprintf(path, sizeof(path), "%s/detail", w->dir);
         if (rc == 0) write_file(path, detail, 0600);
         _exit(rc ? 1 : 0);
@@ -2634,6 +2926,83 @@ static void wk_kill(const char *logf) {
         if (wk[i].pid < 0) wk_end(&wk[i], logf, NULL, 0);
 }
 
+static int name_char(char c) { return c == '_' || c == '$' || isalnum((unsigned char)c); }
+
+/* How many different members "Lclass;->name" a delta uses whose class or own name has three letters at most, as
+ * obfuscated ones do. Platform classes do not count. */
+static int short_names(const char *b, size_t n) {
+    static unsigned seen[4096];
+    const char *p = b, *end = b + n;
+    int hits = 0;
+    memset(seen, 0, sizeof(seen));
+    while (hits < 3000 && (p = memchr(p, ';', end - p))) {
+        const char *cls = p, *last, *name = p + 3, *e = name;
+        unsigned h = 5381, k;
+        if (end - p++ < 4 || cls[1] != '-' || cls[2] != '>') continue;
+        for (last = cls; last > b && name_char(last[-1]); last--) {}
+        for (cls = last; cls > b && (name_char(cls[-1]) || cls[-1] == '/'); cls--) {}
+        if (last == cls) last++; /* no package: the L is not part of the name */
+        while (e < end && name_char(*e)) e++;
+        if (name - 3 - last > 3 && e - name > 3) continue;
+        if (!strncmp(cls, "Ljava/", 6) || !strncmp(cls, "Landroid/", 9)) continue;
+        for (; cls < e; cls++) h = h * 33 + (unsigned char)*cls;
+        h += !h;
+        for (k = h % 4096; seen[k] && seen[k] != h; k = (k + 1) % 4096) {}
+        if (!seen[k]) hits++;
+        seen[k] = h;
+    }
+    return hits;
+}
+
+/* A guess at how long a target takes to port, for the order only: reading the app goes by its size, and finding the
+ * names a patch uses by how many of them are obfuscated. Those have to be told apart by what they do. */
+static long long port_work(long long size, const lp_step *ch, int n) {
+    char p[MAX_PATH], *b;
+    int i, l;
+    for (i = 0; i < n; i++) {
+        long long len;
+        if (ch[i].kind != 2 || snprintf(p, sizeof(p), "%s/delta/%s.delta", ch[i].path, ch[i].app) >= (int)sizeof(p)) continue;
+        len = file_size(p);
+        if (len <= 0 || len > 16 * MB || !(b = malloc(len + 1))) continue;
+        if ((l = read_file(p, b, len + 1)) > 0) size += (long long)short_names(b, l) * WK_NAME;
+        free(b);
+    }
+    return size;
+}
+
+/* The steps target t has after this job. staged: the new package, which takes the place of the installed one. */
+static int job_chain(const char *t, const char *id, const char *staged, int mode, lp_step *ch) {
+    return chain_for(t, mode == MODE_REPAIR ? NULL : id, staged, 0, ch, CHAIN_MAX);
+}
+
+/* Target g's chain before (och) and after (nch) the job, and their keys (80 and 16 bytes), as the loop below tests
+ * them; the stock md5 is read once, into g. Returns the new chain's length. */
+static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, const char *staged, int mode,
+                      lp_step *och, int *onp, lp_step *nch, char *okey, char *over, char *nkey, char *nver) {
+    char sv[MAX_PATH], ostock[33] = "", okh[41] = "";
+    int on, nn, j;
+    if (!g->md5[0]) {
+        stock_view(g->t, sv, sizeof(sv));
+        if (!is_file(sv)) snprintf(g->md5, sizeof(g->md5), "-");
+        else md5_file_hex(sv, g->md5);
+    }
+    for (j = 0; j < nr; j++)
+        if (!strcmp(rows[j].target, g->t)) {
+            snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
+            snprintf(okh, sizeof(okh), "%s", rows[j].key);
+        }
+    on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX);
+    nn = job_chain(g->t, id, staged, mode, nch);
+    *onp = on;
+    chain_key(och, ostock[0] ? on : 0, ostock, okey, 80, over, 16);
+    /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
+     * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
+    if (ostock[0] && okh[0]) snprintf(okey, 80, "%s.%s", ostock, okh);
+    else if (ostock[0]) snprintf(okey, 80, "old");
+    chain_key(nch, nn, g->md5, nkey, 80, nver, 16);
+    return nn;
+}
+
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt, no cache. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode) {
@@ -2643,9 +3012,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], wo[MAX_PATH];
     char lbl[MAX_NAME];
     int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s;
-    int nw = sysconf(_SC_NPROCESSORS_CONF) > 1 ? LP_WORKERS : 1;
+    const char *staged = has_new && mode == MODE_INSTALL ? sdir : NULL;
+    int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
     long long total = 0, fin = 0;
     lp_step tmp;
+    nsigs = 0; /* packages may have changed since the last job */
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
@@ -2701,11 +3072,12 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         tg[i].md5[0] = 0;
         memset(tg[i].left, 0, sizeof(tg[i].left));
         tg[i].t0 = 0;
+        tg[i].work = port_work(tg[i].size, nch, job_chain(tg[i].t, id, staged, mode, nch));
     }
     plan_load(id);
     for (i = 0; i < nt; i++) ord[i] = i;
-    for (i = 1; i < nt; i++) /* largest first: the two workers end close together */
-        for (j = i; j > 0 && tg[ord[j]].size > tg[ord[j - 1]].size; j--) {
+    for (i = 1; i < nt; i++) /* the longest first: the workers end close together */
+        for (j = i; j > 0 && tg[ord[j]].work > tg[ord[j - 1]].work; j--) {
             k = ord[j];
             ord[j] = ord[j - 1];
             ord[j - 1] = k;
@@ -2718,7 +3090,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     eta_lanes = nw;
     for (i = 0; i < nt; i++) {
         char nkey[80], okey[80], nver[16], over[16], hit[MAX_PATH];
-        int on, nn = tgt_chains(&tg[i], rows, nr, id, has_new ? sdir : NULL, mode, och, &on, nch, okey, over, nkey, nver), skip = 0;
+        int on, nn = tgt_chains(&tg[i], rows, nr, id, staged, mode, och, &on, nch, okey, over, nkey, nver), skip = 0;
         if (!strcmp(nkey, "-") || (mode != MODE_REPAIR && !strcmp(nkey, okey))) continue;
         for (j = 0; j < pn; j++)
             if (!strcmp(plan[j].target, tg[i].t) && !strcmp(plan[j].nkey, nkey) && !strcmp(plan[j].state, "done")) {
@@ -2749,7 +3121,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         i = ord[oi];
         stock_view(t, sv, sizeof(sv));
         is_new = !is_file(sv);
-        nn = tgt_chains(&tg[i], rows, nr, id, has_new ? sdir : NULL, mode, och, &on, nch, okey, over, nkey, nver);
+        nn = tgt_chains(&tg[i], rows, nr, id, staged, mode, och, &on, nch, okey, over, nkey, nver);
         if (mode != MODE_REPAIR && !strcmp(nkey, okey)) goto skip;
         for (j = 0; j < pn; j++)
             if (!strcmp(plan[j].target, t)) pi = j;
@@ -2901,6 +3273,16 @@ int lp_commit(const char *id) {
         lp_props_remove(id);
     }
     nr = lp_load(rows, LP_MAX);
+    /* The outputs move in before the table is written. These rows have no key until then: after a power cut in
+     * between, a later job would take the new output for the old one, and cache it as that. Its folder is synced
+     * too: the outputs can be on the storage partition, whose changes may reach the disk before this one's. */
+    for (i = 0; i < pn; i++)
+        for (j = 0; j < nr; j++)
+            if (!strcmp(plan[i].state, "done") && !strcmp(rows[j].target, plan[i].target)) rows[j].key[0] = 0;
+    if (lp_save(rows, nr) != 0 || fsync_path(LP_DIR) != 0) {
+        fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
+        return 1;
+    }
     swl[0] = 0;
     for (i = 0; i < pn; i++) {
         lp_plan *l = &plan[i];
@@ -2908,7 +3290,7 @@ int lp_commit(const char *id) {
         if (strcmp(l->state, "done")) continue;
         snprintf(out, sizeof(out), "%s%s", LP_OUT, l->target);
         work_out(id, l->target, wo, sizeof(wo));
-        if (is_file(out) && strcmp(l->okey, "-")) {
+        if (is_file(out) && strcmp(l->okey, "-") && strcmp(l->okey, "old")) {
             if (!strcmp(l->okey, l->nkey)) cache_forget("out", l->okey); /* repair: that inode is damaged */
             else cache_add("out", out, l->okey, l->over, 0);
         }
@@ -2935,6 +3317,7 @@ int lp_commit(const char *id) {
             snprintf(rows[j].output, MAX_PATH, "%s", out);
             snprintf(rows[j].stock, sizeof(rows[j].stock), "%.32s", l->nkey);
             rows[j].stock[strcspn(rows[j].stock, ".")] = 0;
+            snprintf(rows[j].key, sizeof(rows[j].key), "%s", strchr(l->nkey, '.') ? strchr(l->nkey, '.') + 1 : "");
             snprintf(rows[j].out_md5, sizeof(rows[j].out_md5), "%s", md5);
         }
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
@@ -3020,7 +3403,7 @@ int lp_check(const ini_file *ini, const char *id) {
     return 0;
 }
 
-/* Report-only: a hook that touches a managed target is logged (09-LivePatch.md, 3.7). */
+/* Report-only: a hook that touches a managed target is logged (LivePatch wiki page, 3.7). */
 void lp_hook_watch(const char *hook, int after) {
     static struct { char t[MAX_PATH]; struct stat st; int ok; } hw[LP_MAX];
     static int hn;
@@ -3064,6 +3447,16 @@ static int selftest(void) {
     if (strcmp(h, "84983e441c3bd26ebaae4aa1f95129e5e54670f1")) {
         fprintf(stderr, "sha1 448: %s\n", h);
         return 1;
+    }
+    {
+        static const char d[] = "invoke-virtual {p0}, La/b;->run(Lcom/x/c;)V\niget v0, p0, Lcom/x/Main;->a:I\n"
+                                "iget v1, p0, Lcom/x/Main;->a:I\niget v1, p0, Lcom/x/Main;->speed:I\n"
+                                "invoke-static {}, Lab;->values()V\ninvoke-static {}, Ljava/a;->b()V\nconst v0, 1 # ;->";
+        int n = short_names(d, sizeof(d) - 1);
+        if (n != 3) {
+            fprintf(stderr, "short names: %d\n", n);
+            return 1;
+        }
     }
     printf("livepatch selftest ok\n");
     return 0;

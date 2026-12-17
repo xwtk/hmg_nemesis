@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify clean
 
 all: native porter manager packages examples
 
@@ -28,6 +28,15 @@ test-log:
 	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c
 	./out/log_host_test
 
+test-verify:
+	mkdir -p out
+	cc -Wall -Wextra -Itests/stub -o out/verify_host_test tests/verify_host_test.c native/verify.c
+	./out/verify_host_test
+
+# native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
+test-modem:
+	bash tests/modem_host_test.sh
+
 manager:
 	$(MAKE) -C manager
 
@@ -36,7 +45,6 @@ packages: native
 	python3 tools/make_nemesis_package.py packages/usb-handler -o out/usb-handler.zip
 	python3 tools/make_nemesis_package.py examples/package-hello -o out/hello.tool.zip
 	python3 tools/make_nemesis_package.py examples/package-hello-v2 -o out/hello.tool-v2.zip
-	python3 tools/make_nemesis_package.py packages/adb-tcp -o out/adb.tcp.zip
 	cp -f out/hello.tool.zip examples/usb-stick-install/packages/hello.tool.zip
 	# private packages (.gitignore), absent in a public clone
 	if [ -d packages/busybox ]; then python3 tools/make_nemesis_package.py packages/busybox -o out/busybox.zip; \
@@ -46,8 +54,6 @@ packages: native
 		mkdir -p examples/usb-stick-voicehandler-vr-gates/packages && \
 		cp -f out/voicehandler.vr-gates.zip examples/usb-stick-voicehandler-vr-gates/packages/voicehandler.vr-gates.zip; \
 	else echo "skip voicehandler-vr-gates (not in the public tree)"; fi
-	mkdir -p examples/usb-stick-adb/packages
-	cp -f out/adb.tcp.zip examples/usb-stick-adb/packages/adb.tcp.zip
 
 examples:
 	mkdir -p examples/usb-stick-execute examples/usb-stick-install/packages examples/usb-stick-open
@@ -68,6 +74,7 @@ test-hooks:
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
 	python3 tests/pkg_livepatch_check.py
+	python3 tests/hu_script_check.py
 	@# head-unit toolbox mv takes no options: `mv -f` fails and moves nothing
 	@! grep -rnE --include='*.sh' --include='*.py' --include=NEMESIS.data '(^|[^a-z_])mv -[a-z]' \
 		usb_bundle boot packages tools "../USB package path" "../USB OTA troubleShooter path" || \

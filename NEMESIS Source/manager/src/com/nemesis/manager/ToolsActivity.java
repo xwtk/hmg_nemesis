@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -61,7 +62,7 @@ public class ToolsActivity extends Page {
                 .icon(Icons.RES + R.drawable.ic_home_engineering).more(component(ENGINEERING)));
         out.add(trouble(Row.tall(getString(R.string.dealer), getString(R.string.dealer_sum)), DEALER)
                 .icon(Icons.RES + R.drawable.ic_home_dealer).more(component(DEALER)));
-        if (hasWifi()) {
+        if (wifiShown || (wifiShown = hasWifi())) {
             out.add(trouble(Row.tall(getString(R.string.wifi), getString(R.string.wifi_sum)), WIFI_SETTINGS)
                     .icon(Icons.RES + R.drawable.ic_home_wifi).more(new Runnable() {
                 public void run() {
@@ -136,9 +137,14 @@ public class ToolsActivity extends Page {
         }
     }
 
-    /** The module's feature file (not on units without one) or its network interface. */
+    /** Once shown, the Wi-Fi row stays: wlan0 goes away when Wi-Fi is turned off, and this row is how it comes back on. */
+    private static boolean wifiShown;
+
+    /** Any Wi-Fi feature Android declares (some units have only the factory's module or hotspot one), or wlan0 up. */
     private boolean hasWifi() {
-        return getPackageManager().hasSystemFeature("android.hardware.wifi") || new File("/sys/class/net/wlan0").exists();
+        PackageManager pm = getPackageManager();
+        return pm.hasSystemFeature("android.hardware.wifi") || pm.hasSystemFeature("com.hkmc.software.wifi.module")
+                || pm.hasSystemFeature("com.hkmc.software.wifihotspot") || new File("/sys/class/net/wlan0").exists();
     }
 
     private void openApp(String pkg) {

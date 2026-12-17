@@ -11,7 +11,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define NEMESIS_VERSION "1.17.3"
+#define NEMESIS_VERSION "1.17.4"
 #define NEMESIS_ROOT "/data/nemesis"
 #define NEMESIS_APPS "/data/nemesis/apps"
 #define NEMESIS_TMP "/data/local/tmp/nemesis"
@@ -68,6 +68,8 @@
 /* apps, logs and LivePatch's bulk are links into this bind of /oem_data/nemesis (storage.c). */
 #define STORAGE_DIR NEMESIS_ROOT "/storage"
 #define STORAGE_SRC "/oem_data/nemesis"
+/* The Manager's downloads; Portal.java names the same path. */
+#define STORAGE_DL STORAGE_DIR "/downloads"
 
 #define MAX_PATH 512
 #define MAX_LINE 1024
@@ -139,6 +141,7 @@ int storage_up(void);
 void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
+int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
 int log_append(const char *path, const char *data);
 void log_bound(const char *path);
@@ -214,6 +217,13 @@ int ini_load_mem(ini_file *ini, const char *text);
 void ini_free(ini_file *ini);
 const char *ini_get(const ini_file *ini, const char *sec, const char *key);
 int ini_has_section(const ini_file *ini, const char *sec);
+
+enum { VERIFY_OK = 1, VERIFY_BAD = 2, VERIFY_NONE = 4 };
+int verify_rejected(const char *odex, char **out);
+int verify_filter(const char *odex, char *list, int what);
+void verify_except(char *list, const char *other);
+int verify_loaded(const char *odex, const char *jar);
+int manifest_uses(const unsigned char *x, size_t len, const char *lib);
 
 int zip_extract(const char *zip, const char *dest);
 int zip_extract_file(const char *zip, const char *member, char *out, size_t cap);

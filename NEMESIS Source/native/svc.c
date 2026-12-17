@@ -197,20 +197,22 @@ int svc_start_ex(const char *qname, int manual) {
         setsid();
         ignore_hup_pipe();
         for (i = 0; i < 64; i++) close(i);
+        /* /dev/null takes fd 0 first, so the log lands on 1 and 2, never on stdin. */
+        open("/dev/null", O_RDONLY);
         logfd = open(logp, O_WRONLY | O_CREAT | O_APPEND, 0644);
+        if (logfd < 0) logfd = open("/dev/null", O_WRONLY);
         if (logfd >= 0) {
             dup2(logfd, 1);
             dup2(logfd, 2);
             if (logfd > 2) close(logfd);
         }
-        open("/dev/null", O_RDONLY);
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
         /* A service started by an install is not part of that job. */
         unsetenv("NEMESIS_JOB");
-        if (uid) {
-            setgid(gid);
-            setuid(uid);
+        if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
+            fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
+            _exit(126);
         }
         if (!strcmp(s.kind, "instance")) {
             char cmd[MAX_PATH + 64];

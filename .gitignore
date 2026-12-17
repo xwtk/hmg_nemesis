@@ -34,10 +34,11 @@ NEMESIS Source/packages/carplay.session/
 NEMESIS Source/packages/door-volume/
 NEMESIS Source/packages/hu-logger/
 NEMESIS Source/packages/voicehandler-vr-gates/
-# Moved to their own repositories (05-Packages.md); old checkouts still hold their private files.
+# Moved to their own repositories (see the Phone Projection wiki page); old checkouts still hold their private files.
 NEMESIS Source/packages/enhanced.projection/
 NEMESIS Source/packages/projection.*/
 NEMESIS Source/packages/wireless-projection/
+NEMESIS Source/packages/adb-tcp/
 NEMESIS Source/tools/addons/
 NEMESIS Source/tests/door_volume.sh
 NEMESIS Source/tests/emu_nemesis_flow.*
@@ -50,3 +51,6 @@ NEMESIS Source/tests/qb_runtime.stock.sh
 NEMESIS Source/usb_bundle/ota_package*.tar
 NEMESIS Source/usb_bundle/verify_tars.sh
 
+
+# CI and release build output (.github/scripts/build_all.sh)
+/dist/
