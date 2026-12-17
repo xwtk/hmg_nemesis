@@ -132,8 +132,8 @@ public class DrawerActivity extends Page {
         show();
     }
 
-    /** Ticked first, in drawer order (the arrows move them). An uninstalled package was unticked when the list
-     *  was read, while an Android app since uninstalled stays so it can be unticked. */
+    /** Ticked first, in drawer order (the arrows move them). An uninstalled package or Android app was unticked
+     *  when the list was read, and one that cannot be opened now stays so it can be unticked. */
     private void shortcuts(DrawerConfig c, List<Row> out) {
         out.add(Row.note(getString(R.string.drawer_note, DrawerConfig.MAX)));
         int shown = 0, place = 0;

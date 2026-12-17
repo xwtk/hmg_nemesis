@@ -205,18 +205,40 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         });
     }
 
-    /** The ticked packages uninstalled since (DrawerConfig.gone), when a second pkg-list a second later
-     *  misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come back
-     *  short, and an update has the package's folder away meanwhile. Off the main thread. */
+    /** The ticked packages and Android apps uninstalled since (DrawerConfig.gone), when a second read a second
+     *  later misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come
+     *  back short, and an update has the package's folder away meanwhile. Off the main thread. */
     static Set<String> uninstalled(Context c, List<String> ticked, Set<String> installed) {
         String keep = manager(c)[0];
-        Set<String> gone = DrawerConfig.gone(ticked, installed, keep, DrawerConfig.APPS);
+        Set<String> gone = DrawerConfig.gone(ticked, installed, apps(c, ticked), keep, DrawerConfig.APPS);
         if (gone.isEmpty()) return gone;
         android.os.SystemClock.sleep(1000);
         Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
         if (again == null) return new HashSet<String>();
-        gone.retainAll(DrawerConfig.gone(ticked, again, keep, DrawerConfig.APPS));
+        gone.retainAll(DrawerConfig.gone(ticked, again, apps(c, ticked), keep, DrawerConfig.APPS));
         return gone;
+    }
+
+    /** The ticked Android apps Android knows, one it cannot open yet (storage not mounted) too. null while
+     *  package work is queued or running, as an update can take a package's app away until it reinstalls it,
+     *  and when Package Manager does not answer. */
+    static Set<String> apps(Context c, List<String> ticked) {
+        if (Queue.busy()) return null;
+        Set<String> known = new HashSet<String>();
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (String id : ticked) {
+            if (!id.startsWith(DrawerConfig.APP)) continue;
+            try {
+                pm.getApplicationInfo(id.substring(DrawerConfig.APP.length()),
+                        android.content.pm.PackageManager.GET_UNINSTALLED_PACKAGES);
+                known.add(id);
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                // not on the unit
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return known;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {
