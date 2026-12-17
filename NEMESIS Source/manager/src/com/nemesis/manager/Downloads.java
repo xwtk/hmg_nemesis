@@ -278,10 +278,14 @@ final class Downloads {
     private static synchronized void load(Context c) {
         if (loaded) return;
         loaded = true;
-        // A zip from before this process cannot be trusted to be whole: download again.
-        File[] old = c.getCacheDir().listFiles();
-        for (int k = 0; old != null && k < old.length; k++) {
-            if (old[k].getName().startsWith(PREFIX)) old[k].delete();
+        // A zip from before this process cannot be trusted to be whole: download again. The cache
+        // holds them from before downloads moved to NEMESIS storage, or while it was missing.
+        File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
+        for (int d = 0; d < dirs.length; d++) {
+            File[] old = dirs[d].listFiles();
+            for (int k = 0; old != null && k < old.length; k++) {
+                if (old[k].getName().startsWith(PREFIX)) old[k].delete();
+            }
         }
         String[] lines = Queue.read(new File(c.getFilesDir(), JOURNAL), 1 << 20).split("\n");
         for (int k = 0; k < lines.length; k++) {

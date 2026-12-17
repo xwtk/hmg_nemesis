@@ -642,9 +642,9 @@ int run_script(const char *script, const char *cwd, const char *uid_name) {
         if (cwd && *cwd) chdir(cwd);
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
-        if (uid) {
-            setgid(gid);
-            setuid(uid);
+        if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
+            fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
+            _exit(126);
         }
         execl("/system/bin/sh", "sh", script, (char *)NULL);
         _exit(127);

@@ -66,6 +66,8 @@
 /* apps, logs and LivePatch's bulk are links into this bind of /oem_data/nemesis (storage.c). */
 #define STORAGE_DIR NEMESIS_ROOT "/storage"
 #define STORAGE_SRC "/oem_data/nemesis"
+/* The Manager's downloads; Portal.java names the same path. */
+#define STORAGE_DL STORAGE_DIR "/downloads"
 
 #define MAX_PATH 512
 #define MAX_LINE 1024
@@ -137,6 +139,7 @@ int storage_up(void);
 void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
+int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
 int log_append(const char *path, const char *data);
 void log_bound(const char *path);

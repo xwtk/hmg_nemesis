@@ -187,6 +187,19 @@ static int lp_fits(void) {
     return 0;
 }
 
+/* The Manager's downloads (store, package updates, NEMESIS updates) land here, not in its cache on /data.
+ * Its own uid and 0700: no other app can swap a zip between the Manager's hash check and root installing it.
+ * Without this folder the Manager falls back to its cache. */
+static void manager_downloads(void) {
+    struct stat m, st;
+    if (stat("/data/data/" MANAGER_PKG, &m) != 0 || !S_ISDIR(m.st_mode) || m.st_uid < 10000) return;
+    if (lstat(STORAGE_DL, &st) == 0 && (!S_ISDIR(st.st_mode) || st.st_uid != m.st_uid)) rm_rf(STORAGE_DL); /* a reinstalled Manager's new uid */
+    if (mkdir(STORAGE_DL, 0700) != 0 && errno != EEXIST) return;
+    if (lstat(STORAGE_DL, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+    if (st.st_uid != m.st_uid || st.st_gid != m.st_uid) chown(STORAGE_DL, m.st_uid, m.st_uid);
+    if ((st.st_mode & 07777) != 0700) chmod(STORAGE_DL, 0700);
+}
+
 int storage_up(void) {
     static int done;
     int lk, fd, i, tried, try_move, lp_skip = 0, lp_checked = 0, rc = 0;
@@ -247,6 +260,7 @@ int storage_up(void) {
         if (try_move && lstat(NEMESIS_TMP "/stage", &ls) == 0 && S_ISDIR(ls.st_mode)) rm_rf(NEMESIS_TMP "/stage");
     }
     if (!tried) write_file(STORAGE_TRIED, "", 0600); /* a failed move stays on /data until the next boot */
+    manager_downloads();
     done = 1;
 out:
     if (lk >= 0) close(lk);
