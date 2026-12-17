@@ -232,13 +232,17 @@ static int lp_save(const lp_row *rows, int n) {
     return write_atomic(LP_TABLE, buf);
 }
 
+/* 1, or 2 when the top bind's output was replaced since (listed as "<target>\040(deleted)"). */
 static int lp_mounted(const char *target) {
     char line[1024], mp[512];
     FILE *f = fopen("/proc/self/mounts", "r");
+    size_t l = strlen(target);
     int hit = 0;
     if (!f) return 0;
     while (fgets(line, sizeof(line), f))
-        if (sscanf(line, "%*s %511s", mp) == 1 && !strcmp(mp, target)) hit = 1;
+        if (sscanf(line, "%*s %511s", mp) == 1 && !strncmp(mp, target, l) &&
+            (!mp[l] || !strcmp(mp + l, "\\040(deleted)")))
+            hit = mp[l] ? 2 : 1;
     fclose(f);
     return hit;
 }
@@ -1487,6 +1491,7 @@ static int lp_boot_apply(void) {
     for (i = 0; i < n; i++) {
         ok[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
+        if (lp_mounted(rows[i].target) == 2) single_unbind(rows[i].target); /* a job replaced it since */
         if (lp_mounted(rows[i].target) || dir_farmed(d)) continue; /* zygote restart: already applied */
         if (aside_has(d) || aside_has(rows[i].target)) continue;
         ok[i] = row_ok(&rows[i]);
