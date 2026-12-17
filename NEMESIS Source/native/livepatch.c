@@ -2313,13 +2313,16 @@ static int cached_prefix(const lp_step *ch, int n, const char *smd5, char *cur, 
 static int build_target(const char *id, const char *target, const char *stockp, int is_new, const lp_step *ch, int n,
                         const char *smd5, int reuse, const char *out, const char *logf, double base, double span,
                         char *detail, size_t dcap) {
-    char cur[MAX_PATH], nxt[MAX_PATH], dx[MAX_PATH], dir[MAX_PATH], cmd[3 * MAX_PATH + 400];
+    char cur[MAX_PATH], nxt[MAX_PATH], dx[MAX_PATH], dir[MAX_PATH], cmd[3 * MAX_PATH + 400], key0[80] = "", kv[16];
     const char *name = base_of(target);
     struct stat st;
     mode_t mode = 0644;
     int k, k0 = 0, rc, own = 0;
     long off;
     double t0;
+    /* the inputs as the port begins: a dex is cached only while they still read the same */
+    for (k = 0; k < n && !key0[0]; k++)
+        if (ch[k].kind == 1 && ch[k].input[0]) chain_key(ch, n, smd5, key0, sizeof(key0), kv, sizeof(kv));
     snprintf(cur, sizeof(cur), "%s", is_new ? "" : stockp);
     if (!is_new && stat(stockp, &st) == 0) mode = st.st_mode & 0777;
     if (is_new && ch[0].kind == 0 && stat(ch[0].path, &st) == 0) mode = (st.st_mode & 0777) | 0444;
@@ -2374,13 +2377,15 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         } else {
             /* a dex step above takes the plain dex: only the last one is optimized */
             int opt = k == n - 1 || ch[k + 1].kind != 2;
-            char key[80], ver[16];
+            char key[80], ver[16], kn[80];
             snprintf(dx, sizeof(dx), "%s/step%d.dex", wtmp, k);
             if (dex_step(id, ch, k, target, stockp, cur, dx, opt ? nxt : NULL, logf, b, sp, detail, dcap) != 0)
                 return -1;
             chain_key(ch, k + 1, smd5, key, sizeof(key), ver, sizeof(ver));
             fsync_path(dx); /* on storage before its index line */
-            cache_add("dex", dx, key, ver, 0, NULL);
+            if (!key0[0] || (chain_key(ch, n, smd5, kn, sizeof(kn), kv, sizeof(kv)), !strcmp(kn, key0)))
+                cache_add("dex", dx, key, ver, 0, NULL);
+            else log_msg("livepatch: %s: a file in input= changed during the port; its dex is not cached", target);
             snprintf(cur, sizeof(cur), "%s", opt ? nxt : dx);
             own = 1;
         }
@@ -3120,23 +3125,27 @@ static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, con
     return nn;
 }
 
-/* A plan line left for t by an interrupted attempt goes: this job leaves t as it is, and the commit must not take
- * that line's output. */
+/* A plan line left for t by an interrupted attempt is set aside, with its output: this job leaves t as it is. Lines
+ * keep their places, as a running port's worker points at its own. */
 static void plan_drop(const char *id, const char *t) {
+    char wo[MAX_PATH];
     int j;
     for (j = 0; j < pn; j++)
-        if (!strcmp(plan[j].target, t)) {
-            plan[j] = plan[--pn];
+        if (!strcmp(plan[j].target, t) && strcmp(plan[j].state, "kept")) {
+            work_out(id, t, wo, sizeof(wo));
+            unlink(wo);
+            snprintf(plan[j].state, sizeof(plan[j].state), "kept");
             plan_save(id);
             return;
         }
 }
 
-/* A row's output is still what it was committed with, not a copy of stock (older versions kept those), and the one
- * the system shows: bound, not replaced since, or in its farm. Anything else is rebuilt, which also puts it in use.
- * A damaged one goes from the cache too, as at boot. */
+/* A row's output is still what it was committed with, not a copy of stock (older versions kept those), and the file
+ * the system shows at its target: its bind, or its farm's link, is this output's inode. Anything else is rebuilt,
+ * which also puts it in use. A damaged one goes from the cache too, as at boot. */
 static int out_intact(const lp_row *r) {
-    char m[33], d[MAX_PATH], sp[MAX_PATH];
+    char m[33];
+    struct stat a, b;
     if (!strcmp(r->out_md5, r->stock)) return 0;
     md5_file_hex(r->output, m);
     if (strcmp(m, r->out_md5)) {
@@ -3144,9 +3153,7 @@ static int out_intact(const lp_row *r) {
         cache_drop_file(r->output);
         return 0;
     }
-    parent_of(r->target, d, sizeof(d));
-    if (lp_mounted(r->target) == 1 || dir_farmed(d) || (under_farm(r->target, sp, sizeof(sp)) && lp_mounted(sp) == 1))
-        return 1;
+    if (stat(r->target, &a) == 0 && stat(r->output, &b) == 0 && a.st_ino == b.st_ino && a.st_dev == b.st_dev) return 1;
     log_msg("livepatch: %s not in use, rebuilt", r->target);
     return 0;
 }
