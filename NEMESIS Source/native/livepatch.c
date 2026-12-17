@@ -3072,6 +3072,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
     }
     nr = lp_load(rows, LP_MAX);
+    /* An older version's copy of stock is not checked at boot: its cache links go before any lookup, so a damaged
+     * one cannot stand in for another target with the same stock and steps. */
+    for (i = 0; i < nr; i++)
+        if (!strcmp(rows[i].out_md5, rows[i].stock)) cache_drop_file(rows[i].output);
     for (i = 0; i < nr; i++)
         if (is_dir(oldp) && step_in(oldp, rows[i].target, &tmp) == 0) nt = tgt_add(tg, nt, LP_MAX, rows[i].target);
     if (is_dir(oldp)) { /* and its targets with no row (they came out as stock): this job may change them */
