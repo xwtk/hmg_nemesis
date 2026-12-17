@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Support the Devs (SupportActivity): the QR code to NEMESIS on GitHub, and what it is for. -->
+<!-- Support Us (SupportActivity): the QR code to NEMESIS on GitHub, and what it is for. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center"

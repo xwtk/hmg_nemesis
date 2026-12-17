@@ -127,6 +127,13 @@ public class UpdateService extends IntentService {
         return null;
     }
 
+    /** The downloaded update when it is newer than this install, else null. Only reads: About shows it. */
+    static File ready(Context c) {
+        File f = new File(Portal.downloadDir(c), ZIP_NAME);
+        String v = f.isFile() ? zipVersion(f) : null;
+        return v != null && UpdateRule.compare(v, Ui.versionName(c)) > 0 ? f : null;
+    }
+
     static String zipVersion(File f) {
         Map<String, String> m = Cli.fields(Cli.run("pkg-info", f.getPath()));
         return "nemesis.core".equals(m.get("id")) ? m.get("package-version") : null;

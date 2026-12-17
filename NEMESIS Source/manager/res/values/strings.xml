@@ -223,8 +223,9 @@
     <!-- Sections and shared words -->
     <string name="tools">Tools</string>
     <!-- About -->
-    <string name="support">Support the Devs</string>
-    <string name="support_sum">Donate to the people who make NEMESIS</string>
+    <string name="support">Support Us</string>
+    <string name="support_sum">Donate to the team that makes NEMESIS</string>
+    <string name="update_ready_sum">ready to install</string>
     <string name="support_text">Scan the code with your phone to open NEMESIS on GitHub. Its Sponsor button lists the people who make NEMESIS, and you can support any of them there.</string>
     <string name="support_qr">QR code to NEMESIS on GitHub</string>
     <string name="links">Links</string>
@@ -312,7 +313,6 @@
     <string name="auto_launch_some">%s open when Android starts</string>
     <string name="use_telematics_on">On: NEMESIS and the apps its packages install may use the modem\'s internet connection</string>
     <string name="use_telematics_off">Off: NEMESIS and the apps its packages install stay off the modem, to prevent possible connectivity restrictions</string>
-    <string name="version_sum">The installed version</string>
     <string name="wipe_short">Wipe</string>
     <!-- Tools -->
     <string name="engineering_sum">The factory engineering screens</string>

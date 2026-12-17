@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import android.os.Bundle;
 import android.widget.TextView;
 
-/** Support the Devs, under About: a QR code to NEMESIS on GitHub, whose Sponsor button lists who to support. */
+/** Support Us, under About: a QR code to NEMESIS on GitHub, whose Sponsor button lists who to support. */
 public class SupportActivity extends Page {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
