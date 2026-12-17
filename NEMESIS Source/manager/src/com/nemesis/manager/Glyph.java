@@ -195,7 +195,7 @@ final class Glyph extends Drawable {
             // Level with the capitals beside it
             Rect cap = new Rect();
             p.getTextBounds("H", 0, 1, cap);
-            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, dp, Badge.UPDATE);
+            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, dp, Badge.UPDATE, p.getTypeface());
         }
     }
 

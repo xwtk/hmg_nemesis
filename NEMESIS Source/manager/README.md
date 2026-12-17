@@ -92,5 +92,8 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
   come to the front just before.
 - **Screens:** 1280x480 dp (10.25 inch) and 853x480 dp (8 inch). `Ui.narrow()` tells them apart.
 - **Day and night:** the system makes a page again when it changes. The list stays where it was (`Rows.keep`).
+- **Fonts:** the car's theme gives text the car's own font, not the emulator's Roboto, and it can be wider. Text
+  drawn by hand or restyled takes its font from a `TextView` (`Typeface.create(view.getTypeface(), style)`), never
+  `Typeface.DEFAULT`.
 
 Build: `Makefile` here. Host tests: `NEMESIS Source/tests/`.

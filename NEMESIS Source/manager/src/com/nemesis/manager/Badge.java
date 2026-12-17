@@ -8,6 +8,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
+import android.widget.TextView;
 
 /** How many wait behind a name: a number in a coloured disc, wider for a longer number. */
 public class Badge extends View {
@@ -15,9 +16,12 @@ public class Badge extends View {
     private static final int SIZE = 26;
     private String text = "";
     private int color = UPDATE;
+    /** The font the theme gives text, as the name beside it has: the car's own on the head unit. */
+    private final Typeface face;
 
     public Badge(Context c, AttributeSet a) {
         super(c, a);
+        face = new TextView(c).getTypeface();
     }
 
     void show(int n, int color) {
@@ -36,7 +40,7 @@ public class Badge extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        draw(c, text, getWidth() / 2f, getHeight() / 2f, SIZE, getResources().getDisplayMetrics().density, color);
+        draw(c, text, getWidth() / 2f, getHeight() / 2f, SIZE, getResources().getDisplayMetrics().density, color, face);
     }
 
     /** In dp, for a disc size high. */
@@ -44,11 +48,11 @@ public class Badge extends View {
         return size + (n.length() - 1) * size * 2 / 5;
     }
 
-    /** Around cx, cy. The number is centred by its own outline: a font's line sits higher or lower than its digits. */
-    static void draw(Canvas c, String n, float cx, float cy, int size, float dp, int color) {
+    /** Around cx, cy, in face made bold. The number is centred by its own outline: a font's line sits higher or lower than its digits. */
+    static void draw(Canvas c, String n, float cx, float cy, int size, float dp, int color, Typeface face) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTextSize(Math.round(size * 0.62f * dp));
-        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTypeface(Typeface.create(face, Typeface.BOLD));
         Rect b = new Rect();
         p.getTextBounds(n, 0, n.length(), b);
         // Text lands on whole pixels, so the disc goes to where the number is.

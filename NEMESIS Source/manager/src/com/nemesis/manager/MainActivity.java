@@ -49,7 +49,9 @@ public class MainActivity extends Page {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, SmallSpan.after(this, getString(R.string.my_packages), "", 14), 0, R.layout.list)) return;
-        ((TextView) findViewById(R.id.title_bar_text)).setTypeface(Typeface.DEFAULT);
+        // Only the name is bold here (its span), in the theme's own font: the car's on the head unit
+        TextView t = (TextView) findViewById(R.id.title_bar_text);
+        t.setTypeface(Typeface.create(t.getTypeface(), Typeface.NORMAL));
         if (!take(getIntent())) FirstRun.next(this);
     }
 
