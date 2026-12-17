@@ -104,8 +104,10 @@ int cmd_root(int argc, char **argv) {
             return remount_system(rw) == 0 ? 0 : 1;
         }
     }
-    setgid(gid);
-    setuid(uid);
+    if (setgid(gid) != 0 || setuid(uid) != 0) {
+        fprintf(stderr, "nemesis: cannot switch to uid %d\n", (int)uid);
+        return 1;
+    }
     setenv("PATH", NEMESIS_PATH, 1);
     if (have_c && cmd[0]) {
         execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
@@ -309,7 +311,7 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
     snprintf(line, sizeof(line), "handled type=%s path=%s reply=%s\n",
              type ? type : "", rel ? rel : "", reply ? reply : "");
     mkdir_p(NEMESIS_LOGS, 0755);
-    append_file(NEMESIS_LOGS "/usb-session.log", line);
+    log_append(NEMESIS_LOGS "/usb-session.log", line);
 }
 
 /* Manager Yes/No when Android is up. If the framework is down, execute/install
@@ -689,7 +691,7 @@ static long mono_sec(void) {
 
 /* MountService lives in system_server. sys.boot_completed alone is no proof: NEMESIS clears it for
  * every APK install (pm_install_apk) while Android is up. */
-static int system_server_running(void) {
+int system_server_running(void) {
     DIR *d = opendir("/proc");
     struct dirent *de;
     int found = 0;

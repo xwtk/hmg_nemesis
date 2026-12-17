@@ -27,19 +27,20 @@ final class DrawerStrip extends View {
         void end(float v);
     }
 
+    private static final int BAR = 0x6EB6C1C8;
     private final Puller puller;
     private final int slop;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bar = new RectF();
     private boolean bottom, pulling, handle;
-    private float edgeY, downD;
+    private float edgeY, downD, cover;
     private VelocityTracker vt;
 
     DrawerStrip(Context c, Puller puller) {
         super(c);
         this.puller = puller;
         slop = Ui.dp(c, 6);
-        p.setColor(0x6EB6C1C8);
+        p.setColor(BAR);
         setContentDescription(c.getString(R.string.drawer));
     }
 
@@ -55,11 +56,22 @@ final class DrawerStrip extends View {
         bottom = isBottom;
     }
 
+    /** px: how far the card is out of the edge, over this strip. The bar goes in with it and fades
+     *  until the card covers the strip, so the open card shows only its own handle; it comes back as the card closes. */
+    void setCover(float px) {
+        float c = Math.min(px, getHeight());
+        if (c == cover) return;
+        cover = c;
+        if (handle) invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
-        if (!handle) return;
+        if (!handle || cover >= getHeight()) return;
         float w = Ui.dp(getContext(), 64), h = Math.min(Ui.dp(getContext(), 4), getHeight() * 0.5f);
-        bar.set((getWidth() - w) / 2f, (getHeight() - h) / 2f, (getWidth() + w) / 2f, (getHeight() + h) / 2f);
+        float y = (getHeight() - h) / 2f + (bottom ? -cover : cover);
+        bar.set((getWidth() - w) / 2f, y, (getWidth() + w) / 2f, y + h);
+        p.setAlpha(Math.round((BAR >>> 24) * (1 - cover / getHeight())));
         c.drawRoundRect(bar, h / 2, h / 2, p);
     }
 

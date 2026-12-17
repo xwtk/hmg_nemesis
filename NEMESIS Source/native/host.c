@@ -179,10 +179,47 @@ static void selinux_cmdline(char *out, size_t cap) {
     if (!out[0]) snprintf(out, cap, "enforcing");
 }
 
+/* Writes the enforce node the way setenforce does, but keeps errno so a failure can say why.
+ * Returns 0 or the errno. */
+static int selinux_set(int enforce) {
+    static const char *const nodes[] = {"/sys/fs/selinux/enforce", "/selinux/enforce"};
+    int err = ENOENT;
+    size_t i;
+    for (i = 0; i < sizeof(nodes) / sizeof(nodes[0]); i++) {
+        int fd = open(nodes[i], O_WRONLY | O_CLOEXEC);
+        if (fd < 0) {
+            err = errno;
+            if (err == ENOENT) continue;
+            return err;
+        }
+        err = write(fd, enforce ? "1" : "0", 1) == 1 ? 0 : (errno ? errno : EIO);
+        close(fd);
+        return err;
+    }
+    return err;
+}
+
+/* What the Manager shows under "Operation failed." */
+static const char *selinux_why(int err) {
+    switch (err) {
+    case ENOENT:
+        return "SELinux is not active on this unit.";
+    case EINVAL:
+        /* No CONFIG_SECURITY_SELINUX_DEVELOP: selinuxfs has no write handler for enforce. */
+        return "This unit's kernel cannot switch SELinux modes.";
+    case EACCES:
+    case EPERM:
+        return "The unit's SELinux policy does not let NEMESIS switch modes.";
+    default:
+        return strerror(err);
+    }
+}
+
 int cmd_selinux(int argc, char **argv) {
     const char *sub = argc > 0 ? argv[0] : "status";
     char mode[32];
-    selinux_mode(mode, sizeof(mode));
+    int err;
+    int known = selinux_mode(mode, sizeof(mode)) == 0;
     if (!strcmp(sub, "status")) {
         /* Lowercase for the Manager's parser. */
         char *p;
@@ -197,23 +234,36 @@ int cmd_selinux(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(sub, "off")) {
-        /* Record the stock mode exactly once. */
+        /* Nothing enforces on a unit with SELinux disabled: that is already off. */
+        if (known && !strcasecmp(mode, "disabled")) {
+            log_msg("selinux off: already disabled");
+            printf("ok\n");
+            return 0;
+        }
+        err = selinux_set(0);
+        if (err) {
+            log_msg("selinux off failed: %s (was %s)", strerror(err), mode);
+            /* 1.17.3 wrote the flag before trying; still enforcing means it never took effect. */
+            if (known && !strcasecmp(mode, "enforcing")) unlink(SE_FLAG);
+            fprintf(stderr, "%s\n", selinux_why(err));
+            return 1;
+        }
+        /* Record the stock mode exactly once, and only once the switch worked: boot re-applies
+         * whatever this flag holds, and a failed switch would fail again every boot. */
         if (!path_exists(SE_FLAG)) {
             char keep[40];
             snprintf(keep, sizeof(keep), "%s\n", mode);
             write_file(SE_FLAG, keep, 0644);
-        }
-        if (run_cmd("/system/bin/setenforce 0") != 0) {
-            fprintf(stderr, "selinux: setenforce 0 failed (kernel has no SELinux?)\n");
-            return 1;
         }
         log_msg("selinux off (was %s)", mode);
         printf("ok\n");
         return 0;
     }
     if (!strcmp(sub, "on")) {
-        if (run_cmd("/system/bin/setenforce 1") != 0) {
-            fprintf(stderr, "selinux: setenforce 1 failed\n");
+        err = selinux_set(1);
+        if (err) {
+            log_msg("selinux on failed: %s (was %s)", strerror(err), mode);
+            fprintf(stderr, "%s\n", selinux_why(err));
             return 1;
         }
         unlink(SE_FLAG);
@@ -236,7 +286,7 @@ static void selinux_restore(void) {
     }
     trimline(prev);
     /* Only re-enforce if stock was Enforcing; Permissive and Disabled need no action. */
-    if (!strcasecmp(prev, "Enforcing")) run_cmd("/system/bin/setenforce 1");
+    if (!strcasecmp(prev, "Enforcing")) selinux_set(1);
     unlink(SE_FLAG);
 }
 
@@ -381,9 +431,11 @@ void host_state_android_up(void) {
  * disable) and adb (persist. props) already persist. The SE_FLAG file is
  * written whenever the user turns SELinux off (Settings or the popup). */
 void host_state_boot_apply(void) {
+    int err;
     if (!path_exists(SE_FLAG)) return;
-    if (run_cmd("/system/bin/setenforce 0") == 0)
+    err = selinux_set(0);
+    if (!err)
         log_msg("boot: re-applied selinux off");
     else
-        log_msg("boot: setenforce 0 failed");
+        log_msg("boot: selinux off failed: %s", strerror(err));
 }

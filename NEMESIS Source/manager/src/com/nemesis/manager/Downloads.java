@@ -206,22 +206,38 @@ final class Downloads {
 
     /** Hand finished items to the queue in the order they were asked for, up to the first one still
      *  downloading: a later request may need it (busy() left it out of that request's dependencies).
-     *  A group that failed, was interrupted or waits for the user's yes holds only its own rest. */
+     *  A group that failed, was interrupted or waits for the user's yes holds only its own rest, and
+     *  a later group that needs one of the waiting packages (busy() left it out of that group). */
     private static void flush(Context c) {
         synchronized (HANDOFF) {
             long held = Long.MIN_VALUE;
+            boolean waits = false; // the held group waits for a yes
+            java.util.Set<String> waiting = new java.util.HashSet<String>();
             for (Item it : ITEMS) {
-                if (it.group == held) continue;
+                if (it.group == held) {
+                    if (waits) waiting.add(it.id);
+                    continue;
+                }
                 if (it.state != DL || it.cancel.get()) {
                     held = it.group;
+                    waits = it.state == ASK && !it.cancel.get();
+                    if (waits) waiting.add(it.id);
                     continue;
                 }
                 if (!it.done) return;
                 String zip = it.file != null ? it.file.getPath() : it.local;
-                if (!it.allowed && "1".equals(Cli.fields(Cli.exec("pkg-info", zip).out).get("syswrite"))) {
-                    it.state = ASK;
-                    ask(c, it);
+                java.util.Map<String, String> info = Cli.fields(Cli.exec("pkg-info", zip).out);
+                boolean needsWaiting = false;
+                for (String d : DepPlan.needs(info.get("depends"))) needsWaiting |= waiting.contains(d);
+                boolean asks = !it.allowed && "1".equals(info.get("syswrite"));
+                if (needsWaiting || asks) {
+                    if (asks) {
+                        it.state = ASK;
+                        ask(c, it);
+                    }
                     held = it.group;
+                    waits = true;
+                    waiting.add(it.id);
                     continue;
                 }
                 List<String> args = new ArrayList<String>();
@@ -262,10 +278,14 @@ final class Downloads {
     private static synchronized void load(Context c) {
         if (loaded) return;
         loaded = true;
-        // A zip from before this process cannot be trusted to be whole: download again.
-        File[] old = c.getCacheDir().listFiles();
-        for (int k = 0; old != null && k < old.length; k++) {
-            if (old[k].getName().startsWith(PREFIX)) old[k].delete();
+        // A zip from before this process cannot be trusted to be whole: download again. The cache
+        // holds them from before downloads moved to NEMESIS storage, or while it was missing.
+        File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
+        for (int d = 0; d < dirs.length; d++) {
+            File[] old = dirs[d].listFiles();
+            for (int k = 0; old != null && k < old.length; k++) {
+                if (old[k].getName().startsWith(PREFIX)) old[k].delete();
+            }
         }
         String[] lines = Queue.read(new File(c.getFilesDir(), JOURNAL), 1 << 20).split("\n");
         for (int k = 0; k < lines.length; k++) {

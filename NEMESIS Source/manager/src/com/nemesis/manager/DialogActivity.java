@@ -130,8 +130,11 @@ public class DialogActivity extends Activity {
         View card = findViewById(R.id.popup_card);
         if (card == null || card.getLayoutParams() == null) return;
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = (int) (dm.widthPixels * 0.46f);
-        int cap = Ui.dp(this, 640);
+        // 90% of the screen, at most 590dp: about what a 1920x720 unit's card has always been. A
+        // 1280x720 (8-inch) unit is just as tall, so with the same card it wraps the same lines and
+        // the message fits there too. Only a screen under 655dp wide gets a narrower card.
+        int width = (int) (dm.widthPixels * 0.9f);
+        int cap = Ui.dp(this, 590);
         if (width > cap) width = cap;
         if (width < 1) width = cap;
         card.setMinimumWidth(0);
@@ -148,6 +151,23 @@ public class DialogActivity extends Activity {
         if ("pkg_updates".equals(intent.getStringExtra("nemesis_mode"))) return;
         setIntent(intent);
         bind(intent);
+    }
+
+    /** Fades out. This window is a task of its own (taskAffinity, so it can show over any app), and
+     *  the system's task-switch animation would blank the screen behind it and slide the card away.
+     *  What is behind gets no animation: it is already showing through the popup. */
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, R.anim.popup_fade_out);
+    }
+
+    /** Ui.close's fallback when finish is refused: the same fade. */
+    @Override
+    public boolean moveTaskToBack(boolean nonRoot) {
+        boolean moved = super.moveTaskToBack(nonRoot);
+        overridePendingTransition(0, R.anim.popup_fade_out);
+        return moved;
     }
 
     @Override
@@ -834,7 +854,9 @@ public class DialogActivity extends Activity {
         showProgress(getString(R.string.working));
         new Thread(new Runnable() {
             public void run() {
-                final int rc = Cli.runRc(args);
+                final Cli.Result r = Cli.exec(args);
+                final int rc = r.rc;
+                final String why = Queue.lastLine(r.out);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (isFinishing()) return;
@@ -845,6 +867,9 @@ public class DialogActivity extends Activity {
                         Intent i = new Intent(getIntent());
                         i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
                         i.removeExtra("nemesis_message");
+                        // nemesis says why on its last line (e.g. the kernel cannot switch SELinux).
+                        if (rc != 0 && why.length() > 0)
+                            i.putExtra("nemesis_message", getString(R.string.result_fail) + "\n" + why);
                         // A first-start question ends on the same note either way.
                         if (rc == 0 && i.hasExtra(FirstRun.EXTRA))
                             i.putExtra("nemesis_message",

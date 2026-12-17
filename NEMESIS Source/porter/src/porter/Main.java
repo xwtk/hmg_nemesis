@@ -78,7 +78,9 @@ public final class Main {
             Map<String, Smali.Cls> P = Smali.loadTree(new File(u, "ref/patched/" + app + "_smali"));
             File tdir = new File(u, "tgt/" + tag + "/smali/" + app);
             Learn m = new Learn(A, Smali.loadTree(tdir));
-            m.run();
+            Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+            readHints(new File(u, "overrides/" + app), hc, hm);
+            learn(m, hc, hm);
             Py.writeText(new File(out, app + ".names.json"), Py.json(m.names(), 0));
             Map<String, String> res = resMap(new File(u, "tgt/ev6_usa/system/app/" + app + ".apk"),
                     new File(u, "tgt/" + tag + "/system/app/" + app + ".apk"));
@@ -132,19 +134,43 @@ public final class Main {
 
     /** regress for one app on the unit, from the pack dir and the live odex/apk; the dz is written only on success */
     /**
-     * PORTER_CACHE=<dir>: Learn's answer for one (ref text, target text) pair. Keyed by content, so
-     * packages with the same ref smali share it; entries are only deleted by LivePatch's cache trim.
+     * PORTER_CACHE=<dir>: Learn's answer for one pack on one stock file, keyed by what Learn reads: the pack's reference
+     * texts (ref), the odex's md5 and hints (readHints()' text). part (need not null): also the names the patch uses, in
+     * the order runFor gets them, and the overrides, whose names a port adds; these must not pass for the whole app's.
+     * The patch itself is not in it: an update that changes a patch but not the names it uses keeps them.
+     * Entries are only deleted by LivePatch's cache trim.
      */
-    static File cacheFile(final String app, Map<String, String> ref, Map<String, String> tgt) throws IOException {
+    static File namesFile(String app, boolean fp, Set<String> need, Map<String, String> ref, Map<String, String> overrides,
+            String odexMd5, String hints) throws IOException {
+        // learn3: bump when Learn's answer can change
+        StringBuilder head = new StringBuilder("learn3\0serve\0").append(fp ? "fp\0" : "ref\0").append(odexMd5).append('\0')
+                .append(hints).append('\0');
+        if (need != null) {
+            head.append("part\0");
+            for (String x : need)
+                head.append(x).append('\n'); // a name holds no line break
+        }
+        return cacheFile(app, head.toString(), ref, need != null ? overrides : java.util.Collections.<String, String>emptyMap());
+    }
+
+    /** <key>.open beside the names: runFor left the names the patch uses open for this key, and would again */
+    static File openFile(File names) {
+        String n = names.getName();
+        return new File(names.getParentFile(), n.substring(0, n.length() - ".names".length()) + ".open");
+    }
+
+    /** the cache file for the key head plus ref and overrides, by content; null without PORTER_CACHE */
+    static File cacheFile(final String app, String head, Map<String, String> ref, Map<String, String> overrides)
+            throws IOException {
         final String dir = System.getenv("PORTER_CACHE");
         if (dir == null)
             return null;
         try {
             java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-1");
-            d.update("learn2".getBytes("UTF-8")); // bump when Learn's answer can change
+            d.update(head.getBytes("UTF-8"));
             List<Map<String, String>> sides = new ArrayList<Map<String, String>>();
             sides.add(new java.util.TreeMap<String, String>(ref)); // zip order must not change the key
-            sides.add(new java.util.TreeMap<String, String>(tgt));
+            sides.add(new java.util.TreeMap<String, String>(overrides));
             for (Map<String, String> side : sides)
                 for (Map.Entry<String, String> e : side.entrySet()) {
                     d.update((e.getKey() + "\0").getBytes("UTF-8"));
@@ -160,37 +186,111 @@ public final class Main {
         }
     }
 
-    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem) throws IOException {
-        if (!f.isFile())
-            return false;
+    static boolean loadNames(File f, Map<String, String> cls, Map<String, String> mem, Set<String> used) {
+        String t;
+        try {
+            t = Py.readText(f);
+        } catch (IOException e) {
+            return false; // none, or the other port's cache trim took it: relearn
+        }
         Map<String, String> c = new LinkedHashMap<String, String>(), m = new LinkedHashMap<String, String>();
-        for (String l : Py.readText(f).split("\n")) {
+        Set<String> u = new java.util.LinkedHashSet<String>();
+        for (String l : t.split("\n")) {
             String[] x = l.split("\t", 3);
             if (x.length == 3 && x[0].equals("C"))
                 c.put(x[1], x[2]);
             else if (x.length == 3 && x[0].equals("M"))
                 m.put(x[1], x[2]);
+            else if (x.length > 1 && x[0].equals("O"))
+                u.add(x.length == 2 ? x[1] : x[1] + "\0" + x[2]);
             else if (!l.equals("END"))
                 return false; // truncated or foreign: relearn
         }
-        if (!Py.readText(f).endsWith("END\n"))
+        if (!t.endsWith("END\n"))
             return false;
         cls.putAll(c);
         mem.putAll(m);
+        used.addAll(u);
         return true;
     }
 
-    static void saveNames(File f, Map<String, String> cls, Map<String, String> mem) throws IOException {
+    static String namesText(Map<String, String> cls, Map<String, String> mem, Set<String> used) {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : cls.entrySet())
             b.append("C\t").append(e.getKey()).append('\t').append(e.getValue()).append('\n');
         for (Map.Entry<String, String> e : mem.entrySet())
             b.append("M\t").append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        for (String x : used)
+            b.append("O\t").append(x.replace('\0', '\t')).append('\n');
         b.append("END\n");
+        return b.toString();
+    }
+
+    /** by a temp file and a rename: a cut write leaves no half file under f's name */
+    static void write(File f, String t) throws IOException {
         f.getParentFile().mkdirs();
         File tmp = new File(f.getPath() + ".tmp");
-        Py.writeBytes(tmp, b.toString().getBytes("UTF-8"));
+        Py.writeBytes(tmp, t.getBytes("UTF-8"));
         tmp.renameTo(f);
+    }
+
+    /** serve's new cache file: to PORTER_NEW, then "C names" has LivePatch move it into the cache */
+    static void keep(File cache, String t) throws IOException {
+        String nw = System.getenv("PORTER_NEW");
+        File f = nw != null ? new File(nw, cache.getName()) : cache;
+        write(f, t);
+        if (nw != null)
+            proto("C names " + f.getPath());
+    }
+
+    /** an open mark that a cut write left short is not one: the port learns as it would without it */
+    static boolean wasOpen(File f) {
+        try {
+            return Py.readText(f).equals("open\n");
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * overrides/<app>/*.names: name hints the package ships, in namesText's format (C/M lines; END, blank and other
+     * lines are ignored, since people write these). Returns the files' text for cacheFile(), "" if none.
+     */
+    static String readHints(File dir, Map<String, String> cls, Map<String, String> mem) throws IOException {
+        String[] names = dir.list();
+        if (names == null)
+            return "";
+        java.util.Arrays.sort(names); // the cache key must not depend on listing order
+        StringBuilder raw = new StringBuilder();
+        for (String n : names) {
+            if (!n.endsWith(".names"))
+                continue;
+            String t = Py.readText(new File(dir, n));
+            raw.append(n).append('\0').append(t).append('\0');
+            for (String l : t.split("\n")) { // readText already made CRLF \n
+                String[] x = l.split("\t", 3);
+                if (x.length == 3 && x[0].equals("C"))
+                    cls.put(x[1], x[2]);
+                else if (x.length == 3 && x[0].equals("M"))
+                    mem.put(x[1], x[2]);
+            }
+        }
+        return raw.toString();
+    }
+
+    /** Learn, then the package's name hints where it left a gap, then Learn again to build on them; returns the hints not applied */
+    static List<String> learn(Learn m, Map<String, String> hc, Map<String, String> hm) {
+        m.run();
+        List<String> skipped = new ArrayList<String>();
+        if (hc.isEmpty() && hm.isEmpty())
+            return skipped;
+        int n = m.hints(hc, hm, skipped);
+        System.out.println("  name hints: " + n + " applied, " + skipped.size() + " not");
+        for (String s : skipped)
+            System.out.println("    hint not applied: " + s);
+        if (n > 0)
+            m.run();
+        return skipped;
     }
 
     /** baksmali's "# <double>" note on const lines comes out differently on Dalvik than on the JDK */
@@ -256,22 +356,24 @@ public final class Main {
                         + "] tgt[" + y.substring(Math.max(0, i - 40), Math.min(y.length(), i + 40)) + "]").replace("\n", "\\n");
             }
         System.out.println("  identical " + same.size() + "/" + stock.size() + (firstDiff == null ? "" : ", first differs: " + firstDiff));
-        File cache = cacheFile(app, stock, tgt);
+        Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+        File cache = cacheFile(app, "learn3\0" + Dex.lastMd5 + "\0" + readHints(new File(pk, "overrides/" + app), hc, hm) + "\0",
+                stock, java.util.Collections.<String, String>emptyMap()); // every name of the app is learned here
         stock = patched = null; // the unit's heap: drop the texts and Learn's caches before port
         long tp = System.currentTimeMillis();
         Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
         // every ref class byte-identical in the target: Learn's answer is the identity (13 builds x 6 apps agree)
         boolean identity = same.size() == A.size();
-        if (!identity && (cache == null || !loadNames(cache, cls, mem))) {
+        if (!identity && (cache == null || !loadNames(cache, cls, mem, new HashSet<String>()))) {
             Learn m = new Learn(A, fp ? Fp.learnTree(tgt) : Smali.fromTexts(tgt));
             if (System.getenv("PORTER_SEED") != null) // shortcut: not exact (neev_can_v14 PhoneProjection differs), off until proven
                 m.seed(same);
-            m.run();
+            learn(m, hc, hm);
             cls = m.clsMap();
             mem = m.memMap();
             m = null;
             if (cache != null)
-                saveNames(cache, cls, mem);
+                write(cache, namesText(cls, mem, java.util.Collections.<String>emptySet()));
         }
         long tl = System.currentTimeMillis();
         ui(app, "porting", 43);
@@ -341,7 +443,7 @@ public final class Main {
         return all;
     }
 
-    // ---- LivePatch serve mode (one JVM per NEMESIS job) ----
+    // ---- LivePatch serve mode (one JVM per port worker, one target each) ----
 
     /** the protocol stream (the real stdout); everything printed with System.out goes to the job log */
     static java.io.PrintStream PROTO;
@@ -392,6 +494,7 @@ public final class Main {
     }
 
     static void serve(List<String> dirs) throws IOException {
+        Dex.JOBS = 1;
         PROTO = new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8");
         System.setOut(System.err);
         java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8"));
@@ -423,85 +526,69 @@ public final class Main {
     }
 
     /**
-     * request: port app pack stockOdex inputOdex apk outDz pos belowNames belowDir base span report [userOverrides [belowPacks]]
+     * request: port app pack stockOdex input apk outDex pos belowNames belowDir base span report [userOverrides [belowPacks
+     * [own]]]
+     * input: stockOdex itself, the plain dex of the dex step below, or an odex. outDex is written as a plain dex.
      * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
      * belowPacks: their packs, in the same order and joined the same way, to find which one changed a method.
      * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
      * failure leaves go to <report dir>/overrides/<its last name>/<app>/.
+     * own: 0 when the job is another package's; then a port that works leaves this package's templates there.
      */
     static String serveOne(String[] q, List<String> dirs) throws IOException {
-        String app = q[1], below = belowText(q[8]);
-        String[] belowNames = q[8].split("\u001f"), belowPacks = q.length > 14 ? q[14].split("\u001f") : new String[0];
-        File pk = new File(q[2]), apk = new File(q[5]), dz = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
-        int pos = Integer.parseInt(q[7]);
         boolean chain = !q[3].equals(q[4]);
-        uiApp = app;
+        uiApp = q[1];
         uiBase = Double.parseDouble(q[10]);
         uiSpan = Double.parseDouble(q[11]);
         uiP = (int) uiBase;
         long t0 = System.currentTimeMillis();
-        phase("reading stock", 0, 33);
-        org.jf.dexlib2.iface.DexFile sdeo = Dex.deodexCached(new File(q[3]), dirs);
-        String rd = Dex.lastHit ? "stock cached" : null;
-        phase(rd, 33, 42);
-        Map<String, String> S = Dex.text(sdeo), tgt = S;
-        org.jf.dexlib2.iface.DexFile deo = sdeo;
-        if (chain) { // shortcut: the input (the output below us) is deodexed uncached and holds the bar at 42; cache it if chains get common
-            sdeo = null;
-            deo = Dex.deodexDex(new File(q[4]), dirs);
-            tgt = Dex.text(deo);
+        phase("reading stock", 0, 50);
+        org.jf.dexlib2.iface.DexFile deo = Dex.deodexCached(new File(q[3]), dirs);
+        phase(Dex.lastHit ? "stock cached" : null, 50, 50);
+        Map<String, String> S = new Dex.Texts(deo), tgt = S;
+        if (chain) { // the output below us: the plain dex of the dex step below, else an odex, deodexed uncached
+            deo = Dex.plainOrDeodex(new File(q[4]), dirs);
+            tgt = new Dex.Texts(deo);
         }
         long ta = System.currentTimeMillis();
-        phase(null, 42, 42.5);
+        String r = Fp.isPack(new File(q[2]), q[1]) ? portOne(q, true, deo, S, tgt, t0, ta) : null;
+        return r != null ? r : portOne(q, false, deo, S, tgt, t0, ta);
+    }
+
+    /**
+     * serveOne's port. part: only the names the patch uses are learned, which reads a few dozen classes; null when some of
+     * them stay open or the port does not pass, and then every class of the app has to be compared.
+     */
+    private static String portOne(String[] q, boolean part, org.jf.dexlib2.iface.DexFile deo, Map<String, String> S,
+            Map<String, String> tgt, long t0, long ta) throws IOException {
+        String app = q[1], below = belowText(q[8]);
+        String[] belowNames = q[8].split("\u001f"), belowPacks = q.length > 14 ? q[14].split("\u001f") : new String[0];
+        File pk = new File(q[2]), apk = new File(q[5]), out = new File(q[6]), bdir = new File(q[9]), report = new File(q[12]);
+        int pos = Integer.parseInt(q[7]);
+        phase(null, 50, 50);
         boolean fp = Fp.isPack(pk, app);
         Map<String, String> stock = unzipTree(new File(pk, (fp ? "fp/" : "ref/") + app + ".zip")), patched, pTexts;
-        Map<String, Smali.Cls> A = Smali.fromTexts(stock);
+        Map<String, Smali.Cls> A = Tree.of(stock);
         Fp.Delta delta = null;
-        int same = 0;
+        boolean same;
+        Set<String> need = null;
         if (fp) { // the rename checks read the fingerprint plus what the delta adds; anyText also sees the delta's code
             delta = Fp.read(new File(pk, "delta/" + app + ".delta"));
             patched = Fp.patchedView(stock, A, delta);
             pTexts = new LinkedHashMap<String, String>(patched);
             pTexts.put("\0delta", Py.readText(new File(pk, "delta/" + app + ".delta")));
-            same = Fp.same(pk, app, S).size();
+            need = part ? Fp.need(A, delta) : null;
+            same = part ? Fp.same(pk, app, S, need) : Fp.same(pk, app, S).size() == A.size();
         } else {
             patched = new LinkedHashMap<String, String>(stock);
             patched.putAll(readTree(new File(pk, "patched/" + app)));
             pTexts = patched;
+            same = true;
             for (Map.Entry<String, String> e : stock.entrySet())
-                if (sameText(e.getValue(), S.get(e.getKey())))
-                    same++;
+                same = same && sameText(e.getValue(), S.get(e.getKey()));
         }
         Map<String, String> res = refRes(pk, app, apk);
-        Map<String, Smali.Cls> P = Smali.fromTexts(patched);
-        File cache = cacheFile(app, stock, S);
-        stock = null;
-        Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
-        String how;
-        if (same == A.size()) { // every ref class byte-identical in the stock target: the names are the identity
-            how = "identical";
-            phase("same build", 42.5, 42.5);
-        } else if (cache != null && loadNames(cache, cls, mem)) {
-            how = "names hit";
-            proto("H names " + cache.getName());
-            phase("names cached", 42.5, 42.5);
-        } else {
-            how = "learned";
-            phase("matching names", 42.5, 42.5); // Learn has no ticks: the bar holds here
-            Learn m = new Learn(A, fp ? Fp.learnTree(S) : Smali.fromTexts(S));
-            m.run();
-            cls = m.clsMap();
-            mem = m.memMap();
-            m = null;
-            String nw = System.getenv("PORTER_NEW");
-            if (cache != null) {
-                File f = nw != null ? new File(nw, cache.getName()) : cache;
-                saveNames(f, cls, mem);
-                if (nw != null)
-                    proto("C names " + f.getPath());
-            }
-        }
-        long tl = System.currentTimeMillis();
+        Map<String, Smali.Cls> P = Tree.of(patched);
         Map<String, String> overrides = Port.loadOverrides(new File(pk, "overrides/" + app));
         File userOv = q.length > 13 && !q[13].equals("-") ? new File(q[13]) : null, tplDir = null;
         if (userOv != null) {
@@ -510,8 +597,45 @@ public final class Main {
                 System.out.println("  " + mine.size() + " override(s) of this unit's from " + new File(userOv, app));
             overrides.putAll(mine); // this unit's own win over the pack's
             tplDir = new File(report.getParentFile(), "overrides/" + userOv.getName() + "/" + app);
-            clearTemplates(tplDir);
         }
+        Map<String, String> hc = new LinkedHashMap<String, String>(), hm = new LinkedHashMap<String, String>();
+        File cache = namesFile(app, fp, need, stock, overrides, Dex.lastMd5, readHints(new File(pk, "overrides/" + app), hc, hm));
+        File open = part && cache != null ? openFile(cache) : null;
+        Map<String, String> cls = new LinkedHashMap<String, String>(), mem = new LinkedHashMap<String, String>();
+        Set<String> used = new java.util.LinkedHashSet<String>(); // what need gets from the overrides a port takes
+        String how;
+        Learn m = null;
+        if (same) { // every ref class that is read is byte-identical in the stock target: the names are the identity
+            how = "identical";
+            phase("same build", 50, 50);
+        } else if (cache != null && loadNames(cache, cls, mem, used)) {
+            how = "names hit";
+            if (part)
+                need.addAll(used);
+            proto("H names " + cache.getName());
+            phase("names cached", 50, 50);
+        } else if (open != null && wasOpen(open)) {
+            proto("H names " + open.getName());
+            return whole("some of the names it uses stayed open before");
+        } else {
+            how = "learned";
+            phase("matching names", 50, 50); // Learn has no ticks: the bar holds here
+            m = new Learn(A, fp ? Fp.learnTree(S) : Tree.of(S));
+            if (!part)
+                learn(m, hc, hm);
+            else if (!m.runFor(need, stock)) {
+                try {
+                    if (open != null)
+                        keep(open, "open\n");
+                } catch (IOException e) { // only a shortcut: the port goes on without it
+                    System.out.println("  open mark not saved: " + e);
+                }
+                return whole("some of the names it uses are still open");
+            }
+            cls = m.clsMap();
+            mem = m.memMap();
+        }
+        long tl = System.currentTimeMillis();
         // renames of added names that clash with what the packages below added: ref class -> new class, "Lc;->key" -> new name
         Map<String, String> rcls = new LinkedHashMap<String, String>(), rmem = new LinkedHashMap<String, String>();
         List<String> renamed = new ArrayList<String>();
@@ -523,8 +647,20 @@ public final class Main {
             c2.putAll(rcls);
             m2.putAll(rmem);
             nm = new Names(c2, m2, res);
-            phase("porting", 42.5, 53.5);
-            r = fp ? Fp.port(A, delta, Smali.fromTexts(tgt), overrides, nm) : Port.port(A, P, Smali.fromTexts(tgt), overrides, nm);
+            phase("porting", 65, 70);
+            r = fp ? Fp.port(A, delta, Tree.of(tgt), overrides, nm) : Port.port(A, P, Tree.of(tgt), overrides, nm);
+            if (part && overrideNames(A, r, need, used)) { // the saved names may be from a port that took others
+                if (m == null) {
+                    how = "learned";
+                    m = new Learn(A, Fp.learnTree(S));
+                }
+                if (!m.runFor(need, stock))
+                    return whole("some of the names its overrides use are still open");
+                cls = m.clsMap();
+                mem = m.memMap();
+                round--;
+                continue;
+            }
             if (pos < 2)
                 break;
             boolean more = false;
@@ -532,7 +668,7 @@ public final class Main {
                 if (!is[0].equals("addm") && !is[0].equals("addf") && !is[0].equals("newcls"))
                     continue;
                 if (I0 == null)
-                    I0 = Smali.fromTexts(tgt);
+                    I0 = Tree.of(tgt);
                 String nn = renameOk(is, P, I0, S, nm, pTexts, tgt, bdir, apk, pos);
                 if (nn == null)
                     continue;
@@ -547,11 +683,11 @@ public final class Main {
                 break;
         }
         long tq = System.currentTimeMillis();
-        phase("checking", 53.5, 64.5);
+        phase("checking", 70, 75);
         r.accepted.addAll(RefCheck.loadAccepted(new File(pk, "overrides/" + app)));
         if (userOv != null)
             r.accepted.addAll(RefCheck.loadAccepted(new File(userOv, app)));
-        Map<String, Smali.Cls> ct = Smali.fromTexts(chain ? S : tgt);
+        Map<String, Smali.Cls> ct = Tree.of(S);
         List<String> bad = fp ? Fp.refCheck(A, delta, ct, nm.cls, new Names(nm.cls, mem, res), r)
                 : RefCheck.check(A, P, ct, new Names(nm.cls, mem, res), r);
         r.report.put("refs_differ", bad);
@@ -576,15 +712,21 @@ public final class Main {
         if (fail == null && !bad.isEmpty())
             fail = "other refs differ: " + bad.get(0);
         boolean ok = fail == null;
+        if (part && !ok)
+            return whole(fail);
+        if (m != null && cache != null)
+            keep(cache, namesText(cls, mem, used));
+        if (tplDir != null && (!ok || q.length < 16 || !q[15].equals("0")))
+            clearTemplates(tplDir);
         if (!ok && tplDir != null && !r.templates.isEmpty()) {
             writeTemplates(tplDir, r.templates, new File(userOv, app));
             System.out.println("  override templates for this build: " + tplDir);
         }
         if (ok) {
-            phase("building", 64.5, 99.5);
-            File tmp = new File(dz.getPath() + ".tmp");
-            Py.writeBytes(tmp, Dz.make(Dex.assembleOver(deo, tgt, r.files, 18)));
-            if (!tmp.renameTo(dz))
+            phase("building", 75, 99.5);
+            File tmp = new File(out.getPath() + ".tmp");
+            Py.writeBytes(tmp, Dex.assembleOver(deo, tgt, r.files, 18)); // plain: LivePatch optimizes it, or the next step reads it
+            if (!tmp.renameTo(out))
                 throw new IOException("rename " + tmp);
             for (String x : renamed)
                 proto("N " + x);
@@ -595,6 +737,21 @@ public final class Main {
         System.out.println(app + (ok ? " ok " + how : " FAIL " + fail) + " conflicts " + r.conflicts.size() + " refs_differ " + bad.size()
                 + " deodex " + (ta - t0) + " names " + (tl - ta) + " port " + (tq - tl) + " build " + (t3 - tq) + " ms");
         return ok ? "ok " + how : "fail " + fail;
+    }
+
+    private static String whole(String why) {
+        System.out.println("  " + uiApp + ": comparing the whole app (" + why + ")");
+        return null;
+    }
+
+    /** adds the names in the overrides a port took, if not in need yet, to need and used; true when there were any */
+    private static boolean overrideNames(Map<String, Smali.Cls> A, Port.Result r, Set<String> need, Set<String> used) {
+        Set<String> x = new java.util.LinkedHashSet<String>();
+        for (String ov : r.overridden.values())
+            Fp.names(A, java.util.Arrays.asList(ov.split("\n")), x);
+        x.removeAll(need);
+        used.addAll(x);
+        return need.addAll(x);
     }
 
     /** the packages below, as a message names them: the nearest one alone, else all, nearest first */

@@ -129,9 +129,89 @@ final class Fp {
         return same;
     }
 
+    /** the classes of need are the stock ones in S, so their names are too: same() for these alone */
+    static boolean same(File pk, String app, Map<String, String> S, Set<String> need) throws IOException {
+        Set<String> paths = new HashSet<String>();
+        for (String x : need)
+            paths.add(Main.pathOf(x.indexOf('\0') < 0 ? x : x.substring(0, x.indexOf('\0'))));
+        for (String l : Py.readText(new File(pk, "fp/" + app + ".ids")).split("\n")) {
+            int sp = l.indexOf(' ');
+            if (sp < 0 || !paths.remove(l.substring(0, sp)))
+                continue;
+            String x = S.get(l.substring(0, sp));
+            if (x == null || !idHash(x).equals(l.substring(sp + 1)))
+                return false;
+        }
+        return paths.isEmpty();
+    }
+
     /** the target as Learn compares it to a fingerprint */
-    static Map<String, Smali.Cls> learnTree(Map<String, String> S) {
-        return Smali.fromTexts(tree(Smali.fromTexts(S)));
+    static Map<String, Smali.Cls> learnTree(final Map<String, String> S) {
+        if (!(S instanceof Dex.Texts))
+            return Smali.fromTexts(tree(Smali.fromTexts(S)));
+        return new Tree(Tree.of(S).sup) {
+            Smali.Cls make(String path) {
+                return new Smali.Cls(path, cls(new Smali.Cls(path, S.get(path))));
+            }
+        };
+    }
+
+    /**
+     * The names a port reads, "class" or "class\0member key" in the class that declares it: the members the patch
+     * changes, the names in its code, and those in the stock bodies it is compared with (a changed method's own, and
+     * what refCheck compares).
+     */
+    static Set<String> need(Map<String, Smali.Cls> FA, Delta d) {
+        Set<String> out = new java.util.LinkedHashSet<String>();
+        for (DCls dc : d.classes) {
+            names(FA, Arrays.asList(dc.name.split("\\$", -1)[0] + ";", dc.name), out); // port() names an inner class after its outer
+            if (dc.text != null) {
+                names(FA, dc.text, out);
+                continue;
+            }
+            for (Step st : dc.steps) {
+                if (st.kind.equals("M"))
+                    for (List<String> x : st.mod.repl)
+                        names(FA, x, out);
+                else
+                    names(FA, st.lines, out);
+                if (st.kind.equals("M") || st.kind.equals("G"))
+                    stock(FA, dc.name, st.key, out);
+            }
+        }
+        names(FA, d.refD, out);
+        for (String x : d.refM) {
+            int sp = x.indexOf(' ');
+            stock(FA, x.substring(0, sp), x.substring(sp + 1), out);
+        }
+        return out;
+    }
+
+    private static void stock(Map<String, Smali.Cls> FA, String c, String key, Set<String> out) {
+        String dc = Learn.decl(FA, c, key);
+        if (dc == null)
+            return;
+        out.add(dc);
+        out.add(dc + "\0" + key);
+        names(FA, FA.get(dc).members().get(key), out);
+    }
+
+    /** the app's classes and members that lines name */
+    static void names(Map<String, Smali.Cls> FA, List<String> lines, Set<String> out) {
+        for (String l : lines)
+            for (String[] q : Learn.findall(l)) {
+                String c = q[3].isEmpty() ? q[0] : q[3];
+                if (FA.containsKey(c))
+                    out.add(c);
+                if (!q[3].isEmpty())
+                    continue;
+                String key = q[1] + q[2], dc = Learn.decl(FA, c, key);
+                if (dc != null)
+                    out.add(dc + "\0" + key);
+                for (String x : Learn.descs(q[2]))
+                    if (FA.containsKey(x))
+                        out.add(x);
+            }
     }
 
     // ---- Merge's helpers ----
@@ -427,9 +507,9 @@ final class Fp {
     }
 
     /** as above, also keeping the classes the overrides used (r) reference */
-    static Map<String, Smali.Cls> checkTree(Map<String, Smali.Cls> FA, Delta d, Map<String, Smali.Cls> T, Map<String, String> cls,
+    static Map<String, Smali.Cls> checkTree(Map<String, Smali.Cls> FA, Delta d, final Map<String, Smali.Cls> T, Map<String, String> cls,
             Port.Result r) {
-        Set<String> need = new HashSet<String>();
+        final Set<String> need = new HashSet<String>();
         TreeSet<String> ovMems = new TreeSet<String>(), ovClasses = new TreeSet<String>();
         RefCheck.overrideRefs(FA, r, ovMems, ovClasses);
         for (String x : ovClasses)
@@ -444,6 +524,13 @@ final class Fp {
             if (dc != null)
                 need.add(Names.get(cls, dc));
         }
+        if (T instanceof Tree)
+            return new Tree(((Tree) T).sup) {
+                Smali.Cls make(String path) {
+                    Smali.Cls c = T.get(Tree.name(path));
+                    return new Smali.Cls(path, need.contains(c.name) ? cls(c) : stub(c));
+                }
+            };
         Map<String, String> ft = new LinkedHashMap<String, String>();
         for (Smali.Cls c : T.values())
             ft.put(c.path, need.contains(c.name) ? cls(c) : stub(c));
@@ -506,8 +593,9 @@ final class Fp {
         for (String k : new String[] {"merged", "overridden", "taken", "added", "new_classes"})
             r.report.put(k, 0);
         r.report.put("conflicts", r.conflicts);
-        for (Smali.Cls c : T.values())
-            r.files.put(c.path, c.text());
+        if (!(T instanceof Tree)) // serve: r.files holds only what the port changes
+            for (Smali.Cls c : T.values()) // nothing is edited yet: each class's own text
+                r.files.put(c.path, c.src);
         names.asup = Port.supers(FA);
         names.tsup = Port.supers(T);
         for (DCls dc : d.classes) { // a new inner class follows its outer class's target name
@@ -549,7 +637,9 @@ final class Fp {
                 if (s.kind.equals("raw"))
                     continue;
                 String dl = names.defToRef(tname, s.lines.get(0));
-                tidx.put(s.kind + " " + (s.kind.equals("method") ? Smali.msig(dl) : Smali.fsig(dl)), i);
+                String tk = s.kind + " " + (s.kind.equals("method") ? Smali.msig(dl) : Smali.fsig(dl));
+                if (!tidx.containsKey(tk) || names.paired(tname, s.lines.get(0))) // a paired member before one that kept its own name
+                    tidx.put(tk, i);
             }
             Set<String> ttaken = new HashSet<String>();
             for (Smali.Seg s : tc.segs)

@@ -1,5 +1,6 @@
 #include "nemesis.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -21,6 +22,30 @@ static void svc_log_path(char *out, size_t cap, const char *qname) {
     snprintf(out, cap, "%s/%s", NEMESIS_LOGS, id);
     mkdir_p(out, 0755);
     snprintf(out, cap, "%s/%s/%s.log", NEMESIS_LOGS, id, local);
+}
+
+/* Bound every *.log directly in one directory. Together the two calls below
+ * cover the daemon and package logs in /data/nemesis and the livepatch job
+ * logs and usb-session.log in /data/nemesis/logs. Service logs sit one level
+ * deeper and are bounded per service by the poll. Those writers hold their own
+ * fd, so log_bound truncates in place instead of renaming. */
+static void bound_logs_in(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    if (!d) return;
+    while ((de = readdir(d))) {
+        size_t len = strlen(de->d_name);
+        char p[MAX_PATH];
+        if (len < 4 || strcmp(de->d_name + len - 4, ".log") != 0) continue;
+        snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
+        log_bound(p);
+    }
+    closedir(d);
+}
+
+static void bound_loose_logs(void) {
+    bound_logs_in(NEMESIS_ROOT);
+    bound_logs_in(NEMESIS_LOGS);
 }
 
 static int find_svc(const char *qname, svc_rec *out) {
@@ -172,20 +197,22 @@ int svc_start_ex(const char *qname, int manual) {
         setsid();
         ignore_hup_pipe();
         for (i = 0; i < 64; i++) close(i);
+        /* /dev/null takes fd 0 first, so the log lands on 1 and 2, never on stdin. */
+        open("/dev/null", O_RDONLY);
         logfd = open(logp, O_WRONLY | O_CREAT | O_APPEND, 0644);
+        if (logfd < 0) logfd = open("/dev/null", O_WRONLY);
         if (logfd >= 0) {
             dup2(logfd, 1);
             dup2(logfd, 2);
             if (logfd > 2) close(logfd);
         }
-        open("/dev/null", O_RDONLY);
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
         /* A service started by an install is not part of that job. */
         unsetenv("NEMESIS_JOB");
-        if (uid) {
-            setgid(gid);
-            setuid(uid);
+        if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
+            fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
+            _exit(126);
         }
         if (!strcmp(s.kind, "instance")) {
             char cmd[MAX_PATH + 64];
@@ -304,6 +331,11 @@ int cmd_svcmgr(void) {
         }
         svc_list_load(&list, &n);
         for (i = 0; i < n; i++) {
+            {
+                char lp[MAX_PATH];
+                svc_log_path(lp, sizeof(lp), list[i].qname);
+                log_bound(lp);
+            }
             if (!strcmp(list[i].mode, "once")) continue;
             if (svc_proc_ok(&list[i])) {
                 /* A crash loop can look alive between two polls. Only a
@@ -341,6 +373,7 @@ int cmd_svcmgr(void) {
             }
         }
         free(list);
+        bound_loose_logs();
         sleep(2);
     }
 }
@@ -436,7 +469,7 @@ int cmd_watchdog(void) {
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
-        lp_wrapper_install();
+        lp_wrapper_first_start();
         for (;;) {
             reap_children();
             if (!pidfile_is(SM_PIDFILE, "svcmgr")) {
@@ -449,6 +482,7 @@ int cmd_watchdog(void) {
                 if (pid > 0) write_pidfile(SM_PIDFILE, pid);
             }
             android_up_tick();
+            modem_tick();
             su_poll(su_fds, su_n, 2000);
         }
     }
