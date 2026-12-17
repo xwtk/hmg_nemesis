@@ -2299,6 +2299,7 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         ui_bar(b + sp);
     }
     if (!own && !is_new && !strcmp(cur, stockp)) { /* every step passed it through: no output, stock stays */
+        unlink(out); /* nor one an interrupted attempt left */
         log_msg("livepatch: %s unchanged, stays stock", target);
         snprintf(detail, dcap, "unchanged");
         ui_bar(base + span);
@@ -2503,8 +2504,9 @@ static int tgt_add(lp_tgt *v, int n, int cap, const char *t) {
     return n + 1;
 }
 
-/* [file.N]/[patch.N] targets of ini, in the stock view (lower must be on for that). -1 on error. */
-static int ini_targets(const ini_file *ini, lp_tgt *v, int n, int cap) {
+/* [file.N]/[patch.N] targets of ini, in the stock view (lower must be on for that). -1 on error.
+ * quiet: a registered package's own list, where a target that is gone is just left out. */
+static int ini_targets(const ini_file *ini, lp_tgt *v, int n, int cap, int quiet) {
     char sec[24], sv[MAX_PATH];
     int k, f;
     for (k = 1; k < 100; k++)
@@ -2514,8 +2516,9 @@ static int ini_targets(const ini_file *ini, lp_tgt *v, int n, int cap) {
             snprintf(sec, sizeof(sec), "%s.%d", f ? "patch" : "file", k);
             if (!ini_has_section(ini, sec)) continue;
             target = ini_get(ini, sec, "target");
-            opt = opt_set(ini, sec, "optional");
+            opt = quiet || opt_set(ini, sec, "optional");
             if (!target || strncmp(target, "/system/", 8) || strstr(target, "..")) {
+                if (quiet) continue;
                 fprintf(stderr, "[%s]: target= must be a /system/... path\n", sec);
                 return -1;
             }
@@ -2889,7 +2892,7 @@ static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
 static int wk_done(int slot, int ok, int mode, const char *id, const char *logf, long long *fin) {
     lp_worker *w = &wk[slot];
     lp_plan *l = &plan[w->pi];
-    char detail[400] = "", wo[MAX_PATH];
+    char detail[400] = "";
     int k;
     wk_steps(); /* its last ones */
     memset(w->g->left, 0, sizeof(w->g->left));
@@ -2908,8 +2911,6 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf,
             if (detail[k] == '\t' || detail[k] == '\n') detail[k] = ' ';
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
         snprintf(l->state, sizeof(l->state), "done");
-        work_out(id, l->target, wo, sizeof(wo));
-        if (!is_file(wo)) snprintf(l->nkey, sizeof(l->nkey), "-"); /* unchanged: as an empty chain */
     } else {
         /* the rest of the chain does not build on stock: stock is mounted, the package is marked */
         for (k = 0; k < w->n; k++) status_set(w->ch[k].dir, l->target, "failed", "rest of the chain failed on stock");
@@ -3063,7 +3064,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             rc = 1;
             goto out;
         }
-        nt = ini_targets(&e, tg, 0, LP_MAX);
+        nt = ini_targets(&e, tg, 0, LP_MAX, 0);
         ini_free(&e);
         if (nt < 0) {
             rc = 1;
@@ -3073,11 +3074,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     nr = lp_load(rows, LP_MAX);
     for (i = 0; i < nr; i++)
         if (is_dir(oldp) && step_in(oldp, rows[i].target, &tmp) == 0) nt = tgt_add(tg, nt, LP_MAX, rows[i].target);
-    if (mode == MODE_REPAIR) { /* and those its steps left stock: one may change them now */
+    if (is_dir(oldp)) { /* and its targets with no row (they came out as stock): this job may change them */
         ini_file e;
         snprintf(sv, sizeof(sv), "%s/entries", oldp);
         if (ini_load(&e, sv) == 0) {
-            if ((k = ini_targets(&e, tg, nt, LP_MAX)) > nt) nt = k;
+            if ((k = ini_targets(&e, tg, nt, LP_MAX, 1)) > nt) nt = k;
             ini_free(&e);
         }
     }
@@ -3316,8 +3317,10 @@ int lp_commit(const char *id) {
             else cache_add("out", out, l->okey, l->over, 0);
         }
         if (strcmp(l->nkey, "-")) {
-            md5_file_hex(wo, md5);
-            if (!strncmp(md5, l->nkey, 32)) { /* stock's own bytes (a copy cached by an older version): stock stays */
+            /* no output: every step passed it through; or stock's own bytes (cached by an older version) */
+            int none = !is_file(wo);
+            if (!none) md5_file_hex(wo, md5);
+            if (none || !strncmp(md5, l->nkey, 32)) { /* stock stays, as for an empty chain */
                 cache_forget("out", l->nkey);
                 unlink(wo);
                 snprintf(l->nkey, sizeof(l->nkey), "-");
@@ -3422,7 +3425,7 @@ int lp_check(const ini_file *ini, const char *id) {
             }
         }
     if (lp_props_check(ini, id) != 0) return 1;
-    n = ini_targets(ini, tg, 0, LP_MAX);
+    n = ini_targets(ini, tg, 0, LP_MAX, 0);
     if (n < 0) return 1;
     for (i = 0; i < n; i++) need += file_size(tg[i].t);
     if (data_free() < need) {
