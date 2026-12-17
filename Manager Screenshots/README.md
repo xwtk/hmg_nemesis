@@ -217,9 +217,17 @@ Pictures taken before About was added show six sections down the left and the ve
 
 ![About](10.25-inch-night/53-about.png)
 
-#### Support the Devs
+#### About: an update downloaded and ready to install
 
-![Support the Devs](10.25-inch-night/54-support-the-devs.png)
+![About: an update downloaded and ready to install](10.25-inch-night/56-about-update-ready.png)
+
+#### About: Update asks first
+
+![About: Update asks first](10.25-inch-night/57-about-update-question.png)
+
+#### Support Us
+
+![Support Us](10.25-inch-night/54-support-us.png)
 
 #### The sections scroll: About shows faded below Tools
 
@@ -295,9 +303,13 @@ Pictures taken before About was added show six sections down the left and the ve
 
 ![About](10.25-inch-day/18-about.png)
 
-#### Support the Devs
+#### About: an update downloaded and ready to install
 
-![Support the Devs](10.25-inch-day/19-support-the-devs.png)
+![About: an update downloaded and ready to install](10.25-inch-day/20-about-update-ready.png)
+
+#### Support Us
+
+![Support Us](10.25-inch-day/19-support-us.png)
 
 #### Popup update
 
@@ -401,9 +413,13 @@ Pictures taken before About was added show six sections down the left and the ve
 
 ![About](8-inch/28-about.png)
 
-#### Support the Devs
+#### About: an update downloaded and ready to install
 
-![Support the Devs](8-inch/29-support-the-devs.png)
+![About: an update downloaded and ready to install](8-inch/30-about-update-ready.png)
+
+#### Support Us
+
+![Support Us](8-inch/29-support-us.png)
 
 #### Popup update
 
