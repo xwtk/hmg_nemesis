@@ -105,8 +105,8 @@ def main() -> None:
         fail("AndroidManifest missing DrawerService in process :drawer")
     if "DrawerActivity" not in dump:
         fail("AndroidManifest missing DrawerActivity")
-    for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "ToolsActivity", "ChoiceActivity",
-                 "UpdateService", "EventReceiver"):
+    for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "ToolsActivity", "AboutActivity",
+                 "SupportActivity", "ChoiceActivity", "UpdateService", "EventReceiver"):
         if comp not in dump:
             fail(f"AndroidManifest missing {comp}")
     if "OptionsActivity" in dump:

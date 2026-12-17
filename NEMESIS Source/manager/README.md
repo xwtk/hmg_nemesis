@@ -6,10 +6,11 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 
 | You want to change | Look at |
 | --- | --- |
-| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
 | A package's page | `PackageActivity` |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
-| What all pages share: title bar, left column, badges, banner, message line, polling | `Page`, `layout/page.xml` |
+| A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
+| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml` |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |

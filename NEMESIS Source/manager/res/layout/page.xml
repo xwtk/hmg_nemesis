@@ -15,12 +15,21 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-        <LinearLayout
-            android:id="@+id/rail"
-            android:orientation="vertical"
+        <!-- The sections: they scroll when they are more than the screen is tall, and fade where there are more -->
+        <ScrollView
+            android:id="@+id/rail_scroll"
+            style="@style/Scroll"
+            android:scrollbars="none"
+            android:overScrollMode="never"
             android:background="@color/rail"
             android:layout_width="@dimen/rail_w"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent">
+            <LinearLayout
+                android:id="@+id/rail"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </ScrollView>
         <View
             android:background="@color/line"
             android:layout_width="1dp"

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Support the Devs (SupportActivity): the QR code to NEMESIS on GitHub, and what it is for. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <!-- 37 squares of 8 px, white edge included, at its own size (nodpi): no scaling blurs the squares -->
+    <ImageView
+        android:src="@drawable/qr_github"
+        android:contentDescription="@string/support_qr"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_marginLeft="32dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+        <TextView
+            android:text="@string/support_text"
+            android:maxWidth="460dp"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.12"
+            android:textColor="@color/ink"
+            android:textSize="21sp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/support_url"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/sub"
+            android:textSize="19sp"
+            android:layout_marginTop="16dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</LinearLayout>

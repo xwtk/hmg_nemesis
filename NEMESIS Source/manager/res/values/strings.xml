@@ -222,6 +222,14 @@
     <string name="log_logcat">Logcat</string>
     <!-- Sections and shared words -->
     <string name="tools">Tools</string>
+    <!-- About -->
+    <string name="support">Support the Devs</string>
+    <string name="support_sum">Donate to the people who make NEMESIS</string>
+    <string name="support_text">Scan the code with your phone to open NEMESIS on GitHub. Its Sponsor button lists the people who make NEMESIS, and you can support any of them there.</string>
+    <string name="support_qr">QR code to NEMESIS on GitHub</string>
+    <string name="links">Links</string>
+    <string name="website">Website</string>
+    <string name="github">GitHub</string>
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="clear">Clear</string>

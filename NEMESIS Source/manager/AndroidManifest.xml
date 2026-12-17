@@ -72,6 +72,12 @@
             android:name=".ToolsActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".AboutActivity"
+            android:theme="@style/Hkmc" />
+        <activity
+            android:name=".SupportActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".DrawerActivity"
             android:theme="@style/Hkmc" />
         <!-- Shortcut drawer: its own process, so a fault there never takes the Manager down. -->

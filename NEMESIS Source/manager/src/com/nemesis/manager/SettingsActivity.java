@@ -84,8 +84,6 @@ public class SettingsActivity extends Page {
         out.add(Row.tall(getString(R.string.storage), storageSummary()));
 
         out.add(Row.head(getString(R.string.title)));
-        out.add(Row.tall(getString(R.string.title) + " " + Ui.versionName(this), getString(R.string.version_sum))
-                .act(getString(R.string.check_updates), Btn.PLAIN, popup("update_check")));
         out.add(Row.tall(getString(R.string.reboot), getString(R.string.reboot_sum))
                 .act(getString(R.string.reboot), Btn.PLAIN, popup("confirm_reboot")));
         Row wipe = Row.tall(getString(R.string.wipe), getString(R.string.wipe_sum))

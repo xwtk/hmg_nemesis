@@ -10,8 +10,10 @@ import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -27,11 +29,13 @@ import java.util.Set;
  * top. Close leaves the whole Manager; the button before a page's title goes back one page.
  */
 abstract class Page extends Activity {
-    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, LOGS = 3, SETTINGS = 4, TOOLS = 5;
+    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, LOGS = 3, SETTINGS = 4, TOOLS = 5, ABOUT = 6;
     private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.logs,
-            R.string.settings, R.string.tools};
+            R.string.settings, R.string.tools, R.string.about};
     private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
-            LogActivity.class, SettingsActivity.class, ToolsActivity.class};
+            LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
+    /** How far the sections were scrolled on the last page, so the next one shows them the same. */
+    private static int railY;
     private static final int POLL_MS = 500;
     /** After opening a page or a popup: a quick second tap would open it twice. */
     private static final int DEAF_MS = 400;
@@ -164,7 +168,8 @@ abstract class Page extends Activity {
     }
 
     private void bindRail() {
-        LinearLayout rail = (LinearLayout) findViewById(R.id.rail);
+        final LinearLayout rail = (LinearLayout) findViewById(R.id.rail);
+        final ScrollView scroll = (ScrollView) findViewById(R.id.rail_scroll);
         for (int i = 0; i < NAMES.length; i++) {
             final int to = i;
             View v = getLayoutInflater().inflate(R.layout.rail_item, rail, false);
@@ -181,6 +186,15 @@ abstract class Page extends Activity {
             });
             rail.addView(v);
         }
+        // Where the last page had them, with this page's section in full; before the first frame, so they do not jump.
+        scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                View at = rail.getChildAt(section);
+                scroll.scrollTo(0, Math.max(Math.min(railY, at.getTop()), at.getBottom() - scroll.getHeight()));
+                return true;
+            }
+        });
     }
 
     private void bindAlert() {
@@ -553,6 +567,8 @@ abstract class Page extends Activity {
         super.onPause();
         resumed = false;
         if (top == this) top = null;
+        View scroll = findViewById(R.id.rail_scroll);
+        if (scroll != null) railY = scroll.getScrollY();
         if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
         handler.removeCallbacks(poll);
     }
