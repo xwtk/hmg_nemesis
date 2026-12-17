@@ -139,9 +139,10 @@
                     android:background="@color/line"
                     android:layout_width="match_parent"
                     android:layout_height="1dp" />
+                <!-- Proceed and Decline, centred in the column -->
                 <LinearLayout
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:paddingLeft="@dimen/page_pad"
                     android:paddingRight="@dimen/page_pad"
                     android:layout_width="match_parent"
