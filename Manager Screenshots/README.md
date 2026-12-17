@@ -4,6 +4,8 @@ Every screen of the reworked NEMESIS Manager on this branch, and of the USB pack
 
 They come from an Android 4.4 emulator at the head units' screen sizes (1920x720, and 1280x720 for the 8-inch units), not from a car. The installed packages, services, logs and jobs are samples; the Store list is the live one.
 
+Pictures taken before About was added show six sections down the left and the version under Settings; it is on About now.
+
 - [10.25-inch units, Night](#1025-inch-units-night)
 - [10.25-inch units, Day](#1025-inch-units-day)
 - [8-inch units](#8-inch-units)
@@ -211,6 +213,18 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 
 ![Tools: could not open a menu](10.25-inch-night/46-tools-could-not-open.png)
 
+#### About
+
+![About](10.25-inch-night/53-about.png)
+
+#### Support the Devs
+
+![Support the Devs](10.25-inch-night/54-support-the-devs.png)
+
+#### The sections scroll: About shows faded below Tools
+
+![The sections scroll: About shows faded below Tools](10.25-inch-night/55-left-column-more-below.png)
+
 #### Shortcut drawer
 
 ![Shortcut drawer](10.25-inch-night/31-shortcut-drawer.png)
@@ -276,6 +290,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Tools
 
 ![Tools](10.25-inch-day/11-tools.png)
+
+#### About
+
+![About](10.25-inch-day/18-about.png)
+
+#### Support the Devs
+
+![Support the Devs](10.25-inch-day/19-support-the-devs.png)
 
 #### Popup update
 
@@ -374,6 +396,14 @@ They come from an Android 4.4 emulator at the head units' screen sizes (1920x720
 #### Tools: bottom
 
 ![Tools: bottom](8-inch/15-tools-bottom.png)
+
+#### About
+
+![About](8-inch/28-about.png)
+
+#### Support the Devs
+
+![Support the Devs](8-inch/29-support-the-devs.png)
 
 #### Popup update
 
