@@ -1489,6 +1489,7 @@ static int lp_boot_apply(void) {
         parent_of(rows[i].target, d, sizeof(d));
         if (lp_mounted(rows[i].target) || dir_farmed(d)) continue; /* zygote restart: already applied */
         if (aside_has(d) || aside_has(rows[i].target)) continue;
+        if (!strcmp(rows[i].out_md5, rows[i].stock)) continue; /* a copy of stock (older versions kept those) */
         ok[i] = row_ok(&rows[i]);
     }
     lower_off();
@@ -2297,6 +2298,12 @@ static int build_target(const char *id, const char *target, const char *stockp, 
         }
         ui_bar(b + sp);
     }
+    if (!own && !is_new && !strcmp(cur, stockp)) { /* every step passed it through: no output, stock stays */
+        log_msg("livepatch: %s unchanged, stays stock", target);
+        snprintf(detail, dcap, "unchanged");
+        ui_bar(base + span);
+        return 0;
+    }
     parent_of(out, dir, sizeof(dir));
     mkdir_p(dir, 0700);
     unlink(out);
@@ -2882,7 +2889,7 @@ static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
 static int wk_done(int slot, int ok, int mode, const char *id, const char *logf, long long *fin) {
     lp_worker *w = &wk[slot];
     lp_plan *l = &plan[w->pi];
-    char detail[400] = "";
+    char detail[400] = "", wo[MAX_PATH];
     int k;
     wk_steps(); /* its last ones */
     memset(w->g->left, 0, sizeof(w->g->left));
@@ -2901,6 +2908,8 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf,
             if (detail[k] == '\t' || detail[k] == '\n') detail[k] = ' ';
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
         snprintf(l->state, sizeof(l->state), "done");
+        work_out(id, l->target, wo, sizeof(wo));
+        if (!is_file(wo)) snprintf(l->nkey, sizeof(l->nkey), "-"); /* unchanged: as an empty chain */
     } else {
         /* the rest of the chain does not build on stock: stock is mounted, the package is marked */
         for (k = 0; k < w->n; k++) status_set(w->ch[k].dir, l->target, "failed", "rest of the chain failed on stock");
@@ -3064,6 +3073,14 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     nr = lp_load(rows, LP_MAX);
     for (i = 0; i < nr; i++)
         if (is_dir(oldp) && step_in(oldp, rows[i].target, &tmp) == 0) nt = tgt_add(tg, nt, LP_MAX, rows[i].target);
+    if (mode == MODE_REPAIR) { /* and those its steps left stock: one may change them now */
+        ini_file e;
+        snprintf(sv, sizeof(sv), "%s/entries", oldp);
+        if (ini_load(&e, sv) == 0) {
+            if ((k = ini_targets(&e, tg, nt, LP_MAX)) > nt) nt = k;
+            ini_free(&e);
+        }
+    }
     for (i = 0; i < nt; i++) {
         stock_view(tg[i].t, sv, sizeof(sv));
         tg[i].size = file_size(sv);
@@ -3290,15 +3307,27 @@ int lp_commit(const char *id) {
         if (strcmp(l->state, "done")) continue;
         snprintf(out, sizeof(out), "%s%s", LP_OUT, l->target);
         work_out(id, l->target, wo, sizeof(wo));
-        if (is_file(out) && strcmp(l->okey, "-") && strcmp(l->okey, "old")) {
-            if (!strcmp(l->okey, l->nkey)) cache_forget("out", l->okey); /* repair: that inode is damaged */
-            else cache_add("out", out, l->okey, l->over, 0);
-        }
         for (j = 0; j < nr; j++)
             if (!strcmp(rows[j].target, l->target)) break;
+        if (is_file(out) && strcmp(l->okey, "-") && strcmp(l->okey, "old")) {
+            /* repair: that inode is damaged; a copy of stock is not worth keeping */
+            if (!strcmp(l->okey, l->nkey) || (j < nr && !strcmp(rows[j].out_md5, rows[j].stock)))
+                cache_forget("out", l->okey);
+            else cache_add("out", out, l->okey, l->over, 0);
+        }
+        if (strcmp(l->nkey, "-")) {
+            md5_file_hex(wo, md5);
+            if (!strncmp(md5, l->nkey, 32)) { /* stock's own bytes (a copy cached by an older version): stock stays */
+                cache_forget("out", l->nkey);
+                unlink(wo);
+                snprintf(l->nkey, sizeof(l->nkey), "-");
+                snprintf(l->detail, sizeof(l->detail), "unchanged");
+            }
+        }
         if (!strcmp(l->nkey, "-")) {
             unlink(out);
             if (j < nr) rows[j] = rows[--nr];
+            if (!strcmp(l->okey, "-")) continue; /* stock before and after: nothing to swap */
         } else {
             parent_of(out, dir, sizeof(dir));
             mkdir_x(dir);
@@ -3307,7 +3336,6 @@ int lp_commit(const char *id) {
                 fprintf(stderr, "%s: cannot write the output\n", base_of(l->target));
                 return 1;
             }
-            md5_file_hex(out, md5);
             cache_add("out", out, l->nkey, l->nver, 0);
             if (j == nr) {
                 if (nr >= LP_MAX) continue;
@@ -3327,13 +3355,14 @@ int lp_commit(const char *id) {
         return 1;
     }
     for (i = 0; i < pn; i++) {
+        const char *st = strcmp(plan[i].okey, "-") || strcmp(plan[i].nkey, "-") ? "pending restart" : "ok";
         if (strcmp(plan[i].state, "done")) continue;
         n = chain_for(plan[i].target, NULL, NULL, 0, ch, CHAIN_MAX);
         for (j = 0, k = n - 1; j < n; j++)
             if (!strcmp(ch[j].id, id)) k = j; /* uninstall: id is gone, the re-ported top gets the new detail (renames dropped) */
         for (j = 0; j < n; j++)
             if (!strcmp(ch[j].id, id) || strncmp(plan[i].detail, "failed", 6))
-                status_set(ch[j].dir, plan[i].target, "pending restart", j == k ? plan[i].detail : NULL);
+                status_set(ch[j].dir, plan[i].target, st, j == k ? plan[i].detail : NULL);
     }
     if (swl[0]) append_file(LP_SWAPJOB, swl);
     rm_rf(wdir);
