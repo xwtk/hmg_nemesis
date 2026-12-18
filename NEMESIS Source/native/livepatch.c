@@ -36,6 +36,7 @@
 #define LP_LOWER LP_DIR "/lower"
 #define LP_FARM LP_DIR "/farm"
 #define LP_SWAPJOB LP_DIR "/swap.job"
+#define LP_SWAPWAIT LP_DIR "/swap.wait"
 #define LP_WRAPPER_DONE LP_DIR "/wrapper-version"
 #define LP_SWAP QUEUE_DIR "/swap"
 #define LP_ASIDE LP_DIR "/aside"
@@ -1361,6 +1362,37 @@ static void after_swap(const char *target, const char *stops, const char *restar
     if (restart[0]) restart_list(restart);
 }
 
+static int line_in(const char *buf, const char *line);
+
+/* Targets whose swap waits for the restart a queue job asked for: until then the system can still show an output
+ * the table no longer has. One "<boot id> <target>" line each, so a restart forgets them. op 1 adds t, -1 takes it
+ * off, 0 asks. */
+static int swap_wait(const char *t, int op) {
+    static char buf[LP_MAX * 600], nb[LP_MAX * 600];
+    char bid[64], line[MAX_PATH + 72], *p, *nl;
+    size_t o = 0, bl;
+    int hit, old = 0;
+    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
+    bid[strcspn(bid, "\n")] = 0;
+    bl = strlen(bid);
+    snprintf(line, sizeof(line), "%s %s", bid, t);
+    if (read_file(LP_SWAPWAIT, buf, sizeof(buf)) <= 0) buf[0] = 0;
+    hit = line_in(buf, line);
+    if (!op || (op > 0) == hit) return hit;
+    for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
+        nl = strchr(p, '\n');
+        if (nl) *nl = 0;
+        if (strcmp(p, line) && !strncmp(p, bid, bl) && p[bl] == ' ' && o + strlen(p) + 2 < sizeof(nb))
+            o += snprintf(nb + o, sizeof(nb) - o, "%s\n", p);
+        else old = 1;
+        if (!nl) break;
+    }
+    if (op > 0) o += snprintf(nb + o, sizeof(nb) - o, "%s\n", line);
+    if (o) write_atomic(LP_SWAPWAIT, nb);
+    else if (old || hit) unlink(LP_SWAPWAIT);
+    return hit;
+}
+
 /* Inside a queue job with Android up, the apps would need a restart and some (EPP) only pick the
  * change up after a full reboot: ask for one; boot-apply mounts the new outputs. Otherwise (CLI,
  * Android down) at once. */
@@ -1368,10 +1400,12 @@ static void lp_swap_add(const char *target, const char *stops, const char *resta
     char done[1024] = "";
     if (getenv("NEMESIS_JOB") && framework_up()) {
         log_msg("livepatch: %s changed; reboot to apply", target);
+        swap_wait(target, 1);
         cmd_reboot(0, NULL);
         return;
     }
     swap_one(target);
+    swap_wait(target, -1);
     after_swap(target, stops, restart, done, sizeof(done));
     status_all("pending restart", "ok");
 }
@@ -3308,7 +3342,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             plan_drop(id, t);
             goto skip;
         }
-        if (tk && !strcmp(okey, "-") && cache_touch("pass", nkey, NULL)) {
+        if (tk && !strcmp(okey, "-") && !swap_wait(t, 0) && cache_touch("pass", nkey, NULL)) {
             log_msg("livepatch: %s stays stock: same key as before", t);
             plan_drop(id, t);
             goto skip;
@@ -3518,7 +3552,8 @@ int lp_commit(const char *id) {
         if (!strcmp(l->nkey, "-")) {
             unlink(out);
             if (j < nr) rows[j] = rows[--nr];
-            if (!strcmp(l->okey, "-")) continue; /* stock before and after: nothing to swap */
+            /* stock before and after, unless an older output's swap still waits for a restart: nothing to swap */
+            if (!strcmp(l->okey, "-") && !swap_wait(l->target, 0)) continue;
         } else {
             parent_of(out, dir, sizeof(dir));
             mkdir_x(dir);
@@ -3549,6 +3584,7 @@ int lp_commit(const char *id) {
     for (i = 0; i < pn; i++) {
         const char *st = strcmp(plan[i].okey, "-") || strcmp(plan[i].nkey, "-") ? "pending restart" : "ok";
         if (strcmp(plan[i].state, "done")) continue;
+        if (swap_wait(plan[i].target, 0)) st = "pending restart"; /* an older output's swap */
         n = chain_for(plan[i].target, NULL, NULL, 0, ch, CHAIN_MAX);
         for (j = 0, k = n - 1; j < n; j++)
             if (!strcmp(ch[j].id, id)) k = j; /* uninstall: id is gone, the re-ported top gets the new detail (renames dropped) */
