@@ -1,11 +1,14 @@
 package com.nemesis.manager;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,13 +26,30 @@ public class DrawerActivity extends Page {
     /** id to {id, name, icon}, for what there is to open: the Manager, then packages (Installed.withApp), then the
      *  Android apps in /data (DrawerConfig.APP). */
     private Map<String, String[]> pkgs;
-    private boolean listing;
+    /** Each one either page's pkgs has had while the Manager runs: a ticked one gone for now keeps its name. Main
+     *  thread only. */
+    private static final Map<String, String[]> KNOWN = new HashMap<String, String[]>();
+    /** A read runs, and another was asked for meanwhile. */
+    private boolean listing, again;
+    /** What a ticked one that is missing says while NEMESIS has package work queued or running, as of the page's
+     *  last poll (0: none runs). An update takes a package's Android app away until it has installed the new one,
+     *  so the app is Updating meanwhile, not Not installed. */
+    private int working;
+    private boolean listening;
+    /** An Android app installed, uninstalled, enabled or disabled while the page shows: the list as it is now. */
+    private final BroadcastReceiver apps = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            read();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         picking = SHORTCUTS.equals(getIntent().getStringExtra(PAGE));
         open(SETTINGS, true, getString(picking ? R.string.drawer_shortcuts : R.string.drawer), 0, R.layout.list);
+        working = working(jobs);
     }
 
     @Override
@@ -44,10 +64,56 @@ public class DrawerActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
+        IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(apps, f);
+        listening = true;
         show();
         // Each time it shows: a package updated or uninstalled while this page was behind another shows as it is now.
-        if (listing) return;
+        read();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (listening) unregisterReceiver(apps);
+        listening = false;
+    }
+
+    /** Package work starting relabels a ticked app that is missing; its end reads the list again, which also unticks
+     *  what it uninstalled. */
+    @Override
+    void poll() {
+        super.poll();
+        int was = working;
+        working = working(jobs);
+        if (working == was || rows == null) return;
+        if (working != 0) show();
+        else read();
+    }
+
+    /** Uninstalling while only uninstalls are queued or run, Updating with anything else (an install over an
+     *  installed package), 0 with neither. */
+    static int working(List<Queue.Job> jobs) {
+        int s = 0;
+        for (Queue.Job j : jobs) {
+            if (!j.active()) continue;
+            if (!"uninstall".equals(j.action)) return R.string.updating;
+            s = R.string.uninstalling;
+        }
+        return s;
+    }
+
+    /** pkg-list and the Android apps, off the main thread; then the ticked ones uninstalled since are unticked. */
+    private void read() {
+        if (listing) {
+            again = true;
+            return;
+        }
         listing = true;
+        again = false;
         new Thread(new Runnable() {
             public void run() {
                 String out = Cli.run("pkg-list");
@@ -64,9 +130,11 @@ public class DrawerActivity extends Page {
                 ui(new Runnable() {
                     public void run() {
                         listing = false;
+                        if (again) read();
                         // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
                         if (installed == null && pkgs != null) return;
                         pkgs = next;
+                        KNOWN.putAll(next);
                         show();
                     }
                 });
@@ -133,15 +201,17 @@ public class DrawerActivity extends Page {
     }
 
     /** Ticked first, in drawer order (the arrows move them). An uninstalled package or Android app was unticked
-     *  when the list was read, and one that cannot be opened now stays so it can be unticked. */
+     *  when the list was read, and one that cannot be opened now stays so it can be unticked: Updating or
+     *  Uninstalling while package work runs, which can have a package's app away for a while. */
     private void shortcuts(DrawerConfig c, List<Row> out) {
         out.add(Row.note(getString(R.string.drawer_note, DrawerConfig.MAX)));
         int shown = 0, place = 0;
         for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
         for (int i = 0; i < c.shortcuts.size(); i++) {
             String id = c.shortcuts.get(i);
-            String[] p = pkgs.get(id);
-            Row r = p == null ? new Row(Row.ROW, id, id, getString(R.string.drawer_gone)).icon("")
+            String[] p = pkgs.get(id), k = KNOWN.get(id);
+            Row r = p == null ? new Row(Row.ROW, id, k != null ? k[1] : id,
+                    getString(working != 0 ? working : R.string.drawer_gone)).icon("")
                     : new Row(Row.ROW, id, p[1], getString(R.string.drawer_place, ++place, shown)).icon(p[2]);
             r.act(Glyph.UP, getString(R.string.move_up), i == 0 ? null : move(id, -1));
             r.act(Glyph.DOWN, getString(R.string.move_down), i == c.shortcuts.size() - 1 ? null : move(id, 1));
@@ -183,6 +253,7 @@ public class DrawerActivity extends Page {
         if (pkgs == null) return sb.toString();
         for (int i = 0; i < c.shortcuts.size(); i++) {
             String[] p = pkgs.get(c.shortcuts.get(i));
+            if (p == null) p = KNOWN.get(c.shortcuts.get(i));
             sb.append(i == 0 ? ": " : ", ").append(p != null ? p[1] : c.shortcuts.get(i));
         }
         return sb.toString();
