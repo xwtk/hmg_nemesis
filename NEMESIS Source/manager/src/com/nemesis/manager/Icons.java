@@ -126,6 +126,11 @@ final class Icons {
         if (id != null && id.length() > 0 && path != null && path.length() > 0) BY_ID.put(id, path);
     }
 
+    /** It has no favicon (any more). */
+    static synchronized void forget(String id) {
+        BY_ID.remove(id);
+    }
+
     static synchronized String forId(String id) {
         String p = BY_ID.get(id);
         return p == null ? "" : p;
@@ -145,6 +150,8 @@ final class Icons {
         String stamp = f.lastModified() + "/" + f.length();
         Pic had = BY_PATH.get(path);
         if (had != null && had.stamp.equals(stamp)) return had.bitmap;
+        // Gone for a while: an update moves the old version aside until the new one is in
+        if (had != null && had.bitmap != null && !f.exists()) return had.bitmap;
         Bitmap b = null;
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
