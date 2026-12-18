@@ -25,7 +25,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [ "${NEMESIS_USBI_NS:-}" != 1 ]; then
     command -v unshare >/dev/null 2>&1 || { echo "FAIL: unshare is not installed"; exit 1; }
-    unshare --user --map-root-user --mount true || { echo "FAIL: unshare user+mount namespace is not available"; exit 1; }
+    unshare --user --map-root-user --mount true || {
+        echo "FAIL: unshare user+mount namespace is not available (Ubuntu 24.04: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0)"
+        exit 1
+    }
     T=$(mktemp -d /tmp/nemesis-usbi.XXXXXX)
     trap 'rm -rf "$T"' EXIT
     P=$T/payload

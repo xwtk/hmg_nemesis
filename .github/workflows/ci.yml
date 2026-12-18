@@ -84,6 +84,14 @@ jobs:
           tar -C "$T/s" -cf "$T/template.tar" ./update.info ./usb_news
           USB_TEMPLATE="$T/template.tar" bash .github/scripts/build_all.sh
 
+      # The USB installer and troubleshooter tests run their scripts in a private root (a user and mount
+      # namespace). Ubuntu 24.04 lets only programs AppArmor names make a user namespace; lift that here.
+      - name: Allow user namespaces
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Host tests (make test-meta test-db test-log test-modem test-hooks)
         working-directory: NEMESIS Source
         env:
