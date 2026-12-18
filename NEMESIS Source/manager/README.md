@@ -77,6 +77,8 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
 - **Slow or no internet:** a page without rows, or the rest of one, shows `Wait`: a ring over "Loading…". What is
   already known stays on screen until the portal has failed to answer; then the Store says so, and the catalog is
   asked for again every half minute.
+- **A step under way:** the running job's line ends in dots that move every half second (`Dots`), so a long
+  step does not look stuck. Its row's `dots` holds how many show, or the list would not be drawn again.
 - **Taps:** Android 4.4 drops a press when its list is drawn again. `RowList` holds new rows back until the
   finger is up.
 - **Long text:** a `TextView` lays out all of its text before it shows any, on the main thread, and the Manager stands
