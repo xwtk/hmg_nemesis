@@ -15,9 +15,7 @@ final class Installed {
         List<String[]> out = new ArrayList<String[]>();
         for (String[] p : lines(pkgList)) {
             String[] row = {p[0], name(p), text(p, 5), text(p, 6)};
-            // With a version, its descriptor was read: no favicon then means it has none
-            if (row[3].length() == 0 && p.length > 4 && p[4].length() > 0) Icons.forget(p[0]);
-            else Icons.remember(p[0], row[3]);
+            Icons.remember(p[0], row[3]);
             StoreList.rememberName(p[0], row[1]);
             out.add(row);
         }

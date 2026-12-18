@@ -23,6 +23,8 @@ final class Icons {
     private static final int EDGE = 162;
     /** Kept in memory: about 80 pictures, a Store's worth. */
     private static final int CACHE_BYTES = 8 << 20;
+    /** Installed packages. An update moves one's folder to .<id>.old until the new version is all in. */
+    private static final String APPS = "/data/nemesis/apps/";
 
     /** A decoded file, good while the file keeps its time and size: an update writes its favicon anew. */
     private static final class Pic {
@@ -126,11 +128,6 @@ final class Icons {
         if (id != null && id.length() > 0 && path != null && path.length() > 0) BY_ID.put(id, path);
     }
 
-    /** It has no favicon (any more). */
-    static synchronized void forget(String id) {
-        BY_ID.remove(id);
-    }
-
     static synchronized String forId(String id) {
         String p = BY_ID.get(id);
         return p == null ? "" : p;
@@ -147,11 +144,13 @@ final class Icons {
     /** The picture in a file, or null; from any thread, so a list's are read before it shows them. */
     static Bitmap read(String path) {
         File f = new File(path);
+        if (!f.exists()) {
+            String m = moved(path);
+            if (m != null && new File(m).exists()) f = new File(path = m);
+        }
         String stamp = f.lastModified() + "/" + f.length();
         Pic had = BY_PATH.get(path);
         if (had != null && had.stamp.equals(stamp)) return had.bitmap;
-        // Gone for a while: an update moves the old version aside until the new one is in
-        if (had != null && had.bitmap != null && !f.exists()) return had.bitmap;
         Bitmap b = null;
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -171,5 +170,16 @@ final class Icons {
         }
         BY_PATH.put(path, new Pic(stamp, b));
         return b;
+    }
+
+    /** Where a package's picture is while an update moves it: in the version kept aside until the new one is in,
+     *  then in the new one. null when it is not in a package's folder. */
+    private static String moved(String path) {
+        int slash = path.startsWith(APPS) ? path.indexOf('/', APPS.length()) : -1;
+        if (slash < 0) return null;
+        String dir = path.substring(APPS.length(), slash), rest = path.substring(slash);
+        if (dir.startsWith(".") && dir.endsWith(".old")) return APPS + dir.substring(1, dir.length() - 4) + rest;
+        String kept = APPS + "." + dir + ".old";
+        return new File(kept).isDirectory() ? kept + rest : null;
     }
 }
