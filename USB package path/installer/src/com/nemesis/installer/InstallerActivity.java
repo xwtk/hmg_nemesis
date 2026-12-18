@@ -385,6 +385,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                 // from a photo instead of needing a logcat nobody can pull here.
                 String detail = null;
                 String before = prop(SERVICE);
+                boolean sent = false;
                 try {
                     // nemesis root on this unit runs with CapBnd=0xc0 (SETUID/SETGID only);
                     // no DAC_OVERRIDE, so it cannot read our default 0600. World-readable it.
@@ -394,6 +395,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                     fos.close();
                     f.setReadable(true, false);
                     f.setWritable(true, false);
+                    sent = true;
                 } catch (Throwable t) {
                     detail = "agreement write: " + t;
                 }
@@ -415,6 +417,13 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                 // misc service rejecting the transaction) must not leave the user
                 // stuck on "Please wait" forever with no way to retry.
                 if (detail != null) {
+                    // A poke that failed or hung may still have fired the trigger, and a script that took the
+                    // answer runs on whatever this screen does: follow it as after a poke that answered.
+                    if (sent && (startedWith(token) || !withdrawn(token))) {
+                        Prompt.log("script began all the same, " + since() + " s after the press");
+                        follow(token, agree, false);
+                        return;
+                    }
                     new File(AGREEMENT).delete();
                     again(app.getString(R.string.submit_error, detail));
                     return;
