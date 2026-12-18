@@ -420,6 +420,10 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                     // A poke that failed or hung may still have fired the trigger, and a script that took the
                     // answer runs on whatever this screen does: follow it as after a poke that answered.
                     if (sent && (startedWith(token) || !withdrawn(token))) {
+                        if (new File(AGREEMENT).exists()) {
+                            keep(); // it could not be taken back
+                            return;
+                        }
                         Prompt.log("script began all the same, " + since() + " s after the press");
                         follow(token, agree, false);
                         return;
@@ -434,6 +438,10 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                         : "script did not begin in " + START_WAIT_S + " s, script '" + prop(SERVICE) + "'");
                 if (!began && withdrawn(token)) {
                     again(app.getString(agree ? R.string.no_start : R.string.no_start_remove, whyNoStart(before)));
+                    return;
+                }
+                if (new File(AGREEMENT).exists()) {
+                    keep(); // it could not be taken back
                     return;
                 }
                 follow(token, agree, false);
@@ -458,6 +466,13 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
      *  this app, maybe before the unit restarted, so only the script's files may say what happened. */
     private static void follow(String token, boolean agree, boolean resumed) {
         if (resumed && scriptRunning()) resumed = false; // only the app restarted: the run goes on
+        if (resumed && new File(AGREEMENT).exists()) {
+            // The answer is still unread, and a start would act on it: the script gets the time a press
+            // gives it, and status() takes the answer back if it does not start
+            show(app.getString(R.string.waiting_start), WAIT);
+            resumed = !started(token);
+            Prompt.log(resumed ? "answer still unread after " + START_WAIT_S + " s" : "script began, resumed");
+        }
         // Minutes and the time limit count from the press, also in a process opened since
         long at = prefs().getLong(P_AT, 0), now = SystemClock.elapsedRealtime();
         boolean restarted = at <= 0 || at > now; // the unit restarted since: its clock began again
@@ -498,7 +513,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
             }
             if (!pause(1000)) return;
         }
-        status(agree);
+        status(token, agree);
     }
 
     /** Show how the script says the run ended. It removes this app next, which closes the screen:
@@ -530,9 +545,11 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     }
 
     /** No result: what the running processes and /system say instead. */
-    private static void status(boolean agree) {
+    private static void status(String token, boolean agree) {
         if (scriptRunning()) {
             show(app.getString(R.string.still_running), CHECK);
+        } else if (new File(AGREEMENT).exists() && !withdrawn(token)) {
+            keep(); // an unread answer is taken back before the attempt ends: a start would act on it
         } else if (agree && installedFiles()) {
             show(app.getString(R.string.installed_left) + "\n\n" + app.getString(R.string.installer_left), REMOVE);
         } else {
@@ -571,7 +588,7 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                 if (r != null) {
                     outcome(r[0], r[1], false);
                 } else {
-                    status(agree);
+                    status(token, agree);
                 }
             }
         });
@@ -584,6 +601,13 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
         } catch (Exception e) {
             render(lastText + "\n\n" + e, lastFacts, REMOVE);
         }
+    }
+
+    /** An answer not taken back: the script took it just now, or it could not be removed and a start
+     *  would still act on it. The attempt stays open, and Check Status looks again. */
+    private static void keep() {
+        Prompt.log("answer not taken back, script '" + prop(SERVICE) + "'");
+        show(app.getString(R.string.answer_kept), CHECK);
     }
 
     /** Show text and let the owner press Proceed or Decline again, or on a unit that has NEMESIS the two
@@ -845,10 +869,10 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     }
 
     /** Take back an answer the script has not read, so that a later start of the unit does not act on
-     *  it. False when the script got to it first: then it is running after all. */
+     *  it. False when the script got to it first, so it is running after all, or when the answer could
+     *  not be removed (the storage no longer writable): a start would still act on it. */
     private static boolean withdrawn(String token) {
-        File answer = new File(AGREEMENT);
-        if (!answer.delete() && !answer.exists()) return false;
+        if (!new File(AGREEMENT).delete()) return false;
         try {
             Thread.sleep(2000); // read just before the delete: the start mark follows at once
         } catch (InterruptedException e) {

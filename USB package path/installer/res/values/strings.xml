@@ -33,6 +33,7 @@
     <string name="incomplete">NEMESIS was not installed: the files copied from the USB stick are incomplete or damaged (%s). Run the installation from the USB stick again.</string>
     <string name="installer_left">The installer could not remove itself. Press Remove Installer.</string>
     <string name="still_running">No result after 10 minutes, and the install script is still running. Do not turn off the car.\n\nPress Check Status to look again.</string>
+    <string name="answer_kept">Your answer could not be taken back, so the install script may still act on it, now or when the head unit next starts. Do not turn off the car while it runs.\n\nPress Check Status to look again.</string>
     <string name="stopped">The install script stopped without a result, and NEMESIS is not in place.\n\nPress Proceed or Decline to try again.</string>
     <string name="stopped_part">The install script stopped without a result, before all of NEMESIS was in place.\n\nPress Proceed or Decline to try again.</string>
     <string name="stopped_same">The install script stopped without a result. This NEMESIS version was already on this unit, and its files were not replaced.\n\nPress Proceed or Decline to try again.</string>
