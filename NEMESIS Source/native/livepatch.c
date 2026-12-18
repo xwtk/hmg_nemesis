@@ -232,35 +232,13 @@ static int lp_save(const lp_row *rows, int n) {
     return write_atomic(LP_TABLE, buf);
 }
 
-/* boot-apply's copy of the mount table while it only checks: nothing is mounted then. A bind made later can
- * land on the stock path through a farm, so the binds read the table each time. */
-static char mt_buf[64 << 10], *mt_copy;
-
-static void mt_take(void) {
-    int n = read_file("/proc/self/mounts", mt_buf, sizeof(mt_buf));
-    mt_copy = n > 0 && n < (int)sizeof(mt_buf) - 1 ? mt_buf : NULL; /* too big for the copy: read each time */
-}
-
-static void mt_drop(void) { mt_copy = NULL; }
-
-static int mt_line_is(const char *line, const char *target) {
-    char mp[512];
-    return sscanf(line, "%*s %511s", mp) == 1 && !strcmp(mp, target);
-}
-
 static int lp_mounted(const char *target) {
-    char line[1024];
-    const char *p;
-    FILE *f;
+    char line[1024], mp[512];
+    FILE *f = fopen("/proc/self/mounts", "r");
     int hit = 0;
-    if (mt_copy) {
-        for (p = mt_copy; *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : p + strlen(p))
-            if (mt_line_is(p, target)) return 1;
-        return 0;
-    }
-    if (!(f = fopen("/proc/self/mounts", "r"))) return 0;
+    if (!f) return 0;
     while (fgets(line, sizeof(line), f))
-        if (mt_line_is(line, target)) hit = 1;
+        if (sscanf(line, "%*s %511s", mp) == 1 && !strcmp(mp, target)) hit = 1;
     fclose(f);
     return hit;
 }
@@ -1583,7 +1561,6 @@ static int lp_boot_apply(void) {
     if (zy == 1) unlink(LP_ASIDE);
     n = lp_load(rows, LP_MAX);
     lower_on();
-    mt_take();
     for (i = nf = 0; i < n; i++) {
         want[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
@@ -1597,7 +1574,6 @@ static int lp_boot_apply(void) {
         snprintf(fp[nf], MAX_PATH, "%s", rows[i].output);
         fi[nf++] = 2 * i + 1;
     }
-    mt_drop();
     /* The zygote waits for these sums: half the CPUs share them, the rest stay with what else is starting. */
     ways = cpus / 2 > 1 ? (int)(cpus / 2) : 1;
     t1 = mono_sec();
