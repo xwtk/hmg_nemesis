@@ -331,7 +331,7 @@ public class DialogActivity extends Activity {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
-            say(R.string.update_ready);
+            say(core(R.string.update_ready, name));
             confirm = true;
         } else if ("confirm_store_install".equals(mode)) {
             say(about(R.string.confirm_store_install, name) + note(intent));
@@ -355,7 +355,7 @@ public class DialogActivity extends Activity {
             say(R.string.confirm_risk);
             confirm = true;
         } else if ("confirm_update".equals(mode)) {
-            say(getString(R.string.confirm_update).replace("%s", name != null ? name : ""));
+            say(core(R.string.confirm_update, name));
             confirm = true;
         } else if ("up_to_date".equals(mode)) {
             say(R.string.up_to_date);
@@ -558,6 +558,12 @@ public class DialogActivity extends Activity {
                 : getString(res).replace("\"%s\"", getString(R.string.this_package));
     }
 
+    /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
+    private String core(int res, String v) {
+        return v != null && v.length() > 0 ? getString(res).replace("%s", v)
+                : getString(res).replace(" to %s", "").replace(" %s", "");
+    }
+
     /** What the page knew of the package: its size, or what is new. */
     private static String note(Intent i) {
         String note = i.getStringExtra("nemesis_note");
@@ -699,12 +705,12 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, false);
             return;
         }
         if ("confirm_update_risk".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, true);
             return;
         }
@@ -779,7 +785,7 @@ public class DialogActivity extends Activity {
         }
         // What is left from the stick is a NEMESIS update, which the handler runs.
         if ("confirm_risk".equals(mode) || "confirm_update".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             return;
         }
         if ("confirm_open".equals(mode)) {
@@ -1110,7 +1116,7 @@ public class DialogActivity extends Activity {
 
     /** NEMESIS's update on its way. */
     private void showDownload() {
-        showProgress(getString(R.string.downloading));
+        showProgress(core(R.string.update_downloading, fetch.version));
         mayLeave();
         fetching = true;
         track();

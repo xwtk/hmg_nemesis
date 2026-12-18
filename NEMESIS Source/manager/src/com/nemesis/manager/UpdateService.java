@@ -178,6 +178,7 @@ public class UpdateService extends IntentService {
             }
             have.delete();
         }
+        if (watch != null) watch.version = u.version;
         if (onDownload != null) onDownload.run();
         File f = Portal.download(c, u.url, u.sha256, ZIP_NAME, watch);
         if (f == null) throw new java.io.IOException("bad hash for " + u.version);
