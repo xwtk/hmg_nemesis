@@ -151,9 +151,15 @@ final class Catalog {
         e.needsDescriptor = false;
     }
 
+    /** pkg-info's answer: installed, and not damaged. Installing a damaged one again repairs it, so here and for
+     *  what needs it, it counts as not installed. */
+    static boolean whole(Map<String, String> m) {
+        return "1".equals(m.get("installed")) && !"1".equals(m.get("damaged"));
+    }
+
     private static void installed(StoreList.Entry e, Map<String, String> m) {
-        e.isInstalled = "1".equals(m.get("installed"));
-        e.installed = or(m.get("installed-version"), "");
+        e.isInstalled = whole(m);
+        e.installed = e.isInstalled ? or(m.get("installed-version"), "") : "";
         e.locked = "1".equals(m.get("locked"));
     }
 

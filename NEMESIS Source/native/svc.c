@@ -400,6 +400,19 @@ static void read_boot_id(char *out, size_t cap) {
     out[strcspn(out, "\n")] = 0;
 }
 
+/* On its own, not as the watchdog's child: putting the old version back stops the watchdog. */
+static void finish_update(void) {
+    pid_t pid = fork();
+    if (pid < 0) return;
+    if (pid == 0) {
+        setsid();
+        if (fork() != 0) _exit(0);
+        execl(BIN_PATH, "nemesis", "update", "--finish", (char *)NULL);
+        _exit(127);
+    }
+    waitpid(pid, NULL, 0);
+}
+
 /*
  * One "Android up" event per boot. HMG's package manager clears
  * sys.boot_completed for a moment during an install, so the value has to hold
@@ -422,6 +435,7 @@ static void android_up_tick(void) {
     if (ts.tv_sec - since < ANDROID_UP_SEC) return;
     done = 1;
     lp_boot_ok();
+    if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
     queue_scan_boot(); /* boot-apply ran after the watchdog started: its damaged list becomes repair jobs */
     read_boot_id(id, sizeof(id));
     seen[0] = 0;
@@ -482,7 +496,7 @@ int cmd_watchdog(void) {
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
-        lp_wrapper_first_start();
+        if (!update_cut()) lp_wrapper_first_start(); /* else after the update is finished, it may refuse this unit */
         for (;;) {
             reap_children();
             if (!pidfile_is(SM_PIDFILE, "svcmgr")) {

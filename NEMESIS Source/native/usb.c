@@ -449,12 +449,12 @@ static void do_install(const char *full, char *reply, size_t cap) {
 }
 
 /* type=update: a NEMESIS core update zip. Runs before any other type.
- * Same or older than the running core: report, do not prompt. */
+ * Same or older than the running core: report, do not prompt (the same is fine after an unfinished one). */
 static void do_update(const char *full, char *reply, size_t cap) {
     ini_file zi;
     pkg_meta m;
     char cmd[MAX_PATH + 64], nreply[128];
-    int rc;
+    int rc, newer;
     if (!is_file(full) || load_zip_meta(full, &zi, &m) != 0) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
@@ -465,7 +465,8 @@ static void do_update(const char *full, char *reply, size_t cap) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
     }
-    if (ver_cmp(m.pkg_ver, NEMESIS_VERSION) <= 0) {
+    newer = ver_cmp(m.pkg_ver, NEMESIS_VERSION);
+    if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
         if (!framework_up()) snprintf(reply, cap, "up-to-date");
@@ -574,6 +575,7 @@ int cmd_usb_info(int list) {
     type = ini_get(&ini, "nemesis", "type");
     rel = ini_get(&ini, "nemesis", "path");
     printf("type=%s\n", type ? type : "");
+    if (update_unfinished()) printf("unfinished=1\n");
     if (rel && rel_ok(rel)) printf("path=%s/%s\n", root, rel);
     ini_free(&ini);
     fflush(stdout);

@@ -71,6 +71,7 @@
     <string name="installing">Installing…</string>
     <string name="uninstalling">Uninstalling…</string>
     <string name="updating">Updating…</string>
+    <string name="restoring">Restoring…</string>
     <string name="wiping">Removal of NEMESIS in progress.</string>
     <string name="wipe_step_uninstall">Uninstalling %s…</string>
     <string name="wipe_step_restore">Restoring system components…</string>
@@ -269,6 +270,19 @@
     <string name="not_for_unit">Not for this head unit</string>
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
     <string name="syswrite_note">It may modify system components, which could break LivePatch. NEMESIS cannot guarantee a proper cleanup if the package does not handle its own uninstall properly.</string>
+    <string name="damaged">Damaged</string>
+    <string name="damaged_row">Damaged, reinstall or uninstall it</string>
+    <string name="damaged_title">This package is damaged</string>
+    <string name="damaged_lost">Some of its files are missing or cannot be read, so it may not work.</string>
+    <string name="damaged_cut">An update of it did not finish, so it may not work.</string>
+    <string name="damaged_restore">Restore puts back the version from before, which is still on this head unit.</string>
+    <string name="damaged_usb">Reinstall installs version %s from the USB drive.</string>
+    <string name="damaged_store">Reinstall downloads version %s from the Store.</string>
+    <string name="damaged_none">Reinstalling it, from the Store or a USB drive, repairs it.</string>
+    <string name="reinstall">Reinstall</string>
+    <string name="restore">Restore</string>
+    <string name="restore_fail">It could not be restored.</string>
+    <string name="confirm_uninstall_damaged">Uninstall \"%s\"?\n\nIt is damaged, so its own cleanup cannot run and parts of it may stay behind. Repairing it first avoids that.</string>
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
     <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>

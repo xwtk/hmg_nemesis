@@ -251,6 +251,7 @@ int set_mode(const char *path, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
+int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
 int cmd_wipe(int argc, char **argv);
@@ -266,7 +267,11 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
-int cacerts_install(const char *dir, char *added, size_t cap);
+/* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
+int update_cut(void);
+/* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
+int update_unfinished(void);
+int cacerts_install(const char *dir);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
@@ -329,6 +334,7 @@ void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
+int queue_running(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);
