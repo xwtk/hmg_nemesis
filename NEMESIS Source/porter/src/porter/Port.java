@@ -126,14 +126,7 @@ final class Port {
                 continue;
             }
             Map<String, List<String>> am = ac.methods(), pm = pc.methods(), af = ac.fields(), pf = pc.fields();
-            Map<String, Integer> tidx = new HashMap<String, Integer>();
-            for (int i = 0; i < tc.segs.size(); i++) {
-                Smali.Seg s = tc.segs.get(i);
-                if (s.kind.equals("raw"))
-                    continue;
-                String d = names.defToRef(tname, s.lines.get(0));
-                tidx.put(s.kind + " " + (s.kind.equals("method") ? Smali.msig(d) : Smali.fsig(d)), i);
-            }
+            Map<String, Integer> tidx = names.members(tc, tname);
             // an added member collides by its target name, so a name-map rename (LivePatch collisions) clears it
             Set<String> ttaken = new HashSet<String>();
             for (Smali.Seg s : tc.segs)

@@ -631,16 +631,7 @@ final class Fp {
                 r.bad("other", cname, "", tname, "", cname + ": no target class " + tname);
                 continue;
             }
-            Map<String, Integer> tidx = new HashMap<String, Integer>();
-            for (int i = 0; i < tc.segs.size(); i++) {
-                Smali.Seg s = tc.segs.get(i);
-                if (s.kind.equals("raw"))
-                    continue;
-                String dl = names.defToRef(tname, s.lines.get(0));
-                String tk = s.kind + " " + (s.kind.equals("method") ? Smali.msig(dl) : Smali.fsig(dl));
-                if (!tidx.containsKey(tk) || names.paired(tname, s.lines.get(0))) // a paired member before one that kept its own name
-                    tidx.put(tk, i);
-            }
+            Map<String, Integer> tidx = names.members(tc, tname);
             Set<String> ttaken = new HashSet<String>();
             for (Smali.Seg s : tc.segs)
                 if (!s.kind.equals("raw"))
