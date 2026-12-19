@@ -31,7 +31,9 @@
     <string name="download_full">There is not enough free space for the download.</string>
     <string name="stick_gone">The USB drive was removed before the package was copied.</string>
     <string name="download_fail">The download failed. Connect to Wi-Fi or a hotspot, or turn on Use built-in modem for network services in Settings.</string>
-    <string name="update_ready">Update NEMESIS now?\n\nA new version is downloaded and ready. The head unit restarts when the update is done.</string>
+    <string name="update_ready">Update NEMESIS to %s?\n\nIt is downloaded and ready. The head unit restarts when the update is done.</string>
+    <string name="update_downloading">Downloading NEMESIS %s…</string>
+    <string name="update_running">Updating NEMESIS to %s…</string>
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal doesn\'t answer.\n\nTry again later.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
