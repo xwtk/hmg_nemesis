@@ -7,6 +7,8 @@
 #include <sys/xattr.h>
 #include <time.h>
 
+static int damaged(const char *id);
+
 static int pkg_id_ok(const char *id) {
     size_t i, n;
     if (!id || !*id) return 0;
@@ -304,10 +306,24 @@ static int installed_meta(const char *id, pkg_meta *m) {
 
 static int installed_version(const char *id, char *ver, size_t cap) {
     pkg_meta m;
-    if (pkg_find(id, NULL) != 0) return 0;
+    if (pkg_find(id, NULL) != 0 || damaged(id)) return 0; /* a damaged one is no dependency, whatever the version */
     if (installed_meta(id, &m) == 0) snprintf(ver, cap, "%s", m.pkg_ver);
     else if (cap) ver[0] = 0;
     return 1;
+}
+
+/* Listed, but its NEMESIS.data is gone or cannot be read. Not while a job has the folder moved aside: read again
+ * after that check, as the job may have ended in between. */
+static int damaged(const char *id) {
+    pkg_meta m;
+    return installed_meta(id, &m) != 0 && !queue_running(id) && installed_meta(id, &m) != 0;
+}
+
+/* The version an update set aside and did not get to replace (kept_dir). One the blacklist names does not go back. */
+static int kept_meta(const char *id, pkg_meta *m) {
+    char name[MAX_ID + 8];
+    snprintf(name, sizeof(name), ".%s.old", id);
+    return installed_meta(name, m) == 0 && !meta_blacklisted(id, m->pkg_ver) ? 0 : -1;
 }
 
 static void device_ids(char *os_id, size_t ocap, char *model, size_t mcap) {
@@ -713,6 +729,9 @@ static void remove_pkg_logs(const char *id) {
     free(list);
 }
 
+#define RESTORING "restore" /* in .<id>.old.for while that version goes back */
+#define RESTORED "restored" /* it is back, but its postinstall failed: only a retry still wants the kept folder */
+
 /* An update keeps the old version's folder here until the new one is in. Ids never start with a dot. */
 static void kept_dir(const char *id, char *out, size_t cap) {
     snprintf(out, cap, "%s/.%s.old", NEMESIS_APPS, id);
@@ -1073,7 +1092,7 @@ int cmd_install(int argc, char **argv) {
          * that run's, so it is removed, and the kept one stays the way back until the new version is in.
          * .<id>.old.for holds the md5 of the zip whose update kept the folder: only a run of that update resumes.
          * A folder an earlier job left behind is not the way back from this one, so it goes, unless apps/<id> holds
-         * no version: then it is the only one left. */
+         * no version, or a restore did not finish there: then it is the only one left. */
         md5_file_hex(zip, zmd5);
         snprintf(forf, sizeof(forf), "%s.for", kept);
         read_file(forf, was, sizeof(was));
@@ -1081,7 +1100,7 @@ int cmd_install(int argc, char **argv) {
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", kept);
         resumed = is_file(oldmeta);
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
-        if (strcmp(was, zmd5) && is_file(oldmeta)) resumed = 0;
+        if (strcmp(was, zmd5) && strcmp(was, RESTORING) && is_file(oldmeta)) resumed = 0;
         if (!resumed) kept_drop(kept);
         /* On storage before anything changes: without it, a run after a power cut would take this update's way
          * back for a leftover and delete it. */
@@ -1165,6 +1184,72 @@ int cmd_install(int argc, char **argv) {
     if (have_existing && !kept_stays) kept_drop(kept);
     if (i == 0) fprintf(stdout, "ok %s %s\n", have_existing ? "updated" : "installed", id);
     return i;
+}
+
+/* A damaged package gets the version back that a stopped update set aside. No zip or connection needed. */
+int cmd_restore(const char *id) {
+    pkg_rec rec;
+    pkg_meta m;
+    char root[MAX_PATH], kept[MAX_PATH], forf[MAX_PATH], was[40] = "", reasons[1024] = "";
+    int r, again;
+    if (!id || pkg_find(id, &rec) != 0) {
+        fprintf(stderr, "package not installed: %s\n", id ? id : "");
+        return 1;
+    }
+    ensure_dirs();
+    job_guard("restore");
+    ui_reset();
+    snprintf(root, sizeof(root), "%s/%s", NEMESIS_APPS, id);
+    kept_dir(id, kept, sizeof(kept));
+    snprintf(forf, sizeof(forf), "%s.for", kept);
+    read_file(forf, was, sizeof(was));
+    /* a power cut stopped this, and apps/<id> may hold half of it; or its postinstall failed */
+    again = !strcmp(was, RESTORING) || !strcmp(was, RESTORED);
+    if (installed_meta(id, &m) == 0 && !again) {
+        printf("ok %s is not damaged\n", id);
+        return 0;
+    }
+    if (kept_meta(id, &m) != 0) {
+        fprintf(stderr, "restore failed: no earlier version of %s is kept\n", rec.name);
+        return 1;
+    }
+    /* Packages may have come and gone since. */
+    if (print_conflicts(&m) > 0) {
+        fprintf(stderr, "restore blocked: uninstall the packages %s is incompatible with\n", id);
+        return 23;
+    }
+    if (meta_deps_unmet(&m, installed_version, reasons, sizeof(reasons)) > 0) {
+        printf("%s", reasons);
+        fflush(stdout);
+        fprintf(stderr, "restore blocked: %s needs the dependencies above\n", id);
+        return 22;
+    }
+    if (strcmp(was, RESTORING) && (write_file(forf, RESTORING, 0644) != 0 || fsync_path(forf) != 0)) {
+        fprintf(stderr, "restore failed: %s: cannot write %s\n", id, forf);
+        return 1;
+    }
+    stop_pkg_services(id);
+    svc_remove_prefix(id);
+    lp_discard(id);
+    rm_rf(root);
+    r = reinstall_kept(kept, id, rec.locked);
+    if (installed_meta(id, &m) != 0) { /* still kept, for another try */
+        lp_discard(id);
+        rm_rf(root);
+        log_msg("restore %s failed rc=%d", id, r);
+        fprintf(stderr, "restore failed: %s could not be installed again\n", rec.name);
+        return r ? r : 1;
+    }
+    if (r != 0) { /* in, as after any install whose postinstall fails; a retry does it over */
+        write_file(forf, RESTORED, 0644);
+        log_msg("restored %s %s, postinstall rc=%d", id, m.pkg_ver, r);
+        fprintf(stderr, "%s %s is back, but its postinstall exited %d\n", rec.name, m.pkg_ver, r);
+        return r;
+    }
+    kept_drop(kept);
+    log_msg("restored %s %s", id, m.pkg_ver);
+    printf("ok restored %s\n", id);
+    return 0;
 }
 
 int cmd_uninstall(int argc, char **argv) {
@@ -1333,18 +1418,21 @@ static void favicon_file(const pkg_meta *m, const char *zip, char *out, size_t c
 /* pkg-info <zip|installed-id>: descriptor fields, one key=value per line. */
 int cmd_pkg_info(const char *arg) {
     ini_file ini;
-    pkg_meta m;
+    pkg_meta m, kept;
     pkg_rec rec;
     char reasons[1024], have[32];
-    int inst, c;
+    int inst, bad, c;
     if (!arg) return 1;
     if (is_file(arg)) {
         if (load_zip_meta(arg, &ini, &m) != 0) return 1;
         ini_free(&ini);
-    } else if (pkg_find(arg, NULL) == 0) {
+    } else if (pkg_find(arg, &rec) == 0) {
         if (shown_meta(arg, &m) != 0) {
-            fprintf(stderr, "invalid installed metadata: %s\n", arg);
-            return 1;
+            /* Damaged, with no kept folder to show either: its record is all there is to say. */
+            memset(&m, 0, sizeof(m));
+            snprintf(m.id, sizeof(m.id), "%s", rec.id);
+            snprintf(m.name, sizeof(m.name), "%s", rec.name);
+            snprintf(m.types, sizeof(m.types), "%s", rec.types);
         }
     } else {
         fprintf(stderr, "missing zip or package: %s\n", arg);
@@ -1360,9 +1448,13 @@ int cmd_pkg_info(const char *arg) {
     if (is_file(arg)) printf("syswrite=%d\n", zip_syswrite(arg, m.meta_ver));
     have[0] = 0;
     if (inst) installed_version(m.id, have, sizeof(have));
-    printf("installed=%d\ninstalled-version=%s\nlocked=%d\n", inst, have, inst ? rec.locked : 0);
-    c = pkg_compat(&m, reasons, sizeof(reasons));
-    printf("compat=%s\n%s", compat_name(c), reasons);
+    bad = inst && damaged(m.id);
+    printf("installed=%d\ninstalled-version=%s\nlocked=%d\ndamaged=%d\n", inst, have, inst ? rec.locked : 0, bad);
+    if (bad && kept_meta(m.id, &kept) == 0) printf("kept=1\nkept-version=%s\n", kept.pkg_ver); /* for restore */
+    if (m.meta_ver[0]) { /* empty: no descriptor to judge */
+        c = pkg_compat(&m, reasons, sizeof(reasons));
+        printf("compat=%s\n%s", compat_name(c), reasons);
+    }
     fflush(stdout);
     /* For a zip: what else would stop installing it right now. */
     if (is_file(arg)) {
@@ -1490,7 +1582,7 @@ int cmd_compat(const char *arg) {
 }
 
 /*
- * id|name|locked|types|package-version|short-desc|favicon. The first four fields
+ * id|name|locked|types|package-version|short-desc|favicon|damaged. The first four fields
  * are what 1.15 Managers read; name and short-desc are percent-encoded (% | CR LF).
  */
 int cmd_pkg_list(void) {
@@ -1507,8 +1599,8 @@ int cmd_pkg_list(void) {
         meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));
         meta_escape_field(m.short_desc, esc, sizeof(esc));
         favicon_file(&m, NULL, fav, sizeof(fav));
-        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, name, list[i].locked, list[i].types,
-               m.pkg_ver, esc, fav);
+        printf("%s|%s|%d|%s|%s|%s|%s|%d\n", list[i].id, name, list[i].locked, list[i].types,
+               m.pkg_ver, esc, fav, damaged(list[i].id));
     }
     free(list);
     fflush(stdout);
