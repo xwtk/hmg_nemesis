@@ -746,14 +746,16 @@ static void args_sig(const lp_step *s, sha1_ctx *c) {
 }
 
 /* Each file an exec tool names in input= (a switch its package keeps elsewhere), with its md5, "-" when it is not
- * there: each state gets its own key. One that cannot be read gets a key no other run matches. */
+ * there: each state gets its own key. One that cannot be read or is no plain file (opening a FIFO would wait for its
+ * writer) gets a key no other run matches. */
 static void input_sig(const lp_step *s, sha1_ctx *c) {
     static char bad[80];
     char a[sizeof(s->input)], *p, *sv, m[80];
+    struct stat st;
     snprintf(a, sizeof(a), "%s", s->input);
     for (p = strtok_r(a, ", \t", &sv); p; p = strtok_r(NULL, ", \t", &sv)) {
-        if (!path_exists(p)) snprintf(m, sizeof(m), "-");
-        else if (md5_file_hex(p, m), !m[0]) {
+        if (stat(p, &st) != 0) snprintf(m, sizeof(m), "-");
+        else if (!S_ISREG(st.st_mode) || (md5_file_hex(p, m), !m[0])) {
             if (!bad[0]) {
                 char tok[40] = "";
                 boot_token(tok, sizeof(tok));
@@ -767,23 +769,24 @@ static void input_sig(const lp_step *s, sha1_ctx *c) {
     }
 }
 
-/* The package in dir names an input on one of its exec steps: it keeps no other state in its tools, so its repair
- * can go by the keys. */
+/* 1 when every exec step of the package in dir has input= (empty: its tool reads nothing else), so its repair can go
+ * by the keys. -1 when only some have it: a tool without may read a setting its key does not see. 0: none. */
 static int names_inputs(const char *dir) {
     ini_file ini;
     char e[MAX_PATH], sec[24];
-    int k, r = 0;
+    int k, with = 0, without = 0;
     snprintf(e, sizeof(e), "%s/entries", dir);
     if (ini_load(&ini, e) != 0) return 0;
-    for (k = 1; k < 100 && !r; k++) {
-        const char *v, *eng;
+    for (k = 1; k < 100; k++) {
+        const char *eng;
         snprintf(sec, sizeof(sec), "patch.%d", k);
-        v = ini_get(&ini, sec, "input");
         eng = ini_get(&ini, sec, "engine");
-        r = v && *v && eng && !strcmp(eng, "exec");
+        if (!eng || strcmp(eng, "exec")) continue;
+        if (ini_get(&ini, sec, "input")) with = 1;
+        else without = 1;
     }
     ini_free(&ini);
-    return r;
+    return with ? (without ? -1 : 1) : 0;
 }
 
 /* Every exec step of the chain is from a package that names its inputs. Another package's tool on the same file may
@@ -791,7 +794,7 @@ static int names_inputs(const char *dir) {
 static int chain_named(const lp_step *ch, int n) {
     int k;
     for (k = 0; k < n; k++)
-        if (ch[k].kind == 1 && !names_inputs(ch[k].dir)) return 0;
+        if (ch[k].kind == 1 && names_inputs(ch[k].dir) != 1) return 0;
     return 1;
 }
 
@@ -3115,7 +3118,8 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf,
     *fin += w->size;
     if (ok && inputs_moved(w, l->nkey)) { /* neither kept nor cached under a key it may not match */
         wk_end(w, logf, NULL, 0);
-        fprintf(stderr, "%s: a file in input= changed while it was built; run it again\n", l->target);
+        fprintf(stderr, "%s: a file in input= changed while it was built; run it again "
+                "(if this comes back every time, its tool may write to its own input=)\n", l->target);
         snprintf(l->state, sizeof(l->state), "failed");
         plan_save(id);
         return -1;
@@ -3284,7 +3288,9 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     lp_step tmp;
     nsigs = 0; /* packages may have changed since the last job */
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
-    keep = mode == MODE_REPAIR && !all && names_inputs(oldp);
+    k = mode == MODE_REPAIR && !all ? names_inputs(oldp) : 0;
+    keep = k == 1;
+    if (k < 0) log_msg("livepatch: %s has exec steps without input=, full repair", id);
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
     if (!has_new && !is_dir(oldp)) {
