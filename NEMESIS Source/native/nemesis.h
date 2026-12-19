@@ -31,8 +31,6 @@
 #define UI_STATUS SESSION_DIR "/ui.status"
 #define UI_PROGRESS SESSION_DIR "/ui.progress"
 #define UI_ERROR SESSION_DIR "/ui.error"
-/* When LivePatch porting should end, epoch seconds (livepatch.c eta_write, or a hook: nemesis ui eta). */
-#define UI_ETA SESSION_DIR "/ui.eta"
 #define USB0 "/storage/usb0"
 #define USB0_MNT "/mnt/media_rw/usb0"
 #define LOCKED_ID "usb-handler"
@@ -254,6 +252,9 @@ int cmd_uninstall(int argc, char **argv);
 int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
+int ui_put(const char *path, const char *line);
+void ui_say(const char *line);
+void ui_fix(const char *line);
 int cmd_wipe(int argc, char **argv);
 int cmd_pkg_info(const char *arg);
 int cmd_compat(const char *arg);
