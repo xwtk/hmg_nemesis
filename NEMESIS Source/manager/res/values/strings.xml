@@ -183,13 +183,6 @@
     <string name="waiting_download">Waiting to download</string>
     <string name="download_interrupted">Download interrupted</string>
     <string name="queued">Queued</string>
-    <string name="eta_almost">Almost done</string>
-    <string name="eta_under_min">Under a minute left</string>
-    <string name="eta_approx">About %s left</string>
-    <string name="eta_min_one">1 min</string>
-    <string name="eta_min">%d min</string>
-    <string name="eta_hour_one">1 hr</string>
-    <string name="eta_hour">%d hr</string>
     <string name="queued_uninstall">Waiting to uninstall</string>
     <string name="interrupted">Install interrupted</string>
     <string name="interrupted_unclean">Interrupted while its script ran. Check the head unit before continuing.</string>

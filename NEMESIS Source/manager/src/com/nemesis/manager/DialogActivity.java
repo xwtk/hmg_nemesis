@@ -1121,7 +1121,7 @@ public class DialogActivity extends Activity {
         TextView count = (TextView) findViewById(R.id.progress_count);
         if (count == null || cur == 0) return;
         ((SweepBar) findViewById(R.id.progress_bar)).setPct(max > 0 ? (int) Math.min(100, cur * 100 / max) : -1);
-        count.setText(max > 0 ? Eta.join(Jobs.mb(cur) + " of " + Jobs.mb(max), Eta.download(this, fetch)) : Jobs.mb(cur));
+        count.setText(max > 0 ? Jobs.mb(cur) + " of " + Jobs.mb(max) : Jobs.mb(cur));
         count.setVisibility(View.VISIBLE);
     }
 
@@ -1149,7 +1149,6 @@ public class DialogActivity extends Activity {
         if (Queue.busy()) return;
         new File(sessionDir, "ui.status").delete();
         new File(sessionDir, "ui.progress").delete();
-        new File(sessionDir, "ui.eta").delete();
         new File(sessionDir, "ui.error").delete();
     }
 
@@ -1177,8 +1176,7 @@ public class DialogActivity extends Activity {
         if (count == null || bar == null) return;
         int[] at = Jobs.progress(line);
         bar.setPct(at == null ? -1 : at[0]);
-        count.setText(at == null ? "" : Eta.join(at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2],
-                Eta.job(this, new File(sessionDir), "dialog:" + progressBase)));
+        count.setText(at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2]);
         count.setVisibility(at == null ? View.GONE : View.VISIBLE);
     }
 
