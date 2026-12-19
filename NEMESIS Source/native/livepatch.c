@@ -2319,6 +2319,11 @@ static int build_target(const char *id, const char *target, const char *stockp, 
     }
     chown(out, 0, 0);
     chmod(out, mode);
+    /* on storage before the plan says done: a job resumed after a power cut takes the file as it finds it */
+    if (fsync_path(out) != 0) {
+        fprintf(stderr, "%s: cannot write the output (disk full?)\n", name);
+        return -1;
+    }
     ui_bar(base + span);
     return 0;
 }
@@ -3182,7 +3187,8 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 parent_of(wo, dir, sizeof(dir));
                 mkdir_p(dir, 0700);
                 unlink(wo);
-                if (link(hit, wo) == 0 || copy_file(hit, wo, 0) == 0) {
+                /* a copy reaches storage before the plan says done, like a port */
+                if (link(hit, wo) == 0 || (copy_file(hit, wo, 0) == 0 && fsync_path(wo) == 0)) {
                     ui_app(app, "from cache");
                     wk_restat();
                     log_msg("livepatch: %s from cache", t);
