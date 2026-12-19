@@ -2648,7 +2648,7 @@ typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
     int pi, n;
     lp_tgt *g;
-    int seen; /* lines of its parts file taken */
+    off_t seen; /* how far its parts file is taken */
     long long size;
     char dir[MAX_PATH], log[MAX_PATH];
     lp_step ch[CHAIN_MAX];
@@ -2731,16 +2731,19 @@ static void wk_show(int mode) {
 
 /* Takes what the workers said since the last look: each part ends the one before it. */
 static void wk_parts(void) {
-    char p[MAX_PATH], buf[2048], *s, *e;
+    char p[MAX_PATH], line[64];
     double t;
-    int i, n, step, say;
+    int i, step, say;
     for (i = 0; i < LP_WORKERS; i++) {
         lp_worker *w = &wk[i];
+        FILE *f;
         if (w->pid <= 0) continue;
         snprintf(p, sizeof(p), "%s/parts", w->dir);
-        if (read_file(p, buf, sizeof(buf)) <= 0) continue;
-        for (s = buf, n = 0; (e = strchr(s, '\n')); s = e + 1) {
-            if (n++ < w->seen || sscanf(s, "%d %d %lf", &step, &say, &t) != 3) continue;
+        if (!(f = fopen(p, "r"))) continue;
+        fseek(f, w->seen, SEEK_SET);
+        while (fgets(line, sizeof(line), f) && strchr(line, '\n')) {
+            w->seen += strlen(line);
+            if (sscanf(line, "%d %d %lf", &step, &say, &t) != 3) continue;
             if (step < 0 || step >= CHAIN_MAX || say < 0 || say >= SAYS) continue;
             w->g->say = say;
             if (says[say].part < 0) continue;
@@ -2749,7 +2752,7 @@ static void wk_parts(void) {
             w->g->part = says[say].part;
             w->g->t0 = t;
         }
-        w->seen = n;
+        fclose(f);
     }
 }
 
