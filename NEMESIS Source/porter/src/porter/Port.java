@@ -99,9 +99,7 @@ final class Port {
         for (String cname : P.keySet())
             if (!A.containsKey(cname) && T.containsKey(Names.get(names.cls, cname)))
                 r.bad("newcls", cname, "", Names.get(names.cls, cname), "", cname + ": new class name already taken in target");
-        int done = 0;
         for (Map.Entry<String, Smali.Cls> pe : P.entrySet()) {
-            Main.tick((double) done++ / P.size());
             String cname = pe.getKey();
             Smali.Cls pc = pe.getValue();
             String tname = Names.get(names.cls, cname);
