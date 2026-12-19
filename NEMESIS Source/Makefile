@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 clean
 
 all: native porter manager packages examples
 
@@ -35,8 +35,13 @@ test-verify:
 
 test-update:
 	mkdir -p out
-	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/update_host_test tests/update_host_test.c native/util.c native/db.c native/ini.c native/meta.c
+	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/update_host_test tests/update_host_test.c native/md5.c native/util.c native/db.c native/ini.c native/meta.c
 	./out/update_host_test
+
+test-md5:
+	mkdir -p out
+	cc -Wall -Wextra -o out/md5_host_test tests/md5_host_test.c native/md5.c
+	./out/md5_host_test
 
 # native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
 test-modem:
