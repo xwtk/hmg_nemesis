@@ -51,7 +51,7 @@ Join the community on Discord; the link is on the [NEMESIS website](https://xwtk
 
 ## Getting started
 
-1. **Check compatibility.** You need an Android-based Gen5W head unit whose version contains **S5W_M** (General Settings › SW Info), on firmware **250818 or later**. **S5W_L** is not supported.
+1. **Check compatibility.** You need an Android-based Gen5W head unit whose version contains **S5W_M** (General Settings › SW Info), on Software Version **250818 or later**. **S5W_L** is not supported.
 2. **Install.** Download the [latest release](https://github.com/xwtk/hmg_nemesis/releases/latest) and follow the [Installation guide](https://github.com/xwtk/hmg_nemesis/wiki/NEMESIS-Documentation#installation) on the wiki.
 3. **Add packages.** Browse the [NEMESIS Package Store](https://xwtk.cloud/services/nemesis#package-store), or [submit your own](https://github.com/xwtk/hmg_nemesis/wiki/Submit-a-Package).
 
