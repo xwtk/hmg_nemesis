@@ -133,8 +133,6 @@ public class MainActivity extends Page {
                         if (failed) handler.postDelayed(again, AGAIN_MS);
                     }
                 });
-                // After the list shows: launcher stubs from a 1.17.3 test build go.
-                Stubs.removeAll(getApplicationContext());
             }
         });
     }

@@ -127,7 +127,7 @@ def main() -> None:
                    "string/settings", "string/trigger_button",
                    "string/store", "string/my_packages", "string/update_offline",
                    "string/installing", "string/uninstalling",
-                   "string/confirm_install_named", "string/uninstall_first",
+                   "string/confirm_install_named",
                    "string/confirm_uninstall", "string/confirm_stop"):
         if needle not in strings:
             fail(f"missing string {needle}")

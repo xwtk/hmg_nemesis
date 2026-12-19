@@ -199,6 +199,8 @@ const char *meta_conflict_spec(const char *deps, const char *id, char *spec, siz
 int meta_deps_unmet(const pkg_meta *m, meta_lookup_fn lookup, char *reasons, size_t cap);
 int meta_too_new(const pkg_meta *m);
 int meta_blacklisted(const char *id, const char *ver);
+int meta_sys_remount(const char *cmd, int *rw);
+void meta_own_mount(char *cmd);
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
@@ -245,6 +247,7 @@ int db_lock(const char *lock_path);
 void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
+int set_mode(const char *path, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
@@ -299,6 +302,7 @@ void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
 int lp_aside_active(void);
+void lp_restart_list(const char *svcs);
 int lp_props_check(const ini_file *ini, const char *id);
 int cmd_prop(int argc, char **argv);
 void lp_props_remove(const char *id);

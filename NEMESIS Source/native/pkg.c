@@ -282,12 +282,12 @@ int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
     return 0;
 }
 
-/* Metadata of an installed package, from apps/<id>/NEMESIS.data. */
-static int installed_meta(const char *id, pkg_meta *m) {
+/* Metadata from dir/NEMESIS.data. */
+static int meta_in(const char *dir, pkg_meta *m) {
     char path[MAX_PATH], err[128];
     ini_file ini;
     int rc;
-    snprintf(path, sizeof(path), "%s/%s/NEMESIS.data", NEMESIS_APPS, id);
+    snprintf(path, sizeof(path), "%s/NEMESIS.data", dir);
     if (ini_load(&ini, path) != 0) {
         memset(m, 0, sizeof(*m));
         return -1;
@@ -295,6 +295,13 @@ static int installed_meta(const char *id, pkg_meta *m) {
     rc = meta_parse(&ini, m, err, sizeof(err));
     ini_free(&ini);
     return rc;
+}
+
+/* Metadata of an installed package, from apps/<id>/NEMESIS.data. */
+static int installed_meta(const char *id, pkg_meta *m) {
+    char dir[MAX_PATH];
+    snprintf(dir, sizeof(dir), "%s/%s", NEMESIS_APPS, id);
+    return meta_in(dir, m);
 }
 
 static int installed_version(const char *id, char *ver, size_t cap) {
@@ -1341,12 +1348,26 @@ static void print_meta(const pkg_meta *m) {
     printf("depends=%s\nos=%s\nmodels=%s\n", m->depends, m->os, m->models);
 }
 
-/* A file the Manager can open: the installed copy, or one read out of the zip. */
+/* What pkg-list and pkg-info show of an installed package. An update moves its folder aside before the new
+ * version goes in: until that is in, the unit has the version kept from before it. */
+static int shown_meta(const char *id, pkg_meta *m) {
+    char kept[MAX_PATH];
+    if (installed_meta(id, m) == 0) return 0;
+    kept_dir(id, kept, sizeof(kept));
+    return meta_in(kept, m);
+}
+
+/* A file the Manager can open: the installed copy, the one an update kept until the new version is in, or one
+ * read out of the zip. */
 static void favicon_file(const pkg_meta *m, const char *zip, char *out, size_t cap) {
     out[0] = 0;
     if (!m->favicon[0]) return;
     if (!zip) {
+        char kept[MAX_PATH];
         snprintf(out, cap, "%s/%s/%s", NEMESIS_APPS, m->id, m->favicon);
+        if (is_file(out)) return;
+        kept_dir(m->id, kept, sizeof(kept));
+        snprintf(out, cap, "%s/%s", kept, m->favicon);
         if (!is_file(out)) out[0] = 0;
         return;
     }
@@ -1380,8 +1401,8 @@ int cmd_pkg_info(const char *arg) {
         if (load_zip_meta(arg, &ini, &m) != 0) return 1;
         ini_free(&ini);
     } else if (pkg_find(arg, &rec) == 0) {
-        if (installed_meta(arg, &m) != 0) {
-            /* Damaged, or a job has its folder moved aside: its record is all there is to say. */
+        if (shown_meta(arg, &m) != 0) {
+            /* Damaged, with no kept folder to show either: its record is all there is to say. */
             memset(&m, 0, sizeof(m));
             snprintf(m.id, sizeof(m.id), "%s", rec.id);
             snprintf(m.name, sizeof(m.name), "%s", rec.name);
@@ -1546,7 +1567,7 @@ int cmd_pkg_list(void) {
     for (i = 0; i < n; i++) {
         pkg_meta m;
         char esc[META_SHORT_MAX * 12 + 1], name[MAX_NAME * 3];
-        if (installed_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
+        if (shown_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
         char fav[MAX_PATH];
         /* The descriptor's name first: older versions cut a name at its bar when they rewrote the record. */
         meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));

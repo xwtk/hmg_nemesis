@@ -7,7 +7,7 @@
 #include <stdarg.h>
 
 static char dir[512];
-static int fails;
+static int fails, logs;
 
 int read_file(const char *path, char *buf, size_t cap) {
     FILE *f = fopen(path, "rb");
@@ -27,16 +27,20 @@ int run_cmd(const char *cmd) {
 
 int run_cmd_capture(const char *cmd, char *out, size_t cap) {
     FILE *p = popen(cmd, "r");
+    char rest[4096];
     size_t n = 0;
     out[0] = 0;
     if (!p) return -1;
     n = fread(out, 1, cap - 1, p);
     out[n] = 0;
+    while (fread(rest, 1, sizeof(rest), p) > 0) {
+    }
     return pclose(p);
 }
 
 int log_msg(const char *fmt, ...) {
     va_list ap;
+    logs++;
     va_start(ap, fmt);
     fputs("  log: ", stdout);
     vprintf(fmt, ap);
@@ -102,12 +106,48 @@ int main(void) {
     check(strstr(dump(1, "NEM_MODEM_APPS"), "--uid-owner 10050") != NULL, "the same for IPv6");
 
     {
+        int before = logs;
+        modem_tick();
+        check(logs == before, "rules in place: a tick reads the table and changes nothing");
+    }
+
+    {
         char cmd[700];
         snprintf(cmd, sizeof(cmd), "%s -D OUTPUT -j NEM_MODEM", ipt_bin[0]);
         run_cmd(cmd);
     }
     modem_tick();
     check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL, "a jump the stock firewall took out comes back");
+
+    {
+        /* netd's and other packages' chains share the table: they must not change the count, and a table
+         * bigger than the buffer is still checked (chain by chain). iptables lists user chains by name, so
+         * A_FILL comes before NEM_MODEM: a cut listing would miss the rules. */
+        FILE *f;
+        char p[600], cmd[700];
+        int i, before;
+        snprintf(p, sizeof(p), "%s/4.json", dir);
+        f = fopen(p, "r");
+        if (f) {
+            static char t[1 << 20];
+            size_t n = fread(t, 1, sizeof(t) - 1, f);
+            fclose(f);
+            t[n] = 0;
+            f = fopen(p, "w");
+            fprintf(f, "{\"oem_out\": [\"-o rmnet+ -j ACCEPT\"], \"A_FILL\": [");
+            for (i = 0; i < 1500; i++) fprintf(f, "%s\"-m owner --uid-owner %d -j RETURN\"", i ? ", " : "", 20000 + i);
+            fprintf(f, "], %s", t + 1);
+            fclose(f);
+        }
+        before = logs;
+        modem_tick();
+        check(logs == before, "a table bigger than the buffer, rules in place: nothing rewritten");
+        snprintf(cmd, sizeof(cmd), "%s -D OUTPUT -j NEM_MODEM", ipt_bin[0]);
+        run_cmd(cmd);
+        modem_tick();
+        check(strstr(dump(0, "OUTPUT"), "-A OUTPUT -j NEM_MODEM\n") != NULL,
+              "a table bigger than the buffer: a jump taken out still comes back");
+    }
 
     put("apps", "");
     modem_tick();

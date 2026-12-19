@@ -437,6 +437,7 @@ public class PackageActivity extends Page {
     private Row jobRow(Row job) {
         Row r = Row.tall(getString(job.tall ? R.string.sec_attention : R.string.sec_progress), job.summary);
         r.summaryColor = job.summaryColor;
+        r.dots = job.dots;
         r.pct = job.pct;
         r.value = job.value;
         // Cancel is a button on the left; what a stopped one needs stays in the row.

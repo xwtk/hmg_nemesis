@@ -598,9 +598,9 @@ final class Fp {
                 r.files.put(c.path, c.src);
         names.asup = Port.supers(FA);
         names.tsup = Port.supers(T);
-        for (DCls dc : d.classes) { // a new inner class follows its outer class's target name
+        for (DCls dc : d.classes) { // a new inner class follows its outer class's target name, unless Main renamed it
             String cname = dc.name, outer = cname.split("\\$", -1)[0] + ";";
-            if (dc.text != null && cname.contains("$") && names.cls.containsKey(outer)) {
+            if (dc.text != null && cname.contains("$") && names.cls.containsKey(outer) && !names.cls.containsKey(cname)) {
                 String o = names.cls.get(outer);
                 names.cls.put(cname, o.substring(0, o.length() - 1) + cname.substring(outer.length() - 1));
                 names.rcls.put(names.cls.get(cname), cname);
@@ -631,16 +631,7 @@ final class Fp {
                 r.bad("other", cname, "", tname, "", cname + ": no target class " + tname);
                 continue;
             }
-            Map<String, Integer> tidx = new HashMap<String, Integer>();
-            for (int i = 0; i < tc.segs.size(); i++) {
-                Smali.Seg s = tc.segs.get(i);
-                if (s.kind.equals("raw"))
-                    continue;
-                String dl = names.defToRef(tname, s.lines.get(0));
-                String tk = s.kind + " " + (s.kind.equals("method") ? Smali.msig(dl) : Smali.fsig(dl));
-                if (!tidx.containsKey(tk) || names.paired(tname, s.lines.get(0))) // a paired member before one that kept its own name
-                    tidx.put(tk, i);
-            }
+            Map<String, Integer> tidx = names.members(tc, tname);
             Set<String> ttaken = new HashSet<String>();
             for (Smali.Seg s : tc.segs)
                 if (!s.kind.equals("raw"))
