@@ -1073,10 +1073,11 @@ static void pace_save(void) {
 }
 
 /* The running part of g ended at t. One far from what was expected is not counted: the cache had it, or it had to be
- * done again, which says nothing about the unit's speed. */
+ * done again, which says nothing about the unit's speed. Expected at the pace learned so far, so a unit far from the
+ * costs' speed still learns. */
 static void part_end(lp_tgt *g, double t) {
-    double need = g->need[g->step][g->part], took = t - g->t0;
-    if (g->t0 <= 0 || took < need / 4 || took > need * 4) return;
+    double need = g->need[g->step][g->part], took = t - g->t0, q = need * pace();
+    if (g->t0 <= 0 || took < q / 4 || took > q * 4) return;
     pace_need += need;
     pace_took += took;
 }
