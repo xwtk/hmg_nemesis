@@ -1015,17 +1015,26 @@ static void cache_drop_file(const char *path) {
 /* The parts of a port that take time, in the order a step goes through them: an exec tool; for a dex reading the app,
  * finding the names its patch uses, porting and building, then dexopt. */
 enum { T_TOOL, T_READ, T_NAMES, T_BUILD, T_OPT, T_KINDS };
-static const char *const part_name[T_KINDS] = {"tool", "read", "names", "build", "opt"};
+
+/* What a worker says it is doing (the porter's phase()), for the job's line, and its part; -1: the part before goes on. */
+static const struct {
+    const char *step;
+    int part;
+} says[] = {{"patching", T_TOOL},     {"reading stock", T_READ}, {"stock cached", -1}, {"matching names", T_NAMES},
+            {"names cached", T_NAMES}, {"same build", T_NAMES},   {"porting", T_BUILD}, {"checking", -1},
+            {"building", -1},          {"optimizing", T_OPT}};
+#define SAYS ((int)(sizeof(says) / sizeof(says[0])))
 
 /* md5: the stock file's, read once ("-" for a new file). For the time estimate: need, the seconds each part of each step
- * usually takes (0: not run), and work, their sum; step and part, the one that runs, and t0, when it began (0: no worker
- * has the target). */
+ * usually takes (0: not run), and work, their sum; step and part, the one that runs, say, what its worker said last, and
+ * t0, when it began (0: no worker has the target). ports: how many times its app is built, once for each package that
+ * changes it. */
 typedef struct {
     char t[MAX_PATH];
     long long size;
     char md5[33];
     double need[CHAIN_MAX][T_KINDS], work, t0;
-    int step, part;
+    int step, part, say, ports;
 } lp_tgt;
 
 /* ---- time remaining ----
@@ -1112,16 +1121,6 @@ static double job_left(double now) {
 /* ---- progress + status line ---- */
 
 static int ui_pct = -1;
-/* a port worker writes its status into its own dir, the job shows it (wk_show) */
-static char ui_dir[MAX_PATH] = SESSION_DIR;
-
-/* By rename: the Manager polls these, and a half-written file reads as none. */
-static void ui_put(const char *name, const char *line) {
-    char path[MAX_PATH], tmp[MAX_PATH + 8];
-    snprintf(path, sizeof(path), "%s/%s", ui_dir, name);
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    if (write_file(tmp, line, 0644) == 0 && rename(tmp, path) != 0) unlink(tmp);
-}
 
 static void ui_bar(double pct) {
     char line[32];
@@ -1130,7 +1129,7 @@ static void ui_bar(double pct) {
     if (p <= ui_pct) return;
     ui_pct = p;
     snprintf(line, sizeof(line), "0 100 %d\n", p);
-    ui_put("ui.progress", line);
+    ui_put(UI_PROGRESS, line);
 }
 
 static void job_show(void) {
@@ -1138,24 +1137,36 @@ static void job_show(void) {
     ui_bar(100 * took / (took + job_left(now) + 1));
 }
 
-/* pre + name + post in at most 40 bytes; the name is cut, not the verb. */
-static void ui_text(const char *pre, const char *name, const char *post) {
-    char line[128], nm[96];
-    int room = 40 - (int)strlen(pre) - (int)strlen(post);
-    if (room < 4) room = 4;
-    if ((int)strlen(name) > room) snprintf(nm, sizeof(nm), "%.*s\xe2\x80\xa6", room - 1, name);
-    else snprintf(nm, sizeof(nm), "%s", name);
-    snprintf(line, sizeof(line), "%s%s%s\n", pre, nm, post);
-    ui_put("ui.status", line);
-}
+/* The factory apps whose file name is not what the owner knows them by. */
+static const char *const app_names[][2] = {
+    {"HKMC_GPM", "Android Auto"},      {"HKMC_DiPO", "CarPlay"},      {"Iap2ServerApp", "iPhone link"},
+    {"HKMC_Navi_ExSL", "Navigation"},  {"Launcher_WP3", "Home screen"}, {"Settings_W", "Settings"},
+};
 
-static int ui_fixed; /* uninstall re-port: the row keeps "Re-porting <app>", the steps only move the bar */
-
-static void ui_app(const char *app, const char *verb) {
-    char post[48];
-    if (ui_fixed) return;
-    snprintf(post, sizeof(post), ": %s", verb);
-    ui_text("", app, post);
+/* What the job's line calls a target: an app by its name ("HKMC_VoiceMemo.odex" is "Voice Memo"), another file by its own. */
+static void app_label(const char *target, char *out, size_t cap) {
+    char name[MAX_NAME];
+    const char *p = name;
+    size_t l = strlen(base_of(target)), n = 0, i;
+    if (l < 6 || strcmp(base_of(target) + l - 5, ".odex") || !strncmp(target, "/system/framework/", 18)) {
+        snprintf(out, cap, "%s", base_of(target));
+        return;
+    }
+    snprintf(name, sizeof(name), "%.*s", (int)(l - 5), base_of(target));
+    for (i = 0; i < sizeof(app_names) / sizeof(app_names[0]); i++)
+        if (!strcmp(name, app_names[i][0])) {
+            snprintf(out, cap, "%s", app_names[i][1]);
+            return;
+        }
+    if (!strncmp(p, "HKMC_", 5)) p += 5;
+    for (i = 0; p[i] && n + 2 < cap; i++) {
+        /* a new word: a capital after a small letter, or the last of several before one */
+        if (i && isupper((unsigned char)p[i]) && p[i - 1] != '_' &&
+            (!isupper((unsigned char)p[i - 1]) || islower((unsigned char)p[i + 1])))
+            out[n++] = ' ';
+        out[n++] = p[i] == '_' ? ' ' : p[i];
+    }
+    out[n] = 0;
 }
 
 /* ---- swap: binding a new output over a live target ---- */
@@ -1297,6 +1308,7 @@ void lp_swap_flush(void) {
     static char buf[LP_MAX * 900];
     char *p, *nl;
     if (read_file(LP_SWAPJOB, buf, sizeof(buf)) <= 0) return;
+    ui_say("Putting the changes in place");
     for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
         char *a, *b;
         nl = strchr(p, '\n');
@@ -1824,12 +1836,15 @@ static char wtmp[MAX_PATH] = LP_TMP; /* the worker's own temp dir: step files, t
 enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 static int wk_mode; /* the worker's job */
 
-/* The part this worker begins, for the job's time estimate (wk_parts). */
+/* What this worker begins to do, one of says: for the job's line and time estimate (wk_parts). */
 static int wk_step;
-static void part_begin(int part) {
+static void part_begin(const char *what) {
     char p[MAX_PATH], line[48];
+    int i;
+    for (i = 0; i < SAYS && strcmp(says[i].step, what); i++) {}
+    if (i == SAYS) return;
     snprintf(p, sizeof(p), "%s/parts", wtmp);
-    snprintf(line, sizeof(line), "%d %d %.2f\n", wk_step, part, mono_sec());
+    snprintf(line, sizeof(line), "%d %d %.2f\n", wk_step, i, mono_sec());
     append_file(p, line);
 }
 
@@ -1867,8 +1882,6 @@ static int porter_start(const char *logf) {
         setenv("PORTER_CACHE", LP_CACHE "/names", 1);
         setenv("PORTER_DEODEX", LP_CACHE "/deodex", 1);
         setenv("PORTER_NEW", LP_NEW, 1);
-        setenv("PORTER_UI", ui_dir, 1);
-        setenv("PORTER_UI_STATUS", ui_fixed ? "0" : "1", 1);
         /* a small start: the heap grows to what the port keeps (under 100 MB), not to 512 MB of garbage before
          * its first collection */
         execl("/system/bin/dalvikvm", "dalvikvm", "-Xms64m", "-Xmx512m", "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=128m",
@@ -1911,11 +1924,8 @@ static int porter_port(const char *req, char *res, size_t rcap, char *detail, si
         a = strchr(line, ' ');
         if (!a) continue;
         *a++ = 0;
-        if (!strcmp(line, "P")) {
-            int i;
-            for (i = 0; i < T_KINDS; i++)
-                if (!strcmp(a, part_name[i])) part_begin(i);
-        } else if (!strcmp(line, "H") || !strcmp(line, "C")) {
+        if (!strcmp(line, "P")) part_begin(a);
+        else if (!strcmp(line, "H") || !strcmp(line, "C")) {
             char *f = strchr(a, ' ');
             if (!f) continue;
             *f++ = 0;
@@ -2082,8 +2092,7 @@ static int dex_opt(const char *id, const char *app, const char *target, const ch
                    const char *odex, const char *logf) {
     char sig[41], zip[MAX_PATH], cmd[4 * MAX_PATH + 600];
     int rc;
-    ui_app(app, "optimizing");
-    part_begin(T_OPT);
+    part_begin("optimizing");
     snprintf(zip, sizeof(zip), "%s/%s.zip", wtmp, app);
     if (dex_to_zip(dexp, zip) != 0) {
         fprintf(stderr, "%s: bad dex payload, see livepatch-%s.log\n", app, id);
@@ -2136,7 +2145,6 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         snprintf(uov, sizeof(uov), "%s/%s", LP_USER_OV, s->id);
         snprintf(tpl, sizeof(tpl), "%s/overrides/%s/%s", NEMESIS_LOGS, s->id, s->app);
         if (porter_start(logf) != 0) return -1;
-        ui_app(s->app, "reading stock");
         log_msg("livepatch: %s: porting %s (dex %s)", s->app, s->id, sig);
         snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t0\t100\t%s/porter-%s-%s.json\t%s\t%s\t%d\n",
                  s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, NEMESIS_LOGS, s->id, s->app, uov, bpk,
@@ -2247,7 +2255,6 @@ static int build_target(const char *id, const char *target, const char *stockp, 
                 else fprintf(stderr, "%s: a replacement file must come first in the chain (%s changes it)\n", name, ch[0].name);
                 return -1;
             }
-            ui_text("Adding ", name, "");
             snprintf(cur, sizeof(cur), "%s", s->path);
             if (is_new && stat(s->path, &st) == 0) mode = (st.st_mode & 0777) | 0444;
             own = 0;
@@ -2255,13 +2262,12 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             fprintf(stderr, "%s: needs an existing file\n", name);
             return -1;
         } else if (s->kind == 1) {
-            ui_app(name, "patching");
             chmod(s->path, 0755);
             snprintf(cmd, sizeof(cmd), "cd '%s/tools' && export PATH=/data/nemesis/bin:/sbin:/system/sbin:/system/bin:/system/xbin; '%s' %s '%s' '%s' >> '%s' 2>&1",
                      s->dir, s->path, s->args, cur, nxt, logf);
             if (stat(logf, &st) != 0) st.st_size = 0;
             off = (long)st.st_size;
-            part_begin(T_TOOL);
+            part_begin("patching");
             rc = run_cmd(cmd);
             if (rc == 10) continue; /* already patched: pass-through */
             if (rc != 0 || !is_file(nxt)) {
@@ -2644,11 +2650,16 @@ typedef struct {
     lp_tgt *g;
     int seen; /* lines of its parts file taken */
     long long size;
-    char dir[MAX_PATH], log[MAX_PATH], st[128];
+    char dir[MAX_PATH], log[MAX_PATH];
     lp_step ch[CHAIN_MAX];
 } lp_worker;
 
 static lp_worker wk[LP_WORKERS];
+static int wk_on;                   /* the worker the job's line is about, -1: none yet */
+static int ports_all, ports_done;   /* of the job */
+static char line_was[128];          /* the job's line, and since when */
+static double line_t0;
+#define LINE_SEC 1.5                /* it stays this long: one that is true for a moment only is never seen */
 
 static int wk_busy(void) {
     int i, n = 0;
@@ -2688,43 +2699,54 @@ static int wk_room(long long size, int say) {
     return 0;
 }
 
-static void wk_restat(void) { /* each running worker's status line shows again when it is next read */
-    int i;
-    for (i = 0; i < LP_WORKERS; i++) wk[i].st[0] = 0;
+/* The job's line. Several apps are ported at once: it stays with one until that is done, then goes to the one that
+ * takes longest, and counts them all: "Android Auto (2 of 5): matching names". */
+static void wk_say(int mode) {
+    char app[40], count[32] = "", line[128];
+    const lp_tgt *g;
+    int i, k, done = ports_done;
+    if (mono_sec() - line_t0 < LINE_SEC) return;
+    if (wk_on < 0 || wk[wk_on].pid <= 0 || !wk[wk_on].g->ports)
+        for (wk_on = -1, i = 0; i < LP_WORKERS; i++)
+            if (wk[i].pid > 0 && (wk_on < 0 || wk[i].g->work > wk[wk_on].g->work)) wk_on = i;
+    if (wk_on < 0) return;
+    for (i = 0; i < LP_WORKERS; i++)
+        for (k = 0; wk[i].pid > 0 && k < wk[i].g->step; k++) done += wk[i].g->need[k][T_BUILD] > 0;
+    g = wk[wk_on].g;
+    app_label(g->t, app, sizeof(app));
+    if (ports_all > 1 && g->ports) snprintf(count, sizeof(count), " (%d of %d)", done < ports_all ? done + 1 : done, ports_all);
+    snprintf(line, sizeof(line), "%s%s%s: %s", mode == MODE_UNINSTALL ? "Rebuilding " : "", app, count,
+             says[g->say].step);
+    if (!strcmp(line, line_was)) return;
+    snprintf(line_was, sizeof(line_was), "%s", line);
+    line_t0 = mono_sec();
+    ui_say(line);
 }
 
-/* The job's bar and status line, which follows the worker that last changed its own. */
-static void wk_show(void) {
-    char path[MAX_PATH], line[128];
-    int i;
-    for (i = 0; i < LP_WORKERS; i++) {
-        lp_worker *w = &wk[i];
-        if (w->pid <= 0) continue;
-        snprintf(path, sizeof(path), "%s/ui.status", w->dir);
-        if (read_file(path, line, sizeof(line)) > 0 && strcmp(line, w->st)) {
-            snprintf(w->st, sizeof(w->st), "%s", line);
-            ui_put("ui.status", line);
-        }
-    }
+/* The job's line and bar. */
+static void wk_show(int mode) {
+    wk_say(mode);
     job_show();
 }
 
-/* Takes the parts the workers began since the last look: each ends the one before it. */
+/* Takes what the workers said since the last look: each part ends the one before it. */
 static void wk_parts(void) {
     char p[MAX_PATH], buf[2048], *s, *e;
     double t;
-    int i, n, step, part;
+    int i, n, step, say;
     for (i = 0; i < LP_WORKERS; i++) {
         lp_worker *w = &wk[i];
         if (w->pid <= 0) continue;
         snprintf(p, sizeof(p), "%s/parts", w->dir);
         if (read_file(p, buf, sizeof(buf)) <= 0) continue;
         for (s = buf, n = 0; (e = strchr(s, '\n')); s = e + 1) {
-            if (n++ < w->seen || sscanf(s, "%d %d %lf", &step, &part, &t) != 3) continue;
-            if (step < 0 || step >= CHAIN_MAX || part < 0 || part >= T_KINDS) continue;
+            if (n++ < w->seen || sscanf(s, "%d %d %lf", &step, &say, &t) != 3) continue;
+            if (step < 0 || step >= CHAIN_MAX || say < 0 || say >= SAYS) continue;
+            w->g->say = say;
+            if (says[say].part < 0) continue;
             part_end(w->g, t);
             w->g->step = step;
-            w->g->part = part;
+            w->g->part = says[say].part;
             w->g->t0 = t;
         }
         w->seen = n;
@@ -2749,7 +2771,6 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
     rm_rf(w->dir);
     unlink(w->log);
     if (mkdir_p(w->dir, 0700) != 0) return -1;
-    w->st[0] = 0;
     w->pi = pi;
     w->n = n;
     w->size = size;
@@ -2769,11 +2790,8 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
             dup2(fd, 2);
             close(fd);
         }
-        snprintf(ui_dir, sizeof(ui_dir), "%s", w->dir);
         snprintf(wtmp, sizeof(wtmp), "%s", w->dir);
         wk_mode = mode;
-        ui_fixed = mode == MODE_UNINSTALL;
-        if (ui_fixed) ui_text("Re-porting ", ch[n - 1].kind == 2 ? ch[n - 1].app : base_of(t), "");
         rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, w->log, detail, sizeof(detail));
         porter_stop(NULL);
         snprintf(path, sizeof(path), "%s/detail", w->dir);
@@ -2787,7 +2805,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
 
 /* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported. room >= 0: -1 once a
  * target of that size has room beside the running ones. */
-static int wk_wait(int *ok, long long room) {
+static int wk_wait(int mode, int *ok, long long room) {
     for (;;) {
         int i, st;
         for (i = 0; i < LP_WORKERS; i++) {
@@ -2807,7 +2825,7 @@ static int wk_wait(int *ok, long long room) {
         }
         if (room >= 0 && wk_room(room, 0)) return -1;
         wk_parts();
-        wk_show();
+        wk_show(mode);
         usleep(200000);
     }
 }
@@ -2856,7 +2874,6 @@ static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
     if (detail && read_file(path, detail, dcap) < 0) detail[0] = 0;
     rm_rf(w->dir);
     w->pid = 0;
-    wk_restat();
 }
 
 /* A worker ended: the plan says how its target went. -1 stops the job. */
@@ -2868,6 +2885,8 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
     wk_parts(); /* its last ones */
     if (ok) part_end(w->g, mono_sec());
     memset(w->g->need, 0, sizeof(w->g->need));
+    ports_done += w->g->ports;
+    if (slot == wk_on) wk_on = -1;
     if (!ok && mode != MODE_UNINSTALL) {
         snprintf(l->state, sizeof(l->state), "failed");
         plan_save(id);
@@ -2955,10 +2974,14 @@ static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
     int seen, cached, i;
     snprintf(p, sizeof(p), "%s/deodex/%s.dex", LP_CACHE, g->md5);
     seen = cached = is_file(p);
-    if (k == n) g->need[n - 1][T_OPT] = COST_OPT * mb1; /* the whole chain is in the cache */
+    if (k == n) { /* the whole chain is in the cache */
+        g->need[n - 1][T_OPT] = COST_OPT * mb1;
+        g->ports = 1;
+    }
     for (; k < n; k++) {
         if (ch[k].kind == 1) g->need[k][T_TOOL] = COST_TOOL * mb1;
         if (ch[k].kind != 2) continue;
+        g->ports++;
         g->need[k][T_READ] = COST_READ * mb / (cached ? AGAIN_READ : 1);
         cached = 1;
         names = COST_NAME * (step_names(&ch[k]) + NAMES_MB * mb);
@@ -3024,6 +3047,9 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         if (is_dir(wdir)) rm_rf(wdir);
         return 0;
     }
+    ui_say("Preparing the changes");
+    line_was[0] = 0;
+    line_t0 = mono_sec();
     lp_dirs();
     lp_tmp_wipe();
     cache_sweep();
@@ -3097,6 +3123,9 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             ord[j] = ord[j - 1];
             ord[j - 1] = k;
         }
+    wk_on = -1;
+    ports_all = ports_done = 0;
+    for (i = 0; i < nt; i++) ports_all += tg[i].ports;
     pace_load();
     eta_tg = tg;
     eta_ord = ord;
@@ -3154,13 +3183,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 cache_forget("out", nkey);
             }
             if (is_file(hit) && cache_touch("out", nkey)) {
-                const char *app = nch[nn - 1].kind == 2 ? nch[nn - 1].app : base_of(t);
                 parent_of(wo, dir, sizeof(dir));
                 mkdir_p(dir, 0700);
                 unlink(wo);
                 if (link(hit, wo) == 0 || copy_file(hit, wo, 0) == 0) {
-                    ui_app(app, "from cache");
-                    wk_restat();
                     log_msg("livepatch: %s from cache", t);
                     snprintf(l->detail, sizeof(l->detail), "from cache");
                     snprintf(l->state, sizeof(l->state), "done");
@@ -3178,7 +3204,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
         while (wk_busy() >= nw || (wk_busy() && !wk_room(tg[i].size, 1))) {
             if (wk_busy() < nw) eta_lanes = 1; /* no room for another: count on one at a time */
-            if ((s = wk_wait(&ok, wk_busy() < nw ? tg[i].size : -1)) < 0) break; /* room now */
+            if ((s = wk_wait(mode, &ok, wk_busy() < nw ? tg[i].size : -1)) < 0) break; /* room now */
             if (wk_done(s, ok, mode, id, logf) != 0) {
                 rc = 1;
                 goto out;
@@ -3196,14 +3222,16 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         wk[s].g = &tg[i];
         wk[s].seen = 0;
         tg[i].t0 = mono_sec();
+        tg[i].say = tg[i].ports > 0; /* a port begins by reading */
         if (wk_busy() > eta_lanes) eta_lanes = wk_busy();
         continue;
     skip:
         memset(tg[i].need, 0, sizeof(tg[i].need));
-        wk_show();
+        ports_done += tg[i].ports;
+        wk_show(mode);
     }
     while (wk_busy()) {
-        s = wk_wait(&ok, -1);
+        s = wk_wait(mode, &ok, -1);
         if (wk_done(s, ok, mode, id, logf) != 0) {
             rc = 1;
             goto out;
@@ -3236,6 +3264,7 @@ int lp_commit(const char *id) {
     snprintf(pdir, sizeof(pdir), "%s/%s", LP_PKG, id);
     if (!is_dir(wdir)) return 0;
     plan_load(id);
+    ui_say("Putting the changes in place");
     if (is_dir(sdir)) {
         char e[MAX_PATH];
         ini_file ini;
@@ -3439,6 +3468,23 @@ static int selftest(void) {
         if (n != 3) {
             fprintf(stderr, "short names: %d\n", n);
             return 1;
+        }
+    }
+    {
+        static const char *const t[][2] = {{"/system/app/HKMC_GPM.odex", "Android Auto"},
+                                           {"/system/app/HKMC_VoiceMemo.odex", "Voice Memo"},
+                                           {"/system/app/HKMC_DMClient_OTA.odex", "DM Client OTA"},
+                                           {"/system/app/PhoneProjection.odex", "Phone Projection"},
+                                           {"/system/framework/services.odex", "services.odex"},
+                                           {"/system/lib/libCarPlayCore.so", "libCarPlayCore.so"}};
+        char l[40];
+        size_t i;
+        for (i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+            app_label(t[i][0], l, sizeof(l));
+            if (strcmp(l, t[i][1])) {
+                fprintf(stderr, "label %s: %s\n", t[i][0], l);
+                return 1;
+            }
         }
     }
     printf("livepatch selftest ok\n");

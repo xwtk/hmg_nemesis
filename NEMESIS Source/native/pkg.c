@@ -561,6 +561,7 @@ static int install_apks(const ini_file *ini, const char *root) {
         }
         apkid[0] = 0;
         android_pkg_id(ini, sec, apkid, sizeof(apkid));
+        ui_say("Installing the app");
         if (pm_install_apk(apk, apkid[0] ? apkid : NULL) != 0) {
             /* Android is down during recovery installs. A booted unit must not
              * record the package when Package Manager rejected the apk. */
@@ -661,10 +662,13 @@ static int run_hook_script(const ini_file *ini, const char *script, const char *
     return rc;
 }
 
-static int run_named_hook(const ini_file *ini, const char *root, const char *key) {
-    char script[MAX_PATH];
+/* say: 0 leaves the job's line as it is. */
+static int run_named_hook(const ini_file *ini, const char *root, const char *key, int say) {
+    char script[MAX_PATH], line[64];
     const char *rel = ini_get(ini, "nemesis", key);
     if (!hook_path(script, sizeof(script), root, rel)) return 0;
+    snprintf(line, sizeof(line), "Running the %s script", key);
+    if (say) ui_say(line);
     log_msg("hook %s -> %s", key, script);
     return run_hook_script(ini, script, root, key);
 }
@@ -738,7 +742,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     if (is_file(meta) && ini_load(&ini, meta) == 0) have_ini = 1;
     stop_pkg_services(id);
     if (have_ini) {
-        rc = run_named_hook(&ini, root, "preuninstall");
+        rc = run_named_hook(&ini, root, "preuninstall", 1);
         if (rc != 0 && !force) {
             log_msg("uninstall %s: preuninstall exited %d", id, rc);
             fprintf(stderr, "uninstall failed: %s: preuninstall exited %d\n", id, rc);
@@ -754,6 +758,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
         start_pkg_services(id);
         return 5;
     }
+    ui_say("Removing the package");
     if (have_ini) {
         if (pm_uninstall_apks(&ini, root) && !force) {
             log_msg("uninstall %s: apps still installed", id);
@@ -771,6 +776,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
         if (hook_path(script, sizeof(script), root, rel) && is_file(script)) {
             snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, id);
             copy_file(script, tmpun, 0755);
+            ui_say("Running the postuninstall script");
             run_hook_script(&ini, tmpun, root, "postuninstall");
             unlink(tmpun);
         }
@@ -794,13 +800,14 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     pkg_rec rec;
     int rc;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
-    rc = run_named_hook(ini, stage, "preinstall");
+    rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
         log_msg("preinstall failed rc=%d", rc);
         return rc;
     }
     if (!again && lp_check(ini, id) != 0) return 25;
     if (lp_prepare(id, ini, name, version, stage) != 0) return 26;
+    ui_say("Copying files");
     rm_rf(dest);
     mkdir_p(dest, 0755);
     if (copy_tree(stage, dest) != 0) {
@@ -826,7 +833,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     pkg_upsert(&rec);
-    rc = run_named_hook(ini, dest, "postinstall");
+    rc = run_named_hook(ini, dest, "postinstall", 1);
     lp_swap_flush();
     start_pkg_services(id);
     return rc;
@@ -924,7 +931,7 @@ int package_root(const char *stage, char *out, size_t cap) {
 int cmd_install(int argc, char **argv) {
     int update = 0, i, locked_exist = 0, accept_risk = 0, compat, core = 0, force = 0;
     const char *zip = NULL;
-    char stage[MAX_PATH], stage_top[MAX_PATH], reasons[1024];
+    char stage[MAX_PATH], stage_top[MAX_PATH], reasons[1024], line[160];
     const char *id;
     ini_file ini;
     pkg_meta meta;
@@ -950,6 +957,10 @@ int cmd_install(int argc, char **argv) {
     job_guard("install");
     ui_reset();
     if (load_zip_meta(zip, &ini, &meta) != 0) return 1;
+    if (core) { /* in the popup of NEMESIS's update */
+        snprintf(line, sizeof(line), "Updating %s", meta.name);
+        ui_fix(line);
+    }
     id = meta.id;
     /* Not a risk to accept, nor one --force skips: the HU may not start again. */
     if (!core && meta_blacklisted(id, meta.pkg_ver)) {
@@ -1024,6 +1035,7 @@ int cmd_install(int argc, char **argv) {
                 log_msg("install %s: no link at %s/stage errno=%d", id, NEMESIS_TMP, errno);
         }
     }
+    ui_say("Unpacking");
     rm_rf(stage);
     mkdir_p(stage, 0755);
     if (zip_extract(zip, stage) != 0) {
@@ -1073,12 +1085,13 @@ int cmd_install(int argc, char **argv) {
             rm_rf(stage_top);
             return 1;
         }
+        ui_say("Removing the old version");
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
             /* Same rule as uninstall: a failed removal keeps the old version
              * working. --core and --force (recovery, Android down) carry on, and so does a resumed run. */
             int stop = !core && !force && !resumed;
-            int hook = run_named_hook(&oldini, oldroot, "preuninstall");
+            int hook = run_named_hook(&oldini, oldroot, "preuninstall", 0);
             int apks = hook && stop ? 0 : pm_uninstall_apks(&oldini, oldroot);
             if ((hook || apks) && stop) {
                 log_msg("update %s: old version could not be removed", id);
@@ -1090,7 +1103,7 @@ int cmd_install(int argc, char **argv) {
                 return 5;
             }
             svc_remove_prefix(id);
-            run_named_hook(&oldini, oldroot, "postuninstall");
+            run_named_hook(&oldini, oldroot, "postuninstall", 0);
             ini_free(&oldini);
             if (!resumed && rename(oldroot, kept) != 0)
                 log_msg("update %s: old version not kept errno=%d", id, errno);
@@ -1111,6 +1124,7 @@ int cmd_install(int argc, char **argv) {
         snprintf(left, sizeof(left), "%s/NEMESIS.data", oldroot);
         if (!is_file(left)) {
             out_hide(saved);
+            ui_fix("Putting the old version back");
             lp_discard(id);
             r = reinstall_kept(kept, id, existing.locked);
             if (is_file(left)) { /* back, though its postinstall may have failed, as on any install */
@@ -1128,6 +1142,7 @@ int cmd_install(int argc, char **argv) {
                     }
                 } else {
                     /* Gone too: do not keep listing a package with no files, nor keep its patches mounted. */
+                    ui_fix("Taking off the old version's changes");
                     off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
                     pkg_remove(id);
                     lp_finish_remove(id);
@@ -1171,11 +1186,41 @@ int cmd_uninstall(int argc, char **argv) {
     return rc;
 }
 
-/* Clears the live-UI files so a run starts blank; hooks then populate them. */
+/* Clears the live-UI files so a run starts blank; the job and its hooks then populate them. */
 void ui_reset(void) {
     unlink(UI_STATUS);
     unlink(UI_PROGRESS);
     unlink(UI_ERROR);
+}
+
+/* By rename: the Manager polls these, and a half-written file reads as none. */
+int ui_put(const char *path, const char *line) {
+    char tmp[MAX_PATH];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if (write_file(tmp, line, 0644) == 0 && rename(tmp, path) == 0) return 0;
+    unlink(tmp);
+    return 1;
+}
+
+static int ui_fixed;
+
+static void ui_line(const char *line) {
+    char l[160];
+    snprintf(l, sizeof(l), "%s\n", line);
+    ui_put(UI_STATUS, l);
+}
+
+/* What the job is doing now, for its row in the Manager: up to 48 characters, no full stop. Plain words, but steps and
+ * scripts by their real names: a picture of the screen has to tell a developer what ran. */
+void ui_say(const char *line) {
+    if (!ui_fixed) ui_line(line);
+}
+
+/* One line for all that follows, whatever its steps say; the bar starts over. */
+void ui_fix(const char *line) {
+    ui_fixed = 1;
+    unlink(UI_PROGRESS);
+    ui_line(line);
 }
 
 /* Hooks report install/uninstall progress the Manager popup polls:
@@ -1196,7 +1241,7 @@ int cmd_ui(int argc, char **argv) {
             return 0;
         }
         snprintf(line, sizeof(line), "%s\n", argv[1]);
-        return write_file(path, line, 0644) == 0 ? 0 : 1;
+        return ui_put(path, line);
     }
     if (!strcmp(sub, "progress")) {
         char line[64], *e1, *e2, *e3;
@@ -1213,7 +1258,7 @@ int cmd_ui(int argc, char **argv) {
             return 1;
         }
         snprintf(line, sizeof(line), "%ld %ld %ld\n", type, max, cur);
-        return write_file(UI_PROGRESS, line, 0644) == 0 ? 0 : 1;
+        return ui_put(UI_PROGRESS, line);
     }
     if (!strcmp(sub, "clear")) {
         ui_reset();
