@@ -332,6 +332,12 @@ static int in_dir(const char *path, const char *dir) {
     return !strncmp(path, dir, l) && path[l] == '/' && !strchr(path + l + 1, '/');
 }
 
+/* In a subdirectory of dir. */
+static int below_dir(const char *path, const char *dir) {
+    size_t l = strlen(dir);
+    return !strncmp(path, dir, l) && path[l] == '/' && strchr(path + l + 1, '/');
+}
+
 /* ok[i] == 0 leaves row i out (boot-apply: damaged or changed). A refarm stacks a new bind. */
 static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok) {
     char sdir[MAX_PATH], low[MAX_PATH], p[MAX_PATH], l[MAX_PATH];
@@ -353,8 +359,14 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok) {
         mount(NULL, sdir, NULL, MS_PRIVATE, NULL);
         mount(NULL, sdir, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
         lower_off();
+        /* The farm will hide a bind further down and resolve that file through stock/: the bind is copied there.
+         * The hidden one stays, so a framework restart still finds the row applied. */
         for (i = 0; i < n; i++)
             if (in_dir(rows[i].target, dir)) lp_unbind(rows[i].target);
+            else if (below_dir(rows[i].target, dir) && lp_mounted(rows[i].target)) {
+                snprintf(p, sizeof(p), "%s%s", LP_STOCKB, rows[i].target);
+                if (lp_bind(rows[i].target, p) != 0) log_msg("livepatch: mount %s errno=%d", p, errno);
+            }
     }
     mkdir_p(LP_FARM, 0700);
     umount2(LP_FARM, MNT_DETACH);
@@ -414,6 +426,8 @@ static void lp_unmount_all(void) {
         parent_of(rows[i].target, d, sizeof(d));
         if (dir_farmed(d)) unfarm(d);
     }
+    /* a bind made before a farm over its folder was hidden by it and shows again now */
+    for (i = 0; i < n; i++) lp_unbind(rows[i].target);
 }
 
 /* Any table target bound or farmed right now: its source in livepatch/out is in use. */
@@ -479,6 +493,30 @@ static void pkg_label(const char *id, char *out, size_t cap) {
     else snprintf(out, cap, "%s", id);
 }
 
+/* name (n bytes) is in the comma list. */
+static int list_has(const char *list, const char *name, size_t n) {
+    for (;;) {
+        size_t m = strcspn(list, ",");
+        if (m == n && !strncmp(list, name, n)) return 1;
+        if (!list[m]) return 0;
+        list += m + 1;
+    }
+}
+
+/* Adds the names of the "a,b c" list add that dst lacks. Read in place; a name that does not fit is
+ * left out whole, never cut into another one. */
+static void union_list(char *dst, size_t cap, const char *add) {
+    size_t n, dl;
+    for (;; add += n) {
+        add += strspn(add, ", ");
+        if (!*add) break;
+        n = strcspn(add, ", ");
+        dl = strlen(dst);
+        if (list_has(dst, add, n) || dl + (dl > 0) + n >= cap) continue;
+        snprintf(dst + dl, cap - dl, "%s%.*s", dl ? "," : "", (int)n, add);
+    }
+}
+
 /* The [file.N] or [patch.N] of the package in dir that names this target. */
 static int step_in(const char *dir, const char *target, lp_step *s) {
     ini_file ini;
@@ -513,9 +551,9 @@ static int step_in(const char *dir, const char *target, lp_step *s) {
             }
             if (!safe_rel(rel)) continue;
             v = ini_get(&ini, sec, "stop");
-            snprintf(s->stop, sizeof(s->stop), "%s", v ? v : "");
+            union_list(s->stop, sizeof(s->stop), v ? v : "");
             v = ini_get(&ini, sec, "restart");
-            snprintf(s->restart, sizeof(s->restart), "%s", v ? v : "");
+            union_list(s->restart, sizeof(s->restart), v ? v : "");
             snprintf(s->path, sizeof(s->path), "%s/%s", dir, rel);
             snprintf(s->dir, sizeof(s->dir), "%s", dir);
             v = ini_get(&ini, "livepatch", "id");
@@ -1321,13 +1359,20 @@ static void force_stop_list(const char *stops, char *done, size_t cap) {
     }
 }
 
-static void restart_list(const char *svcs) {
-    char list[256], *t, *sv = NULL, cmd[200];
-    snprintf(list, sizeof(list), "%s", svcs);
-    for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
-        if (strspn(t, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(t)) continue;
-        snprintf(cmd, sizeof(cmd), "stop %s; start %s", t, t);
-        run_cmd(cmd);
+/* stop and start each init service in a "a,b c" list; [prop.N] uses it too. Read in place, so a
+ * long list is never cut into another service's name. */
+void lp_restart_list(const char *svcs) {
+    char cmd[200];
+    size_t n;
+    for (;;) {
+        svcs += strspn(svcs, ", ");
+        if (!*svcs) break;
+        n = strcspn(svcs, ", ");
+        if (n <= 90 && strspn(svcs, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == n) {
+            snprintf(cmd, sizeof(cmd), "stop %.*s; start %.*s", (int)n, svcs, (int)n, svcs);
+            run_cmd(cmd);
+        }
+        svcs += n;
     }
 }
 
@@ -1396,7 +1441,7 @@ static void after_swap(const char *target, const char *stops, const char *restar
     if (!framework_up()) return;
     if (stops[0]) force_stop_list(stops, done, cap);
     maps_users(target, SIGKILL);
-    if (restart[0]) restart_list(restart);
+    if (restart[0]) lp_restart_list(restart);
 }
 
 static int line_in(const char *buf, const char *line);
@@ -1537,11 +1582,11 @@ static int aside_add(const char *line) {
  * a second call adds to the list. Binds first: one below a farm also sits on the farm's stock/ path. */
 void lp_step_aside(const char *why) {
     static lp_row rows[LP_MAX];
-    char d[MAX_PATH];
+    char d[MAX_PATH], sp[MAX_PATH];
     int i, n = lp_load(rows, LP_MAX), added = 0;
     if (!aside_load()) aside_buf[0] = 0;
     for (i = 0; i < n; i++) {
-        if (!lp_mounted(rows[i].target)) continue;
+        if (!lp_mounted(rows[i].target) && !(under_farm(rows[i].target, sp, sizeof(sp)) && lp_mounted(sp))) continue;
         single_unbind(rows[i].target);
         added += aside_add(rows[i].target);
     }
@@ -1551,6 +1596,8 @@ void lp_step_aside(const char *why) {
         unfarm(d);
         added += aside_add(d);
     }
+    /* a bind made before a farm over its folder was hidden by it and shows again now */
+    for (i = 0; i < n; i++) lp_unbind(rows[i].target);
     if (added) {
         write_atomic(LP_ASIDE, aside_buf);
         log_msg("livepatch: stepped aside for %s", why);
@@ -1562,7 +1609,7 @@ void lp_step_aside(const char *why) {
 void lp_step_back(const char *why) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
-    char d[MAX_PATH], sp[MAX_PATH];
+    char d[MAX_PATH];
     int i, n;
     if (!aside_load()) return;
     n = lp_load(rows, LP_MAX);
@@ -1582,10 +1629,6 @@ void lp_step_back(const char *why) {
         if (ok[i] && line_in(aside_buf, rows[i].target) && !dir_farmed(d) && !lp_mounted(rows[i].target))
             single_bind(&rows[i]);
     }
-    /* binds below a farmed dir also go on its stock/ path, which the unfarm took with it */
-    for (i = 0; i < n; i++)
-        if (lp_mounted(rows[i].target) && under_farm(rows[i].target, sp, sizeof(sp)) && !lp_mounted(sp))
-            lp_bind(rows[i].output, sp);
     unlink(LP_ASIDE);
     log_msg("livepatch: back after %s", why);
 }
@@ -2479,6 +2522,11 @@ static int build_target(const char *id, const char *target, const char *stockp, 
     }
     chown(out, 0, 0);
     chmod(out, mode);
+    /* on storage before the plan says done: a job resumed after a power cut takes the file as it finds it */
+    if (fsync_path(out) != 0) {
+        fprintf(stderr, "%s: cannot write the output (disk full?)\n", name);
+        return -1;
+    }
     ui_bar(base + span);
     return 0;
 }
@@ -2793,17 +2841,6 @@ static int plan_save(const char *id) {
                       plan[i].restart, plan[i].detail);
     plan_path(id, path, sizeof(path));
     return write_atomic(path, buf);
-}
-
-static void union_list(char *dst, size_t cap, const char *add) {
-    char list[512], *t, *sv = NULL, key[128], have[600];
-    snprintf(list, sizeof(list), "%s", add);
-    for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
-        snprintf(have, sizeof(have), ",%s,", dst);
-        snprintf(key, sizeof(key), ",%s,", t);
-        if (strstr(have, key)) continue;
-        snprintf(dst + strlen(dst), cap - strlen(dst), "%s%s", dst[0] ? "," : "", t);
-    }
 }
 
 static void lp_tmp_wipe(void) {
@@ -3445,7 +3482,8 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 parent_of(wo, dir, sizeof(dir));
                 mkdir_p(dir, 0700);
                 unlink(wo);
-                if (link(hit, wo) == 0 || copy_file(hit, wo, 0) == 0) {
+                /* a copy reaches storage before the plan says done, like a port */
+                if (link(hit, wo) == 0 || (copy_file(hit, wo, 0) == 0 && fsync_path(wo) == 0)) {
                     ui_app(app, "from cache");
                     wk_restat();
                     log_msg("livepatch: %s from cache", t);
@@ -3519,7 +3557,7 @@ int lp_prepare(const char *id, const ini_file *ini, const char *name, const char
 int lp_commit(const char *id) {
     static lp_row rows[LP_MAX];
     static lp_step ch[CHAIN_MAX];
-    static char swl[LP_MAX * 900];
+    static char swl[LP_MAX * 900], in[LP_MAX];
     char wdir[MAX_PATH], sdir[MAX_PATH], pdir[MAX_PATH], drop[MAX_PATH], out[MAX_PATH], wo[MAX_PATH], dir[MAX_PATH];
     int nr, i, j, k, n;
     size_t so = 0;
@@ -3549,12 +3587,30 @@ int lp_commit(const char *id) {
         lp_props_remove(id);
     }
     nr = lp_load(rows, LP_MAX);
+    /* No output in work/: the steps left the file as it was (the plan says so), or an attempt cut off after it wrote
+     * the table has moved it in already. That one stays, with only its swap and status left to do. */
+    for (i = 0; i < pn; i++) {
+        lp_plan *l = &plan[i];
+        char key[80];
+        in[i] = 0;
+        work_out(id, l->target, wo, sizeof(wo));
+        if (strcmp(l->state, "done") || !strcmp(l->nkey, "-") || !strcmp(l->detail, "unchanged") || is_file(wo)) continue;
+        for (j = 0; j < nr; j++) {
+            if (strcmp(rows[j].target, l->target)) continue;
+            snprintf(key, sizeof(key), "%s.%s", rows[j].stock, rows[j].key);
+            in[i] = !strcmp(key, l->nkey) && is_file(rows[j].output);
+        }
+        if (!in[i]) {
+            fprintf(stderr, "%s: its output is missing\n", base_of(l->target));
+            return 1;
+        }
+    }
     /* The outputs move in before the table is written. These rows have no key until then: after a power cut in
      * between, a later job would take the new output for the old one, and cache it as that. Its folder is synced
      * too: the outputs can be on the storage partition, whose changes may reach the disk before this one's. */
     for (i = 0; i < pn; i++)
         for (j = 0; j < nr; j++)
-            if (!strcmp(plan[i].state, "done") && !strcmp(rows[j].target, plan[i].target)) rows[j].key[0] = 0;
+            if (!in[i] && !strcmp(plan[i].state, "done") && !strcmp(rows[j].target, plan[i].target)) rows[j].key[0] = 0;
     if (lp_save(rows, nr) != 0 || fsync_path(LP_DIR) != 0) {
         fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
         return 1;
@@ -3564,6 +3620,7 @@ int lp_commit(const char *id) {
         lp_plan *l = &plan[i];
         char md5[33];
         if (strcmp(l->state, "done")) continue;
+        if (in[i]) goto swap;
         snprintf(out, sizeof(out), "%s%s", LP_OUT, l->target);
         work_out(id, l->target, wo, sizeof(wo));
         for (j = 0; j < nr; j++)
@@ -3614,8 +3671,10 @@ int lp_commit(const char *id) {
             snprintf(rows[j].key, sizeof(rows[j].key), "%s", strchr(l->nkey, '.') ? strchr(l->nkey, '.') + 1 : "");
             snprintf(rows[j].out_md5, sizeof(rows[j].out_md5), "%s", md5);
         }
+    swap:
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
     }
+    if (swl[0]) append_file(LP_SWAPJOB, swl); /* before the table: a retry after it may see nothing left to swap */
     if (lp_save(rows, nr) != 0) {
         fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
         return 1;
@@ -3631,7 +3690,6 @@ int lp_commit(const char *id) {
             if (!strcmp(ch[j].id, id) || strncmp(plan[i].detail, "failed", 6))
                 status_set(ch[j].dir, plan[i].target, st, j == k ? plan[i].detail : NULL);
     }
-    if (swl[0]) append_file(LP_SWAPJOB, swl);
     rm_rf(wdir);
     return 0;
 }

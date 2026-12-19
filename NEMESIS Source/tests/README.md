@@ -1,6 +1,6 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-db test-log test-verify test-modem test-hooks`. They need `cc`, `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-db test-log test-verify test-update test-modem test-hooks`. They need `cc`, `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
@@ -8,6 +8,7 @@ Host tests run on a Linux PC with `make test-meta test-db test-log test-verify t
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
 | `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved (`make test-log`) |
 | `verify_host_test.c` | Reading from an odex which classes Android's verifier turned down and which libraries it was made with, on made-up and damaged files (`make test-verify`) |
+| `update_host_test.c` | A NEMESIS update cut off at every step, and the start after it cut off at every step as well: the unit ends up with all of the new version or all of the old one (`make test-update`) |
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |

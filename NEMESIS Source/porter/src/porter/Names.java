@@ -143,6 +143,21 @@ final class Names {
         return rmem.containsKey(key(tcls, m.group(1), m.group(2)));
     }
 
+    /** "method name(sig)" or "field name:type", in the reference's names -> where it is in target class tcls */
+    Map<String, Integer> members(Smali.Cls tc, String tcls) {
+        Map<String, Integer> at = new HashMap<String, Integer>();
+        for (int i = 0; i < tc.segs.size(); i++) {
+            Smali.Seg s = tc.segs.get(i);
+            if (s.kind.equals("raw"))
+                continue;
+            String d = defToRef(tcls, s.lines.get(0));
+            String k = s.kind + " " + (s.kind.equals("method") ? Smali.msig(d) : Smali.fsig(d));
+            if (!at.containsKey(k) || paired(tcls, s.lines.get(0))) // a paired member before one that kept its own name
+                at.put(k, i);
+        }
+        return at;
+    }
+
     String defToTgt(String rc, String line) {
         if (cls.isEmpty() && mem.isEmpty())
             return line;

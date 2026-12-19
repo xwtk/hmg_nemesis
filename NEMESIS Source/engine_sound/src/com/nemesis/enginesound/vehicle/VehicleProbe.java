@@ -43,8 +43,6 @@ public final class VehicleProbe {
     private Object hscan;
     private boolean lookedUp;
     private String lastError = "";
-    private final com.nemesis.enginesound.model.PedalFilter pedalFilter =
-            new com.nemesis.enginesound.model.PedalFilter();
 
     public VehicleProbe(Context ctx) {
         this.app = ctx.getApplicationContext();
@@ -96,8 +94,8 @@ public final class VehicleProbe {
         } else {
             Float aps = callFloat(hscan, "getAccelPdlVal");
             if (aps != null && aps.floatValue() >= 0f) {
-                float unit = PedalScale.percent(aps.floatValue());
-                s.pedal = pedalFilter.sample(unit, 0.05f);
+                // Raw: the service filters it once per gearbox step.
+                s.pedal = PedalScale.percent(aps.floatValue());
                 s.pedalOk = true;
                 src.append("aps=").append(Math.round(aps.floatValue() * 10f) / 10f).append(' ');
             } else {

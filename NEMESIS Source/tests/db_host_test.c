@@ -46,6 +46,10 @@ static int temp_files_left(void) {
     return n;
 }
 
+static int same_ctime(const struct stat *a, const struct stat *b) {
+    return a->st_ctim.tv_sec == b->st_ctim.tv_sec && a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
+}
+
 static void test_write(void) {
     char path[300], buf[256];
     struct stat a, b;
@@ -70,6 +74,32 @@ static void test_write(void) {
     check(write_whole(path, "#!/system/bin/sh\n", 0755) == 0 && stat(path, &b) == 0 && a.st_ino == b.st_ino &&
               (b.st_mode & 0777) == 0755,
           "unchanged text keeps the file and gets its mode back");
+    usleep(20000);
+    check(write_whole(path, "#!/system/bin/sh\n", 0755) == 0 && stat(path, &a) == 0 && same_ctime(&a, &b),
+          "unchanged text and mode: the file is not touched at all");
+    unlink(path);
+}
+
+/* A chmod that changes nothing still writes the inode; set_mode leaves a right mode alone. */
+static void test_set_mode(void) {
+    char path[300];
+    struct stat a, b;
+    snprintf(path, sizeof(path), "%s/session", dir);
+    mkdir(path, 0700);
+    check(set_mode(path, 0777) == 0 && stat(path, &a) == 0 && (a.st_mode & 07777) == 0777, "a wrong mode is set");
+    usleep(20000);
+    chmod(path, 0777);
+    check(stat(path, &b) == 0 && !same_ctime(&a, &b), "(a plain chmod to the same mode changes the inode)");
+    usleep(20000);
+    check(set_mode(path, 0777) == 0 && stat(path, &a) == 0 && same_ctime(&a, &b), "a right mode: nothing written");
+    rmdir(path);
+    check(set_mode(path, 0777) != 0, "a missing path fails, as chmod does");
+    snprintf(path, sizeof(path), "%s/nemesis", dir);
+    write_whole(path, "x", 0755);
+    check(set_mode(path, 04755) == 0 && stat(path, &a) == 0 && (a.st_mode & 07777) == 04755, "the set-user-id bit is set");
+    usleep(20000);
+    check(set_mode(path, 04755) == 0 && stat(path, &b) == 0 && same_ctime(&a, &b), "and then left alone");
+    check(set_mode(path, 0755) == 0 && stat(path, &b) == 0 && (b.st_mode & 07777) == 0755, "and taken off when asked");
     unlink(path);
 }
 
@@ -158,6 +188,7 @@ int main(void) {
     snprintf(dir, sizeof(dir), "/tmp/nemesis-db-test-%d", (int)getpid());
     mkdir(dir, 0755);
     test_write();
+    test_set_mode();
     test_readers_see_whole_files();
     test_lock_keeps_every_change();
     test_lock_gives_up();

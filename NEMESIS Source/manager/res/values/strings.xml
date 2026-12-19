@@ -31,7 +31,9 @@
     <string name="download_full">There is not enough free space for the download.</string>
     <string name="stick_gone">The USB drive was removed before the package was copied.</string>
     <string name="download_fail">The download failed. Connect to Wi-Fi or a hotspot, or turn on Use built-in modem for network services in Settings.</string>
-    <string name="update_ready">Update NEMESIS now?\n\nA new version is downloaded and ready. The head unit restarts when the update is done.</string>
+    <string name="update_ready">Update NEMESIS to %s?\n\nIt is downloaded and ready. The head unit restarts when the update is done.</string>
+    <string name="update_downloading">Downloading NEMESIS %s…</string>
+    <string name="update_running">Updating NEMESIS to %s…</string>
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal doesn\'t answer.\n\nTry again later.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
@@ -69,6 +71,7 @@
     <string name="installing">Installing…</string>
     <string name="uninstalling">Uninstalling…</string>
     <string name="updating">Updating…</string>
+    <string name="restoring">Restoring…</string>
     <string name="wiping">Removal of NEMESIS in progress.</string>
     <string name="wipe_step_uninstall">Uninstalling %s…</string>
     <string name="wipe_step_restore">Restoring system components…</string>
@@ -100,10 +103,7 @@
     <string name="confirm_execute">A package was found on the USB drive. Run it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install">A package was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install_named">A package named \"%s\" was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
-    <string name="uninstall_first">Uninstall \"%s\" before installing the package on the USB drive.</string>
-    <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
-    <string name="confirm_open">Launch NEMESIS Manager?</string>
     <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
     <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>
     <string name="result_ok">Operation completed successfully.</string>
@@ -183,13 +183,6 @@
     <string name="waiting_download">Waiting to download</string>
     <string name="download_interrupted">Download interrupted</string>
     <string name="queued">Queued</string>
-    <string name="eta_almost">Almost done</string>
-    <string name="eta_under_min">Under a minute left</string>
-    <string name="eta_approx">About %s left</string>
-    <string name="eta_min_one">1 min</string>
-    <string name="eta_min">%d min</string>
-    <string name="eta_hour_one">1 hr</string>
-    <string name="eta_hour">%d hr</string>
     <string name="queued_uninstall">Waiting to uninstall</string>
     <string name="interrupted">Install interrupted</string>
     <string name="interrupted_unclean">Interrupted while its script ran. Check the head unit before continuing.</string>
@@ -277,6 +270,19 @@
     <string name="not_for_unit">Not for this head unit</string>
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
     <string name="syswrite_note">It may modify system components, which could break LivePatch. NEMESIS cannot guarantee a proper cleanup if the package does not handle its own uninstall properly.</string>
+    <string name="damaged">Damaged</string>
+    <string name="damaged_row">Damaged, reinstall or uninstall it</string>
+    <string name="damaged_title">This package is damaged</string>
+    <string name="damaged_lost">Some of its files are missing or cannot be read, so it may not work.</string>
+    <string name="damaged_cut">An update of it did not finish, so it may not work.</string>
+    <string name="damaged_restore">Restore puts back the version from before, which is still on this head unit.</string>
+    <string name="damaged_usb">Reinstall installs version %s from the USB drive.</string>
+    <string name="damaged_store">Reinstall downloads version %s from the Store.</string>
+    <string name="damaged_none">Reinstalling it, from the Store or a USB drive, repairs it.</string>
+    <string name="reinstall">Reinstall</string>
+    <string name="restore">Restore</string>
+    <string name="restore_fail">It could not be restored.</string>
+    <string name="confirm_uninstall_damaged">Uninstall \"%s\"?\n\nIt is damaged, so its own cleanup cannot run and parts of it may stay behind. Repairing it first avoids that.</string>
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
     <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>
