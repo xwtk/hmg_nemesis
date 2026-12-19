@@ -295,20 +295,8 @@ public class DialogActivity extends Activity {
         confirm = false;
         stopTracking();
         showChrome(true);
-        if ("progress".equals(mode)) {
-            showProgress(custom != null ? custom : getString(R.string.working));
-            return;
-        }
-        if ("wipe_run".equals(mode)) {
-            runWipe();
-            return;
-        }
         if ("update_check".equals(mode)) {
             runUpdateCheck();
-            return;
-        }
-        if ("store_online".equals(mode)) {
-            onStoreYes();
             return;
         }
         if ("install_blocked".equals(mode)) {
@@ -331,13 +319,13 @@ public class DialogActivity extends Activity {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
-            say(R.string.update_ready);
+            say(core(R.string.update_ready, name));
             confirm = true;
         } else if ("confirm_store_install".equals(mode)) {
             say(about(R.string.confirm_store_install, name) + note(intent));
             confirm = true;
-        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
-            // confirm_reinstall and update are the USB handler's questions: the handler does the work.
+        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
+            // confirm_reinstall is the USB handler's question: the handler does the work.
             say(about(R.string.confirm_store_update, name) + note(intent));
             confirm = true;
         } else if ("confirm_syswrite".equals(mode)) {
@@ -355,16 +343,10 @@ public class DialogActivity extends Activity {
             say(R.string.confirm_risk);
             confirm = true;
         } else if ("confirm_update".equals(mode)) {
-            say(getString(R.string.confirm_update).replace("%s", name != null ? name : ""));
+            say(core(R.string.confirm_update, name));
             confirm = true;
         } else if ("up_to_date".equals(mode)) {
             say(R.string.up_to_date);
-        } else if ("uninstall_first".equals(mode)) {
-            say(name != null && name.length() > 0 ? getString(R.string.uninstall_first).replace("%s", name)
-                    : getString(R.string.uninstall_first_noname));
-        } else if ("confirm_open".equals(mode)) {
-            say(R.string.confirm_open);
-            confirm = true;
         } else if ("confirm_reboot".equals(mode)) {
             // Downloads alone are not interrupted by a restart: they start again after it.
             say(Queue.busy() ? R.string.reboot_busy : R.string.reboot_q);
@@ -482,13 +464,11 @@ public class DialogActivity extends Activity {
         } else if ("confirm_store_install".equals(mode) || "confirm_install".equals(mode) || "confirm_deps".equals(mode)
                 || "confirm_syswrite".equals(mode)) {
             text = R.string.install;
-        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)
-                || "confirm_update".equals(mode) || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
+        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "confirm_update".equals(mode)
+                || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
             text = R.string.update;
         } else if ("confirm_execute".equals(mode)) {
             text = R.string.run;
-        } else if ("confirm_open".equals(mode)) {
-            text = R.string.launch;
         } else if ("wifi_warn".equals(mode)) {
             text = R.string.open;
         } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
@@ -556,6 +536,12 @@ public class DialogActivity extends Activity {
     private String about(int res, String name) {
         return name != null && name.length() > 0 ? getString(res).replace("%s", name)
                 : getString(res).replace("\"%s\"", getString(R.string.this_package));
+    }
+
+    /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
+    private String core(int res, String v) {
+        return v != null && v.length() > 0 ? getString(res).replace("%s", v)
+                : getString(res).replace(" to %s", "").replace(" %s", "");
     }
 
     /** What the page knew of the package: its size, or what is new. */
@@ -699,12 +685,12 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, false);
             return;
         }
         if ("confirm_update_risk".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, true);
             return;
         }
@@ -773,19 +759,14 @@ public class DialogActivity extends Activity {
         }
         writeReply("yes");
         // A stick's package goes to the queue; the handler opens Package Manager on it.
-        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
+        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode)) {
             close();
             return;
         }
         // What is left from the stick is a NEMESIS update, which the handler runs.
         if ("confirm_risk".equals(mode) || "confirm_update".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             return;
-        }
-        if ("confirm_open".equals(mode)) {
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
         }
         close();
     }
@@ -836,9 +817,10 @@ public class DialogActivity extends Activity {
                 if (usbInfo.rc == 0 && "update".equals(info.get("type")) && zip != null) {
                     Map<String, String> meta = Cli.fields(Cli.run("pkg-info", zip));
                     String v = meta.get("package-version");
+                    int newer = v == null ? 0 : UpdateRule.compare(v, current);
                     if (v == null || !"nemesis.core".equals(meta.get("id"))) {
                         found("invalid", null, null, null);
-                    } else if (UpdateRule.compare(v, current) <= 0) {
+                    } else if (newer < 0 || newer == 0 && !"1".equals(info.get("unfinished"))) {
                         found("up_to_date", null, null, null);
                     } else {
                         found("confirm_update", null, zip, v);
@@ -1110,7 +1092,7 @@ public class DialogActivity extends Activity {
 
     /** NEMESIS's update on its way. */
     private void showDownload() {
-        showProgress(getString(R.string.downloading));
+        showProgress(core(R.string.update_downloading, fetch.version));
         mayLeave();
         fetching = true;
         track();
@@ -1121,7 +1103,7 @@ public class DialogActivity extends Activity {
         TextView count = (TextView) findViewById(R.id.progress_count);
         if (count == null || cur == 0) return;
         ((SweepBar) findViewById(R.id.progress_bar)).setPct(max > 0 ? (int) Math.min(100, cur * 100 / max) : -1);
-        count.setText(max > 0 ? Eta.join(Jobs.mb(cur) + " of " + Jobs.mb(max), Eta.download(this, fetch)) : Jobs.mb(cur));
+        count.setText(max > 0 ? Jobs.mb(cur) + " of " + Jobs.mb(max) : Jobs.mb(cur));
         count.setVisibility(View.VISIBLE);
     }
 
@@ -1149,7 +1131,6 @@ public class DialogActivity extends Activity {
         if (Queue.busy()) return;
         new File(sessionDir, "ui.status").delete();
         new File(sessionDir, "ui.progress").delete();
-        new File(sessionDir, "ui.eta").delete();
         new File(sessionDir, "ui.error").delete();
     }
 
@@ -1166,7 +1147,11 @@ public class DialogActivity extends Activity {
     private void renderJobUi() {
         String status = readUiFile("ui.status");
         if (status != null && status.length() > STATUS_MAX) status = status.substring(0, STATUS_MAX) + "…";
-        say(status != null && status.length() > 0 ? progressBase + "\n\n" + status : progressBase);
+        boolean step = status != null && status.length() > 0;
+        say(step ? progressBase + "\n\n" + status : progressBase);
+        // The step under way, or the line it goes under while there is none, ends in moving dots
+        TextView last = (TextView) findViewById(step ? R.id.detail : R.id.message);
+        if (last != null && last.getText().length() > 0) last.setText(Dots.after(last.getText(), Dots.now()));
         applyProgress(readUiFile("ui.progress"));
     }
 
@@ -1177,8 +1162,7 @@ public class DialogActivity extends Activity {
         if (count == null || bar == null) return;
         int[] at = Jobs.progress(line);
         bar.setPct(at == null ? -1 : at[0]);
-        count.setText(at == null ? "" : Eta.join(at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2],
-                Eta.job(this, new File(sessionDir), "dialog:" + progressBase)));
+        count.setText(at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2]);
         count.setVisibility(at == null ? View.GONE : View.VISIBLE);
     }
 

@@ -25,8 +25,10 @@ if [ -f "$QB_RUNTIME" ] && grep -q "$NEMESIS_QB_MARKER" "$QB_RUNTIME" 2>/dev/nul
     _tmp="${QB_RUNTIME}.nemesis_rm"
     _skip=0
     _depth=0
+    _bad=0
     : >"$_tmp"
-    while read -r _line; do
+    # IFS= and print -r: the factory lines keep their spaces and backslashes
+    while IFS= read -r _line || [ -n "$_line" ]; do
         case "$_line" in
             *"$NEMESIS_QB_MARKER"*) _skip=1; _depth=0; continue ;;
         esac
@@ -47,9 +49,13 @@ if [ -f "$QB_RUNTIME" ] && grep -q "$NEMESIS_QB_MARKER" "$QB_RUNTIME" 2>/dev/nul
             esac
             continue
         fi
-        echo "$_line" >>"$_tmp"
+        print -r -- "$_line" >>"$_tmp" || _bad=1
     done <"$QB_RUNTIME"
-    cp -f "$_tmp" "$QB_RUNTIME" && chmod 644 "$QB_RUNTIME"
+    # A copy cut short (full disk) stays out: the hook alone does nothing once nemesis is gone.
+    if [ "$_bad" -eq 0 ] && chmod 644 "$_tmp"; then
+        sync
+        mv "$_tmp" "$QB_RUNTIME"
+    fi
     rm -f "$_tmp"
 fi
 # Package files, logs and LivePatch outputs live on oem_data (1.17.4+), mounted under /data/nemesis.

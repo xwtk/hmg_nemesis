@@ -30,7 +30,6 @@ public class UpdateService extends IntentService {
         try {
             if (ACTION_ANDROID_UP.equals(intent.getAction())) {
                 AutoLaunch.run(this);
-                Stubs.removeAll(this);
                 // Interrupted work comes first; the questions then wait for this version's next boot.
                 if (!askResume() && openFirstRun()) {
                     // The update popup would take the question's place; the next tick checks.
@@ -178,6 +177,7 @@ public class UpdateService extends IntentService {
             }
             have.delete();
         }
+        if (watch != null) watch.version = u.version;
         if (onDownload != null) onDownload.run();
         File f = Portal.download(c, u.url, u.sha256, ZIP_NAME, watch);
         if (f == null) throw new java.io.IOException("bad hash for " + u.version);

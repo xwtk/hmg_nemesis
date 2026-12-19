@@ -221,7 +221,12 @@ final class StoreList {
         return sb.toString();
     }
 
-    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon. */
+    /** In a line of pkg-list: installed, but its files are missing or cannot be read. */
+    static boolean damaged(String[] f) {
+        return f.length > 7 && "1".equals(f[7].trim());
+    }
+
+    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon|damaged. */
     static Map<String, String> parseInstalled(String text) {
         Map<String, String> out = new HashMap<String, String>();
         String[] lines = text == null ? new String[0] : text.split("\n");
@@ -246,6 +251,8 @@ final class StoreList {
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
             String[] f = have.get(e.id);
+            // To be installed again, which repairs it
+            if (f != null && damaged(f)) f = null;
             e.isInstalled = f != null;
             e.installed = f == null ? "" : f[4].trim();
             e.locked = f != null && "1".equals(f[2]);

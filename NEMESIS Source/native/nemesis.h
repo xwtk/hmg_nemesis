@@ -199,6 +199,8 @@ const char *meta_conflict_spec(const char *deps, const char *id, char *spec, siz
 int meta_deps_unmet(const pkg_meta *m, meta_lookup_fn lookup, char *reasons, size_t cap);
 int meta_too_new(const pkg_meta *m);
 int meta_blacklisted(const char *id, const char *ver);
+int meta_sys_remount(const char *cmd, int *rw);
+void meta_own_mount(char *cmd);
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
@@ -245,9 +247,11 @@ int db_lock(const char *lock_path);
 void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
+int set_mode(const char *path, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
+int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
 int cmd_wipe(int argc, char **argv);
@@ -263,7 +267,11 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
-int cacerts_install(const char *dir, char *added, size_t cap);
+/* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
+int update_cut(void);
+/* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
+int update_unfinished(void);
+int cacerts_install(const char *dir);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
@@ -298,6 +306,7 @@ void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
 int lp_aside_active(void);
+void lp_restart_list(const char *svcs);
 int lp_props_check(const ini_file *ini, const char *id);
 int cmd_prop(int argc, char **argv);
 void lp_props_remove(const char *id);
@@ -325,6 +334,7 @@ void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
+int queue_running(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);

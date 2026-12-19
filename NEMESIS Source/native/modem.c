@@ -87,13 +87,18 @@ static int count_lines(const char *out, const char *line) {
 }
 
 /* 1 when the chains and the OUTPUT jump hold n app rules; 0 when they hold something else;
- * -1 when NEM_MODEM does not exist. */
+ * -1 when NEM_MODEM does not exist. One listing of the whole table: one process every MODEM_SEC, not a
+ * shell and three. A table too big for the buffer is read chain by chain, as before. */
 static int rules_state(int v6, int n) {
-    static char out[32768];
+    static char out[65536];
     char cmd[256];
-    snprintf(cmd, sizeof(cmd), "%s -S OUTPUT; %s -S NEM_MODEM; %s -S NEM_MODEM_APPS",
-             ipt_bin[v6], ipt_bin[v6], ipt_bin[v6]);
+    snprintf(cmd, sizeof(cmd), "exec %s -S", ipt_bin[v6]);
     run_cmd_capture(cmd, out, sizeof(out));
+    if (strlen(out) >= sizeof(out) - 1) {
+        snprintf(cmd, sizeof(cmd), "%s -S OUTPUT; %s -S NEM_MODEM; %s -S NEM_MODEM_APPS",
+                 ipt_bin[v6], ipt_bin[v6], ipt_bin[v6]);
+        run_cmd_capture(cmd, out, sizeof(out));
+    }
     if (!count_lines(out, "-N NEM_MODEM\n")) return -1;
     return count_lines(out, "-A OUTPUT -j NEM_MODEM\n") == 1
            && count_lines(out, "-A NEM_MODEM -o ") == N_IFACES
