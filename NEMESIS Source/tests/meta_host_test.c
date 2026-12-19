@@ -352,8 +352,34 @@ static void test_syswrite(void) {
     CHECK(!sw("nemesis remount rw\necho --bypass-livepatch", "1.3"), "flag on another line");
 }
 
+/* 'w' or 'r' when root -c remounts by itself, '-' when the shell gets the command. */
+static int rem(const char *cmd) {
+    int rw = -1;
+    return !meta_sys_remount(cmd, &rw) ? '-' : rw ? 'w' : 'r';
+}
+
+static void test_sys_remount(void) {
+    CHECK(rem("mount -o remount,rw /system") == 'w', "plain rw");
+    CHECK(rem("mount -o rw,remount /system") == 'w', "options the other way round");
+    CHECK(rem("  /system/bin/mount -o remount,rw /system/ ") == 'w', "full path, spaces");
+    CHECK(rem("toolbox mount -o remount /system") == 'w', "toolbox, no rw");
+    CHECK(rem("mount -o remount,rw -t ext4 /dev/block/platform/bdm/by-name/system /system") == 'w', "with the device");
+    CHECK(rem("mount -o remount,rw /") == 'w', "root");
+    CHECK(rem("mount -o remount,ro /system") == 'r', "plain ro");
+    CHECK(rem("mount -o ro,remount -t ext4 /dev/block/rwdisk /system") == 'r', "ro, rw in the device's name");
+    CHECK(rem("mount -o remount,rw /system && cp a /system/b") == '-', "a command after it");
+    CHECK(rem("mount -o remount,rw /system; id") == '-', "after a semicolon");
+    CHECK(rem("mount -o remount,rw /system\nid") == '-', "on a second line");
+    CHECK(rem("mount -o remount,rw /system 2>/dev/null") == '-', "a redirect is the shell's");
+    CHECK(rem("cp /system/etc/remount_mount.txt /data") == '-', "only the names match");
+    CHECK(rem("/system/xbin/nemesis remount rw --bypass-livepatch") == '-', "nemesis remount keeps its flag");
+    CHECK(rem("mount -o remount,rw /data") == '-', "another partition");
+    CHECK(rem("mount /system") == '-' && rem("mount") == '-' && rem("toolbox") == '-', "no remount");
+}
+
 int main(void) {
     test_syswrite();
+    test_sys_remount();
     test_blacklist();
     test_ini();
     test_meta();

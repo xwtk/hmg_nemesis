@@ -348,6 +348,31 @@ int meta_syswrite(const char *text, size_t n, const char *version) {
     return 0;
 }
 
+/* 1 when `cmd` (root -c) is one mount command that remounts /system, and nothing else; rw is what it asks for.
+ * Whatever does more goes to the shell, where PATH has NEMESIS's own mount. */
+int meta_sys_remount(const char *cmd, int *rw) {
+    char buf[MAX_LINE], opt[MAX_LINE + 2], *t, *name, *sv = NULL;
+    int remount = 0, sys = 0, first = 1;
+    if (strlen(cmd) >= sizeof(buf) || strpbrk(cmd, ";&|<>()`$\\\"'#\n")) return 0;
+    strcpy(buf, cmd);
+    *rw = 1;
+    for (t = strtok_r(buf, " \t", &sv); t; t = strtok_r(NULL, " \t", &sv)) {
+        if (first) {
+            name = strrchr(t, '/');
+            name = name ? name + 1 : t;
+            if (!strcmp(name, "toolbox") || !strcmp(name, "busybox")) continue;
+            if (strcmp(name, "mount")) return 0;
+            first = 0;
+            continue;
+        }
+        snprintf(opt, sizeof(opt), ",%s,", t);
+        if (strstr(opt, "remount,")) remount = 1;
+        if (strstr(opt, ",ro,")) *rw = 0;
+        if (!strcmp(t, "/system") || !strcmp(t, "/system/") || !strcmp(t, "/")) sys = 1;
+    }
+    return remount && sys;
+}
+
 /* The verdict is about this head unit only. Unmet dependencies stay listed as
  * reasons, and install refuses them on their own (exit 22). */
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
