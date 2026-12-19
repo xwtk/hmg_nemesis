@@ -349,7 +349,7 @@ int meta_syswrite(const char *text, size_t n, const char *version) {
 }
 
 /* 1 when the simple command s[0..n) is a mount that remounts /system; rw is what it asks for, *name the
- * length up to the end of "mount" (a path, toolbox or busybox before it included). */
+ * length up to the end of "mount" (/system/bin/, toolbox or busybox before it included). */
 static int sys_remount(const char *s, size_t n, int *rw, size_t *name) {
     char buf[MAX_LINE], opt[MAX_LINE + 2], *t, *base, *sv = NULL;
     int remount = 0, sys = 0;
@@ -360,8 +360,7 @@ static int sys_remount(const char *s, size_t n, int *rw, size_t *name) {
     *name = 0;
     for (t = strtok_r(buf, " \t\"'", &sv); t; t = strtok_r(NULL, " \t\"'", &sv)) {
         if (!*name) {
-            base = strrchr(t, '/');
-            base = base ? base + 1 : t;
+            base = !strncmp(t, "/system/bin/", 12) ? t + 12 : !strncmp(t, "/system/xbin/", 13) ? t + 13 : t;
             if (!strcmp(base, "toolbox") || !strcmp(base, "busybox")) continue;
             if (strcmp(base, "mount")) return 0;
             *name = (size_t)(t - buf) + strlen(t);
@@ -384,30 +383,45 @@ int meta_sys_remount(const char *cmd, int *rw) {
 }
 
 /* In a longer command, a remount of /system by path or through toolbox becomes a plain `mount`, so the shell
- * finds NEMESIS's own: the unit refuses its stock one. */
+ * finds NEMESIS's own: the unit refuses its stock one. Text in quotes stays as it is. */
 void meta_own_mount(char *cmd) {
     static const char *const kw[] = {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "exec"};
     const char *in = cmd;
-    char *out = cmd;
+    char *out = cmd, q = 0;
     size_t w, name, k, nk = sizeof(kw) / sizeof(kw[0]);
-    int rw, start = 1;
+    int rw, odd, start = 1;
     while (*in) {
-        if (strchr(";&|()\n", *in)) start = 1;
-        else if (start && *in != ' ' && *in != '\t') {
-            w = strcspn(in, " \t;&|()\n");
-            for (k = 0; k < nk && (strlen(kw[k]) != w || strncmp(in, kw[k], w)); k++) {}
-            start = k < nk;
-            if (!start && sys_remount(in, strcspn(in, ";&|()\n"), &rw, &name)) {
-                memcpy(out, "mount", 5);
-                out += 5;
-                in += name;
-                continue;
-            }
-            memmove(out, in, w);
-            out += w;
-            in += w;
+        if (*in == '\\' && in[1] && q != '\'') {
+            if (in[1] != '\n') start = 0;
+            *out++ = *in++;
+            *out++ = *in++;
             continue;
         }
+        if ((!q && strchr(";&|()\n", *in)) ||
+                   (q != '\'' && (*in == '`' || (*in == '(' && in > cmd && in[-1] == '$')))) {
+            start = 1;
+        } else if (start && *in != ' ' && *in != '\t') {
+            w = strcspn(in, " \t;&|()`\n");
+            for (k = 0; k < nk && (strlen(kw[k]) != w || strncmp(in, kw[k], w)); k++) {}
+            if (k < nk) {
+                memmove(out, in, w);
+                out += w;
+                in += w;
+                continue;
+            }
+            start = 0;
+            if (sys_remount(in, strcspn(in, ";&|()`\n"), &rw, &name)) {
+                if (in[name] == '"' || in[name] == '\'') name++; /* "/system/bin/mount": both quotes go */
+                for (odd = 0, k = 0; k < name; k++) odd ^= in[k] == '"' ? 1 : in[k] == '\'' ? 2 : 0;
+                if (!odd) {
+                    memcpy(out, "mount", 5);
+                    out += 5;
+                    in += name;
+                    continue;
+                }
+            }
+        }
+        if (q ? *in == q : *in == '"' || *in == '\'') q = q ? 0 : *in;
         *out++ = *in++;
     }
     *out = 0;

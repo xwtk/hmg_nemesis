@@ -392,8 +392,15 @@ static void test_sys_remount(void) {
     CHECK(own("if ! /system/bin/mount -oremount,rw /; then exit 1; fi", "if ! mount -oremount,rw /; then exit 1; fi"), "own mount: after if !");
     CHECK(own("(/system/bin/mount -o remount,ro /system)", "(mount -o remount,ro /system)"), "own mount: in a subshell");
     CHECK(own("/system/bin/mount -o remount,rw /data; id", "/system/bin/mount -o remount,rw /data; id"), "own mount: another partition stays");
+    CHECK(rem("/data/tools/mount -o remount,rw /system") == '-' && own("/data/tools/mount -o remount,rw /system; id", "/data/tools/mount -o remount,rw /system; id"), "own mount: another program called mount stays");
     CHECK(own("cp /system/bin/mount /data/remount; id", "cp /system/bin/mount /data/remount; id"), "own mount: a file name stays");
     CHECK(own("grep '/system/bin/mount -o remount,rw /system' x", "grep '/system/bin/mount -o remount,rw /system' x"), "own mount: text in quotes stays");
+    CHECK(own("\"/system/bin/mount\" -o remount,rw /system", "mount -o remount,rw /system"), "own mount: quoted path");
+    CHECK(own("'mount' -o remount,rw /system; \"toolbox\" 'mount' -o remount,rw /system", "mount -o remount,rw /system; mount -o remount,rw /system"), "own mount: quoted names");
+    CHECK(own("\"/system/bin/mount -o remount,rw /system\"", "\"/system/bin/mount -o remount,rw /system\""), "own mount: all in one pair of quotes stays");
+    CHECK(own("echo 'a; /system/bin/mount -o remount,rw /system' \"b; toolbox mount -o remount /system\"", "echo 'a; /system/bin/mount -o remount,rw /system' \"b; toolbox mount -o remount /system\""), "own mount: a separator in quotes is text");
+    CHECK(own("echo \\\"; /system/bin/mount -o remount,rw /system", "echo \\\"; mount -o remount,rw /system"), "own mount: an escaped quote opens nothing");
+    CHECK(own("x=\"$(/system/bin/mount -o remount,rw /system 2>&1)\" || `toolbox mount -o remount /system`", "x=\"$(mount -o remount,rw /system 2>&1)\" || `mount -o remount /system`"), "own mount: command substitution");
     CHECK(own("mount -o remount,rw /system;id", "mount -o remount,rw /system;id") && own("", ""), "own mount: nothing to change");
     CHECK(rem("mount /system") == '-' && rem("mount") == '-' && rem("toolbox") == '-', "no remount");
 }
