@@ -14,6 +14,7 @@ public class DrawerLogicRun {
         movesStopAtTheEnds();
         installedIdsFromPkgList();
         goneOnlyTheUninstalled();
+        goneAndroidAppsOnlyWhenJudged();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " drawer checks");
             System.exit(1);
@@ -104,19 +105,40 @@ public class DrawerLogicRun {
         new java.io.File(apps, "misread").mkdir();
         java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("kept", "core"));
         String m = "com.nemesis.manager";
+        java.util.Set<String> known = new java.util.HashSet<String>(java.util.Arrays.asList("app:com.example.maps"));
         DrawerConfig c = DrawerConfig.parse("shortcuts=" + m + ",kept,gone,app:com.example.maps,misread,also.gone\n");
-        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, m, apps);
+        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, known, m, apps);
         check("[gone, also.gone]".equals(gone.toString()),
-                "only the unlisted with no folder; not the Manager, an Android app or a listed one: " + gone);
+                "only the unlisted with no folder; not the Manager, a known Android app or a listed one: " + gone);
         check(c.shortcuts.removeAll(gone) && (m + ",kept,app:com.example.maps,misread").equals(ids(c)),
                 "the rest keep their order: " + ids(c));
-        check(DrawerConfig.gone(c.shortcuts, listed, m, apps).isEmpty(), "nothing more the second time");
+        check(DrawerConfig.gone(c.shortcuts, listed, known, m, apps).isEmpty(), "nothing more the second time");
         listed.add("gone");
-        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, m, apps).toString()),
+        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, known, m, apps).toString()),
                 "listed again on the second read: it stays");
         check(c.add("p1") && c.add("p2"), "the freed places take new shortcuts");
         new java.io.File(apps, "misread").delete();
         apps.delete();
+    }
+
+    private static void goneAndroidAppsOnlyWhenJudged() {
+        java.io.File apps = new java.io.File("/nonexistent-nemesis-apps");
+        java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("tilepad"));
+        java.util.Set<String> known = new java.util.HashSet<String>(java.util.Arrays.asList("app:com.tilepad"));
+        String m = "com.nemesis.manager";
+        java.util.List<String> ticked = java.util.Arrays.asList(m, "tilepad", "app:com.tilepad", "app:com.example.maps");
+        check("[app:com.example.maps]".equals(DrawerConfig.gone(ticked, listed, known, m, apps).toString()),
+                "an Android app Android does not know goes; a known one and the package of the same name stay: "
+                        + DrawerConfig.gone(ticked, listed, known, m, apps));
+        check(DrawerConfig.gone(ticked, listed, null, m, apps).isEmpty(),
+                "no verdict on apps (package work running): every Android app stays");
+        listed.remove("tilepad");
+        check("[tilepad]".equals(DrawerConfig.gone(ticked, listed, null, m, apps).toString()),
+                "no verdict on apps still lets an uninstalled package go");
+        java.util.Set<String> first = DrawerConfig.gone(ticked, listed, java.util.Collections.<String>emptySet(), m, apps);
+        first.retainAll(DrawerConfig.gone(ticked, listed, null, m, apps));
+        check("[tilepad]".equals(first.toString()), "an app missed on the first read but not judged on the second stays: "
+                + first);
     }
 
     private static String ids(DrawerConfig c) {

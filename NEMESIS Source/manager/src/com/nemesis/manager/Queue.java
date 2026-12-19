@@ -75,6 +75,13 @@ final class Queue {
         }
     }
 
+    /** An Android app can be away for now: something is busy, or an install was cut off by a restart or failed.
+     *  An update uninstalls the package's app first, and Retry installs it again. */
+    static boolean unfinished() {
+        for (Job j : list()) if (j.active() || "install".equals(j.action)) return true;
+        return false;
+    }
+
     /** What the job printed. */
     static File out(Job j) {
         // Not in the unit's language: Arabic would write the number in its own digits.

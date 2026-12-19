@@ -13,7 +13,9 @@ import android.widget.ListView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The one list adapter of the Manager: a list of Row. */
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
@@ -26,6 +28,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     private final int ink, dim;
     private List<Row> rows = new ArrayList<Row>();
     private String looks = "";
+    /** How far each row's bar has got. */
+    private final Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
     private int at, top;
@@ -166,7 +170,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         TextView sum = text(v, R.id.row_summary);
         say(sum, r.summary);
         TextView value = text(v, R.id.row_value);
-        say(value, r.value);
+        say(value, r.pct == -2 ? r.value : "");
+        say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
@@ -180,7 +185,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         icon.setAlpha(alpha);
         SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
         bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
-        bar.setPct(r.pct);
+        if (r.pct != -2) { // many rows of a page have no key, and at most one of those a bar
+            SweepBar.Glide glide = glides.get(r.key);
+            if (glide == null) glides.put(r.key, glide = new SweepBar.Glide());
+            bar.setPct(r.pct, glide);
+        }
         v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
