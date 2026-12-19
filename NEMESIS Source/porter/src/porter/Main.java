@@ -304,29 +304,12 @@ public final class Main {
         return CONST_NOTE.matcher(a).replaceAll("$1").equals(CONST_NOTE.matcher(b).replaceAll("$1"));
     }
 
-    /** The Manager's running row: $PORTER_UI is NEMESIS's session dir (ui.status, ui.progress percent). */
-    static void ui(String app, String step, int pct) {
-        String d = System.getenv("PORTER_UI");
-        if (d == null)
-            return;
-        try {
-            if (!"0".equals(System.getenv("PORTER_UI_STATUS")))
-                Py.writeText(new File(d, "ui.status"), app + ": " + step + "\n");
-            Py.writeText(new File(d, "ui.progress"), "0 100 " + pct + "\n");
-        } catch (IOException ignored) {
-        }
-    }
-
     static boolean device(File pk, String app, File odex, File apk, File dz, File report, List<String> dirs)
             throws IOException {
-        // shortcut: the bar moves at step boundaries only (shares measured for Iap2 on TCG), add ticks inside Port/assemble if users read it as hung
-        ui(app, "reading stock", 0);
         long t0 = System.currentTimeMillis();
         org.jf.dexlib2.iface.DexFile deo = Dex.deodexCached(odex, dirs);
         long ta = System.currentTimeMillis(), tb = ta;
-        ui(app, "reading classes", 33);
         Map<String, String> tgt = Dex.text(deo); // what fetch.py's assemble/disassemble round trip gives, see Dex.target
-        ui(app, "matching names", 42);
         long tc = System.currentTimeMillis();
         boolean fp = Fp.isPack(pk, app);
         Fp.Delta delta = fp ? Fp.read(new File(pk, "delta/" + app + ".delta")) : null;
@@ -376,12 +359,10 @@ public final class Main {
                 write(cache, namesText(cls, mem, java.util.Collections.<String>emptySet()));
         }
         long tl = System.currentTimeMillis();
-        ui(app, "porting", 43);
         Map<String, String> overrides = Port.loadOverrides(new File(pk, "overrides/" + app));
         Port.Result r = fp ? Fp.port(A, delta, Smali.fromTexts(tgt), overrides, new Names(cls, mem, res))
                 : Port.port(A, P, Smali.fromTexts(tgt), overrides, new Names(cls, mem, res));
         long tq = System.currentTimeMillis();
-        ui(app, "checking", 54);
         r.accepted.addAll(RefCheck.loadAccepted(new File(pk, "overrides/" + app)));
         List<String> bad = fp ? Fp.refCheck(A, delta, Smali.fromTexts(tgt), cls, new Names(cls, mem, res), r)
                 : RefCheck.check(A, P, Smali.fromTexts(tgt), new Names(cls, mem, res), r);
@@ -406,7 +387,6 @@ public final class Main {
         System.out.println("  parse " + (tp - t1) + " learn " + (tl - tp) + " port " + (tq - tl) + " refcheck " + (t2 - tq));
         boolean ok = r.conflicts.isEmpty() && bad.isEmpty();
         if (ok) {
-            ui(app, "building", 65);
             File tmp = new File(dz.getPath() + ".tmp");
             Py.writeBytes(tmp, Dz.make(Dex.assembleOver(deo, tgt, r.files, 18)));
             if (!tmp.renameTo(dz))
@@ -457,25 +437,9 @@ public final class Main {
 
     static String uiApp;
 
-    /**
-     * a step begins: its status text "<app>: <step>" (app cut to fit 40 chars). part: what NEMESIS counts it as for the time
-     * left (livepatch.c part_name), null while the part goes on
-     */
-    static void phase(String step, String part) {
-        if (part != null)
-            proto("P " + part);
-        String d = System.getenv("PORTER_UI");
-        // PORTER_UI_STATUS=0: an uninstall re-port, NEMESIS keeps "Re-porting <app>" on the row
-        if (d == null || PROTO == null || "0".equals(System.getenv("PORTER_UI_STATUS")))
-            return;
-        String post = ": " + step, n = uiApp;
-        int room = Math.max(4, 40 - post.length());
-        if (n.length() > room)
-            n = n.substring(0, room - 1) + "…";
-        try {
-            Py.writeText(new File(d, "ui.status"), n + post + "\n");
-        } catch (IOException ignored) {
-        }
+    /** a step begins: NEMESIS shows it and counts its time (livepatch.c says, which knows each of these) */
+    static void phase(String step) {
+        proto("P " + step);
     }
 
     static void serve(List<String> dirs) throws IOException {
@@ -525,10 +489,10 @@ public final class Main {
         boolean chain = !q[3].equals(q[4]);
         uiApp = q[1];
         long t0 = System.currentTimeMillis();
-        phase("reading stock", "read");
+        phase("reading stock");
         org.jf.dexlib2.iface.DexFile deo = Dex.deodexCached(new File(q[3]), dirs);
         if (Dex.lastHit)
-            phase("stock cached", null);
+            phase("stock cached");
         Map<String, String> S = new Dex.Texts(deo), tgt = S;
         if (chain) { // the output below us: the plain dex of the dex step below, else an odex, deodexed uncached
             deo = Dex.plainOrDeodex(new File(q[4]), dirs);
@@ -590,19 +554,19 @@ public final class Main {
         Learn m = null;
         if (same) { // every ref class that is read is byte-identical in the stock target: the names are the identity
             how = "identical";
-            phase("same build", "names");
+            phase("same build");
         } else if (cache != null && loadNames(cache, cls, mem, used)) {
             how = "names hit";
             if (part)
                 need.addAll(used);
             proto("H names " + cache.getName());
-            phase("names cached", "names");
+            phase("names cached");
         } else if (open != null && wasOpen(open)) {
             proto("H names " + open.getName());
             return whole("some of the names it uses stayed open before");
         } else {
             how = "learned";
-            phase("matching names", "names");
+            phase("matching names");
             m = new Learn(A, fp ? Fp.learnTree(S) : Tree.of(S));
             if (!part)
                 learn(m, hc, hm);
@@ -630,7 +594,7 @@ public final class Main {
             c2.putAll(rcls);
             m2.putAll(rmem);
             nm = new Names(c2, m2, res);
-            phase("porting", "build");
+            phase("porting");
             r = fp ? Fp.port(A, delta, Tree.of(tgt), overrides, nm) : Port.port(A, P, Tree.of(tgt), overrides, nm);
             if (part && overrideNames(A, r, need, used)) { // the saved names may be from a port that took others
                 if (m == null) {
@@ -666,7 +630,7 @@ public final class Main {
                 break;
         }
         long tq = System.currentTimeMillis();
-        phase("checking", null);
+        phase("checking");
         r.accepted.addAll(RefCheck.loadAccepted(new File(pk, "overrides/" + app)));
         if (userOv != null)
             r.accepted.addAll(RefCheck.loadAccepted(new File(userOv, app)));
@@ -706,7 +670,7 @@ public final class Main {
             System.out.println("  override templates for this build: " + tplDir);
         }
         if (ok) {
-            phase("building", null);
+            phase("building");
             File tmp = new File(out.getPath() + ".tmp");
             Py.writeBytes(tmp, Dex.assembleOver(deo, tgt, r.files, 18)); // plain: LivePatch optimizes it, or the next step reads it
             if (!tmp.renameTo(out))
