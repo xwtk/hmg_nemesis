@@ -1147,7 +1147,11 @@ public class DialogActivity extends Activity {
     private void renderJobUi() {
         String status = readUiFile("ui.status");
         if (status != null && status.length() > STATUS_MAX) status = status.substring(0, STATUS_MAX) + "…";
-        say(status != null && status.length() > 0 ? progressBase + "\n\n" + status : progressBase);
+        boolean step = status != null && status.length() > 0;
+        say(step ? progressBase + "\n\n" + status : progressBase);
+        // The step under way, or the line it goes under while there is none, ends in moving dots
+        TextView last = (TextView) findViewById(step ? R.id.detail : R.id.message);
+        if (last != null && last.getText().length() > 0) last.setText(Dots.after(last.getText(), Dots.now()));
         applyProgress(readUiFile("ui.progress"));
     }
 

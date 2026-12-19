@@ -111,6 +111,7 @@ final class Jobs {
         boolean interrupted = "interrupted".equals(j.state);
         String s, count = "";
         int pct = -2;
+        boolean moving = false;
         if (repair && !j.active()) {
             s = p.getString(R.string.lp_damaged);
         } else if (interrupted) {
@@ -126,12 +127,14 @@ final class Jobs {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
                     : have.contains(j.id) ? R.string.updating : R.string.installing);
+            moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];
             count = Eta.join(at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2],
                     Eta.job(p, new File(Queue.SESSION), "job:" + j.seq));
         }
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
+        if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
         r.pct = pct;
         r.value = count;
         // With its state: what went wrong with a button is not said of the job once that has moved on.
