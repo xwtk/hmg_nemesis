@@ -35,7 +35,7 @@ test-verify:
 
 test-update:
 	mkdir -p out
-	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/update_host_test tests/update_host_test.c native/util.c native/ini.c native/meta.c
+	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/update_host_test tests/update_host_test.c native/util.c native/db.c native/ini.c native/meta.c
 	./out/update_host_test
 
 # native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)

@@ -25,6 +25,7 @@
 
 #define ENGINE NEMESIS_ROOT "/livepatch/engine"
 #define CA "00112233.0"
+#define CA_BEFORE "aabbccdd.0" /* from an earlier update */
 #define CUT 77
 
 static int failed, passed, step_no, cut_at, migrate_rc, ro;
@@ -77,6 +78,12 @@ static int t_write(const char *path, const char *text, mode_t mode) {
         _exit(CUT);
     }
     return write_file(path, text, mode);
+}
+
+/* db.c's: a temp file, then a rename. A cut leaves what was there. */
+static int t_write_whole(const char *path, const char *text, mode_t mode) {
+    if (cut_now()) _exit(CUT);
+    return write_whole(path, text, mode);
 }
 
 static int t_rename(const char *a, const char *b) {
@@ -199,6 +206,7 @@ int zip_extract(const char *zip, const char *dest) {
 
 #define copy_file t_copy
 #define write_file t_write
+#define write_whole t_write_whole
 #define rename t_rename
 #define unlink t_unlink
 #define rm_rf t_rm_rf
@@ -215,6 +223,7 @@ int zip_extract(const char *zip, const char *dest) {
 #include "../native/update.c"
 #undef copy_file
 #undef write_file
+#undef write_whole
 #undef rename
 #undef unlink
 #undef rm_rf
@@ -258,6 +267,8 @@ static void old_unit(void) {
     put(ENGINE "/porter.jar", "old");
     put(ENGINE "/porter.out", "old");
     put(UPDATE_DIR "/last-result", "ok 1 -> 2\n");
+    put(CACERTS_DIR "/" CA_BEFORE, "before");
+    put(OWNED_CACERTS, CA_BEFORE "\n");
     snprintf(pkg_ver, sizeof(pkg_ver), "99.0");
 }
 
@@ -266,14 +277,24 @@ static int core_is(const char *bin, const char *text) {
            has(ENGINE "/porter.jar", text) && has(ENGINE "/porter.out", text);
 }
 
+static int all_old(void) {
+    return core_is("OLD", "old") && !path_exists(CACERTS_DIR "/" CA) && !owned_has(CA);
+}
+
 static int all_new(void) {
     return core_is("NEW", "new") && has(CACERTS_DIR "/" CA, "new") && has(NEMESIS_ROOT "/core-package", "new") &&
            has(NEMESIS_ROOT "/migrated", "new");
 }
 
-/* A certificate is whole and on record, or not there. */
+/* A certificate is whole and on record, or not there; the one from before stays. */
 static int ca_ok(void) {
-    return !path_exists(CACERTS_DIR "/" CA) || (has(CACERTS_DIR "/" CA, "new") && owned_has(CA));
+    return has(CACERTS_DIR "/" CA_BEFORE, "before") && owned_has(CA_BEFORE) &&
+           (!path_exists(CACERTS_DIR "/" CA) || (has(CACERTS_DIR "/" CA, "new") && owned_has(CA)));
+}
+
+/* A start that was cut off never loses the count of those before it. */
+static int tries_ok(void) {
+    return !path_exists(UPDATE_DIR "/finish-tries") || has(UPDATE_DIR "/finish-tries", "1\n");
 }
 
 static int clean(void) {
@@ -324,7 +345,7 @@ static void test_cuts(int rc) {
         r = update(a);
         if (r != CUT) {
             check(r == (rc ? 10 : 0), "an update nothing cuts off gives its own answer", a, 0);
-            check(rc ? core_is("OLD", "old") : all_new(), end, a, 0);
+            check(rc ? all_old() : all_new(), end, a, 0);
             check(clean(), "nothing is left for the next start", a, 0);
             break;
         }
@@ -337,12 +358,13 @@ static void test_cuts(int rc) {
             changed = bin_is(BIN_PATH, "NEW");
             if (b && !update_cut()) break;
             if (b && run("--finish", b) != CUT) break;
+            check(tries_ok(), "the count of tries is whole", a, b);
             r = run("--finish", 0);
             second++;
             if (!changed) {
-                check(r == 0 && core_is("OLD", "old") && !update_cut(), "an update that changed nothing is dropped", a, b);
+                check(r == 0 && all_old() && !update_cut(), "an update that changed nothing is dropped", a, b);
             } else if (rc) {
-                check(core_is("OLD", "old"), end, a, b);
+                check(all_old(), end, a, b);
             } else {
                 check(r == 0 && all_new(), end, a, b);
             }
@@ -366,6 +388,8 @@ static void cut_by_1174(void) {
     put_bin(BIN_PATH, "NEW");
 }
 
+#define UNFINISHED(want, what) check(update_unfinished() == (want), what, 0, 0)
+
 static void test_1174(void) {
     cut_by_1174();
     check(run("--finish", 0) == 0 && all_new() && clean(), "an update 1.17.4 started is finished", 0, 0);
@@ -387,7 +411,9 @@ static void test_1174(void) {
     put(UPDATE_DIR "/stage/core/porter.jar", "");
     check(run("--finish", 0) == 0 && has(MANAGER_APK, "old") && clean(), "a damaged stage is not used", 0, 0);
     snprintf(pkg_ver, sizeof(pkg_ver), NEMESIS_VERSION);
+    UNFINISHED(1, "the stick and the Manager may offer it again");
     check(update(0) == 0 && all_new(), "then the same version goes in again", 0, 0);
+    UNFINISHED(0, "and no longer once it is in");
     check(update(0) == 9, "once it is in, it is up to date", 0, 0);
 }
 

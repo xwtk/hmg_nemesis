@@ -265,7 +265,9 @@ void stop_daemons(void);
 int cmd_update(int argc, char **argv);
 /* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
 int update_cut(void);
-int cacerts_install(const char *dir, char *added, size_t cap);
+/* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
+int update_unfinished(void);
+int cacerts_install(const char *dir);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
