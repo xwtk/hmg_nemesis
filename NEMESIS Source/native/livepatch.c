@@ -2709,6 +2709,8 @@ static void wk_show(void) {
     job_show();
 }
 
+static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n);
+
 /* Takes the parts the workers began since the last look: each ends the one before it. */
 static void wk_parts(void) {
     char p[MAX_PATH], buf[2048], *s, *e;
@@ -2723,6 +2725,7 @@ static void wk_parts(void) {
             if (n++ < w->seen || sscanf(s, "%d %d %lf", &step, &part, &t) != 3) continue;
             if (step < 0 || step >= CHAIN_MAX || part < 0 || part >= T_KINDS) continue;
             part_end(w->g, t);
+            if (!w->g->need[step][part]) tgt_need(w->g, w->ch, step, w->n); /* what it was to start from was no good */
             w->g->step = step;
             w->g->part = part;
             w->g->t0 = t;
@@ -3083,7 +3086,13 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             }
         k = 0;
         if (mode != MODE_REPAIR) {
+            size_t tl = strlen(tg[i].t);
             cpath("out", nkey, hit, sizeof(hit));
+            if (!skip && is_file(hit) && tl > 5 && !strcmp(tg[i].t + tl - 5, ".odex") &&
+                !dex_whole(hit, nch[nn - 1].kind == 2)) {
+                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
+                cache_forget("out", nkey);
+            }
             if (is_file(hit)) skip = 1;
             for (k = nn; k > 0 && !prefix_hit(nch, nn, k, tg[i].md5, okey, over, hit); k--) {}
         }
@@ -3147,12 +3156,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
         if (mode != MODE_REPAIR) {
             char hit[MAX_PATH], dir[MAX_PATH];
-            size_t tl = strlen(t);
             cpath("out", nkey, hit, sizeof(hit));
-            if (is_file(hit) && tl > 5 && !strcmp(t + tl - 5, ".odex") && !dex_whole(hit, nch[nn - 1].kind == 2)) {
-                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
-                cache_forget("out", nkey);
-            }
             if (is_file(hit) && cache_touch("out", nkey)) {
                 const char *app = nch[nn - 1].kind == 2 ? nch[nn - 1].app : base_of(t);
                 parent_of(wo, dir, sizeof(dir));
