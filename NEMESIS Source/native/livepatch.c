@@ -330,6 +330,12 @@ static int in_dir(const char *path, const char *dir) {
     return !strncmp(path, dir, l) && path[l] == '/' && !strchr(path + l + 1, '/');
 }
 
+/* In a subdirectory of dir. */
+static int below_dir(const char *path, const char *dir) {
+    size_t l = strlen(dir);
+    return !strncmp(path, dir, l) && path[l] == '/' && strchr(path + l + 1, '/');
+}
+
 /* ok[i] == 0 leaves row i out (boot-apply: damaged or changed). A refarm stacks a new bind. */
 static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok) {
     char sdir[MAX_PATH], low[MAX_PATH], p[MAX_PATH], l[MAX_PATH];
@@ -351,8 +357,14 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok) {
         mount(NULL, sdir, NULL, MS_PRIVATE, NULL);
         mount(NULL, sdir, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
         lower_off();
+        /* The farm will hide a bind further down and resolve that file through stock/: the bind is copied there.
+         * The hidden one stays, so a framework restart still finds the row applied. */
         for (i = 0; i < n; i++)
             if (in_dir(rows[i].target, dir)) lp_unbind(rows[i].target);
+            else if (below_dir(rows[i].target, dir) && lp_mounted(rows[i].target)) {
+                snprintf(p, sizeof(p), "%s%s", LP_STOCKB, rows[i].target);
+                if (lp_bind(rows[i].target, p) != 0) log_msg("livepatch: mount %s errno=%d", p, errno);
+            }
     }
     mkdir_p(LP_FARM, 0700);
     umount2(LP_FARM, MNT_DETACH);
@@ -412,6 +424,8 @@ static void lp_unmount_all(void) {
         parent_of(rows[i].target, d, sizeof(d));
         if (dir_farmed(d)) unfarm(d);
     }
+    /* a bind made before a farm over its folder was hidden by it and shows again now */
+    for (i = 0; i < n; i++) lp_unbind(rows[i].target);
 }
 
 /* Any table target bound or farmed right now: its source in livepatch/out is in use. */
@@ -1391,11 +1405,11 @@ static int aside_add(const char *line) {
  * a second call adds to the list. Binds first: one below a farm also sits on the farm's stock/ path. */
 void lp_step_aside(const char *why) {
     static lp_row rows[LP_MAX];
-    char d[MAX_PATH];
+    char d[MAX_PATH], sp[MAX_PATH];
     int i, n = lp_load(rows, LP_MAX), added = 0;
     if (!aside_load()) aside_buf[0] = 0;
     for (i = 0; i < n; i++) {
-        if (!lp_mounted(rows[i].target)) continue;
+        if (!lp_mounted(rows[i].target) && !(under_farm(rows[i].target, sp, sizeof(sp)) && lp_mounted(sp))) continue;
         single_unbind(rows[i].target);
         added += aside_add(rows[i].target);
     }
@@ -1405,6 +1419,8 @@ void lp_step_aside(const char *why) {
         unfarm(d);
         added += aside_add(d);
     }
+    /* a bind made before a farm over its folder was hidden by it and shows again now */
+    for (i = 0; i < n; i++) lp_unbind(rows[i].target);
     if (added) {
         write_atomic(LP_ASIDE, aside_buf);
         log_msg("livepatch: stepped aside for %s", why);
@@ -1416,7 +1432,7 @@ void lp_step_aside(const char *why) {
 void lp_step_back(const char *why) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
-    char d[MAX_PATH], sp[MAX_PATH];
+    char d[MAX_PATH];
     int i, n;
     if (!aside_load()) return;
     n = lp_load(rows, LP_MAX);
@@ -1436,10 +1452,6 @@ void lp_step_back(const char *why) {
         if (ok[i] && line_in(aside_buf, rows[i].target) && !dir_farmed(d) && !lp_mounted(rows[i].target))
             single_bind(&rows[i]);
     }
-    /* binds below a farmed dir also go on its stock/ path, which the unfarm took with it */
-    for (i = 0; i < n; i++)
-        if (lp_mounted(rows[i].target) && under_farm(rows[i].target, sp, sizeof(sp)) && !lp_mounted(sp))
-            lp_bind(rows[i].output, sp);
     unlink(LP_ASIDE);
     log_msg("livepatch: back after %s", why);
 }
