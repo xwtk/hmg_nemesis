@@ -609,9 +609,7 @@ final class Fp {
         for (DCls dc : d.classes)
             if (dc.text != null && T.containsKey(Names.get(names.cls, dc.name)))
                 r.bad("newcls", dc.name, "", Names.get(names.cls, dc.name), "", dc.name + ": new class name already taken in target");
-        int done = 0;
         for (DCls dc : d.classes) {
-            Main.tick((double) done++ / d.classes.size());
             String cname = dc.name, tname = Names.get(names.cls, cname);
             if (dc.text != null) {
                 Smali.Cls pc = new Smali.Cls(dc.path, Py.join("\n", dc.text));
