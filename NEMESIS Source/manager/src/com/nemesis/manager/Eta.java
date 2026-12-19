@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** Time left, shown after a running row's percent: "42%, about 3 min left".
  *  An install's comes from ui.eta, the epoch second LivePatch expects porting to end (it learns
- *  this unit's seconds per MB for each kind of step, see livepatch.c eta_write). A download's
+ *  how fast this unit is, see livepatch.c job_show). A download's
  *  comes from its average speed. Both count down between updates and never jump up by a little. */
 final class Eta {
     /** A later end replaces the shown one only when it adds more than a quarter. */
