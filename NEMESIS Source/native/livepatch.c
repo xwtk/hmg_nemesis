@@ -1385,16 +1385,23 @@ static void unbind_lines(const char *file) {
 }
 
 /* The file under a row is still the one its output was built from, and the output is intact.
- * Needs lower_on() for /system targets. */
-static int row_ok(const lp_row *r) {
-    char md5[33], sv[MAX_PATH];
+ * Needs lower_on() for /system targets. sm, om: the stock and output md5 if already known, else NULL. */
+static int row_ok(const lp_row *r, const char *sm, const char *om) {
+    char m1[33], m2[33], sv[MAX_PATH];
     stock_view(r->target, sv, sizeof(sv));
-    if (!strcmp(r->stock, "-") ? path_exists(sv) : (md5_file_hex(sv, md5), strcmp(md5, r->stock) != 0)) {
+    if (strcmp(r->stock, "-") && !sm) {
+        md5_file_hex(sv, m1);
+        sm = m1;
+    }
+    if (!strcmp(r->stock, "-") ? path_exists(sv) : strcmp(sm, r->stock) != 0) {
         log_msg("livepatch: skip %s (target changed)", r->target);
         return 0;
     }
-    md5_file_hex(r->output, md5);
-    if (strcmp(md5, r->out_md5)) {
+    if (!om) {
+        md5_file_hex(r->output, m2);
+        om = m2;
+    }
+    if (strcmp(om, r->out_md5)) {
         lp_step ch[CHAIN_MAX];
         int j, c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
         log_msg("livepatch: %s damaged", r->output);
@@ -1470,7 +1477,7 @@ void lp_step_back(const char *why) {
     lower_on();
     for (i = 0; i < n; i++) {
         parent_of(rows[i].target, d, sizeof(d));
-        ok[i] = (line_in(aside_buf, d) || line_in(aside_buf, rows[i].target)) && row_ok(&rows[i]);
+        ok[i] = (line_in(aside_buf, d) || line_in(aside_buf, rows[i].target)) && row_ok(&rows[i], NULL, NULL);
     }
     lower_off();
     for (i = 0; i < n; i++) {
@@ -1487,12 +1494,82 @@ void lp_step_back(const char *why) {
     log_msg("livepatch: back after %s", why);
 }
 
+#define MD5_WAYS 4
+
+/* The md5 of each path, the files shared out by size over up to ways processes, this one among them.
+ * A helper that cannot start or dies leaves its files to this one. Returns the bytes read; *used: processes. */
+static long long md5_split(char (*path)[MAX_PATH], char (*sum)[33], int n, int ways, int *used) {
+    static long long size[2 * LP_MAX];
+    static int bin[2 * LP_MAX], ord[2 * LP_MAX];
+    long long load[MD5_WAYS] = {0}, all = 0;
+    int fd[MD5_WAYS][2], cnt[MD5_WAYS] = {0}, i, j, w, k;
+    pid_t pid[MD5_WAYS];
+    char line[64], m[33];
+    if (ways > MD5_WAYS) ways = MD5_WAYS;
+    for (i = 0; i < n; i++) {
+        size[i] = file_size(path[i]);
+        all += size[i];
+        sum[i][0] = 0;
+        for (j = i; j > 0 && size[ord[j - 1]] < size[i]; j--) ord[j] = ord[j - 1]; /* largest first */
+        ord[j] = i;
+    }
+    for (i = 0; i < n; i++) { /* each to the least loaded */
+        for (w = 1, k = 0; w < ways; w++)
+            if (load[w] < load[k]) k = w;
+        bin[ord[i]] = k;
+        load[k] += size[ord[i]];
+        cnt[k]++;
+    }
+    *used = 1;
+    for (w = 1; w < ways; w++) {
+        pid[w] = -1;
+        if (!cnt[w] || pipe(fd[w]) != 0) continue;
+        if ((pid[w] = fork()) == 0) {
+            FILE *o;
+            close(fd[w][0]);
+            if (!(o = fdopen(fd[w][1], "w"))) _exit(1);
+            for (i = 0; i < n; i++)
+                if (bin[i] == w) {
+                    md5_file_hex(path[i], m);
+                    fprintf(o, "%d %s\n", i, m);
+                }
+            fclose(o);
+            _exit(0);
+        }
+        close(fd[w][1]);
+        if (pid[w] < 0) close(fd[w][0]);
+        else (*used)++;
+    }
+    for (i = 0; i < n; i++)
+        if (!bin[i]) md5_file_hex(path[i], sum[i]);
+    for (w = 1; w < ways; w++) {
+        FILE *in;
+        if (!cnt[w] || pid[w] < 0) continue;
+        if ((in = fdopen(fd[w][0], "r"))) {
+            while (fgets(line, sizeof(line), in))
+                if (sscanf(line, "%d %32s", &k, m) == 2 && k >= 0 && k < n && bin[k] == w && strlen(m) == 32)
+                    snprintf(sum[k], 33, "%s", m);
+            fclose(in);
+        } else close(fd[w][0]);
+        waitpid(pid[w], NULL, 0);
+    }
+    for (i = 0; i < n; i++)
+        if (!sum[i][0]) md5_file_hex(path[i], sum[i]);
+    return all;
+}
+
+static double boot_t0; /* when boot-apply started */
+
 /* Runs as root from the app_process wrapper, before the zygote. Never fails the boot. */
 static int lp_boot_apply(void) {
     static lp_row rows[LP_MAX];
-    static int ok[LP_MAX];
+    static int ok[LP_MAX], want[LP_MAX], fi[2 * LP_MAX];
+    static char fp[2 * LP_MAX][MAX_PATH], fs[2 * LP_MAX][33], sm[LP_MAX][33], om[LP_MAX][33];
     char buf[200], bid[64] = "", old[64] = "", d[MAX_PATH], sp[MAX_PATH];
-    int tries = 0, zy = 0, n, i, safe = 0;
+    int tries = 0, zy = 0, n, i, nf, ways, used = 1, safe = 0;
+    long cpus = sysconf(_SC_NPROCESSORS_CONF);
+    long long bytes;
+    double t1;
     lp_dirs();
     if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
     bid[strcspn(bid, "\n")] = 0;
@@ -1531,10 +1608,10 @@ static int lp_boot_apply(void) {
     if (zy == 1) unlink(LP_ASIDE);
     n = lp_load(rows, LP_MAX);
     lower_on();
-    for (i = 0; i < n; i++) {
+    for (i = nf = 0; i < n; i++) {
         const char *m = rows[i].target;
         int mt;
-        ok[i] = 0;
+        want[i] = 0;
         parent_of(rows[i].target, d, sizeof(d));
         if (dir_farmed(d)) continue; /* zygote restart: the farm has it */
         /* below a farmed dir the bind in use is on its stock/ path; one left on the target itself is hidden */
@@ -1545,8 +1622,21 @@ static int lp_boot_apply(void) {
         }
         if (mt) continue; /* zygote restart: already applied */
         if (aside_has(d) || aside_has(rows[i].target)) continue;
-        ok[i] = row_ok(&rows[i]);
+        want[i] = 1;
+        if (strcmp(rows[i].stock, "-")) {
+            stock_view(rows[i].target, fp[nf], MAX_PATH);
+            fi[nf++] = 2 * i;
+        }
+        snprintf(fp[nf], MAX_PATH, "%s", rows[i].output);
+        fi[nf++] = 2 * i + 1;
     }
+    /* The zygote waits for these sums: half the CPUs share them, the rest stay with what else is starting. */
+    ways = cpus / 2 > 1 ? (int)(cpus / 2) : 1;
+    t1 = mono_sec();
+    bytes = md5_split(fp, fs, nf, ways, &used);
+    t1 = mono_sec() - t1;
+    for (i = 0; i < nf; i++) snprintf(fi[i] & 1 ? om[fi[i] / 2] : sm[fi[i] / 2], 33, "%s", fs[i]);
+    for (i = 0; i < n; i++) ok[i] = want[i] && row_ok(&rows[i], sm[i], om[i]);
     lower_off();
     /* farms first (a dir with a new file), then single binds */
     for (i = 0; i < n; i++) {
@@ -1558,6 +1648,16 @@ static int lp_boot_apply(void) {
         if (!ok[i]) continue;
         parent_of(rows[i].target, d, sizeof(d));
         if (!dir_farmed(d)) single_bind(&rows[i]);
+    }
+    if (nf) {
+        struct rusage me, kids;
+        getrusage(RUSAGE_SELF, &me);
+        getrusage(RUSAGE_CHILDREN, &kids);
+        log_msg("livepatch: start check %d file(s), %lld KB in %.0f ms (%d process%s); done in %.0f ms, CPU %ld ms, uptime %.2f s",
+                nf, bytes / 1024, t1 * 1000, used, used > 1 ? "es" : "", (mono_sec() - boot_t0) * 1000,
+                (long)((me.ru_utime.tv_sec + me.ru_stime.tv_sec + kids.ru_utime.tv_sec + kids.ru_stime.tv_sec) * 1000 +
+                       (me.ru_utime.tv_usec + me.ru_stime.tv_usec + kids.ru_utime.tv_usec + kids.ru_stime.tv_usec) / 1000),
+                mono_sec());
     }
     return 0;
 }
@@ -3639,6 +3739,9 @@ int cmd_boot_apply(int test) {
     /* The wrapper's test run (wrapper_test): nemesis ran from it. No counters, no mounts. */
     if (test) return puts(WRAPPER_TEST_OK) < 0;
     if (geteuid() != 0) return 0;
+    boot_t0 = mono_sec();
+    /* The zygote waits for this: ahead of the programs starting beside it, still behind display and audio. */
+    setpriority(PRIO_PROCESS, 0, -4);
     pm_settings_rescue();
     /* The outputs are under it; this can run before any other NEMESIS process. With oem_data missing
      * they cannot be reached: stock files stay, and nothing is marked damaged for the next boot. */
