@@ -666,6 +666,8 @@ static int finish_cut(void) {
     if (read_file(TRIES, line, sizeof(line)) > 0) tries = atoi(line);
     if (tries >= TRIES_MAX) {
         log_msg("update: gave up finishing the update to %s after %d tries", NEMESIS_VERSION, tries);
+        /* the previous version goes back; a cut meanwhile keeps the stage, so the next start restores again */
+        if (verify_md5sums(bak, "nemesis") == 0) goto restore;
         write_file(LAST_RESULT, "unfinished\n", 0644);
         stage_drop();
         return 0;
@@ -692,8 +694,10 @@ static int finish_cut(void) {
         log_msg("update: could not finish, and there is no whole backup");
         write_file(LAST_RESULT, "unfinished\n", 0644);
         stage_drop();
+        remount_system(1); /* apply_update left it read-only; the watchdog keeps it writable */
         return 11;
     }
+restore:
     for (i = 0; i < N_CORE; i++) {
         snprintf(p, sizeof(p), "%s/%s", bak, CORE_FILES[i].bak);
         had[i] = is_file(p);
