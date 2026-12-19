@@ -417,6 +417,50 @@ static void test_1174(void) {
     check(update(0) == 9, "once it is in, it is up to date", 0, 0);
 }
 
+/* An update that stayed unfinished: the new binary, the old rest. */
+static void half_unit(void) {
+    old_unit();
+    put_bin(BIN_PATH, "NEW");
+    put(UPDATE_DIR "/last-result", "unfinished\n");
+    snprintf(pkg_ver, sizeof(pkg_ver), NEMESIS_VERSION);
+}
+
+/* Repairing it fails: the half-done state is back, and it may be tried again, wherever the power went. */
+static void test_repair(void) {
+    int a, b, r, second = 0;
+    half_unit();
+    migrate_rc = 1;
+    check(update(0) == 10 && core_is("NEW", "old"), "a failed repair puts the half-done state back", 0, 0);
+    UNFINISHED(1, "a failed repair may be tried again");
+    check(update(0) == 10, "and again", 0, 0);
+    snprintf(pkg_ver, sizeof(pkg_ver), "99.0");
+    check(update(0) == 10 && update_unfinished(), "a newer version that fails keeps it too", 0, 0);
+    snprintf(pkg_ver, sizeof(pkg_ver), NEMESIS_VERSION);
+    migrate_rc = 0;
+    check(update(0) == 0 && all_new() && !update_unfinished(), "until one succeeds", 0, 0);
+    migrate_rc = 1;
+    check(run("--force", 0) == 1 && update(0) == 9, "then it is up to date", 0, 0);
+    for (a = 1, r = CUT; r == CUT; a++) {
+        half_unit();
+        migrate_rc = 1;
+        if ((r = update(a)) != CUT) break;
+        for (b = 0;; b++) {
+            if (b) {
+                half_unit();
+                update(a);
+                if (!update_cut() || run("--finish", b) != CUT) break;
+            }
+            run("--finish", 0);
+            second++;
+            check(core_is("NEW", "old") && clean(), "the half-done state is back", a, b);
+            check(update_unfinished(), "and still called unfinished", a, b);
+        }
+    }
+    printf("failed repair: %d cuts, %d with the next start\n", a - 1, second);
+    check(a > 20, "the cuts cover the repair", a, 0);
+    migrate_rc = 0;
+}
+
 static void test_rest(void) {
     int i;
     old_unit();
@@ -446,6 +490,7 @@ int main(void) {
     test_cuts(0);
     test_cuts(1);
     test_1174();
+    test_repair();
     test_rest();
     rm_rf(T);
     printf("%d passed, %d failed\n", passed, failed);

@@ -621,11 +621,11 @@ int update_unfinished(void) {
 
 /* MD5SUMS of the backup: after a power cut it only goes back when it is whole. */
 static int backup_sums(const char *bak) {
-    static const char *const more[] = {"qb_runtime.sh", "version", "new-cacerts"};
+    static const char *const more[] = {"qb_runtime.sh", "version", "new-cacerts", "unfinished"};
     char p[MAX_PATH], sums[1024], md5[33];
     size_t n = 0;
     int i;
-    for (i = 0; i < N_CORE + 3; i++) {
+    for (i = 0; i < N_CORE + 4; i++) {
         const char *name = i < N_CORE ? CORE_FILES[i].bak : more[i - N_CORE];
         snprintf(p, sizeof(p), "%s/%s", bak, name);
         if (!is_file(p)) continue;
@@ -635,6 +635,13 @@ static int backup_sums(const char *bak) {
     }
     snprintf(p, sizeof(p), "%s/MD5SUMS", bak);
     return write_file(p, sums, 0600);
+}
+
+/* A backup taken of an unfinished update puts that back: it stays unfinished, so it can be repaired again. */
+static void failed_result(const char *bak, int rc) {
+    char p[MAX_PATH];
+    snprintf(p, sizeof(p), "%s/unfinished", bak);
+    write_file(LAST_RESULT, rc != 0 ? "failed restore-failed\n" : is_file(p) ? "unfinished\n" : "failed restored\n", 0644);
 }
 
 /* Run with the job lock held. 0: nothing is left to do, 10: the previous version is back, 11: neither. */
@@ -694,7 +701,7 @@ static int finish_cut(void) {
     snprintf(p, sizeof(p), "%s/qb_runtime.sh", bak);
     stop_daemons();
     rc = restore_backup(bak, had, is_file(p));
-    write_file(LAST_RESULT, rc == 0 ? "failed restored\n" : "failed restore-failed\n", 0644);
+    failed_result(bak, rc);
     log_msg("update: could not finish; restore %s", rc == 0 ? "ok" : "FAILED");
     stage_drop();
     restart_watchdog();
@@ -838,6 +845,12 @@ int cmd_update(int argc, char **argv) {
     }
     snprintf(p, sizeof(p), "%s/version", bak);
     write_file(p, NEMESIS_VERSION "\n", 0600);
+    snprintf(p, sizeof(p), "%s/unfinished", bak);
+    if (update_unfinished() && write_file(p, "1\n", 0600) != 0) {
+        fprintf(stderr, "update: backup of the last result failed\n");
+        rm_rf(stage);
+        return 1;
+    }
     /* The certificates this update adds: they go when the backup comes back. */
     snprintf(p, sizeof(p), "%s/core/cacerts", root);
     cacerts_missing(p, new_ca, sizeof(new_ca));
@@ -888,7 +901,7 @@ int cmd_update(int argc, char **argv) {
 
 fail:
     rc = restore_backup(bak, had, have_qb);
-    write_file(LAST_RESULT, rc == 0 ? "failed restored\n" : "failed restore-failed\n", 0644);
+    failed_result(bak, rc);
     stage_drop();
     log_msg("update: failed; restore %s", rc == 0 ? "ok" : "FAILED");
     printf("update failed%s\n", rc == 0 ? ", previous version restored" : ", restore failed");
