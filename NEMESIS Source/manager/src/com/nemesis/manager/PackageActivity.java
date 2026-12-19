@@ -124,7 +124,7 @@ public class PackageActivity extends Page {
             public void run() {
                 final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
                 final Map<String, String> m = r == null ? null : Cli.fields(r.out);
-                final boolean in = m != null && r.rc == 0 && "1".equals(m.get("installed"));
+                final boolean in = m != null && r.rc == 0 && "1".equals(m.get("installed")), whole = in && Catalog.whole(m);
                 String last = null;
                 if (in) for (String key : LogActivity.services())
                     if (key.startsWith(id + "/") && (last == null || written(key) > written(last))) last = key;
@@ -148,8 +148,8 @@ public class PackageActivity extends Page {
                         since = at;
                         if (entry == null) entry = fresh();
                         if (entry != null) {
-                            entry.isInstalled = in;
-                            entry.installed = in ? or(m.get("installed-version"), "") : "";
+                            entry.isInstalled = whole;
+                            entry.installed = whole ? or(m.get("installed-version"), "") : "";
                         }
                         // Without a connection an installed one shows only what is on the unit or the stick.
                         if (in && !online && root == null && entry != null && entry.localZip.length() == 0) entry = null;
@@ -160,7 +160,7 @@ public class PackageActivity extends Page {
                         else if (!in) Ui.close(PackageActivity.this);
                     }
                 });
-                if (!in) return;
+                if (!whole) return;
                 // A big package takes a while to add up.
                 final long size = sizeOf(dir, canonical(dir), g);
                 post(g, new Runnable() {
@@ -243,6 +243,8 @@ public class PackageActivity extends Page {
     void poll() {
         super.poll();
         if (rows == null) return;
+        // The Store's list came in after this page did, and has what repairs a damaged one.
+        if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
         Row job = job();
         String looks = job == null ? "" : job.looks();
         if (looks.equals(jobLooks)) return;
@@ -273,24 +275,33 @@ public class PackageActivity extends Page {
         return null;
     }
 
+    /** Installed, but its files are missing or cannot be read: there is only its name. */
+    private boolean damaged() {
+        return have != null && !Catalog.whole(have);
+    }
+
     private void show() {
         // The facts under the rows show also when there is no row.
         list.setEmptyView(null);
         findViewById(R.id.empty).setVisibility(View.GONE);
         StoreList.Entry e = entry;
-        boolean in = have != null;
-        String name = in ? or(have.get("name"), id) : e == null ? id : e.name;
+        // A damaged one shows as what the Store or the stick has to repair it with.
+        boolean in = have != null && !damaged();
+        String name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
+        Row job = job();
+        boolean damaged = damaged() && job == null;
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
         title(name);
         icon();
-        pill(R.id.pkg_version, ver.length() == 0 ? "" : getString(in ? R.string.version_in : R.string.version_line).replace("%s", ver),
+        if (damaged) pill(R.id.pkg_version, getString(R.string.damaged), R.color.warn);
+        else pill(R.id.pkg_version, ver.length() == 0 ? "" : getString(in ? R.string.version_in : R.string.version_line).replace("%s", ver),
                 in ? R.color.accent : R.color.sub);
         fit(e, in);
         facts(e, in);
 
-        Row job = job();
         List<Row> out = new ArrayList<Row>();
         if (job != null) out.add(jobRow(job));
+        if (damaged) out.add(warning(R.string.damaged_title, getString(R.string.damaged_sum)));
         if (said.length() > 0 || saidBad) out.add(saidRow());
         int newer = e == null || !in || loading || failed || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, ver);
         boolean other = job == null && newer != 0 && e.compat != StoreList.UNKNOWN && !e.locked;
@@ -407,11 +418,15 @@ public class PackageActivity extends Page {
         if (compat == StoreList.FULL) why = "";
         if (legacy) why = getString(R.string.legacy_warning) + (why.length() > 0 ? "\n" + why : "");
         if (compat != StoreList.NONE && why.length() == 0) return;
-        Row r = Row.tall(getString(compat == StoreList.NONE ? R.string.not_for_unit : R.string.legacy_short),
-                why.length() > 0 ? why : getString(R.string.risk_note));
+        out.add(warning(compat == StoreList.NONE ? R.string.not_for_unit : R.string.legacy_short,
+                why.length() > 0 ? why : getString(R.string.risk_note)));
+    }
+
+    private Row warning(int title, String text) {
+        Row r = Row.tall(getString(title), text);
         r.titleColor = R.color.warn;
         r.warn = true;
-        out.add(r);
+        return r;
     }
 
     /** depends=: what it needs, then what it cannot be installed with. */
@@ -450,7 +465,6 @@ public class PackageActivity extends Page {
                 install(e);
             }
         };
-        boolean locked = in && "1".equals(have.get("locked"));
         if (job != null) {
             if (!job.tall) {
                 tb = getString(R.string.cancel);
@@ -469,22 +483,22 @@ public class PackageActivity extends Page {
                     }
                 };
             }
-            if (!locked) {
-                tb = getString(R.string.uninstall);
-                b = new Runnable() {
-                    public void run() {
-                        uninstall();
-                    }
-                };
-            }
         } else if (e != null && !loading && !failed && e.compat != StoreList.UNKNOWN) {
             boolean risk = e.compat == StoreList.NONE;
-            ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
+            ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, installText());
             la = risk ? Btn.RISK : Btn.MAIN;
             a = get;
         } else if (e != null && loading) {
             // Faint until it is known whether it fits this unit
-            ta = Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
+            ta = Glyph.text(this, Glyph.GET, 22, installText());
+        }
+        if (job == null && have != null && !"1".equals(have.get("locked"))) {
+            tb = getString(R.string.uninstall);
+            b = new Runnable() {
+                public void run() {
+                    uninstall();
+                }
+            };
         }
         button(R.id.btn_new, tn, newer > 0 ? Btn.MAIN : Btn.PLAIN, get);
         button(R.id.btn_a, ta, la, a);
@@ -495,6 +509,10 @@ public class PackageActivity extends Page {
                 go(LOGS, log);
             }
         });
+    }
+
+    private String installText() {
+        return getString(damaged() ? R.string.reinstall : R.string.install);
     }
 
     private void button(int res, CharSequence text, int look, final Runnable r) {
@@ -538,7 +556,8 @@ public class PackageActivity extends Page {
         Intent i = new Intent(this, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_uninstall");
         i.putExtra("nemesis_id", id);
-        i.putExtra("nemesis_message", getString(R.string.confirm_uninstall).replace("%s", or(have.get("name"), id)));
+        i.putExtra("nemesis_message", getString(damaged() ? R.string.confirm_uninstall_damaged : R.string.confirm_uninstall)
+                .replace("%s", or(have.get("name"), id)));
         startActivity(i);
     }
 

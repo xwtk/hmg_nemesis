@@ -26,7 +26,7 @@ What the pages show comes from classes without a screen:
 | Class | What it knows |
 | --- | --- |
 | `Cli` | Runs `nemesis <args>` |
-| `Installed` | The installed packages (`pkg-list`) |
+| `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
 | `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a stick; the requests; the rows and their order |
 | `PkgUpdates`, `UpdateRule` | Which updates there are |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |

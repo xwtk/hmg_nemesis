@@ -130,7 +130,7 @@ final class PkgUpdates {
 
         public String installed(String id) {
             Map<String, String> m = Cli.fields(Cli.run("pkg-info", id));
-            if (!"1".equals(m.get("installed"))) return null;
+            if (!Catalog.whole(m)) return null;
             String v = m.get("installed-version");
             return v == null ? "" : v;
         }

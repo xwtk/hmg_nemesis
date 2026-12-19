@@ -325,6 +325,7 @@ void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
+int queue_running(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);

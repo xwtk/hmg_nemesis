@@ -303,6 +303,13 @@ static int installed_version(const char *id, char *ver, size_t cap) {
     return 1;
 }
 
+/* Listed, but its NEMESIS.data is gone or cannot be read. Not while a job has the folder moved aside: read again
+ * after that check, as the job may have ended in between. */
+static int damaged(const char *id) {
+    pkg_meta m;
+    return installed_meta(id, &m) != 0 && !queue_running(id) && installed_meta(id, &m) != 0;
+}
+
 static void device_ids(char *os_id, size_t ocap, char *model, size_t mcap) {
     char v[PROP_VALUE_MAX];
     os_id[0] = model[0] = 0;
@@ -1294,10 +1301,13 @@ int cmd_pkg_info(const char *arg) {
     if (is_file(arg)) {
         if (load_zip_meta(arg, &ini, &m) != 0) return 1;
         ini_free(&ini);
-    } else if (pkg_find(arg, NULL) == 0) {
+    } else if (pkg_find(arg, &rec) == 0) {
         if (installed_meta(arg, &m) != 0) {
-            fprintf(stderr, "invalid installed metadata: %s\n", arg);
-            return 1;
+            /* Damaged, or a job has its folder moved aside: its record is all there is to say. */
+            memset(&m, 0, sizeof(m));
+            snprintf(m.id, sizeof(m.id), "%s", rec.id);
+            snprintf(m.name, sizeof(m.name), "%s", rec.name);
+            snprintf(m.types, sizeof(m.types), "%s", rec.types);
         }
     } else {
         fprintf(stderr, "missing zip or package: %s\n", arg);
@@ -1313,9 +1323,12 @@ int cmd_pkg_info(const char *arg) {
     if (is_file(arg)) printf("syswrite=%d\n", zip_syswrite(arg, m.meta_ver));
     have[0] = 0;
     if (inst) installed_version(m.id, have, sizeof(have));
-    printf("installed=%d\ninstalled-version=%s\nlocked=%d\n", inst, have, inst ? rec.locked : 0);
-    c = pkg_compat(&m, reasons, sizeof(reasons));
-    printf("compat=%s\n%s", compat_name(c), reasons);
+    printf("installed=%d\ninstalled-version=%s\nlocked=%d\ndamaged=%d\n", inst, have, inst ? rec.locked : 0,
+           inst && damaged(m.id));
+    if (m.meta_ver[0]) { /* empty: no descriptor to judge */
+        c = pkg_compat(&m, reasons, sizeof(reasons));
+        printf("compat=%s\n%s", compat_name(c), reasons);
+    }
     fflush(stdout);
     /* For a zip: what else would stop installing it right now. */
     if (is_file(arg)) {
@@ -1443,7 +1456,7 @@ int cmd_compat(const char *arg) {
 }
 
 /*
- * id|name|locked|types|package-version|short-desc|favicon. The first four fields
+ * id|name|locked|types|package-version|short-desc|favicon|damaged. The first four fields
  * are what 1.15 Managers read; name and short-desc are percent-encoded (% | CR LF).
  */
 int cmd_pkg_list(void) {
@@ -1460,8 +1473,8 @@ int cmd_pkg_list(void) {
         meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));
         meta_escape_field(m.short_desc, esc, sizeof(esc));
         favicon_file(&m, NULL, fav, sizeof(fav));
-        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, name, list[i].locked, list[i].types,
-               m.pkg_ver, esc, fav);
+        printf("%s|%s|%d|%s|%s|%s|%s|%d\n", list[i].id, name, list[i].locked, list[i].types,
+               m.pkg_ver, esc, fav, damaged(list[i].id));
     }
     free(list);
     fflush(stdout);

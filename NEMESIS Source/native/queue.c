@@ -144,6 +144,15 @@ static int count_state(const char *s1, const char *s2) {
     return c;
 }
 
+/* A job is at work on id: its folder may be half there. */
+int queue_running(const char *id) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0 && !strcmp(j.state, "running") && !strcmp(j.id, id)) return 1;
+    return 0;
+}
+
 /* ---- the tunnel ---- */
 
 static int tunnel_fd = -1;
