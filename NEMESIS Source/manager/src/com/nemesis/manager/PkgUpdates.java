@@ -109,6 +109,15 @@ final class PkgUpdates {
         return f;
     }
 
+    /** The newest copy of id on the stick, whether or not it fits this unit; null without one. */
+    static StoreList.Entry onStick(String id) {
+        StoreList.Entry best = null;
+        for (StoreList.Entry e : usbRows())
+            if (id.equals(e.id) && e.compat != StoreList.UNKNOWN
+                    && (best == null || UpdateRule.compare(e.version, best.version) > 0)) best = e;
+        return best;
+    }
+
     static void popup(Context c, int count) {
         Intent i = new Intent(c, DialogActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

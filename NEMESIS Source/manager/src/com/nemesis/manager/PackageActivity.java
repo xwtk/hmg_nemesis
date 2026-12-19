@@ -27,6 +27,10 @@ public class PackageActivity extends Page {
     private String root, path;
     /** The Store's or the stick's row; null when neither is known to have this package. */
     private StoreList.Entry entry;
+    /** A damaged one's copy on the stick, also when the page was not opened from there. */
+    private StoreList.Entry stick;
+    private String mounts = "";
+    private int polls;
     /** pkg-info of the installed one; null when it is not installed. */
     private Map<String, String> have;
     /** Why the installed one does not quite fit this unit. */
@@ -102,11 +106,12 @@ public class PackageActivity extends Page {
             e.changelog = or(i.getStringExtra("store_changelog"), "");
             e.community = i.getBooleanExtra("store_community", false);
             if (path != null) e.path = path;
-            return e;
+        } else {
+            e = PkgUpdates.of(id, have == null ? null : have.get("installed-version"));
+            if (e == null) e = Catalog.known(id);
         }
-        String now = have == null ? null : have.get("installed-version");
-        e = PkgUpdates.of(id, now);
-        if (e == null) e = Catalog.known(id);
+        // As new as the Store's, it saves the download.
+        if (stick != null && (e == null || !online || Catalog.noAnswer || UpdateRule.compare(stick.version, e.version) >= 0)) e = stick;
         return e == null ? null : e.copy();
     }
 
@@ -118,11 +123,14 @@ public class PackageActivity extends Page {
 
     private void reload() {
         final int g = ++gen;
+        mounts = StoreActivity.mounts();
         loading = true;
         failed = false;
         background(new Runnable() {
             public void run() {
+                boolean early = Queue.busy(id);
                 final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
+                final boolean during = early || Queue.busy(id);
                 final Map<String, String> m = r == null ? null : Cli.fields(r.out);
                 final boolean in = m != null && r.rc == 0 && "1".equals(m.get("installed")), whole = in && Catalog.whole(m);
                 String last = null;
@@ -133,6 +141,7 @@ public class PackageActivity extends Page {
                 final File dir = new File("/data/nemesis/apps", id);
                 final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0;
                 final String android = in ? AppList.of(PackageActivity.this, id) : null;
+                final StoreList.Entry usb = in && !whole && root == null ? PkgUpdates.onStick(id) : null;
                 post(g, new Runnable() {
                     public void run() {
                         if (!in && wasInstalled && section != STORE) {
@@ -141,18 +150,26 @@ public class PackageActivity extends Page {
                             return;
                         }
                         wasInstalled |= in;
+                        // A job can be over before poll() sees it: what was read during one is read again after it.
+                        hadJob |= during;
                         have = in ? m : null;
                         why = in ? StoreList.reasons(r.out) : "";
                         log = newest;
                         app = android;
                         since = at;
-                        if (entry == null) entry = fresh();
+                        boolean moved = !zip(usb).equals(zip(stick));
+                        stick = usb;
+                        if (entry == null || moved) {
+                            entry = fresh();
+                            known = false;
+                        }
                         if (entry != null) {
                             entry.isInstalled = whole;
                             entry.installed = whole ? or(m.get("installed-version"), "") : "";
                         }
                         // Without a connection an installed one shows only what is on the unit or the stick.
-                        if (in && !online && root == null && entry != null && entry.localZip.length() == 0) entry = null;
+                        if (in && !online && root == null && entry != null && entry.localZip.length() == 0)
+                            entry = stick == null ? null : stick.copy();
                         known &= entry != null;
                         loading = entry != null && !known;
                         show();
@@ -171,6 +188,10 @@ public class PackageActivity extends Page {
                 });
             }
         });
+    }
+
+    private static String zip(StoreList.Entry e) {
+        return e == null ? "" : e.localZip;
     }
 
     private static long written(String log) {
@@ -245,11 +266,13 @@ public class PackageActivity extends Page {
         if (rows == null) return;
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
+        // Every other second: did a stick come or go, with a copy of it?
+        if (damaged() && root == null && ++polls % 4 == 0 && !StoreActivity.mounts().equals(mounts)) reload();
         Row job = job();
         String looks = job == null ? "" : job.looks();
-        if (looks.equals(jobLooks)) return;
         boolean ended = hadJob && job == null;
         hadJob = job != null;
+        if (!ended && looks.equals(jobLooks)) return;
         jobLooks = looks;
         if (ended) reload();
         else show();
@@ -280,6 +303,21 @@ public class PackageActivity extends Page {
         return have != null && !Catalog.whole(have);
     }
 
+    /** The version from before a stopped update is still on the unit. */
+    private boolean kept() {
+        return damaged() && "1".equals(have.get("kept"));
+    }
+
+    /** What happened to it, and what each button does about it. */
+    private String damagedText(StoreList.Entry e) {
+        String s = getString(kept() ? R.string.damaged_cut : R.string.damaged_lost);
+        if (kept()) s += " " + getString(R.string.damaged_restore);
+        if (e != null && !failed && e.version.length() > 0 && (e.compat == StoreList.FULL || e.compat == StoreList.PARTIAL))
+            s += " " + getString(e.localZip.length() > 0 ? R.string.damaged_usb : R.string.damaged_store).replace("%s", e.version);
+        else if (!kept()) s += " " + getString(R.string.damaged_none);
+        return s;
+    }
+
     private void show() {
         // The facts under the rows show also when there is no row.
         list.setEmptyView(null);
@@ -301,7 +339,7 @@ public class PackageActivity extends Page {
 
         List<Row> out = new ArrayList<Row>();
         if (job != null) out.add(jobRow(job));
-        if (damaged) out.add(warning(R.string.damaged_title, getString(R.string.damaged_sum)));
+        if (damaged) out.add(trouble(warning(R.string.damaged_title, damagedText(e)), "restore"));
         if (said.length() > 0 || saidBad) out.add(saidRow());
         int newer = e == null || !in || loading || failed || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, ver);
         boolean other = job == null && newer != 0 && e.compat != StoreList.UNKNOWN && !e.locked;
@@ -459,12 +497,12 @@ public class PackageActivity extends Page {
     /** newer: e is an update of the installed one (1), an older version (-1), or no other at all (0). */
     private void buttons(final StoreList.Entry e, boolean in, Row job, int newer) {
         CharSequence tn = null, ta = null, tb = null;
-        int la = Btn.MAIN;
+        int ln = newer > 0 ? Btn.MAIN : Btn.PLAIN, la = Btn.MAIN;
         Runnable a = null, b = null, get = new Runnable() {
             public void run() {
                 install(e);
             }
-        };
+        }, n = get;
         if (job != null) {
             if (!job.tall) {
                 tb = getString(R.string.cancel);
@@ -492,6 +530,23 @@ public class PackageActivity extends Page {
             // Faint until it is known whether it fits this unit
             ta = Glyph.text(this, Glyph.GET, 22, installText());
         }
+        if (job == null && kept()) {
+            // Reinstall, when there is something to do it with, goes above it.
+            tn = ta;
+            ln = la;
+            n = a;
+            ta = (getString(R.string.restore) + " " + or(have.get("kept-version"), "")).trim();
+            la = tn == null ? Btn.MAIN : Btn.PLAIN;
+            a = new Runnable() {
+                public void run() {
+                    cli("restore", R.string.restore_fail, new Runnable() {
+                        public void run() {
+                            reload(); // it may be back already
+                        }
+                    }, "queue", "restore", id);
+                }
+            };
+        }
         if (job == null && have != null && !"1".equals(have.get("locked"))) {
             tb = getString(R.string.uninstall);
             b = new Runnable() {
@@ -500,7 +555,7 @@ public class PackageActivity extends Page {
                 }
             };
         }
-        button(R.id.btn_new, tn, newer > 0 ? Btn.MAIN : Btn.PLAIN, get);
+        button(R.id.btn_new, tn, ln, n);
         button(R.id.btn_a, ta, la, a);
         button(R.id.btn_b, tb, Btn.PLAIN, b);
         button(R.id.btn_log, log == null ? null : getString(Ui.narrow(this) ? R.string.log : R.string.view_log), Btn.PLAIN,

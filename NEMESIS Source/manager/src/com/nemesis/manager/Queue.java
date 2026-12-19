@@ -64,6 +64,12 @@ final class Queue {
         return false;
     }
 
+    /** The same, for one package. */
+    static boolean busy(String id) {
+        for (Job j : list()) if (j.active() && j.id.equals(id)) return true;
+        return false;
+    }
+
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
     static int runningSeq() {
         String s = firstLine(new File(SESSION, "ui.job"));

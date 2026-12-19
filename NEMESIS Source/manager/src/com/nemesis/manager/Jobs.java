@@ -125,6 +125,7 @@ final class Jobs {
         } else {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
+                    : "restore".equals(j.action) ? R.string.restoring
                     : have.contains(j.id) ? R.string.updating : R.string.installing);
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];

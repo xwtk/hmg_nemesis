@@ -248,6 +248,7 @@ int write_whole(const char *path, const char *text, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
+int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
 int cmd_wipe(int argc, char **argv);
