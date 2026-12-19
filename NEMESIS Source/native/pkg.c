@@ -1193,10 +1193,11 @@ void ui_reset(void) {
     unlink(UI_ERROR);
 }
 
-/* By rename: the Manager polls these, and a half-written file reads as none. */
+/* By rename: the Manager polls these, and a half-written file reads as none. The temp is per process, as a hook's
+ * `nemesis ui status` can write while the job does. */
 int ui_put(const char *path, const char *line) {
     char tmp[MAX_PATH];
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, (int)getpid());
     if (write_file(tmp, line, 0644) == 0 && rename(tmp, path) == 0) return 0;
     unlink(tmp);
     return 1;
