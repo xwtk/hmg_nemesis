@@ -490,6 +490,30 @@ static void pkg_label(const char *id, char *out, size_t cap) {
     else snprintf(out, cap, "%s", id);
 }
 
+/* name (n bytes) is in the comma list. */
+static int list_has(const char *list, const char *name, size_t n) {
+    for (;;) {
+        size_t m = strcspn(list, ",");
+        if (m == n && !strncmp(list, name, n)) return 1;
+        if (!list[m]) return 0;
+        list += m + 1;
+    }
+}
+
+/* Adds the names of the "a,b c" list add that dst lacks. Read in place; a name that does not fit is
+ * left out whole, never cut into another one. */
+static void union_list(char *dst, size_t cap, const char *add) {
+    size_t n, dl;
+    for (;; add += n) {
+        add += strspn(add, ", ");
+        if (!*add) break;
+        n = strcspn(add, ", ");
+        dl = strlen(dst);
+        if (list_has(dst, add, n) || dl + (dl > 0) + n >= cap) continue;
+        snprintf(dst + dl, cap - dl, "%s%.*s", dl ? "," : "", (int)n, add);
+    }
+}
+
 /* The [file.N] or [patch.N] of the package in dir that names this target. */
 static int step_in(const char *dir, const char *target, lp_step *s) {
     ini_file ini;
@@ -522,9 +546,9 @@ static int step_in(const char *dir, const char *target, lp_step *s) {
             }
             if (!safe_rel(rel)) continue;
             v = ini_get(&ini, sec, "stop");
-            snprintf(s->stop, sizeof(s->stop), "%s", v ? v : "");
+            union_list(s->stop, sizeof(s->stop), v ? v : "");
             v = ini_get(&ini, sec, "restart");
-            snprintf(s->restart, sizeof(s->restart), "%s", v ? v : "");
+            union_list(s->restart, sizeof(s->restart), v ? v : "");
             snprintf(s->path, sizeof(s->path), "%s/%s", dir, rel);
             snprintf(s->dir, sizeof(s->dir), "%s", dir);
             v = ini_get(&ini, "livepatch", "id");
@@ -1259,13 +1283,20 @@ static void force_stop_list(const char *stops, char *done, size_t cap) {
     }
 }
 
-static void restart_list(const char *svcs) {
-    char list[256], *t, *sv = NULL, cmd[200];
-    snprintf(list, sizeof(list), "%s", svcs);
-    for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
-        if (strspn(t, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != strlen(t)) continue;
-        snprintf(cmd, sizeof(cmd), "stop %s; start %s", t, t);
-        run_cmd(cmd);
+/* stop and start each init service in a "a,b c" list; [prop.N] uses it too. Read in place, so a
+ * long list is never cut into another service's name. */
+void lp_restart_list(const char *svcs) {
+    char cmd[200];
+    size_t n;
+    for (;;) {
+        svcs += strspn(svcs, ", ");
+        if (!*svcs) break;
+        n = strcspn(svcs, ", ");
+        if (n <= 90 && strspn(svcs, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == n) {
+            snprintf(cmd, sizeof(cmd), "stop %.*s; start %.*s", (int)n, svcs, (int)n, svcs);
+            run_cmd(cmd);
+        }
+        svcs += n;
     }
 }
 
@@ -1297,7 +1328,7 @@ static void after_swap(const char *target, const char *stops, const char *restar
     if (!framework_up()) return;
     if (stops[0]) force_stop_list(stops, done, cap);
     maps_users(target, SIGKILL);
-    if (restart[0]) restart_list(restart);
+    if (restart[0]) lp_restart_list(restart);
 }
 
 /* Inside a queue job with Android up, the apps would need a restart and some (EPP) only pick the
@@ -2648,17 +2679,6 @@ static int plan_save(const char *id) {
                       plan[i].restart, plan[i].detail);
     plan_path(id, path, sizeof(path));
     return write_atomic(path, buf);
-}
-
-static void union_list(char *dst, size_t cap, const char *add) {
-    char list[512], *t, *sv = NULL, key[128], have[600];
-    snprintf(list, sizeof(list), "%s", add);
-    for (t = strtok_r(list, ", ", &sv); t; t = strtok_r(NULL, ", ", &sv)) {
-        snprintf(have, sizeof(have), ",%s,", dst);
-        snprintf(key, sizeof(key), ",%s,", t);
-        if (strstr(have, key)) continue;
-        snprintf(dst + strlen(dst), cap - strlen(dst), "%s%s", dst[0] ? "," : "", t);
-    }
 }
 
 static void lp_tmp_wipe(void) {
