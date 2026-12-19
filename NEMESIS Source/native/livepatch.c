@@ -2729,6 +2729,8 @@ static void wk_show(int mode) {
     job_show();
 }
 
+static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n);
+
 /* Takes what the workers said since the last look: each part ends the one before it. */
 static void wk_parts(void) {
     char p[MAX_PATH], line[64];
@@ -2748,6 +2750,11 @@ static void wk_parts(void) {
             w->g->say = say;
             if (says[say].part < 0) continue;
             part_end(w->g, t);
+            if (!w->g->need[step][says[say].part]) { /* what it was to start from was no good */
+                ports_all -= w->g->ports;
+                tgt_need(w->g, w->ch, step, w->n);
+                ports_all += w->g->ports;
+            }
             w->g->step = step;
             w->g->part = says[say].part;
             w->g->t0 = t;
@@ -2975,6 +2982,7 @@ static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
     double mb = g->size / (double)MB, mb1 = mb < 1 ? 1 : mb, names;
     lp_step old;
     int seen, cached, i;
+    g->work = g->ports = 0;
     snprintf(p, sizeof(p), "%s/deodex/%s.dex", LP_CACHE, g->md5);
     seen = cached = is_file(p);
     if (k == n) { /* the whole chain is in the cache */
@@ -3112,7 +3120,13 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             }
         k = 0;
         if (mode != MODE_REPAIR) {
+            size_t tl = strlen(tg[i].t);
             cpath("out", nkey, hit, sizeof(hit));
+            if (!skip && is_file(hit) && tl > 5 && !strcmp(tg[i].t + tl - 5, ".odex") &&
+                !dex_whole(hit, nch[nn - 1].kind == 2)) {
+                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
+                cache_forget("out", nkey);
+            }
             if (is_file(hit)) skip = 1;
             for (k = nn; k > 0 && !prefix_hit(nch, nn, k, tg[i].md5, okey, over, hit); k--) {}
         }
@@ -3179,12 +3193,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         }
         if (mode != MODE_REPAIR) {
             char hit[MAX_PATH], dir[MAX_PATH];
-            size_t tl = strlen(t);
             cpath("out", nkey, hit, sizeof(hit));
-            if (is_file(hit) && tl > 5 && !strcmp(t + tl - 5, ".odex") && !dex_whole(hit, nch[nn - 1].kind == 2)) {
-                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
-                cache_forget("out", nkey);
-            }
             if (is_file(hit) && cache_touch("out", nkey)) {
                 parent_of(wo, dir, sizeof(dir));
                 mkdir_p(dir, 0700);
