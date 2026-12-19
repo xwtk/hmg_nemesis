@@ -1331,6 +1331,38 @@ static void restart_list(const char *svcs) {
     }
 }
 
+static int same_file(const char *p, const char *q) {
+    struct stat a, b;
+    return stat(p, &a) == 0 && stat(q, &b) == 0 && a.st_ino == b.st_ino && a.st_dev == b.st_dev;
+}
+
+/* The output of a file that is stock again, kept by lp_commit while a farm linked to it. */
+static void out_drop(const char *target, const lp_row *rows, int n) {
+    char out[MAX_PATH];
+    int i;
+    for (i = 0; i < n; i++)
+        if (!strcmp(rows[i].target, target)) return;
+    snprintf(out, sizeof(out), "%s%s", LP_OUT, target);
+    unlink(out);
+}
+
+/* Boot: the same for the lines of file (swap.wait, swap.job), but those of this boot, whose farm can still be up. */
+static void out_drop_lines(const char *file, const char *bid, const lp_row *rows, int n) {
+    static char buf[LP_MAX * 900];
+    char *p, *nl, *t;
+    int here = 0;
+    if (read_file(file, buf, sizeof(buf)) <= 0) return;
+    for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
+        nl = strchr(p, '\n');
+        if (nl) *nl = 0;
+        p[strcspn(p, "\t")] = 0;
+        if (!strncmp(p, bid, strlen(bid))) here = 1;
+        else if ((t = strchr(p, '/'))) out_drop(t, rows, n);
+        if (!nl) break;
+    }
+    if (!here) unlink(file);
+}
+
 /* The mounts of target's directory made to match the table. */
 static int swap_one(const char *target) {
     static lp_row rows[LP_MAX];
@@ -1339,11 +1371,16 @@ static int swap_one(const char *target) {
     parent_of(target, dir, sizeof(dir));
     for (i = 0; i < n; i++)
         if (in_dir(rows[i].target, dir) && !strcmp(rows[i].stock, "-")) news = 1;
-    if (news) return farm_dir(dir, rows, n, NULL);
+    if (news) {
+        if (farm_dir(dir, rows, n, NULL) != 0) return -1;
+        out_drop(target, rows, n);
+        return 0;
+    }
     if (dir_farmed(dir)) {
         unfarm(dir);
         for (i = 0; i < n; i++)
             if (in_dir(rows[i].target, dir)) single_bind(&rows[i]);
+        out_drop(target, rows, n);
         return 0;
     }
     single_unbind(target);
@@ -1591,11 +1628,12 @@ static int lp_boot_apply(void) {
     unbind_lines(LP_SWAP);
     unbind_lines(LP_SWAPJOB);
     unlink(LP_SWAP);
-    unlink(LP_SWAPJOB);
     status_all("pending restart", "ok");
     /* Farms stepped aside last boot are rebuilt below like the rest; this boot's writer keeps its dirs. */
     if (zy == 1) unlink(LP_ASIDE);
     n = lp_load(rows, LP_MAX);
+    out_drop_lines(LP_SWAPWAIT, bid, rows, n);
+    out_drop_lines(LP_SWAPJOB, bid, rows, n);
     lower_on();
     for (i = 0; i < n; i++) {
         const char *m = rows[i].target;
@@ -3179,7 +3217,6 @@ static void plan_drop(const char *id, const char *t) {
  * which also puts it in use. A damaged one goes from the cache too, as at boot. */
 static int out_intact(const lp_row *r) {
     char m[33];
-    struct stat a, b;
     if (!strcmp(r->out_md5, r->stock)) return 0;
     md5_file_hex(r->output, m);
     if (strcmp(m, r->out_md5)) {
@@ -3187,7 +3224,7 @@ static int out_intact(const lp_row *r) {
         cache_drop_file(r->output);
         return 0;
     }
-    if (stat(r->target, &a) == 0 && stat(r->output, &b) == 0 && a.st_ino == b.st_ino && a.st_dev == b.st_dev) return 1;
+    if (same_file(r->target, r->output)) return 1;
     log_msg("livepatch: %s not in use, rebuilt", r->target);
     return 0;
 }
@@ -3550,7 +3587,9 @@ int lp_commit(const char *id) {
             }
         }
         if (!strcmp(l->nkey, "-")) {
-            unlink(out);
+            /* a farm links to the output itself, which the system reads until the swap: swap_one or the boot drops it */
+            parent_of(l->target, dir, sizeof(dir));
+            if (!dir_farmed(dir) || !same_file(l->target, out)) unlink(out);
             if (j < nr) rows[j] = rows[--nr];
             /* stock before and after, unless an older output's swap still waits for a restart: nothing to swap */
             if (!strcmp(l->okey, "-") && !swap_wait(l->target, 0)) continue;
