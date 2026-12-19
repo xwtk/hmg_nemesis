@@ -7,6 +7,8 @@
 #include <sys/xattr.h>
 #include <time.h>
 
+static int damaged(const char *id);
+
 static int pkg_id_ok(const char *id) {
     size_t i, n;
     if (!id || !*id) return 0;
@@ -297,7 +299,7 @@ static int installed_meta(const char *id, pkg_meta *m) {
 
 static int installed_version(const char *id, char *ver, size_t cap) {
     pkg_meta m;
-    if (pkg_find(id, NULL) != 0) return 0;
+    if (pkg_find(id, NULL) != 0 || damaged(id)) return 0; /* a damaged one is no dependency, whatever the version */
     if (installed_meta(id, &m) == 0) snprintf(ver, cap, "%s", m.pkg_ver);
     else if (cap) ver[0] = 0;
     return 1;
@@ -717,6 +719,7 @@ static void remove_pkg_logs(const char *id) {
 }
 
 #define RESTORING "restore" /* in .<id>.old.for while that version goes back */
+#define RESTORED "restored" /* it is back, but its postinstall failed: only a retry still wants the kept folder */
 
 /* An update keeps the old version's folder here until the new one is in. Ids never start with a dot. */
 static void kept_dir(const char *id, char *out, size_t cap) {
@@ -1178,7 +1181,8 @@ int cmd_restore(const char *id) {
     kept_dir(id, kept, sizeof(kept));
     snprintf(forf, sizeof(forf), "%s.for", kept);
     read_file(forf, was, sizeof(was));
-    again = !strcmp(was, RESTORING); /* a power cut stopped this: apps/<id> may hold half of it */
+    /* a power cut stopped this, and apps/<id> may hold half of it; or its postinstall failed */
+    again = !strcmp(was, RESTORING) || !strcmp(was, RESTORED);
     if (installed_meta(id, &m) == 0 && !again) {
         printf("ok %s is not damaged\n", id);
         return 0;
@@ -1198,7 +1202,7 @@ int cmd_restore(const char *id) {
         fprintf(stderr, "restore blocked: %s needs the dependencies above\n", id);
         return 22;
     }
-    if (!again && (write_file(forf, RESTORING, 0644) != 0 || fsync_path(forf) != 0)) {
+    if (strcmp(was, RESTORING) && (write_file(forf, RESTORING, 0644) != 0 || fsync_path(forf) != 0)) {
         fprintf(stderr, "restore failed: %s: cannot write %s\n", id, forf);
         return 1;
     }
@@ -1214,8 +1218,14 @@ int cmd_restore(const char *id) {
         fprintf(stderr, "restore failed: %s could not be installed again\n", rec.name);
         return r ? r : 1;
     }
+    if (r != 0) { /* in, as after any install whose postinstall fails; a retry does it over */
+        write_file(forf, RESTORED, 0644);
+        log_msg("restored %s %s, postinstall rc=%d", id, m.pkg_ver, r);
+        fprintf(stderr, "%s %s is back, but its postinstall exited %d\n", rec.name, m.pkg_ver, r);
+        return r;
+    }
     kept_drop(kept);
-    log_msg("restored %s %s (rc=%d)", id, m.pkg_ver, r); /* its postinstall may have failed, as on any install */
+    log_msg("restored %s %s", id, m.pkg_ver);
     printf("ok restored %s\n", id);
     return 0;
 }
