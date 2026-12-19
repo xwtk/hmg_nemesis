@@ -170,7 +170,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         TextView sum = text(v, R.id.row_summary);
         say(sum, r.summary);
         TextView value = text(v, R.id.row_value);
-        say(value, r.value);
+        say(value, r.pct == -2 ? r.value : "");
+        say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
