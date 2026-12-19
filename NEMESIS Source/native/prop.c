@@ -175,17 +175,12 @@ static int props_load(pown *o, int cap) {
 }
 
 static int props_save(const pown *o, int n) {
-    char tmp[MAX_PATH];
-    FILE *f;
+    char buf[PMAX * LINEMAX] = "";
+    size_t len = 0;
     int i;
-    snprintf(tmp, sizeof(tmp), "%s.tmp", PROPS);
-    f = fopen(tmp, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) fprintf(f, "%s\t%s\t%s\n", o[i].key, o[i].val, o[i].owners);
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
-    return rename(tmp, PROPS);
+    for (i = 0; i < n; i++)
+        len += snprintf(buf + len, sizeof(buf) - len, "%s\t%s\t%s\n", o[i].key, o[i].val, o[i].owners);
+    return write_whole(PROPS, buf, 0644);
 }
 
 static int stock_load(pstock *s, int cap) {
@@ -211,19 +206,13 @@ static int stock_load(pstock *s, int cap) {
 }
 
 static int stock_save(const pstock *s, int n) {
-    char tmp[MAX_PATH];
-    FILE *f;
+    char buf[PMAX * LINEMAX] = "";
+    size_t len = 0;
     int i;
-    snprintf(tmp, sizeof(tmp), "%s.tmp", PROPS_STOCK);
-    f = fopen(tmp, "w");
-    if (!f) return -1;
     for (i = 0; i < n; i++)
-        fprintf(f, "%s\t%s%s\t%s%s\n", s[i].key, s[i].has_live ? "=" : "-", s[i].has_live ? s[i].live : "",
-                s[i].has_file ? "=" : "-", s[i].has_file ? s[i].file : "");
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
-    return rename(tmp, PROPS_STOCK);
+        len += snprintf(buf + len, sizeof(buf) - len, "%s\t%s%s\t%s%s\n", s[i].key, s[i].has_live ? "=" : "-",
+                        s[i].has_live ? s[i].live : "", s[i].has_file ? "=" : "-", s[i].has_file ? s[i].file : "");
+    return write_whole(PROPS_STOCK, buf, 0644);
 }
 
 static void persist_path(char *out, size_t cap, const char *key) {
@@ -318,8 +307,8 @@ void lp_props_remove(const char *id) {
         }
     }
     if (!changed) return;
-    props_save(own, j);
-    stock_save(st, ns);
+    if (props_save(own, j) != 0 || stock_save(st, ns) != 0)
+        log_msg("livepatch: %s: its properties are back, but the saved list could not be updated (disk full?)", id);
 }
 
 /* key= and value= that fit the property area; otherwise a message. */
@@ -413,8 +402,10 @@ int lp_props_install(const ini_file *ini, const char *id) {
             n++;
         }
         mkdir_p(NEMESIS_ROOT "/livepatch", 0711);
-        stock_save(st, ns);
-        if (props_save(own, n) != 0) return 1;
+        if (stock_save(st, ns) != 0 || props_save(own, n) != 0) {
+            fprintf(stderr, "[%s]: cannot save the original value of %s (disk full?)\n", sec, key);
+            return 1;
+        }
         prop_apply_one(key, val);
         prop_restart(restart);
         log_msg("livepatch: %s sets %s", id, key);
