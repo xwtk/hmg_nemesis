@@ -184,9 +184,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         icon.setAlpha(alpha);
         SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
         bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
-        SweepBar.Glide glide = glides.get(r.key);
-        if (glide == null) glides.put(r.key, glide = new SweepBar.Glide());
-        bar.setPct(r.pct, glide);
+        if (r.pct != -2) { // many rows of a page have no key, and at most one of those a bar
+            SweepBar.Glide glide = glides.get(r.key);
+            if (glide == null) glides.put(r.key, glide = new SweepBar.Glide());
+            bar.setPct(r.pct, glide);
+        }
         v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
