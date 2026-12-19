@@ -727,7 +727,7 @@ int cmd_usb_handler(void) {
             usb_self_mount();
             mounted = usb0_mounted();
         }
-        chmod(SESSION_DIR, 0777);
+        set_mode(SESSION_DIR, 0777);
         if (!mounted) {
             if (handled) log_msg("usb-handler rearm (unmounted)");
             handled = 0;
