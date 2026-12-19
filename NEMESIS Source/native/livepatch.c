@@ -1045,7 +1045,6 @@ typedef struct {
 #define LP_TIMING LP_DIR "/timing"
 
 static double pace_old, pace_need, pace_took, job_t0;
-static long eta_said; /* what ui.eta says, 0: nothing */
 static lp_tgt *eta_tg;
 static const int *eta_ord; /* the order the targets start in */
 static int eta_n, eta_lanes; /* eta_lanes: how many port at once */
@@ -1134,18 +1133,9 @@ static void ui_bar(double pct) {
     ui_put("ui.progress", line);
 }
 
-/* The job's bar, and ui.eta: the time (epoch seconds) the porting should end, so the Manager counts down by itself. It is
- * written again once that moved by more than 5 s. */
 static void job_show(void) {
-    char line[32];
-    double now = mono_sec(), left = job_left(now), took = now - job_t0;
-    long end = left < 1 ? 0 : (long)time(NULL) + (long)(left + 0.5);
-    ui_bar(100 * took / (took + left + 1));
-    if (end ? labs(end - eta_said) <= 5 : !eta_said) return;
-    eta_said = end;
-    snprintf(line, sizeof(line), "%ld\n", end);
-    if (end) ui_put("ui.eta", line);
-    else unlink(UI_ETA);
+    double now = mono_sec(), took = now - job_t0;
+    ui_bar(100 * took / (took + job_left(now) + 1));
 }
 
 /* pre + name + post in at most 40 bytes; the name is cut, not the verb. */
@@ -3108,7 +3098,6 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             ord[j - 1] = k;
         }
     pace_load();
-    eta_said = 0;
     eta_tg = tg;
     eta_ord = ord;
     eta_n = nt;
@@ -3224,7 +3213,6 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     pace_save();
 out:
     wk_kill(logf);
-    unlink(UI_ETA);
     lower_off();
     return rc;
 }
