@@ -94,7 +94,7 @@ static void install_mount_wrap(void) {
         "  case \"$_a\" in\n"
         "  *'/system'*|*' / '*|*' /')\n"
         "    case \"$_a\" in\n"
-        "    *[,\\ ]ro[,\\ ]*) exec /system/xbin/nemesis remount ro ;;\n"
+        "    *[,\\ ]ro[,\\ ]*|*\\ -oro[,\\ ]*|*\\ -r\\ *) exec /system/xbin/nemesis remount ro ;;\n"
         "    esac\n"
         "    exec /system/xbin/nemesis remount rw\n"
         "    ;;\n"
