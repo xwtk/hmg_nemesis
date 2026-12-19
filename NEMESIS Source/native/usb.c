@@ -83,6 +83,7 @@ int cmd_root(int argc, char **argv) {
             if (!rw) lp_step_back("root -c mount -o remount,ro");
             return remount_system(rw) == 0 ? 0 : 1;
         }
+        meta_own_mount(cmd);
     }
     if (setgid(gid) != 0 || setuid(uid) != 0) {
         fprintf(stderr, "nemesis: cannot switch to uid %d\n", (int)uid);

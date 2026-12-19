@@ -358,6 +358,15 @@ static int rem(const char *cmd) {
     return !meta_sys_remount(cmd, &rw) ? '-' : rw ? 'w' : 'r';
 }
 
+/* What the shell gets for a longer command. */
+static int own(const char *cmd, const char *want) {
+    char buf[1024];
+    snprintf(buf, sizeof(buf), "%s", cmd);
+    meta_own_mount(buf);
+    if (strcmp(buf, want)) fprintf(stderr, "  got: %s\n", buf);
+    return !strcmp(buf, want);
+}
+
 static void test_sys_remount(void) {
     CHECK(rem("mount -o remount,rw /system") == 'w', "plain rw");
     CHECK(rem("mount -o rw,remount /system") == 'w', "options the other way round");
@@ -374,6 +383,18 @@ static void test_sys_remount(void) {
     CHECK(rem("cp /system/etc/remount_mount.txt /data") == '-', "only the names match");
     CHECK(rem("/system/xbin/nemesis remount rw --bypass-livepatch") == '-', "nemesis remount keeps its flag");
     CHECK(rem("mount -o remount,rw /data") == '-', "another partition");
+    CHECK(rem("mount -oro,remount /system") == 'r' && rem("mount -oremount,ro /system") == 'r', "-o with its list attached, ro");
+    CHECK(rem("mount -orw,remount /system") == 'w', "-o with its list attached, rw");
+    CHECK(rem("mount -r -o remount /system") == 'r', "-r");
+    CHECK(own("/system/bin/mount -o remount,rw /system 2>/dev/null", "mount -o remount,rw /system 2>/dev/null"), "own mount: path and a redirect");
+    CHECK(own("toolbox mount -o remount,rw /system && cp a /system/b", "mount -o remount,rw /system && cp a /system/b"), "own mount: toolbox, a command after it");
+    CHECK(own("id; /system/bin/toolbox mount -o remount,rw \"/system\"\nid", "id; mount -o remount,rw \"/system\"\nid"), "own mount: second command, quoted target");
+    CHECK(own("if ! /system/bin/mount -oremount,rw /; then exit 1; fi", "if ! mount -oremount,rw /; then exit 1; fi"), "own mount: after if !");
+    CHECK(own("(/system/bin/mount -o remount,ro /system)", "(mount -o remount,ro /system)"), "own mount: in a subshell");
+    CHECK(own("/system/bin/mount -o remount,rw /data; id", "/system/bin/mount -o remount,rw /data; id"), "own mount: another partition stays");
+    CHECK(own("cp /system/bin/mount /data/remount; id", "cp /system/bin/mount /data/remount; id"), "own mount: a file name stays");
+    CHECK(own("grep '/system/bin/mount -o remount,rw /system' x", "grep '/system/bin/mount -o remount,rw /system' x"), "own mount: text in quotes stays");
+    CHECK(own("mount -o remount,rw /system;id", "mount -o remount,rw /system;id") && own("", ""), "own mount: nothing to change");
     CHECK(rem("mount /system") == '-' && rem("mount") == '-' && rem("toolbox") == '-', "no remount");
 }
 

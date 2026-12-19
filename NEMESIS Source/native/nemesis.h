@@ -200,6 +200,7 @@ int meta_deps_unmet(const pkg_meta *m, meta_lookup_fn lookup, char *reasons, siz
 int meta_too_new(const pkg_meta *m);
 int meta_blacklisted(const char *id, const char *ver);
 int meta_sys_remount(const char *cmd, int *rw);
+void meta_own_mount(char *cmd);
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
