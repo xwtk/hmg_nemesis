@@ -39,7 +39,7 @@ static void usage(void) {
             "nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n"
             "nemesis uninstall [--force] <package-id>\n"
             "nemesis restore <package-id>\n"
-            "nemesis ui status|progress|error|eta|clear ...\n"
+            "nemesis ui status|progress|error|clear ...\n"
             "nemesis pkg-list\n"
             "nemesis pkg-info <zip|package-id>\n"
             "nemesis compat <zip|package-id>\n"
