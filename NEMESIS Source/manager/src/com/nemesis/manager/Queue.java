@@ -81,10 +81,10 @@ final class Queue {
         }
     }
 
-    /** An Android app can be away for now: something is busy, or an install was cut off by a restart or failed.
-     *  An update uninstalls the package's app first, and Retry installs it again. */
+    /** An Android app can be away for now: something is busy, or an install or restore was cut off by a restart or
+     *  failed. An update uninstalls the package's app first, and Retry installs it again. */
     static boolean unfinished() {
-        for (Job j : list()) if (j.active() || "install".equals(j.action)) return true;
+        for (Job j : list()) if (j.active() || "install".equals(j.action) || "restore".equals(j.action)) return true;
         return false;
     }
 
