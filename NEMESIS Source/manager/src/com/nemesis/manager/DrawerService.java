@@ -220,10 +220,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     }
 
     /** The ticked Android apps Android knows, one it cannot open yet (storage not mounted) too. null while
-     *  package work is queued or running, as an update can take a package's app away until it reinstalls it,
-     *  and when Package Manager does not answer. */
+     *  package work is unfinished (cut off or failed too, until it is retried or removed), as an update can take
+     *  a package's app away until it reinstalls it, and when Package Manager does not answer. */
     static Set<String> apps(Context c, List<String> ticked) {
-        if (Queue.busy()) return null;
+        if (Queue.unfinished()) return null;
         Set<String> known = new HashSet<String>();
         android.content.pm.PackageManager pm = c.getPackageManager();
         for (String id : ticked) {
