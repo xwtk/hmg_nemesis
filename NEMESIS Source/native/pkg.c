@@ -668,12 +668,15 @@ static int stop_pkg_services(const char *id) {
 /* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
  * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
  * (NEMESIS_LEGACY_HOOK, usb.c), and they are rebuilt from the real dirs once the hook is done. */
+static void ui_hold(void);
+
 static int run_hook_script(const ini_file *ini, const char *script, const char *root, const char *key) {
     const char *v = ini_get(ini, "nemesis", "version");
     int legacy = ver_cmp(v && *v ? v : "1.0", "1.2") < 0, rc;
     if (legacy) setenv("NEMESIS_LEGACY_HOOK", "1", 1);
     lp_hook_watch(key, 0);
     rc = run_script(script, root, "root");
+    ui_hold();
     if (!legacy) {
         lp_hook_watch(key, 1);
         return rc;
@@ -1296,11 +1299,17 @@ int ui_put(const char *path, const char *line) {
 }
 
 static int ui_fixed;
+static char ui_fixed_line[160];
 
 static void ui_line(const char *line) {
     char l[160];
     snprintf(l, sizeof(l), "%s\n", line);
     ui_put(UI_STATUS, l);
+}
+
+/* After a hook: its own `nemesis ui status` stands only while it runs, not over the fixed line for good. */
+static void ui_hold(void) {
+    if (ui_fixed) ui_line(ui_fixed_line);
 }
 
 /* What the job is doing now, for its row in the Manager: up to 48 characters, no full stop. Plain words, but steps and
@@ -1312,6 +1321,7 @@ void ui_say(const char *line) {
 /* One line for all that follows, whatever its steps say; the bar starts over. */
 void ui_fix(const char *line) {
     ui_fixed = 1;
+    snprintf(ui_fixed_line, sizeof(ui_fixed_line), "%s", line);
     unlink(UI_PROGRESS);
     ui_line(line);
 }

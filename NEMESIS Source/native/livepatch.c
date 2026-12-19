@@ -3133,7 +3133,6 @@ static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
         g->need[k][T_BUILD] = COST_BUILD * mb;
         if (k == n - 1 || ch[k + 1].kind != 2) g->need[k][T_OPT] = COST_OPT * mb1;
     }
-    g->work = 0; /* filled in again when a cached start turns out no good */
     for (k = 0; k < n; k++)
         for (i = 0; i < T_KINDS; i++) g->work += g->need[k][i];
 }
