@@ -298,6 +298,12 @@ public class StoreLogicRun {
         List<StoreList.Entry> copy = StoreList.copy(rows);
         StoreList.applyInstalled(rows, "");
         check(!a.isInstalled && "".equals(a.installed) && copy.get(0).isInstalled, "uninstall clears, a copy keeps");
+        String bad = "a|A|0|application|||| 1\nc|C|0|tool|1.0|d||0\n";
+        StoreList.applyInstalled(rows, bad);
+        a.compat = StoreList.FULL;
+        check(!a.isInstalled && rows.get(2).isInstalled, "a damaged package is to be installed again");
+        check(!StoreList.isUpdate(a) && StoreList.parseInstalled(bad).containsKey("a"), "no update of it is offered, and it stays listed");
+        StoreList.applyInstalled(rows, "");
         rows.get(2).models = "m\t1";
         check("any\tany\tx@>=1, y\nA, B\tany\t\nany\tm 1\t\n".equals(StoreList.batchText(rows)),
                 "one tab-separated line per row, tabs and newlines in values become spaces");

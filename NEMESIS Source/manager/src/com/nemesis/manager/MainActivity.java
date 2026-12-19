@@ -192,9 +192,10 @@ public class MainActivity extends Page {
         List<Row> ups = new ArrayList<Row>();
         List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
         for (String[] p : installed) {
-            if (!halted.contains(p[0])) loaded++;
+            boolean damaged = p[4].length() > 0;
+            if (!halted.contains(p[0]) && !damaged) loaded++;
             // Without a connection no update is offered.
-            StoreList.Entry up = !online || Catalog.noAnswer || busy.contains(p[0]) ? null
+            StoreList.Entry up = !online || Catalog.noAnswer || damaged || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
             if (up == null) continue;
             newer.add(up);
@@ -214,7 +215,13 @@ public class MainActivity extends Page {
             next.add(Row.head(getString(R.string.sec_installed) + " (" + installed.size() + ")"));
         for (String[] p : installed) {
             String have = versions.get(p[0]);
-            next.add(new Row(Row.ROW, p[0], p[1], p[2]).icon(p[3]).tap(page(p[0])).value(have == null ? "" : have, 0));
+            Row r = new Row(Row.ROW, p[0], p[1], p[2]).icon(p[3]).tap(page(p[0])).value(have == null ? "" : have, 0);
+            // With a job, that one's row says where it stands.
+            if (p[4].length() > 0 && !busy.contains(p[0])) {
+                r.summary = getString(R.string.damaged_row);
+                r.summaryColor = R.color.warn;
+            }
+            next.add(r);
         }
         if (listed || !next.isEmpty()) rows.show(next);
         if (focusId == null) return;

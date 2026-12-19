@@ -251,6 +251,7 @@ int set_mode(const char *path, mode_t mode);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
+int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
 int cmd_wipe(int argc, char **argv);
@@ -329,6 +330,7 @@ void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
+int queue_running(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);
