@@ -157,9 +157,12 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
     /** What to tell the owner of a unit that has this installer's NEMESIS or a newer one, else null. */
     private String already() {
         String on = new File(CLI).exists() ? versionOf(MANAGER) : null, here = versionOf(STAGE + "NEMESIS.apk");
-        Prompt.log("NEMESIS on the unit: " + on + ", in this installer: " + here
-                + ", stick " + (stickIn() ? "in" : "out"));
-        if (on == null || here != null && Compat.older(on, here)) return null;
+        // The last file an install puts in place: without it NEMESIS does not start, and Proceed finishes the job
+        String boot = Compat.read(RECOVERY);
+        boolean starts = boot != null && boot.contains(CLI);
+        Prompt.log("NEMESIS on the unit: " + on + (on == null || starts ? "" : " without its boot script")
+                + ", in this installer: " + here + ", stick " + (stickIn() ? "in" : "out"));
+        if (on == null || !starts || here != null && Compat.older(on, here)) return null;
         return (here != null && Compat.older(here, on) ? getString(R.string.have_newer, on, here)
                 : getString(R.string.have_same, on)) + "\n\n" + getString(R.string.have_note);
     }
