@@ -100,10 +100,7 @@
     <string name="confirm_execute">A package was found on the USB drive. Run it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install">A package was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install_named">A package named \"%s\" was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
-    <string name="uninstall_first">Uninstall \"%s\" before installing the package on the USB drive.</string>
-    <string name="uninstall_first_noname">Uninstall the installed package before installing the one on the USB drive.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
-    <string name="confirm_open">Launch NEMESIS Manager?</string>
     <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
     <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>
     <string name="result_ok">Operation completed successfully.</string>

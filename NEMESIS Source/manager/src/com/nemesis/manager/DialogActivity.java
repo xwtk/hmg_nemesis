@@ -295,20 +295,8 @@ public class DialogActivity extends Activity {
         confirm = false;
         stopTracking();
         showChrome(true);
-        if ("progress".equals(mode)) {
-            showProgress(custom != null ? custom : getString(R.string.working));
-            return;
-        }
-        if ("wipe_run".equals(mode)) {
-            runWipe();
-            return;
-        }
         if ("update_check".equals(mode)) {
             runUpdateCheck();
-            return;
-        }
-        if ("store_online".equals(mode)) {
-            onStoreYes();
             return;
         }
         if ("install_blocked".equals(mode)) {
@@ -336,8 +324,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_store_install".equals(mode)) {
             say(about(R.string.confirm_store_install, name) + note(intent));
             confirm = true;
-        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
-            // confirm_reinstall and update are the USB handler's questions: the handler does the work.
+        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
+            // confirm_reinstall is the USB handler's question: the handler does the work.
             say(about(R.string.confirm_store_update, name) + note(intent));
             confirm = true;
         } else if ("confirm_syswrite".equals(mode)) {
@@ -359,12 +347,6 @@ public class DialogActivity extends Activity {
             confirm = true;
         } else if ("up_to_date".equals(mode)) {
             say(R.string.up_to_date);
-        } else if ("uninstall_first".equals(mode)) {
-            say(name != null && name.length() > 0 ? getString(R.string.uninstall_first).replace("%s", name)
-                    : getString(R.string.uninstall_first_noname));
-        } else if ("confirm_open".equals(mode)) {
-            say(R.string.confirm_open);
-            confirm = true;
         } else if ("confirm_reboot".equals(mode)) {
             // Downloads alone are not interrupted by a restart: they start again after it.
             say(Queue.busy() ? R.string.reboot_busy : R.string.reboot_q);
@@ -482,13 +464,11 @@ public class DialogActivity extends Activity {
         } else if ("confirm_store_install".equals(mode) || "confirm_install".equals(mode) || "confirm_deps".equals(mode)
                 || "confirm_syswrite".equals(mode)) {
             text = R.string.install;
-        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)
-                || "confirm_update".equals(mode) || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
+        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "confirm_update".equals(mode)
+                || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
             text = R.string.update;
         } else if ("confirm_execute".equals(mode)) {
             text = R.string.run;
-        } else if ("confirm_open".equals(mode)) {
-            text = R.string.launch;
         } else if ("wifi_warn".equals(mode)) {
             text = R.string.open;
         } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
@@ -773,7 +753,7 @@ public class DialogActivity extends Activity {
         }
         writeReply("yes");
         // A stick's package goes to the queue; the handler opens Package Manager on it.
-        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
+        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode)) {
             close();
             return;
         }
@@ -781,11 +761,6 @@ public class DialogActivity extends Activity {
         if ("confirm_risk".equals(mode) || "confirm_update".equals(mode)) {
             showJobProgress(getString(R.string.updating));
             return;
-        }
-        if ("confirm_open".equals(mode)) {
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
         }
         close();
     }
