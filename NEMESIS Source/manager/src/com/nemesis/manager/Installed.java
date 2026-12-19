@@ -4,17 +4,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** The installed packages, from pkg-list: id|name|locked|types|version|short-desc|favicon, its texts percent-encoded.
+/** The installed packages, from pkg-list: id|name|locked|types|version|short-desc|favicon|damaged, its texts percent-encoded.
  *  Locked ones are NEMESIS's own and stay hidden. */
 final class Installed {
     private Installed() {
     }
 
-    /** As {id, name, short-desc, favicon}. Their names and icons are remembered for screens that only know an id. */
+    /** As {id, name, short-desc, favicon, "1" when damaged}. Their names and icons are remembered for screens that only know an id. */
     static List<String[]> parse(String pkgList) {
         List<String[]> out = new ArrayList<String[]>();
         for (String[] p : lines(pkgList)) {
-            String[] row = {p[0], name(p), text(p, 5), text(p, 6)};
+            String[] row = {p[0], name(p), text(p, 5), text(p, 6), StoreList.damaged(p) ? "1" : ""};
             Icons.remember(p[0], row[3]);
             StoreList.rememberName(p[0], row[1]);
             out.add(row);

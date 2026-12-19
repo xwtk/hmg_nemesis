@@ -352,8 +352,62 @@ static void test_syswrite(void) {
     CHECK(!sw("nemesis remount rw\necho --bypass-livepatch", "1.3"), "flag on another line");
 }
 
+/* 'w' or 'r' when root -c remounts by itself, '-' when the shell gets the command. */
+static int rem(const char *cmd) {
+    int rw = -1;
+    return !meta_sys_remount(cmd, &rw) ? '-' : rw ? 'w' : 'r';
+}
+
+/* What the shell gets for a longer command. */
+static int own(const char *cmd, const char *want) {
+    char buf[1024];
+    snprintf(buf, sizeof(buf), "%s", cmd);
+    meta_own_mount(buf);
+    if (strcmp(buf, want)) fprintf(stderr, "  got: %s\n", buf);
+    return !strcmp(buf, want);
+}
+
+static void test_sys_remount(void) {
+    CHECK(rem("mount -o remount,rw /system") == 'w', "plain rw");
+    CHECK(rem("mount -o rw,remount /system") == 'w', "options the other way round");
+    CHECK(rem("  /system/bin/mount -o remount,rw /system/ ") == 'w', "full path, spaces");
+    CHECK(rem("toolbox mount -o remount /system") == 'w', "toolbox, no rw");
+    CHECK(rem("mount -o remount,rw -t ext4 /dev/block/platform/bdm/by-name/system /system") == 'w', "with the device");
+    CHECK(rem("mount -o remount,rw /") == 'w', "root");
+    CHECK(rem("mount -o remount,ro /system") == 'r', "plain ro");
+    CHECK(rem("mount -o ro,remount -t ext4 /dev/block/rwdisk /system") == 'r', "ro, rw in the device's name");
+    CHECK(rem("mount -o remount,rw /system && cp a /system/b") == '-', "a command after it");
+    CHECK(rem("mount -o remount,rw /system; id") == '-', "after a semicolon");
+    CHECK(rem("mount -o remount,rw /system\nid") == '-', "on a second line");
+    CHECK(rem("mount -o remount,rw /system 2>/dev/null") == '-', "a redirect is the shell's");
+    CHECK(rem("cp /system/etc/remount_mount.txt /data") == '-', "only the names match");
+    CHECK(rem("/system/xbin/nemesis remount rw --bypass-livepatch") == '-', "nemesis remount keeps its flag");
+    CHECK(rem("mount -o remount,rw /data") == '-', "another partition");
+    CHECK(rem("mount -oro,remount /system") == 'r' && rem("mount -oremount,ro /system") == 'r', "-o with its list attached, ro");
+    CHECK(rem("mount -orw,remount /system") == 'w', "-o with its list attached, rw");
+    CHECK(rem("mount -r -o remount /system") == 'r', "-r");
+    CHECK(own("/system/bin/mount -o remount,rw /system 2>/dev/null", "mount -o remount,rw /system 2>/dev/null"), "own mount: path and a redirect");
+    CHECK(own("toolbox mount -o remount,rw /system && cp a /system/b", "mount -o remount,rw /system && cp a /system/b"), "own mount: toolbox, a command after it");
+    CHECK(own("id; /system/bin/toolbox mount -o remount,rw \"/system\"\nid", "id; mount -o remount,rw \"/system\"\nid"), "own mount: second command, quoted target");
+    CHECK(own("if ! /system/bin/mount -oremount,rw /; then exit 1; fi", "if ! mount -oremount,rw /; then exit 1; fi"), "own mount: after if !");
+    CHECK(own("(/system/bin/mount -o remount,ro /system)", "(mount -o remount,ro /system)"), "own mount: in a subshell");
+    CHECK(own("/system/bin/mount -o remount,rw /data; id", "/system/bin/mount -o remount,rw /data; id"), "own mount: another partition stays");
+    CHECK(rem("/data/tools/mount -o remount,rw /system") == '-' && own("/data/tools/mount -o remount,rw /system; id", "/data/tools/mount -o remount,rw /system; id"), "own mount: another program called mount stays");
+    CHECK(own("cp /system/bin/mount /data/remount; id", "cp /system/bin/mount /data/remount; id"), "own mount: a file name stays");
+    CHECK(own("grep '/system/bin/mount -o remount,rw /system' x", "grep '/system/bin/mount -o remount,rw /system' x"), "own mount: text in quotes stays");
+    CHECK(own("\"/system/bin/mount\" -o remount,rw /system", "mount -o remount,rw /system"), "own mount: quoted path");
+    CHECK(own("'mount' -o remount,rw /system; \"toolbox\" 'mount' -o remount,rw /system", "mount -o remount,rw /system; mount -o remount,rw /system"), "own mount: quoted names");
+    CHECK(own("\"/system/bin/mount -o remount,rw /system\"", "\"/system/bin/mount -o remount,rw /system\""), "own mount: all in one pair of quotes stays");
+    CHECK(own("echo 'a; /system/bin/mount -o remount,rw /system' \"b; toolbox mount -o remount /system\"", "echo 'a; /system/bin/mount -o remount,rw /system' \"b; toolbox mount -o remount /system\""), "own mount: a separator in quotes is text");
+    CHECK(own("echo \\\"; /system/bin/mount -o remount,rw /system", "echo \\\"; mount -o remount,rw /system"), "own mount: an escaped quote opens nothing");
+    CHECK(own("x=\"$(/system/bin/mount -o remount,rw /system 2>&1)\" || `toolbox mount -o remount /system`", "x=\"$(mount -o remount,rw /system 2>&1)\" || `mount -o remount /system`"), "own mount: command substitution");
+    CHECK(own("mount -o remount,rw /system;id", "mount -o remount,rw /system;id") && own("", ""), "own mount: nothing to change");
+    CHECK(rem("mount /system") == '-' && rem("mount") == '-' && rem("toolbox") == '-', "no remount");
+}
+
 int main(void) {
     test_syswrite();
+    test_sys_remount();
     test_blacklist();
     test_ini();
     test_meta();

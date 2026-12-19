@@ -64,6 +64,12 @@ final class Queue {
         return false;
     }
 
+    /** The same, for one package. */
+    static boolean busy(String id) {
+        for (Job j : list()) if (j.active() && j.id.equals(id)) return true;
+        return false;
+    }
+
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
     static int runningSeq() {
         String s = firstLine(new File(SESSION, "ui.job"));
@@ -73,6 +79,13 @@ final class Queue {
         } catch (NumberFormatException e) {
             return -1;
         }
+    }
+
+    /** An Android app can be away for now: something is busy, or an install or restore was cut off by a restart or
+     *  failed. An update uninstalls the package's app first, and Retry installs it again. */
+    static boolean unfinished() {
+        for (Job j : list()) if (j.active() || "install".equals(j.action) || "restore".equals(j.action)) return true;
+        return false;
     }
 
     /** What the job printed. */

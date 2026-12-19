@@ -260,6 +260,8 @@ final class Portal {
         /** All of it in bytes, -1 when unknown. */
         volatile long size = -1;
         volatile boolean stop;
+        /** Of NEMESIS's own update: what is on its way. */
+        volatile String version;
     }
 
     /** Thrown out of download when it was stopped. */

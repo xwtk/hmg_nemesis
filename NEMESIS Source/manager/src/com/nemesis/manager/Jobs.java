@@ -59,7 +59,7 @@ final class Jobs {
     private static Row download(final Page p, final Downloads.Item it, Set<String> have) {
         final boolean stopped = it.state != Downloads.DL;
         int pct = -2;
-        String s, left = null;
+        String s;
         if (it.state == Downloads.FAILED) {
             s = it.error;
         } else if (it.state == Downloads.INTERRUPTED) {
@@ -74,11 +74,10 @@ final class Jobs {
             long cur = it.fetch.got, max = it.fetch.size;
             pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
             s = p.getString(R.string.downloading) + "  " + (max > 0 ? mb(cur) + " of " + mb(max) : mb(cur));
-            if (max > 0) left = Eta.download(p, it.fetch);
         }
         Row r = row(it.id, it.name, it.favicon.length() > 0 ? it.favicon : Icons.forId(it.id), s, stopped);
         r.pct = pct;
-        if (left != null) r.value = left;
+        if (pct >= 0) r.value = pct + "%";
         if (stopped) {
             r.act(p.getString(it.state == Downloads.ASK ? R.string.resume : R.string.retry), Btn.MAIN, new Runnable() {
                 public void run() {
@@ -111,6 +110,7 @@ final class Jobs {
         boolean interrupted = "interrupted".equals(j.state);
         String s, count = "";
         int pct = -2;
+        boolean moving = false;
         if (repair && !j.active()) {
             s = p.getString(R.string.lp_damaged);
         } else if (interrupted) {
@@ -125,13 +125,15 @@ final class Jobs {
         } else {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
+                    : "restore".equals(j.action) ? R.string.restoring
                     : have.contains(j.id) ? R.string.updating : R.string.installing);
+            moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];
-            count = Eta.join(at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2],
-                    Eta.job(p, new File(Queue.SESSION), "job:" + j.seq));
+            count = at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
         }
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
+        if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
         r.pct = pct;
         r.value = count;
         // With its state: what went wrong with a button is not said of the job once that has moved on.

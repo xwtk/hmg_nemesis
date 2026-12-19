@@ -38,6 +38,7 @@ static void usage(void) {
     fprintf(stderr,
             "nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n"
             "nemesis uninstall [--force] <package-id>\n"
+            "nemesis restore <package-id>\n"
             "nemesis ui status|progress|error|clear ...\n"
             "nemesis pkg-list\n"
             "nemesis pkg-info <zip|package-id>\n"
@@ -48,6 +49,7 @@ static void usage(void) {
             "nemesis service start|status|stop|list <package-id>/<name>\n"
             "nemesis log dump|logcat|dmesg|service ...\n"
             "nemesis update [--force] [--accept-risk] [--no-reboot] <zip>\n"
+            "nemesis update --finish\n"
             "nemesis cacerts-install <dir>\n"
             "nemesis usb-info [--list]\n"
             "nemesis compat-check <os> <models> [depends]\n"
@@ -55,7 +57,7 @@ static void usage(void) {
             "nemesis blacklist [<package-id> <package-version> [name]]\n"
             "nemesis version\n"
             "nemesis wipe --confirm [--no-reboot]\n"
-            "nemesis queue add|uninstall|resume|delete|list|run ...\n"
+            "nemesis queue add|uninstall|restore|resume|delete|list|run ...\n"
             "nemesis reboot [-p] [reason]\n"
             "nemesis ota-block on|off|status\n"
             "nemesis selinux on|off|status|cmdline\n"
@@ -99,6 +101,7 @@ int main(int argc, char **argv) {
     ensure_dirs();
     if (!strcmp(op, "install")) return cmd_install(argc - 2, argv + 2);
     if (!strcmp(op, "uninstall")) return cmd_uninstall(argc - 2, argv + 2);
+    if (!strcmp(op, "restore")) return cmd_restore(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "ui")) return cmd_ui(argc - 2, argv + 2);
     if (!strcmp(op, "pkg-list")) return cmd_pkg_list();
     if (!strcmp(op, "pkg-info")) return cmd_pkg_info(argc > 2 ? argv[2] : NULL);

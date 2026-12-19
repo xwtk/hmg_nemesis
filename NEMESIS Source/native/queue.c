@@ -144,6 +144,15 @@ static int count_state(const char *s1, const char *s2) {
     return c;
 }
 
+/* A job is at work on id: its folder may be half there. */
+int queue_running(const char *id) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0 && !strcmp(j.state, "running") && !strcmp(j.id, id)) return 1;
+    return 0;
+}
+
 /* ---- the tunnel ---- */
 
 static int tunnel_fd = -1;
@@ -455,8 +464,8 @@ static int run_job(qjob *j) {
             if (fd > 2) close(fd);
         }
         argv[n++] = (char *)"nemesis";
-        if (!strcmp(j->action, "uninstall")) {
-            argv[n++] = (char *)"uninstall";
+        if (!strcmp(j->action, "uninstall") || !strcmp(j->action, "restore")) {
+            argv[n++] = j->action;
             argv[n++] = j->id;
         } else if (!strcmp(j->action, "repair")) {
             argv[n++] = (char *)"livepatch";
@@ -671,7 +680,8 @@ static int queue_add(int argc, char **argv) {
     return 0;
 }
 
-static int queue_uninstall(const char *id) {
+/* action: uninstall or restore. */
+static int queue_installed(const char *action, const char *id) {
     pkg_rec rec;
     qjob j;
     int seq;
@@ -683,7 +693,7 @@ static int queue_uninstall(const char *id) {
     if (seq < 0) return 1;
     memset(&j, 0, sizeof(j));
     j.seq = seq;
-    snprintf(j.action, sizeof(j.action), "uninstall");
+    snprintf(j.action, sizeof(j.action), "%s", action);
     snprintf(j.id, sizeof(j.id), "%s", id);
     snprintf(j.name, sizeof(j.name), "%s", rec.name[0] ? rec.name : id);
     snprintf(j.state, sizeof(j.state), "queued");
@@ -750,7 +760,7 @@ static int queue_delete(const char *which) {
         hit++;
         /* Delete on a damaged output uninstalls the package; a stopped job's ports go to the cache. */
         if (!strcmp(j.action, "repair")) {
-            if (pkg_find(j.id, NULL) == 0) queue_uninstall(j.id);
+            if (pkg_find(j.id, NULL) == 0) queue_installed("uninstall", j.id);
         } else if (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed"))
             lp_discard(j.id);
     }
@@ -773,12 +783,12 @@ int cmd_queue(int argc, char **argv) {
     mkdir_p(QUEUE_DIR, 0755);
     chmod(QUEUE_DIR, 0755);
     if (!strcmp(op, "add")) return queue_add(argc - 1, argv + 1);
-    if (!strcmp(op, "uninstall")) return queue_uninstall(argc > 1 ? argv[1] : NULL);
+    if (!strcmp(op, "uninstall") || !strcmp(op, "restore")) return queue_installed(op, argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "resume")) return queue_resume(argc - 1, argv + 1);
     if (!strcmp(op, "delete")) return queue_delete(argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "list")) return queue_list();
     /* From a job's own hook, following would wait on the runner that waits on the hook. */
     if (!strcmp(op, "run")) return queue_run((argc > 1 && !strcmp(argv[1], "--detach")) || getenv("NEMESIS_JOB"));
-    fprintf(stderr, "usage: nemesis queue add|uninstall|resume|delete|list|run ...\n");
+    fprintf(stderr, "usage: nemesis queue add|uninstall|restore|resume|delete|list|run ...\n");
     return 1;
 }
