@@ -10,14 +10,38 @@ import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** A round-ended bar: filled to pct when known, otherwise a light sweeping across it. */
+/** A round-ended bar: filled to its percent when known, gliding there, otherwise a light sweeping across it. */
 public class SweepBar extends View {
     private static final long SWEEP_MS = 1400;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final int track, fill;
-    /** 0..100, or -1 for unknown. */
-    private int pct = -1;
+    private Glide glide = new Glide();
+
+    /** A percent and the way there: as long as the one before it lasted, so a steady job moves steadily. */
+    static final class Glide {
+        private static final long MIN_MS = 300, MAX_MS = 3000;
+        /** 0..100, or -1 for unknown. */
+        private int pct = -1;
+        private float from;
+        private long start, ms;
+
+        /** False when nothing changed. The first percent and a lower one show at once. */
+        private boolean set(int v) {
+            if (v == pct) return false;
+            long now = SystemClock.uptimeMillis();
+            boolean on = pct >= 0 && v > pct;
+            from = on ? at(now) : v;
+            ms = on ? Math.max(MIN_MS, Math.min(MAX_MS, now - start)) : 0;
+            start = now;
+            pct = v;
+            return true;
+        }
+
+        private float at(long now) {
+            return now - start >= ms ? pct : from + (pct - from) * (now - start) / ms;
+        }
+    }
 
     public SweepBar(Context c, AttributeSet a) {
         super(c, a);
@@ -26,8 +50,13 @@ public class SweepBar extends View {
     }
 
     void setPct(int v) {
-        if (v == pct) return;
-        pct = v;
+        setPct(v, glide);
+    }
+
+    /** g: of what the bar is about, as a list hands its views from one row to another. */
+    void setPct(int v, Glide g) {
+        if (!g.set(v) && g == glide) return;
+        glide = g;
         invalidate();
     }
 
@@ -35,8 +64,11 @@ public class SweepBar extends View {
     protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight();
         bar(cv, 0, w, h, track);
-        if (pct >= 0) {
-            if (pct > 0) bar(cv, 0, Math.max(h, w * Math.min(pct, 100) / 100f), h, fill);
+        if (glide.pct >= 0) {
+            float at = glide.at(SystemClock.uptimeMillis());
+            if (at > 0) bar(cv, 0, Math.max(h, w * Math.min(at, 100) / 100f), h, fill);
+            // Drawn again when it has moved by a pixel: the unit is busy with the job.
+            if (at < glide.pct) postInvalidateDelayed((long) (100 * glide.ms / (w * (glide.pct - glide.from))));
             return;
         }
         float band = w / 3f;

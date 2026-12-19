@@ -348,6 +348,85 @@ int meta_syswrite(const char *text, size_t n, const char *version) {
     return 0;
 }
 
+/* 1 when the simple command s[0..n) is a mount that remounts /system; rw is what it asks for, *name the
+ * length up to the end of "mount" (/system/bin/, toolbox or busybox before it included). */
+static int sys_remount(const char *s, size_t n, int *rw, size_t *name) {
+    char buf[MAX_LINE], opt[MAX_LINE + 2], *t, *base, *sv = NULL;
+    int remount = 0, sys = 0;
+    if (n >= sizeof(buf)) return 0;
+    memcpy(buf, s, n);
+    buf[n] = 0;
+    *rw = 1;
+    *name = 0;
+    for (t = strtok_r(buf, " \t\"'", &sv); t; t = strtok_r(NULL, " \t\"'", &sv)) {
+        if (!*name) {
+            base = !strncmp(t, "/system/bin/", 12) ? t + 12 : !strncmp(t, "/system/xbin/", 13) ? t + 13 : t;
+            if (!strcmp(base, "toolbox") || !strcmp(base, "busybox")) continue;
+            if (strcmp(base, "mount")) return 0;
+            *name = (size_t)(t - buf) + strlen(t);
+            continue;
+        }
+        if (!strcmp(t, "-r")) *rw = 0;
+        snprintf(opt, sizeof(opt), ",%s,", !strncmp(t, "-o", 2) ? t + 2 : t); /* -o ro or -oro */
+        if (strstr(opt, ",remount,")) remount = 1;
+        if (strstr(opt, ",ro,")) *rw = 0;
+        if (!strcmp(t, "/system") || !strcmp(t, "/system/") || !strcmp(t, "/")) sys = 1;
+    }
+    return remount && sys;
+}
+
+/* 1 when `cmd` (root -c) is one mount command that remounts /system, and nothing else. Whatever does more
+ * goes to the shell, where PATH has NEMESIS's own mount. */
+int meta_sys_remount(const char *cmd, int *rw) {
+    size_t name;
+    return !strpbrk(cmd, ";&|<>()`$\\\"'#\n") && sys_remount(cmd, strlen(cmd), rw, &name);
+}
+
+/* In a longer command, a remount of /system by path or through toolbox becomes a plain `mount`, so the shell
+ * finds NEMESIS's own: the unit refuses its stock one. Text in quotes stays as it is. */
+void meta_own_mount(char *cmd) {
+    static const char *const kw[] = {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "exec"};
+    const char *in = cmd;
+    char *out = cmd, q = 0;
+    size_t w, name, k, nk = sizeof(kw) / sizeof(kw[0]);
+    int rw, odd, start = 1;
+    while (*in) {
+        if (*in == '\\' && in[1] && q != '\'') {
+            if (in[1] != '\n') start = 0;
+            *out++ = *in++;
+            *out++ = *in++;
+            continue;
+        }
+        if ((!q && strchr(";&|()\n", *in)) ||
+                   (q != '\'' && (*in == '`' || (*in == '(' && in > cmd && in[-1] == '$')))) {
+            start = 1;
+        } else if (start && *in != ' ' && *in != '\t') {
+            w = strcspn(in, " \t;&|()`\n");
+            for (k = 0; k < nk && (strlen(kw[k]) != w || strncmp(in, kw[k], w)); k++) {}
+            if (k < nk) {
+                memmove(out, in, w);
+                out += w;
+                in += w;
+                continue;
+            }
+            start = 0;
+            if (sys_remount(in, strcspn(in, ";&|()`\n"), &rw, &name)) {
+                if (in[name] == '"' || in[name] == '\'') name++; /* "/system/bin/mount": both quotes go */
+                for (odd = 0, k = 0; k < name; k++) odd ^= in[k] == '"' ? 1 : in[k] == '\'' ? 2 : 0;
+                if (!odd) {
+                    memcpy(out, "mount", 5);
+                    out += 5;
+                    in += name;
+                    continue;
+                }
+            }
+        }
+        if (q ? *in == q : *in == '"' || *in == '\'') q = q ? 0 : *in;
+        *out++ = *in++;
+    }
+    *out = 0;
+}
+
 /* The verdict is about this head unit only. Unmet dependencies stay listed as
  * reasons, and install refuses them on their own (exit 22). */
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,

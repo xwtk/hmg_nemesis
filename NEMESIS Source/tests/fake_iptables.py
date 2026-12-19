@@ -8,14 +8,25 @@ if v == "6" and os.environ.get("FAKE_IPT_NO6"):
     sys.exit(1)
 path = os.path.join(os.environ["FAKE_IPT"], v + ".json")
 t = json.load(open(path)) if os.path.exists(path) else {"INPUT": [], "FORWARD": [], "OUTPUT": []}
-op, chain, rest = args[0], args[1], args[2:]
+op, chain, rest = args[0], (args[1:2] or [None])[0], args[2:]
+BUILTIN = ("INPUT", "FORWARD", "OUTPUT")
 
 
 def save():
     json.dump(t, open(path, "w"))
 
 
-if op == "-S":
+if op == "-S" and chain is None:
+    # The whole table as iptables prints it: policies, user chains, then each chain's rules.
+    users = sorted(c for c in t if c not in BUILTIN)
+    for c in BUILTIN:
+        print("-P %s ACCEPT" % c)
+    for c in users:
+        print("-N " + c)
+    for c in BUILTIN + tuple(users):
+        for r in t.get(c, []):
+            print("-A %s %s" % (c, r))
+elif op == "-S":
     if chain not in t:
         sys.exit(1)
     print("-N " + chain if chain not in ("INPUT", "FORWARD", "OUTPUT") else "-P %s ACCEPT" % chain)

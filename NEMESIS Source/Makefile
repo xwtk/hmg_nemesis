@@ -25,7 +25,7 @@ test-db:
 
 test-log:
 	mkdir -p out
-	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c
+	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c native/db.c
 	./out/log_host_test
 
 test-verify:

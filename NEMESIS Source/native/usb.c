@@ -9,27 +9,6 @@
 #include <sys/wait.h>
 #include <time.h>
 
-static int looks_like_sys_remount(const char *cmd, int *rw_out) {
-    size_t n;
-    int saw_root = 0;
-    if (!cmd || !strstr(cmd, "mount") || !strstr(cmd, "remount")) return 0;
-    if (strstr(cmd, "/system")) {
-        /* ok */
-    } else {
-        n = strlen(cmd);
-        while (n && cmd[n - 1] == ' ') n--;
-        if (n >= 2 && cmd[n - 2] == ' ' && cmd[n - 1] == '/') saw_root = 1;
-        else if (n == 1 && cmd[0] == '/') saw_root = 1;
-        if (!saw_root) return 0;
-    }
-    if (rw_out) {
-        if (strstr(cmd, "rw")) *rw_out = 1;
-        else if (strstr(cmd, "ro")) *rw_out = 0;
-        else *rw_out = 1;
-    }
-    return 1;
-}
-
 int cmd_remount(int argc, char **argv) {
     int rw = 1, bypass = 0, i;
     for (i = 0; i < argc; i++) {
@@ -99,10 +78,12 @@ int cmd_root(int argc, char **argv) {
     }
     if (uid == 0 && have_c && cmd[0]) {
         int rw = 1;
-        if (looks_like_sys_remount(cmd, &rw)) {
+        if (meta_sys_remount(cmd, &rw)) {
             if (rw && getenv("NEMESIS_LEGACY_HOOK")) lp_step_aside("a pre-1.2 package hook");
+            if (!rw) lp_step_back("root -c mount -o remount,ro");
             return remount_system(rw) == 0 ? 0 : 1;
         }
+        meta_own_mount(cmd);
     }
     if (setgid(gid) != 0 || setuid(uid) != 0) {
         fprintf(stderr, "nemesis: cannot switch to uid %d\n", (int)uid);
@@ -727,7 +708,7 @@ int cmd_usb_handler(void) {
             usb_self_mount();
             mounted = usb0_mounted();
         }
-        chmod(SESSION_DIR, 0777);
+        set_mode(SESSION_DIR, 0777);
         if (!mounted) {
             if (handled) log_msg("usb-handler rearm (unmounted)");
             handled = 0;

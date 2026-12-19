@@ -633,6 +633,7 @@ public class StoreActivity extends Page {
         Row job = work.get(r.key);
         if (job == null) return r.value(getString(R.string.waiting_confirm), R.color.accent);
         r.summary = job.summary;
+        r.dots = job.dots;
         r.pct = job.pct;
         return r.value(job.value, 0);
     }

@@ -88,9 +88,9 @@ final class Port {
             r.files.put(c.path, c.src);
         names.asup = supers(A);
         names.tsup = supers(T);
-        for (String cname : P.keySet()) { // a new inner class follows its outer class's target name
+        for (String cname : P.keySet()) { // a new inner class follows its outer class's target name, unless Main renamed it
             String outer = cname.split("\\$", -1)[0] + ";";
-            if (!A.containsKey(cname) && cname.contains("$") && names.cls.containsKey(outer)) {
+            if (!A.containsKey(cname) && cname.contains("$") && names.cls.containsKey(outer) && !names.cls.containsKey(cname)) {
                 String o = names.cls.get(outer);
                 names.cls.put(cname, o.substring(0, o.length() - 1) + cname.substring(outer.length() - 1));
                 names.rcls.put(names.cls.get(cname), cname);
@@ -126,14 +126,7 @@ final class Port {
                 continue;
             }
             Map<String, List<String>> am = ac.methods(), pm = pc.methods(), af = ac.fields(), pf = pc.fields();
-            Map<String, Integer> tidx = new HashMap<String, Integer>();
-            for (int i = 0; i < tc.segs.size(); i++) {
-                Smali.Seg s = tc.segs.get(i);
-                if (s.kind.equals("raw"))
-                    continue;
-                String d = names.defToRef(tname, s.lines.get(0));
-                tidx.put(s.kind + " " + (s.kind.equals("method") ? Smali.msig(d) : Smali.fsig(d)), i);
-            }
+            Map<String, Integer> tidx = names.members(tc, tname);
             // an added member collides by its target name, so a name-map rename (LivePatch collisions) clears it
             Set<String> ttaken = new HashSet<String>();
             for (Smali.Seg s : tc.segs)

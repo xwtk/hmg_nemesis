@@ -39,6 +39,9 @@ final class Row {
     int titleColor, summaryColor, valueColor;
     /** -2 no bar, -1 a sweep, else percent. */
     int pct = -2;
+    /** The summary is a step under way, ending in moving dots: how many show (Dots), so the list is drawn again
+     *  as they move; 0 for none. */
+    int dots;
     /** A checkbox on the right, or the round mark of one choice of many on the left; null for none. */
     Boolean box, radio;
     /** A pull area of the drawer to show in a picture of the screen, as edge/area; null for none. */
@@ -129,7 +132,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(box).append(radio).append(area).append(more).append(warn).append(banner)
+                .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(area).append(more).append(warn).append(banner)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         for (Row r : cards) sb.append('|').append(r.looks());

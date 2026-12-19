@@ -39,12 +39,20 @@ static int same_text(const char *path, const char *text, size_t len) {
 /* A temp file beside it, synced, then renamed over it: a reader opens the old file or the new one, never
  * one cut short, and power loss leaves one of the two (a full partition: the old one). The same text is
  * not written again, only given its mode. */
+/* chmod only when the mode is wrong: one that changes nothing still rewrites the inode's change time,
+ * and some of these run every second or on every nemesis command. */
+int set_mode(const char *path, mode_t mode) {
+    struct stat st;
+    if (stat(path, &st) == 0 && (st.st_mode & 07777) == (mode & 07777)) return 0;
+    return chmod(path, mode);
+}
+
 int write_whole(const char *path, const char *text, mode_t mode) {
     char tmp[MAX_PATH];
     size_t len = strlen(text);
     FILE *f;
     int bad;
-    if (same_text(path, text, len)) return chmod(path, mode);
+    if (same_text(path, text, len)) return set_mode(path, mode);
     snprintf(tmp, sizeof(tmp), "%s.%d.new", path, (int)getpid());
     f = fopen(tmp, "w");
     if (!f) return -1;

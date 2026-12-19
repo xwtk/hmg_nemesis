@@ -77,14 +77,18 @@ final class DrawerConfig {
         return true;
     }
 
-    /** Of ticked, the packages that look uninstalled: pkg-list has no line for them and their folder in apps
-     *  (native NEMESIS_APPS) is gone. An update keeps its line, so an updated package stays. keep (the
-     *  Manager's own) and Android apps are not NEMESIS packages. */
-    static Set<String> gone(List<String> ticked, Set<String> installed, String keep, File apps) {
+    /** Of ticked, those that look uninstalled: a package that pkg-list has no line for and whose folder in apps
+     *  (native NEMESIS_APPS) is gone, and an Android app not in known (the ticked apps Android knows). An update
+     *  keeps a package's line, so an updated package stays. known is null when no app can be judged (package
+     *  work unfinished), so every app stays. keep (the Manager's own) stays. */
+    static Set<String> gone(List<String> ticked, Set<String> installed, Set<String> known, String keep, File apps) {
         Set<String> out = new LinkedHashSet<String>();
-        for (String id : ticked)
-            if (!id.equals(keep) && !id.startsWith(APP) && !installed.contains(id) && !new File(apps, id).exists())
+        for (String id : ticked) {
+            if (id.equals(keep)) continue;
+            if (id.startsWith(APP) ? known != null && !known.contains(id)
+                    : !installed.contains(id) && !new File(apps, id).exists())
                 out.add(id);
+        }
         return out;
     }
 
