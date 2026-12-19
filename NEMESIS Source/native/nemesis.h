@@ -263,6 +263,8 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
+/* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
+int update_cut(void);
 int cacerts_install(const char *dir, char *added, size_t cap);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);

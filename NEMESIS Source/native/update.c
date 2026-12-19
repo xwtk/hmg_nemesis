@@ -10,6 +10,12 @@
  * checked against MD5SUMS first; the current files are copied to
  * UPDATE_DIR/backup and put back if any later step fails.
  *
+ * A power cut: the checked files sit in UPDATE_DIR/stage from before the first
+ * change until after the last. The binary goes in first and comes out last, so
+ * while the installed one is the stage's, the rest may be missing. The next
+ * start runs `nemesis update --finish` (svc.c): it does the rest, or puts the
+ * backup back.
+ *
  * Exit codes: 0 updated, 1 usage or bad zip, 7 older than installed,
  * 8 MD5SUMS check failed, 9 already up to date, 10 failed and restored,
  * 11 failed and the restore failed too, 20 incompatible (pass --accept-risk).
@@ -179,8 +185,8 @@ static int count_files(const char *dir, const char *top) {
     return n;
 }
 
-/* Every file in the package must be listed in MD5SUMS and match. */
-static int verify_md5sums(const char *root) {
+/* Every file under root must be listed in its MD5SUMS and match; `need` has to be one of them. */
+static int verify_md5sums(const char *root, const char *need) {
     char path[MAX_PATH], line[MAX_LINE];
     FILE *f;
     int listed = 0, have_bin = 0, total;
@@ -223,12 +229,12 @@ static int verify_md5sums(const char *root) {
             fclose(f);
             return -1;
         }
-        if (!strcmp(rel, "core/nemesis")) have_bin = 1;
+        if (!strcmp(rel, need)) have_bin = 1;
         listed++;
     }
     fclose(f);
     if (!have_bin) {
-        fprintf(stderr, "update: core/nemesis missing from MD5SUMS\n");
+        fprintf(stderr, "update: %s missing from MD5SUMS\n", need);
         return -1;
     }
     total = count_files(root, root);
@@ -261,8 +267,11 @@ static int cacert_name_ok(const char *n) {
     return 1;
 }
 
+static int place_file(const char *src, const char *dst, mode_t mode);
+
 /* Copies each <hash>.N from dir that /system does not have yet and records
- * it in OWNED_CACERTS. Existing files are left alone. /system must be rw.
+ * it in OWNED_CACERTS, first, so a power cut leaves none that is not recorded.
+ * Existing files are left alone. /system must be rw.
  * `added` gets the names, newline separated. Returns the count, or -1. */
 int cacerts_install(const char *dir, char *added, size_t cap) {
     DIR *d = opendir(dir);
@@ -277,17 +286,13 @@ int cacerts_install(const char *dir, char *added, size_t cap) {
         snprintf(src, sizeof(src), "%s/%s", dir, e->d_name);
         snprintf(dst, sizeof(dst), "%s/%s", CACERTS_DIR, e->d_name);
         if (path_exists(dst)) continue;
-        if (copy_file(src, dst, 0644) != 0) {
-            log_msg("cacerts: copy %s failed errno=%d", e->d_name, errno);
-            unlink(dst);
-            closedir(d);
-            return -1;
-        }
-        chown(dst, 0, 0);
-        chmod(dst, 0644);
         if (!owned_has(e->d_name)) {
             snprintf(line, sizeof(line), "%s\n", e->d_name);
             append_file(OWNED_CACERTS, line);
+        }
+        if (place_file(src, dst, 0644) != 0) {
+            closedir(d);
+            return -1;
         }
         if (added && strlen(added) + strlen(e->d_name) + 2 < cap) {
             strcat(added, e->d_name);
@@ -421,7 +426,18 @@ static void remove_tmp_files(void) {
     }
 }
 
-/* had[i]: the file existed before the update. */
+static int restore_one(const char *bak, int i, const int *had) {
+    char p[MAX_PATH];
+    if (!had[i]) {
+        unlink(CORE_FILES[i].dst);
+        return 0;
+    }
+    snprintf(p, sizeof(p), "%s/%s", bak, CORE_FILES[i].bak);
+    return place_file(p, CORE_FILES[i].dst, CORE_FILES[i].mode);
+}
+
+/* had[i]: the file existed before the update. The binary (CORE_FILES[0]) goes back last: a power cut
+ * before that leaves the new one, and the next start carries on. */
 static int restore_backup(const char *bak, const int *had, int have_qb, const char *added_ca) {
     int i, bad = 0;
     char p[MAX_PATH];
@@ -431,19 +447,15 @@ static int restore_backup(const char *bak, const int *had, int have_qb, const ch
         return -1;
     }
     remove_tmp_files();
-    for (i = 0; i < N_CORE; i++) {
-        snprintf(p, sizeof(p), "%s/%s", bak, CORE_FILES[i].bak);
-        if (had[i]) {
-            if (place_file(p, CORE_FILES[i].dst, CORE_FILES[i].mode) != 0) bad = 1;
-        } else {
-            unlink(CORE_FILES[i].dst);
-        }
-    }
+    for (i = 1; i < N_CORE; i++)
+        if (restore_one(bak, i, had) != 0) bad = 1;
     if (have_qb) {
         snprintf(p, sizeof(p), "%s/qb_runtime.sh", bak);
         if (replace_keep_attrs(p, QB_RUNTIME) != 0) bad = 1;
     }
     if (added_ca && added_ca[0]) cacerts_remove_owned(added_ca);
+    sync();
+    if (restore_one(bak, 0, had) != 0) bad = 1;
     sync();
     remount_system(0);
     purge_manager_dalvik();
@@ -514,9 +526,179 @@ static int install_core_packages(const char *root) {
     return rc;
 }
 
+static int same_file(const char *a, const char *b) {
+    char ma[33], mb[33];
+    md5_file_hex(a, ma);
+    md5_file_hex(b, mb);
+    return ma[0] && !strcmp(ma, mb);
+}
+
+/* Everything an update changes, the binary first. /system must be rw. finish: files a cut-off run
+ * already put in stay. *apk: the Manager was replaced. */
+static int apply_update(const char *root, int finish, char *added_ca, size_t cap, int *apk) {
+    char p[MAX_PATH];
+    int i, rc;
+    mkdir_p(NEMESIS_ROOT "/livepatch/engine", 0755);
+    for (i = 0; i < N_CORE; i++) {
+        snprintf(p, sizeof(p), "%s/%s", root, CORE_FILES[i].rel);
+        if (!is_file(p) || (finish && same_file(p, CORE_FILES[i].dst))) continue;
+        if (place_file(p, CORE_FILES[i].dst, CORE_FILES[i].mode) != 0) {
+            fprintf(stderr, "update: could not replace %s\n", CORE_FILES[i].dst);
+            return -1;
+        }
+        if (i == 0) fsync_path("/system/xbin"); /* on storage before anything else changes */
+        if (!strcmp(CORE_FILES[i].dst, MANAGER_APK)) *apk = 1;
+        log_msg("update: placed %s", CORE_FILES[i].dst);
+    }
+    snprintf(p, sizeof(p), "%s/core/qb_hook.sh", root);
+    if (is_file(p) && qb_rewrite(p) != 0) {
+        fprintf(stderr, "update: could not rewrite the QB hook\n");
+        return -1;
+    }
+    snprintf(p, sizeof(p), "%s/core/cacerts", root);
+    if (cacerts_install(p, added_ca, cap) < 0) {
+        fprintf(stderr, "update: could not add root certificates\n");
+        return -1;
+    }
+    sync();
+    remount_system(0);
+    if (*apk || !finish) purge_manager_dalvik();
+    if (install_core_packages(root) != 0) return -1;
+    snprintf(p, sizeof(p), "%s/scripts/migrate.sh", root);
+    if (is_file(p)) {
+        rc = run_script(p, root, "root");
+        log_msg("update: migrate.sh rc=%d", rc);
+        if (rc != 0) {
+            fprintf(stderr, "update: migrate.sh exited %d\n", rc);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* ---- An update a power cut stopped ---- */
+
+#define STAGE UPDATE_DIR "/stage"
+#define STAGE_NEW UPDATE_DIR "/stage.new" /* not checked yet, or on its way out */
+#define LAST_RESULT UPDATE_DIR "/last-result"
+#define TRIES UPDATE_DIR "/finish-tries"
+#define TRIES_MAX 3
+
+int update_cut(void) {
+    return is_dir(STAGE);
+}
+
+/* The changes reach storage before the stage that could repeat them goes, and it goes in one step: half
+ * a stage would look like a damaged one. */
+static void stage_drop(void) {
+    remove_tmp_files();
+    sync();
+    unlink(TRIES);
+    rm_rf(STAGE_NEW);
+    if (rename(STAGE, STAGE_NEW) != 0) rm_rf(STAGE);
+    rm_rf(STAGE_NEW);
+}
+
+/* The last update left a mix that could be neither finished nor put back: the same version may go in again. */
+static int last_broken(void) {
+    char r[96];
+    return read_file(LAST_RESULT, r, sizeof(r)) > 0 &&
+           (!strncmp(r, "unfinished", 10) || !strncmp(r, "failed restore-failed", 21));
+}
+
+/* MD5SUMS of the backup: after a power cut it only goes back when it is whole. */
+static int backup_sums(const char *bak) {
+    char p[MAX_PATH], sums[1024], md5[33];
+    size_t n = 0;
+    int i;
+    for (i = 0; i < N_CORE + 2; i++) {
+        const char *name = i < N_CORE ? CORE_FILES[i].bak : i == N_CORE ? "qb_runtime.sh" : "version";
+        snprintf(p, sizeof(p), "%s/%s", bak, name);
+        if (!is_file(p)) continue;
+        md5_file_hex(p, md5);
+        if (!md5[0]) return -1;
+        n += (size_t)snprintf(sums + n, sizeof(sums) - n, "%s  %s\n", md5, name);
+    }
+    snprintf(p, sizeof(p), "%s/MD5SUMS", bak);
+    return write_file(p, sums, 0600);
+}
+
+/* Run with the job lock held. 0: nothing is left to do, 10: the previous version is back, 11: neither. */
+static int finish_cut(void) {
+    static const char bak[] = UPDATE_DIR "/backup";
+    char root[MAX_PATH], p[MAX_PATH], was[64] = "", line[128], added_ca[2048] = "";
+    int had[N_CORE], i, apk = 0, tries = 0, rc;
+    if (!update_cut()) return 0;
+    if (package_root(STAGE, root, sizeof(root)) != 0 || verify_md5sums(root, "core/nemesis") != 0) {
+        /* Updaters up to 1.17.4 did not wait for the stage to reach storage. */
+        log_msg("update: an update was cut off and its files are damaged; update again");
+        write_file(LAST_RESULT, "unfinished\n", 0644);
+        stage_drop();
+        return 0;
+    }
+    snprintf(p, sizeof(p), "%s/core/nemesis", root);
+    if (!same_file(p, BIN_PATH)) {
+        log_msg("update: the last update stopped before it changed anything");
+        stage_drop();
+        return 0;
+    }
+    if (read_file(TRIES, line, sizeof(line)) > 0) tries = atoi(line);
+    if (tries >= TRIES_MAX) {
+        log_msg("update: gave up finishing the update to %s after %d tries", NEMESIS_VERSION, tries);
+        write_file(LAST_RESULT, "unfinished\n", 0644);
+        stage_drop();
+        return 0;
+    }
+    snprintf(line, sizeof(line), "%d\n", tries + 1);
+    write_file(TRIES, line, 0644);
+    fsync_path(TRIES);
+    log_msg("update: the update to %s was cut off; finishing it", NEMESIS_VERSION);
+    if (remount_system(1) != 0) {
+        log_msg("update: remount /system rw failed errno=%d; the next start tries again", errno);
+        return 11;
+    }
+    if (apply_update(root, 1, added_ca, sizeof(added_ca), &apk) == 0) {
+        if (read_file(UPDATE_DIR "/backup/version", was, sizeof(was)) > 0) was[strcspn(was, "\n")] = 0;
+        snprintf(line, sizeof(line), "ok %s -> %s\n", was, NEMESIS_VERSION);
+        write_file(LAST_RESULT, line, 0644);
+        log_msg("update: finished %s", NEMESIS_VERSION);
+        stage_drop();
+        remount_system(1); /* as the watchdog keeps it */
+        if (apk) cmd_reboot(0, NULL);
+        return 0;
+    }
+    if (verify_md5sums(bak, "nemesis") != 0) {
+        log_msg("update: could not finish, and there is no whole backup");
+        write_file(LAST_RESULT, "unfinished\n", 0644);
+        stage_drop();
+        return 11;
+    }
+    for (i = 0; i < N_CORE; i++) {
+        snprintf(p, sizeof(p), "%s/%s", bak, CORE_FILES[i].bak);
+        had[i] = is_file(p);
+    }
+    snprintf(p, sizeof(p), "%s/qb_runtime.sh", bak);
+    stop_daemons();
+    rc = restore_backup(bak, had, is_file(p), added_ca);
+    write_file(LAST_RESULT, rc == 0 ? "failed restored\n" : "failed restore-failed\n", 0644);
+    log_msg("update: could not finish; restore %s", rc == 0 ? "ok" : "FAILED");
+    stage_drop();
+    restart_watchdog();
+    cmd_reboot(0, NULL);
+    return rc == 0 ? 10 : 11;
+}
+
+/* The USB handler and the Manager's worker may be stopped meanwhile; the update must outlive them. */
+static void outlive_callers(void) {
+    setsid();
+    signal(SIGHUP, SIG_IGN);
+    signal(SIGTERM, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
+}
+
 int cmd_update(int argc, char **argv) {
     const char *zip = NULL;
-    int i, force = 0, accept_risk = 0, reboot = 1, compat, had[N_CORE], have_qb = 0, rc;
+    int i, force = 0, accept_risk = 0, reboot = 1, finish = 0, compat, had[N_CORE], have_qb = 0, apk = 0, rc;
     char stage[MAX_PATH], root[MAX_PATH], bak[MAX_PATH], p[MAX_PATH], reasons[1024];
     char added_ca[2048];
     ini_file ini;
@@ -526,7 +708,17 @@ int cmd_update(int argc, char **argv) {
         if (!strcmp(argv[i], "--force")) force = 1;
         else if (!strcmp(argv[i], "--accept-risk")) accept_risk = 1;
         else if (!strcmp(argv[i], "--no-reboot")) reboot = 0;
+        else if (!strcmp(argv[i], "--finish")) finish = 1;
         else if (argv[i][0] != '-') zip = argv[i];
+    }
+    if (finish) {
+        if (!update_cut()) return 0;
+        ensure_dirs();
+        job_guard("update");
+        outlive_callers();
+        rc = finish_cut();
+        if (rc == 0) lp_wrapper_first_start(); /* the watchdog left it for now */
+        return rc;
     }
     if (!zip) {
         fprintf(stderr, "usage: nemesis update [--force] [--accept-risk] [--no-reboot] <zip>\n");
@@ -539,6 +731,15 @@ int cmd_update(int argc, char **argv) {
     ensure_dirs();
     /* Waits for queued installs; the core installs below run inside this job. */
     job_guard("update");
+    if (update_cut()) { /* before this start got to it */
+        outlive_callers();
+        rc = finish_cut();
+        if (rc != 0) {
+            fprintf(stderr, "update: the last update was cut off and could not be finished%s\n",
+                    rc == 10 ? "; the previous version is back" : "");
+            return rc;
+        }
+    }
     if (load_zip_meta(zip, &ini, &m) != 0) return 1;
     ini_free(&ini);
     if (strcmp(m.id, CORE_ID) || !has_type(m.types, "update")) {
@@ -561,20 +762,14 @@ int cmd_update(int argc, char **argv) {
         fprintf(stderr, "update %s is older than the installed %s (pass --force)\n", m.pkg_ver, NEMESIS_VERSION);
         return 7;
     }
-    if (rc == 0 && !force) {
+    if (rc == 0 && !force && !last_broken()) {
         printf("already up to date %s\n", NEMESIS_VERSION);
         return 9;
     }
 
-    /* The USB handler and the Manager's worker may be stopped below; the
-     * update must outlive them. */
-    setsid();
-    signal(SIGHUP, SIG_IGN);
-    signal(SIGTERM, SIG_IGN);
-    signal(SIGPIPE, SIG_IGN);
-
+    outlive_callers();
     log_msg("update: %s -> %s from %s", NEMESIS_VERSION, m.pkg_ver, zip);
-    snprintf(stage, sizeof(stage), "%s/stage", UPDATE_DIR);
+    snprintf(stage, sizeof(stage), "%s", STAGE_NEW);
     snprintf(bak, sizeof(bak), "%s/backup", UPDATE_DIR);
     rm_rf(stage);
     mkdir_p(stage, 0700);
@@ -583,7 +778,7 @@ int cmd_update(int argc, char **argv) {
         rm_rf(stage);
         return 1;
     }
-    if (verify_md5sums(root) != 0) {
+    if (verify_md5sums(root, "core/nemesis") != 0) {
         log_msg("update: verification failed");
         rm_rf(stage);
         return 8;
@@ -629,57 +824,34 @@ int cmd_update(int argc, char **argv) {
     }
     snprintf(p, sizeof(p), "%s/version", bak);
     write_file(p, NEMESIS_VERSION "\n", 0600);
+    /* From here the next start can finish this update. Stage and backup reach storage before anything changes. */
+    unlink(TRIES);
+    rm_rf(STAGE);
+    if (backup_sums(bak) != 0 || rename(stage, STAGE) != 0 || package_root(STAGE, root, sizeof(root)) != 0) {
+        fprintf(stderr, "update: could not prepare %s\n", STAGE);
+        rm_rf(stage);
+        rm_rf(STAGE);
+        return 1;
+    }
+    sync();
 
     stop_daemons();
     if (remount_system(1) != 0) {
         log_msg("update: remount /system rw failed errno=%d", errno);
         fprintf(stderr, "update: /system stayed read-only; nothing was changed\n");
-        rm_rf(stage);
+        stage_drop();
         restart_watchdog();
         return 10;
     }
     added_ca[0] = 0;
-    mkdir_p(NEMESIS_ROOT "/livepatch/engine", 0755);
-    for (i = 0; i < N_CORE; i++) {
-        snprintf(p, sizeof(p), "%s/%s", root, CORE_FILES[i].rel);
-        if (!is_file(p)) continue;
-        if (place_file(p, CORE_FILES[i].dst, CORE_FILES[i].mode) != 0) {
-            fprintf(stderr, "update: could not replace %s\n", CORE_FILES[i].dst);
-            goto fail;
-        }
-        log_msg("update: placed %s", CORE_FILES[i].dst);
-    }
-    snprintf(p, sizeof(p), "%s/core/qb_hook.sh", root);
-    if (is_file(p) && qb_rewrite(p) != 0) {
-        fprintf(stderr, "update: could not rewrite the QB hook\n");
-        goto fail;
-    }
-    snprintf(p, sizeof(p), "%s/core/cacerts", root);
-    if (cacerts_install(p, added_ca, sizeof(added_ca)) < 0) {
-        fprintf(stderr, "update: could not add root certificates\n");
-        goto fail;
-    }
-    sync();
-    remount_system(0);
-    purge_manager_dalvik();
-    if (install_core_packages(root) != 0) goto fail;
-    snprintf(p, sizeof(p), "%s/scripts/migrate.sh", root);
-    if (is_file(p)) {
-        rc = run_script(p, root, "root");
-        log_msg("update: migrate.sh rc=%d", rc);
-        if (rc != 0) {
-            fprintf(stderr, "update: migrate.sh exited %d\n", rc);
-            goto fail;
-        }
-    }
-    snprintf(p, sizeof(p), "%s/last-result", UPDATE_DIR);
+    if (apply_update(root, 0, added_ca, sizeof(added_ca), &apk) != 0) goto fail;
     {
         char line[96];
         snprintf(line, sizeof(line), "ok %s -> %s\n", NEMESIS_VERSION, m.pkg_ver);
-        write_file(p, line, 0644);
+        write_file(LAST_RESULT, line, 0644);
     }
     log_msg("update: installed %s", m.pkg_ver);
-    rm_rf(stage);
+    stage_drop();
     printf("ok updated %s\n", m.pkg_ver);
     fflush(stdout);
     sync();
@@ -694,9 +866,8 @@ int cmd_update(int argc, char **argv) {
 
 fail:
     rc = restore_backup(bak, had, have_qb, added_ca);
-    rm_rf(stage);
-    snprintf(p, sizeof(p), "%s/last-result", UPDATE_DIR);
-    write_file(p, rc == 0 ? "failed restored\n" : "failed restore-failed\n", 0644);
+    write_file(LAST_RESULT, rc == 0 ? "failed restored\n" : "failed restore-failed\n", 0644);
+    stage_drop();
     log_msg("update: failed; restore %s", rc == 0 ? "ok" : "FAILED");
     printf("update failed%s\n", rc == 0 ? ", previous version restored" : ", restore failed");
     fflush(stdout);
