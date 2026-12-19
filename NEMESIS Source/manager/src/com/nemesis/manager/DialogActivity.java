@@ -836,9 +836,10 @@ public class DialogActivity extends Activity {
                 if (usbInfo.rc == 0 && "update".equals(info.get("type")) && zip != null) {
                     Map<String, String> meta = Cli.fields(Cli.run("pkg-info", zip));
                     String v = meta.get("package-version");
+                    int newer = v == null ? 0 : UpdateRule.compare(v, current);
                     if (v == null || !"nemesis.core".equals(meta.get("id"))) {
                         found("invalid", null, null, null);
-                    } else if (UpdateRule.compare(v, current) <= 0) {
+                    } else if (newer < 0 || newer == 0 && !"1".equals(info.get("unfinished"))) {
                         found("up_to_date", null, null, null);
                     } else {
                         found("confirm_update", null, zip, v);

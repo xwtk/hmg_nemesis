@@ -48,6 +48,7 @@ static void usage(void) {
             "nemesis service start|status|stop|list <package-id>/<name>\n"
             "nemesis log dump|logcat|dmesg|service ...\n"
             "nemesis update [--force] [--accept-risk] [--no-reboot] <zip>\n"
+            "nemesis update --finish\n"
             "nemesis cacerts-install <dir>\n"
             "nemesis usb-info [--list]\n"
             "nemesis compat-check <os> <models> [depends]\n"
