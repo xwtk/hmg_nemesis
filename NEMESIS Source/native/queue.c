@@ -176,12 +176,20 @@ int queue_behind(int seq, char *id, size_t cap) {
     return 0;
 }
 
-/* Job seq goes with the running one ("running"), or back to its own turn ("queued"). -1: it was cancelled. */
-int queue_take(int seq, const char *state) {
+/* Job seq, id's uninstall, goes with the running one. -1: it was cancelled; a job added since may have its number. */
+int queue_take(int seq, const char *id) {
     qjob j;
-    if (job_load(seq, &j) != 0) return -1;
-    snprintf(j.state, sizeof(j.state), "%s", state);
+    if (job_load(seq, &j) != 0 || strcmp(j.action, "uninstall") || strcmp(j.id, id) || strcmp(j.state, "queued")) return -1;
+    snprintf(j.state, sizeof(j.state), "running");
     return job_save(&j);
+}
+
+/* A taken one gets its own turn after all. */
+void queue_give_back(int seq) {
+    qjob j;
+    if (job_load(seq, &j) != 0 || strcmp(j.state, "running")) return;
+    snprintf(j.state, sizeof(j.state), "queued");
+    job_save(&j);
 }
 
 void queue_taken_done(int seq, int with) {
@@ -481,7 +489,6 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
     int list[512], n, i;
-    qjob t;
     pid_t pid;
     int st, rc = 1;
     snprintf(seqs, sizeof(seqs), "%d", j->seq);
@@ -532,7 +539,7 @@ static int run_job(qjob *j) {
     /* An uninstall that died had others with it: they get their own turn. */
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
-        if (list[i] != j->seq && job_load(list[i], &t) == 0 && !strcmp(t.state, "running")) queue_take(list[i], "queued");
+        if (list[i] != j->seq) queue_give_back(list[i]);
     log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {

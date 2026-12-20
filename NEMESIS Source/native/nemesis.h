@@ -340,7 +340,8 @@ void queue_scan_boot(void);
 int queue_running(const char *id);
 int queue_uninstalling(const char *id);
 int queue_behind(int seq, char *id, size_t cap);
-int queue_take(int seq, const char *state);
+int queue_take(int seq, const char *id);
+void queue_give_back(int seq);
 void queue_taken_done(int seq, int with);
 int queue_installed(const char *action, const char *id);
 

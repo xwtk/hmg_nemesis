@@ -886,7 +886,7 @@ static void group_cut(int i) {
     for (k = i; k < group_n; k++) {
         if (!group[k].begun) continue;
         start_pkg_services(group[k].id);
-        if (group[k].seq) queue_take(group[k].seq, "queued");
+        if (group[k].seq) queue_give_back(group[k].seq);
     }
     group_n = i;
 }
@@ -897,9 +897,9 @@ static int group_begin(void) {
     int i;
     for (i = 1; i < group_n; i++) {
         if (group[i].begun) continue;
-        if (queue_take(group[i].seq, "running") != 0) break;
+        if (queue_take(group[i].seq, group[i].id) != 0) break;
         if (uninstall_begin(&group[i], 0, 0) != 0) {
-            queue_take(group[i].seq, "queued");
+            queue_give_back(group[i].seq);
             break;
         }
         log_msg("uninstall %s: goes with job %d, %s", group[i].id, group[0].seq, group[0].id);
@@ -930,25 +930,25 @@ int uninstall_waits(const char *id) {
 }
 
 /* The group's first has begun. The rest of each chain is re-ported while the old output stays mounted; the others wait
- * in the queue until that is done. */
-static int group_livepatch(void) {
+ * in the queue until that is done. id: the first's, not the list's own copy, which moves when one comes in. */
+static int group_livepatch(const char *id) {
     int i, r;
     for (;;) {
         group_look();
         group_lp = group_n;
-        if ((r = lp_prepare(group[0].id, NULL, NULL, NULL, NULL)) == LP_AGAIN) continue;
+        if ((r = lp_prepare(id, NULL, NULL, NULL, NULL)) == LP_AGAIN) continue;
         group_n = group_lp; /* one that came in and shares nothing: its own turn is as good */
         if (r != 0) break;
         if ((i = group_begin()) == group_n) {
-            if (lp_commit(group[0].id) == 0) return 0;
+            if (lp_commit(id) == 0) return 0;
             break;
         }
         group_no = group[i].seq;
         group_cut(i);
     }
-    fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages\n", group[0].id);
+    fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages\n", id);
     group_cut(1);
-    start_pkg_services(group[0].id);
+    start_pkg_services(id);
     return 5;
 }
 
@@ -960,7 +960,7 @@ static int uninstall_now(const char *id, int force) {
         lp_finish_remove(id);
         return 0;
     }
-    if ((rc = uninstall_begin(&group[0], 0, force)) != 0 || (rc = group_livepatch()) != 0) return rc;
+    if ((rc = uninstall_begin(&group[0], 0, force)) != 0 || (rc = group_livepatch(id)) != 0) return rc;
     for (i = 0; i < group_n; i++) {
         if ((rc = uninstall_end(&group[i], force)) != 0) break;
         if (i) queue_taken_done(group[i].seq, group[0].seq);
@@ -2133,7 +2133,7 @@ int cmd_wipe(int argc, char **argv) {
     if (n) wipe_say("step uninstall", &list[0]);
     for (i = 0; i < n && uninstall_begin(&group[i], 1, 0) == 0; i++) {}
     group_n = bad = i; /* those up to one that refuses go */
-    if (i && group_livepatch() != 0) bad = i = 0;
+    if (i && group_livepatch(list[0].id) != 0) bad = i = 0;
     for (k = 0; k < i; k++) {
         if (k) wipe_say("step uninstall", &list[k]);
         if (uninstall_end(&group[k], 0) != 0 && bad == i) bad = k;
