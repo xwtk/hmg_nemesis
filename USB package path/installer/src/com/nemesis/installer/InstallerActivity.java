@@ -26,6 +26,8 @@ import java.io.FileOutputStream;
  *  at /data/nemesis/nemesis runs. */
 public class InstallerActivity extends Activity {
     private static final String AGREEMENT = "/storage/upgrade/NEMESISAGREEMENT";
+    private static final String MISC_ON = "NEMESISSVC";
+    private static final String MISC_OFF = "NEMESISSVCX";
     private static final int TITLE_FG = 0xFFB6C1C8;
     private static final int MUTED = 0xFF62797F;
     private static final int BG = 0xFF1A1D1E;
@@ -318,8 +320,11 @@ public class InstallerActivity extends Activity {
                 }
                 if (detail == null) {
                     try {
-                        int rc = Runtime.getRuntime().exec(new String[]{"sh", "-c",
-                                "service call com.hkmc.misc 6 s16 NEMESISSVC"}).waitFor();
+                        // init only starts nemesis_sw when persist.sys.swverify changes to
+                        // nemesis. A previous install can leave it already set, making the
+                        // ON poke a no-op; clear it first so the set always changes it.
+                        int rc = miscCall(MISC_OFF);
+                        if (rc == 0) rc = miscCall(MISC_ON);
                         if (rc != 0) {
                             detail = "service call exit " + rc;
                         }
@@ -342,6 +347,11 @@ public class InstallerActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    private static int miscCall(String token) throws Exception {
+        return Runtime.getRuntime().exec(new String[]{"sh", "-c",
+                "service call com.hkmc.misc 6 s16 " + token + " >/dev/null 2>&1"}).waitFor();
     }
 
     private int dp(int v) {

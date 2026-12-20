@@ -142,6 +142,10 @@ teardown() {{
     # this service) and QB.use.allow=false. The misc OFF path (11-char arg)
     # clears swverify + engineer mode but NOT QB.use.allow, so restore that too.
     service call com.hkmc.misc 6 s16 {MISC_SVC_OFF} >/dev/null 2>&1 || true
+    # The OFF poke needs the misc service; teardown can run early on a boot-triggered
+    # install, when that service is not up yet. Clear it directly too so the next
+    # install's ON poke changes the property and init starts the service again.
+    setprop persist.sys.swverify "" >/dev/null 2>&1 || true
     setprop persist.sys.QB.use.allow true
 }}
 
