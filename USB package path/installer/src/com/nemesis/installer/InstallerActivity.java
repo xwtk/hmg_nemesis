@@ -377,7 +377,9 @@ public class InstallerActivity extends Activity implements View.OnClickListener 
                 .putLong(P_APK_T, new File(MANAGER).lastModified())
                 .putLong(P_REC_T, new File(RECOVERY).lastModified()).commit();
         show(getString(R.string.sending), WAIT);
-        final String poke = (retry ? "service call com.hkmc.misc 6 s16 NEMESISSVCX; " : "")
+        // A trigger an earlier install left on goes off first, so that this press turns it on (#296)
+        boolean off = retry || "nemesis".equals(prop(TRIGGER));
+        final String poke = (off ? "service call com.hkmc.misc 6 s16 NEMESISSVCX; " : "")
                 + "service call com.hkmc.misc 6 s16 NEMESISSVC";
         start(new Runnable() {
             public void run() {
