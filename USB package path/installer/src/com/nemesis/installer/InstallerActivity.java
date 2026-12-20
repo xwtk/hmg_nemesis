@@ -322,14 +322,20 @@ public class InstallerActivity extends Activity {
                     try {
                         // init only starts nemesis_sw when persist.sys.swverify changes to
                         // nemesis. A previous install can leave it already set, making the
-                        // ON poke a no-op; clear it first so the set always changes it.
-                        int rc = miscCall(MISC_OFF);
-                        if (rc == 0) rc = miscCall(MISC_ON);
-                        if (rc != 0) {
-                            detail = "service call exit " + rc;
+                        // ON poke a no-op; clear it first (best effort) so the set changes it.
+                        int offRc;
+                        try {
+                            offRc = miscCall(MISC_OFF);
+                        } catch (Throwable t) {
+                            offRc = -1;
+                        }
+                        int onRc = miscCall(MISC_ON);
+                        if (onRc != 0) {
+                            detail = "ON service call exit " + onRc
+                                    + (offRc != 0 ? " (OFF exit " + offRc + ")" : "");
                         }
                     } catch (Throwable t) {
-                        detail = "service call: " + t;
+                        detail = "ON service call: " + t;
                     }
                 }
                 // A failure here (storage not yet writable right after boot, the
