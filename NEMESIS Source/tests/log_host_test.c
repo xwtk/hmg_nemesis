@@ -1,4 +1,4 @@
-/* util.c's log rotation on the host. Build: make test-log
+/* util.c's log rotation and last_line on the host. Build: make test-log
  * Not covered here: the no-space path (needs a full filesystem; checked on the unit). */
 #include "../native/nemesis.h"
 
@@ -53,6 +53,14 @@ static int ends_with(const char *p, const char *s) {
     return ok;
 }
 
+/* last_line of text, from offset from on. */
+static int last_is(const char *p, const char *text, long from, const char *want) {
+    char got[64];
+    write_file(p, text, 0644);
+    last_line(p, from, got, sizeof(got));
+    return !strcmp(got, want);
+}
+
 int main(void) {
     char dir[] = "/tmp/nemesis-log-XXXXXX", log[300], prev[300], tmp[300];
     int other;
@@ -94,7 +102,19 @@ int main(void) {
     log_append(log, "line\n");
     check(size_of(log) > LOG_MAX_BYTES && ends_with(log, "line\n"), "no retry within LOG_RETRY_SEC, line kept");
 
+    check(last_is(log, "one\ntwo\n", 0, "two"), "the last line");
+    check(last_is(log, "one\ntwo \r\n\n  \n", 0, "two"), "blank ends are skipped");
+    check(last_is(log, "only", 0, "only"), "a single line without its end");
+    check(last_is(log, "one\ntwo\n", 8, ""), "nothing printed since");
+    check(last_is(log, "one\ntwo\nthree\n", 4, "three"), "printed since");
+    check(last_is(log, "one\n\n", 4, ""), "only blanks since");
+    fill(log, "\nEND\n");
+    last_line(log, 0, tmp, sizeof(tmp));
+    check(!strcmp(tmp, "END"), "the end of a big file");
     unlink(log);
+    last_line(log, 0, tmp, sizeof(tmp));
+    check(!tmp[0], "no file, no line");
+
     unlink(prev);
     rmdir(dir);
     printf("%d passed, %d failed\n", passed, failed);

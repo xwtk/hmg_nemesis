@@ -408,34 +408,14 @@ static void spawn_runner(void) {
     waitpid(pid, NULL, 0);
 }
 
-/* The last non-empty line a job printed (its error, when it failed). */
-static void job_tail(int seq, char *out, size_t cap) {
-    char p[MAX_PATH], buf[2048];
-    FILE *f;
-    long sz;
-    size_t n;
-    char *e, *b;
-    out[0] = 0;
-    job_path(p, sizeof(p), seq, "out");
-    if (!(f = fopen(p, "r"))) return;
-    fseek(f, 0, SEEK_END);
-    sz = ftell(f);
-    fseek(f, sz > (long)sizeof(buf) - 1 ? sz - (long)sizeof(buf) + 1 : 0, SEEK_SET);
-    n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    for (e = buf + n; e > buf && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) *(e - 1) = 0;
-    b = strrchr(buf, '\n');
-    snprintf(out, cap, "%s", b ? b + 1 : buf);
-}
-
 /* One line per finished job, for whoever runs or follows the queue from a shell. */
 static void report_job(int seq, const char *action, const char *id, int ok, int rc) {
-    char tail[300];
+    char tail[600], p[MAX_PATH];
     if (ok) {
         printf("%d %s %s: ok\n", seq, action, id);
     } else {
-        job_tail(seq, tail, sizeof(tail));
+        job_path(p, sizeof(p), seq, "out");
+        last_line(p, 0, tail, sizeof(tail)); /* its error */
         printf("%d %s %s: failed rc=%d%s%s\n", seq, action, id, rc, tail[0] ? ": " : "", tail);
     }
     fflush(stdout);

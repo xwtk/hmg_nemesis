@@ -502,6 +502,8 @@ static int pm_uninstall_apks(const ini_file *ini, const char *root) {
     return left;
 }
 
+static char pm_why[MAX_PATH + 16]; /* why the last app did not go in */
+
 /*
  * KitKat pm prints Success/Failure and almost always exits 0. Trust the text.
  *
@@ -517,6 +519,7 @@ static int pm_install_apk(const char *apk, const char *apkid) {
     char out[768];
     char prev[96];
     char pathout[256];
+    char *said;
     int cleared = 0;
     int ok;
 
@@ -555,14 +558,11 @@ static int pm_install_apk(const char *apk, const char *apkid) {
     }
 
     if (ok) return 0;
-    if (out[0]) {
-        char *nl = strchr(out, '\n');
-        if (nl) *nl = 0;
-        fprintf(stderr, "%s\n", out);
-        log_msg("pm install failed %s: %s", apk, out);
-    } else {
-        log_msg("pm install failed %s", apk);
-    }
+    /* pm names the file first, then says "Failure [INSTALL_FAILED_...]". */
+    said = strstr(out, "Failure");
+    snprintf(pm_why, sizeof(pm_why), "%s", said ? said : out[0] ? out : "no answer");
+    pm_why[strcspn(pm_why, "\n")] = 0;
+    log_msg("pm install failed %s: %s", apk, pm_why);
     return 1;
 }
 
@@ -578,7 +578,8 @@ static int install_apks(const ini_file *ini, const char *root) {
         if (!kind || strcmp(kind, "apk") || !path) continue;
         snprintf(apk, sizeof(apk), "%s/%s", root, path);
         if (!is_file(apk)) {
-            log_msg("missing apk %s", apk);
+            snprintf(pm_why, sizeof(pm_why), "missing apk %s", apk);
+            log_msg("%s", pm_why);
             rc = 1;
             continue;
         }
@@ -665,6 +666,28 @@ static int stop_pkg_services(const char *id) {
     return 0;
 }
 
+/* A job's row in the Manager shows the last line the job printed, so the reason it failed has to be that line. out_at
+ * and out_since pick up what a step printed, when the output goes to a file, as a queued job's does. */
+static long out_at(void) {
+    struct stat st;
+    fflush(stdout);
+    return fstat(1, &st) == 0 && S_ISREG(st.st_mode) ? (long)st.st_size : -1;
+}
+
+/* ": <the last line printed since at, without its date>", or nothing. */
+static const char *out_since(long at) {
+    static char s[400];
+    char line[390] = "";
+    int date = 0;
+    fflush(stdout);
+    if (at >= 0) last_line("/proc/self/fd/1", at, line, sizeof(line));
+    sscanf(line, "%*4d-%*2d-%*2d %*2d:%*2d:%*2d %n", &date);
+    snprintf(s, sizeof(s), "%s%s", line[date] ? ": " : "", line + date);
+    return s;
+}
+
+static char hook_why[480]; /* how the last script ended: "preuninstall exited 1: <its last line>" */
+
 /* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
  * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
  * (NEMESIS_LEGACY_HOOK, usb.c), and they are rebuilt from the real dirs once the hook is done. */
@@ -673,9 +696,12 @@ static void ui_hold(void);
 static int run_hook_script(const ini_file *ini, const char *script, const char *root, const char *key) {
     const char *v = ini_get(ini, "nemesis", "version");
     int legacy = ver_cmp(v && *v ? v : "1.0", "1.2") < 0, rc;
+    long at;
     if (legacy) setenv("NEMESIS_LEGACY_HOOK", "1", 1);
     lp_hook_watch(key, 0);
+    at = out_at();
     rc = run_script(script, root, "root");
+    snprintf(hook_why, sizeof(hook_why), "%s exited %d%s", key, rc, out_since(at));
     ui_hold();
     if (!legacy) {
         lp_hook_watch(key, 1);
@@ -758,6 +784,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     char root[MAX_PATH], meta[MAX_PATH], tmpun[MAX_PATH];
     ini_file ini;
     int have_ini = 0, rc;
+    long at;
     if (pkg_find(id, &rec) != 0) {
         fprintf(stderr, "package not installed: %s\n", id);
         return 1;
@@ -773,28 +800,30 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     if (have_ini) {
         rc = run_named_hook(&ini, root, "preuninstall", 1);
         if (rc != 0 && !force) {
-            log_msg("uninstall %s: preuninstall exited %d", id, rc);
-            fprintf(stderr, "uninstall failed: %s: preuninstall exited %d\n", id, rc);
+            log_msg("uninstall %s: %s", id, hook_why);
             ini_free(&ini);
             start_pkg_services(id);
+            fprintf(stderr, "uninstall failed: %s: %s\n", id, hook_why);
             return 5;
         }
     }
     /* The rest of each chain is re-ported while the old output stays mounted. */
+    at = out_at();
     if (lp_prepare(id, NULL, NULL, NULL, NULL) != 0 || lp_commit(id) != 0) {
-        fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages\n", id);
+        const char *why = out_since(at);
         if (have_ini) ini_free(&ini);
         start_pkg_services(id);
+        fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages%s\n", id, why);
         return 5;
     }
     ui_say("Removing the package");
     if (have_ini) {
         if (pm_uninstall_apks(&ini, root) && !force) {
             log_msg("uninstall %s: apps still installed", id);
-            fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id);
             ini_free(&ini);
             start_pkg_services(id);
             lp_swap_flush(); /* shortcut: its patches are already off; a retried uninstall finds nothing to port */
+            fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id);
             return 5;
         }
     }
@@ -831,7 +860,8 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
     rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
-        log_msg("preinstall failed rc=%d", rc);
+        log_msg("install %s: %s", id, hook_why);
+        fprintf(stderr, "install failed: %s: %s\n", id, hook_why);
         return rc;
     }
     if (!again && lp_check(ini, id) != 0) return 25;
@@ -847,7 +877,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     if (install_apks(ini, dest) != 0) {
         pm_uninstall_apks(ini, dest);
         rm_rf(dest);
-        fprintf(stderr, "pm install failed\n");
+        fprintf(stderr, "pm install failed: %s\n", pm_why);
         return 1;
     }
     if (lp_commit(id) != 0) {
@@ -863,8 +893,10 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     pkg_upsert(&rec);
     rc = run_named_hook(ini, dest, "postinstall", 1);
+    if (rc != 0) log_msg("install %s: %s", id, hook_why);
     lp_swap_flush();
     start_pkg_services(id);
+    if (rc != 0) fprintf(stderr, "installed %s, but its %s\n", id, hook_why);
     return rc;
 }
 
@@ -1123,12 +1155,13 @@ int cmd_install(int argc, char **argv) {
             int hook = run_named_hook(&oldini, oldroot, "preuninstall", 0);
             int apks = hook && stop ? 0 : pm_uninstall_apks(&oldini, oldroot);
             if ((hook || apks) && stop) {
-                log_msg("update %s: old version could not be removed", id);
-                fprintf(stderr, "update failed: %s: old version could not be removed\n", id);
+                const char *why = hook ? hook_why : "Android app still installed";
+                log_msg("update %s: old version could not be removed: %s", id, why);
                 ini_free(&oldini);
                 ini_free(&ini);
                 rm_rf(stage_top);
                 start_pkg_services(id);
+                fprintf(stderr, "update failed: %s: old version could not be removed: %s\n", id, why);
                 return 5;
             }
             svc_remove_prefix(id);
@@ -1194,7 +1227,9 @@ int cmd_restore(const char *id) {
     pkg_rec rec;
     pkg_meta m;
     char root[MAX_PATH], kept[MAX_PATH], forf[MAX_PATH], was[40] = "", reasons[1024] = "";
+    const char *why;
     int r, again;
+    long at;
     if (!id || pkg_find(id, &rec) != 0) {
         fprintf(stderr, "package not installed: %s\n", id ? id : "");
         return 1;
@@ -1235,18 +1270,20 @@ int cmd_restore(const char *id) {
     svc_remove_prefix(id);
     lp_discard(id);
     rm_rf(root);
+    at = out_at();
     r = reinstall_kept(kept, id, rec.locked);
     if (installed_meta(id, &m) != 0) { /* still kept, for another try */
+        why = out_since(at);
         lp_discard(id);
         rm_rf(root);
         log_msg("restore %s failed rc=%d", id, r);
-        fprintf(stderr, "restore failed: %s could not be installed again\n", rec.name);
+        fprintf(stderr, "restore failed: %s could not be installed again%s\n", rec.name, why);
         return r ? r : 1;
     }
     if (r != 0) { /* in, as after any install whose postinstall fails; a retry does it over */
         write_file(forf, RESTORED, 0644);
         log_msg("restored %s %s, postinstall rc=%d", id, m.pkg_ver, r);
-        fprintf(stderr, "%s %s is back, but its postinstall exited %d\n", rec.name, m.pkg_ver, r);
+        fprintf(stderr, "%s %s is back, but its %s\n", rec.name, m.pkg_ver, hook_why);
         return r;
     }
     kept_drop(kept);
@@ -1661,7 +1698,7 @@ int cmd_pkg_launch(const char *id) {
                 if (run_cmd(cmd) != 0) {
                     snprintf(apk, sizeof(apk), "%s/%s", root, path);
                     if (pm_install_apk(apk, apkid) != 0) {
-                        fprintf(stderr, "pm install failed: %s\n", apk);
+                        fprintf(stderr, "pm install failed: %s\n", pm_why);
                         ini_free(&ini);
                         return 1;
                     }

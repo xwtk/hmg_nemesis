@@ -350,6 +350,12 @@ public class LogActivity extends Page {
                 copyFile(flat[i], new File(dst, name), n);
             }
         }
+        // What failed and stopped jobs printed: their rows show the last line only
+        File[] jobs = new File(Queue.DIR).listFiles();
+        if (jobs != null) for (File f : jobs) {
+            String name = f.getName();
+            if (name.endsWith(".out") || name.endsWith(".job")) copyFile(f, new File(dst, "queue/" + name), n);
+        }
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
         return n[0] > 0 && n[1] == 0 ? 0 : StoreActivity.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;
     }

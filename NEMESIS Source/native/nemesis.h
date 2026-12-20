@@ -138,6 +138,7 @@ int rm_contents(const char *path);
 int storage_up(void);
 void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
+void last_line(const char *path, long from, char *out, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
