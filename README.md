@@ -2,7 +2,10 @@
 
 **Own your car, to its fullest.**
 
-NEMESIS is an enhanced root interface and package manager for Android-based Gen5W (S5W_M) head units in Hyundai, Kia and Genesis cars. It installs packages and runs privileged commands, so you can add features the stock system doesn't offer.
+NEMESIS is an enhanced root interface and package manager for Android-based Gen5W (S5W_M) head units in Hyundai, Kia and Genesis cars. It installs packages and runs privileged commands.
+
+> [!CAUTION]
+> This software provides full access to the head unit. Meaning any safeguards or such imposed by the manufacturer could be bypassed. Not only installing NEMESIS bears risk of bricking your head unit, but depending on the kind of modification you do to your car, it may affect other driving systems. You are completely responsible for any package you install, any modification you do to your car, while this gives incredible flexibility in changes, it also bears a risk.
 
 [![Latest release](https://img.shields.io/github/v/release/xwtk/hmg_nemesis?style=for-the-badge&label=Latest%20release&color=FAFAFA&labelColor=555)](https://github.com/xwtk/hmg_nemesis/releases/latest)
 [![Wiki](https://img.shields.io/badge/Documentation-Wiki-FAFAFA?style=for-the-badge&logo=github&logoColor=black)](https://github.com/xwtk/hmg_nemesis/wiki)
@@ -46,9 +49,6 @@ NEMESIS development and Gen5W research are funded by people who use it. Pledging
 [![Sponsor via GitHub](https://img.shields.io/badge/Sponsor%20via%20GitHub-FAFAFA?style=for-the-badge&logo=githubsponsors&logoColor=black)](https://github.com/sponsors/deflight)
 
 Join the community on Discord; the link is on the [NEMESIS website](https://xwtk.cloud/services/nemesis).
-
-> [!CAUTION]
-> You are fully responsible for anything you do to your car and its components. Every procedure here carries some risk, and if this software doesn't suit your components, parts of your car may stop working properly.
 
 ## Getting started
 
