@@ -14,8 +14,20 @@ the app can show status. Built on top of #274 (merged: atomic stage-then-swap).
 - **Installer app:** a `BootReceiver` pokes `com.hkmc.misc` on boot (no Proceed/Decline,
   no agreement file). Its activity is a status screen the binary drives.
 - **Root binary (`nemesis usb-install`, `native/install.c`):** finds the zip (bounded wait),
-  copies it to `/data`, installs it via the shared `nemesis update` path, clears the
+  renames the stock `new_system_package_*.tar` on the stick to `*.tar.bak` (see below),
+  copies the zip to `/data`, installs it via the shared `nemesis update` path, clears the
   trigger, removes the Installer, reboots.
+
+## Why rename the stock tars
+
+The stock SW-upgrade scan re-applies every `new_system_package_*.tar` it finds on the stick.
+Each re-apply rewrites `/data/app/NEMESIS-Installer.apk`, which makes PM kill the very app the
+binary is using for its status screen. As soon as the binary has the stick, it renames those
+tars to `*.tar.bak` so the scan no longer matches and the loop stops. It is best-effort: the
+vfat stick may be read-only to our process (we only depend on being able to *read* it), so a
+rename failure is logged, not fatal — the persisted `swverify` trigger drives the install (and
+any retry) either way, and renaming never blocks a retry since the binary and APK are already
+staged.
 
 ## Why reuse `cmd_update`
 

@@ -1,5 +1,6 @@
 #include "nemesis.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -15,10 +16,13 @@
  * as root, and it:
  *   1. brings up the Installer's status screen,
  *   2. waits (bounded) for the stick to mount and the package to appear,
- *   3. copies the zip to /data so the stick is no longer needed,
- *   4. installs it through the shared `nemesis update` path (verify MD5SUMS,
+ *   3. renames the stock new_system_package_*.tar on the stick to *.tar.bak so
+ *      the stock SW-upgrade scan stops re-applying them (each re-apply rewrites
+ *      /data/app/NEMESIS-Installer.apk, which makes PM kill the status app),
+ *   4. copies the zip to /data so the stick is no longer needed,
+ *   5. installs it through the shared `nemesis update` path (verify MD5SUMS,
  *      ELF+run check, backup, atomic apply, QB hook, cacerts),
- *   5. clears the swverify trigger, removes the Installer, and reboots.
+ *   6. clears the swverify trigger, removes the Installer, and reboots.
  *
  * Reading the heavy payload in this stage (not during extraction) is deliberate:
  * it is the only stage where NEMESIS owns the screen, so the user is told
@@ -82,6 +86,34 @@ static int find_pkg(char *out, size_t cap) {
     return -1;
 }
 
+/* backup_stock_tars: the stock SW-upgrade scan re-applies every new_system_package_*.tar it finds
+ * on the stick, and each re-apply rewrites /data/app/NEMESIS-Installer.apk, so PM kills the status
+ * app mid-install. Rename them to *.tar.bak so the scan no longer matches. Best-effort: the vfat
+ * stick may be read-only to us (we only rely on being able to read it), so a failure is logged, not
+ * fatal — the persisted swverify trigger still drives the install either way. */
+static void backup_stock_tars(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int done = 0, failed = 0;
+    if (!d) return;
+    while ((e = readdir(d)) != NULL) {
+        const char *nm = e->d_name;
+        size_t len = strlen(nm);
+        char from[MAX_PATH], to[MAX_PATH];
+        if (strncmp(nm, "new_system_package_", 19) != 0) continue;
+        if (len < 4 || strcmp(nm + len - 4, ".tar") != 0) continue; /* skip ones already .tar.bak */
+        snprintf(from, sizeof(from), "%s/%s", dir, nm);
+        snprintf(to, sizeof(to), "%s.bak", from);
+        if (rename(from, to) == 0)
+            done++;
+        else
+            failed++;
+    }
+    closedir(d);
+    log_msg("usb-install: neutralised %d stock tar(s) on the stick%s", done,
+            failed ? " (some could not be renamed)" : "");
+}
+
 /* wait_pkg: the stick may not be mounted when init starts this. Poll for it, bounded. */
 static int wait_pkg(char *out, size_t cap) {
     int i;
@@ -128,6 +160,18 @@ int cmd_usb_install(int argc, char **argv) {
         status("nostick", "No NEMESIS package found on the USB stick. Insert it and restart.");
         clear_trigger(); /* nothing to retry: do not re-fire every boot */
         return 1;
+    }
+
+    /* Stop the stock scan re-applying the tars (and so killing the status app) before we read on. */
+    {
+        char usb_dir[MAX_PATH];
+        char *slash;
+        snprintf(usb_dir, sizeof(usb_dir), "%s", zip);
+        slash = strrchr(usb_dir, '/');
+        if (slash) {
+            *slash = '\0';
+            backup_stock_tars(usb_dir);
+        }
     }
 
     status("copying", "Copying the NEMESIS package from the USB stick.");
