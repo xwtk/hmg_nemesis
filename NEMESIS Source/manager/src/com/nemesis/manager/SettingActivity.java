@@ -83,7 +83,9 @@ public class SettingActivity extends Page {
     void poll() {
         super.poll();
         settings.poll();
-        if (usable() != could) show();
+        if (usable() == could) return;
+        if (!could) settings.load(false); // the update may have changed what there is to choose
+        show();
     }
 
     private void loadApps() {
@@ -106,7 +108,8 @@ public class SettingActivity extends Page {
 
     private void show() {
         final PkgSetting s = settings.find(key);
-        if (s == null) { // an update has done away with it, or it was uninstalled
+        // An update has done away with it, it was uninstalled, or nothing on this page shows any more
+        if (s == null || (s.is("page") && !settings.any(key))) {
             if (!isFinishing()) Ui.close(this);
             return;
         }
@@ -121,7 +124,7 @@ public class SettingActivity extends Page {
         if (!could) out.add(Row.note(getString(R.string.settings_busy)));
         if (s.is("page")) {
             if (s.get("summary").length() > 0) out.add(Row.note(s.get("summary")));
-            settings.rows(this, key, usable(), out);
+            settings.rows(this, key, could, out);
             rows.show(out);
             return;
         }
@@ -151,6 +154,7 @@ public class SettingActivity extends Page {
             }
         }
         rows.show(out);
+        placed |= s.is("multi"); // it stays under the finger that ticks
         int at = rows.find(value);
         if (placed || at < 0) return;
         placed = true;
@@ -166,7 +170,7 @@ public class SettingActivity extends Page {
         Row r = new Row(Row.ROW, word, name, "");
         r.tall = true;
         r.radio = word.equals(now);
-        return usable() ? r.tap(new Runnable() {
+        return could ? r.tap(new Runnable() {
             public void run() {
                 settings.set(s, word, null);
                 handler.postDelayed(new Runnable() {
@@ -181,7 +185,7 @@ public class SettingActivity extends Page {
     private Row tick(final PkgSetting s, final String[] c, final List<String> on) {
         Row r = new Row(Row.ROW, c[0], c[1], "").box(on.contains(c[0]));
         r.tall = true;
-        return usable() ? r.tap(new Runnable() {
+        return could ? r.tap(new Runnable() {
             public void run() {
                 // As they are now: this row may be older than the last tap.
                 List<String> now = PkgSetting.words(settings.value(s));
@@ -214,7 +218,9 @@ public class SettingActivity extends Page {
         field.setInputType(type);
         field.setHint(s.get("hint"));
         String most = s.get("max");
-        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255)});
+        // One that is there may be longer here: an emoji counts as two.
+        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Math.max(settings.value(s).length(),
+                number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255))});
         TextView unit = (TextView) findViewById(R.id.entry_unit);
         unit.setText(s.get("unit"));
         if (first) {
@@ -243,9 +249,11 @@ public class SettingActivity extends Page {
     private void hint(PkgSetting s, String bad) {
         TextView t = (TextView) findViewById(R.id.entry_note);
         if (refused != null) bad = refused;
-        t.setText(!could ? getString(R.string.settings_busy) : bad != null ? bad : range(s));
-        t.setTextColor(getResources().getColor(could && bad != null ? R.color.warn : R.color.sub));
-        ((Btn) findViewById(R.id.entry_save)).usable(usable() && !saving);
+        boolean slow = settings.slow(key);
+        t.setText(slow ? Dots.after(getString(R.string.applying), Dots.now())
+                : !could ? getString(R.string.settings_busy) : bad != null ? bad : range(s));
+        t.setTextColor(getResources().getColor(could && !slow && bad != null ? R.color.warn : R.color.sub));
+        ((Btn) findViewById(R.id.entry_save)).usable(could && !saving);
     }
 
     private String range(PkgSetting s) {
@@ -265,14 +273,15 @@ public class SettingActivity extends Page {
         saving = true;
         ((Btn) findViewById(R.id.entry_save)).usable(false);
         settings.set(s, field().getText().toString().trim(), new PkgSettings.After() {
-            public void ended(String why) {
+            public boolean ended(String why) {
                 saving = false;
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed()) return false;
                 refused = why;
                 hint(s, null);
-                if (why != null) return;
+                if (why != null) return true;
                 ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field().getWindowToken(), 0);
                 onBackPressed();
+                return true;
             }
         });
     }

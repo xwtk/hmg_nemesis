@@ -119,7 +119,8 @@ static int utf8_ok(const char *s) {
     const unsigned char *p = (const unsigned char *)s;
     while (*p) {
         int more = *p < 0x80 ? 0 : *p >= 0xC2 && *p < 0xE0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : *p >= 0xF0 && *p < 0xF5 ? 3 : -1;
-        if (more < 0 || (*p == 0xED && p[1] >= 0xA0)) return 0;
+        if (more < 0 || (*p == 0xED && p[1] >= 0xA0) || (*p == 0xF0 && p[1] < 0x90) || (*p == 0xF4 && p[1] > 0x8F))
+            return 0;
         for (p++; more > 0; more--)
             if ((*p++ & 0xC0) != 0x80) return 0;
     }
@@ -348,6 +349,7 @@ static int rel_path_ok(const char *p) {
 #define LABEL_CHARS 64
 /* What a slider can still be set to with a finger and its two buttons. */
 #define SLIDER_STEPS 1000
+#define PATTERN_MAX 500 /* the unit itself gives up a little further on */
 
 static int choices_ok(const setting *s, char *why, size_t wcap) {
     const char *p = s->f[F_CHOICES];
@@ -411,17 +413,41 @@ static int range_ok(const setting *s, char *why, size_t wcap) {
     return !why[0];
 }
 
-/* {200} and the like make regcomp write a part out that many times, and one in another multiplies. */
-static int pattern_ok(const char *p) {
-    long all = 1;
-    regex_t re;
-    const char *c;
-    for (c = p; (c = strchr(c, '{')) != NULL; c++) {
-        const char *most = c + 1 + strcspn(c + 1, ",}");
-        long n = atol(*most == ',' && isdigit((unsigned char)most[1]) ? most + 1 : c + 1);
-        if (n > 1 && (all *= n) > 1000) return 0;
+/* How long *p is, up to its end or a ), once each {n} is written out, which is what regcomp does. PATTERN_MAX + 1: longer. */
+static int spelled(const char **p) {
+    int all = 0, last = 0, n;
+    while (**p && **p != ')') {
+        char c = *(*p)++;
+        if (c == '{' && isdigit((unsigned char)**p)) {
+            const char *most = *p + strcspn(*p, ",}");
+            n = atoi(*most == ',' && isdigit((unsigned char)most[1]) ? most + 1 : *p);
+            if (n > PATTERN_MAX) n = PATTERN_MAX + 1;
+            if (n > 1) all += last * (n - 1), last *= n;
+            *p += strcspn(*p, "}");
+            if (**p) (*p)++;
+        } else if (c == '(') {
+            all += last = spelled(p);
+            if (**p) (*p)++;
+        } else {
+            if (c == '\\' && **p) (*p)++;
+            if (c == '[') { /* a ] at its beginning is one of the characters */
+                *p += **p == '^';
+                *p += **p == ']';
+                *p += strcspn(*p, "]");
+                if (**p) (*p)++;
+            }
+            all += last = 1;
+        }
+        if (all > PATTERN_MAX) all = PATTERN_MAX + 1;
+        if (last > all) last = all;
     }
-    if (regcomp(&re, p, REG_EXTENDED | REG_NOSUB) != 0) return 0;
+    return all;
+}
+
+static int pattern_ok(const char *p) {
+    regex_t re;
+    const char *c = p;
+    if (spelled(&c) > PATTERN_MAX || regcomp(&re, p, REG_EXTENDED | REG_NOSUB) != 0) return 0;
     regfree(&re);
     return 1;
 }
@@ -483,7 +509,7 @@ static int one_ok(setting *s, setting *all, int n, char *why, size_t wcap) {
     if ((s->type == T_SLIDER || s->type == T_NUMBER || s->type == T_TEXT || s->type == T_MULTI) && !range_ok(s, why, wcap))
         return 0;
     if (s->type == T_TEXT && *s->f[F_PATTERN] && !pattern_ok(s->f[F_PATTERN])) {
-        snprintf(why, wcap, "pattern= is no regular expression, or repeats a part over 1000 times");
+        snprintf(why, wcap, "pattern= is no regular expression, or over %d characters with its {} written out", PATTERN_MAX);
         return 0;
     }
     if (s->type == T_BUTTON && !rel_path_ok(s->f[F_RUN])) {
@@ -662,7 +688,9 @@ static int vals_write(const char *id, const setting *s, int n) {
         if (has_value(&s[i])) at += (size_t)snprintf(b + at, cap - at, "%s=%s\n", s[i].f[F_KEY], s[i].val);
     mkdir_p(SETTINGS_DIR, 0755);
     set_path(p, sizeof(p), id, "");
+    write_protect(p, 0);
     rc = write_whole(p, b, 0644);
+    write_protect(p, 1); /* only this changes it, not a script of any package */
     free(b);
     return rc;
 }
@@ -673,6 +701,7 @@ static void drop_files(const char *id) {
     size_t i;
     for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
         set_path(p, sizeof(p), id, kinds[i]);
+        if (!i) write_protect(p, 0);
         unlink(p);
     }
 }
@@ -682,6 +711,10 @@ void settings_sync(const char *id, const ini_file *ini) {
     char err[200];
     setting *s;
     int n = set_load(ini, &s, err, sizeof(err)), i, any = 0, lk;
+    if (n < 0) { /* an old version put back: what it cannot read stays for the next one */
+        log_msg("settings of %s: left as they are, %s", id, err);
+        return;
+    }
     for (i = 0; i < n; i++) any |= has_value(&s[i]);
     mkdir_p(SETTINGS_DIR, 0755);
     lk = db_lock(SETTINGS_DIR "/.lock"); /* a change that began before the job may be saving */
@@ -760,10 +793,11 @@ static int set_lock(const char *id) {
     return -1;
 }
 
-/* Called by a script this runs for id, which holds that lock. What such a script sets is only saved: it knows of it. */
-static int inside(const char *id) {
-    const char *p = getenv("NEMESIS_SETTING"), *of = p ? strchr(p, ' ') : NULL;
-    return of && !strcmp(of + 1, id) && atoi(p) > 1 && pid_alive((pid_t)atoi(p));
+/* Called by an install script, or by a script of tell(), which holds that lock. What such a one sets is only saved: it
+ * knows of it. Not so a button's (1). */
+static int inside(void) {
+    const char *p = getenv("NEMESIS_SETTING");
+    return p && atoi(p) > 1 && pid_alive((pid_t)atoi(p));
 }
 
 static long now_ms(void) {
@@ -785,10 +819,10 @@ static void drain(int fd) {
     _exit(0);
 }
 
-/* A script of the package, with a and b as $1 and $2, for at most sec seconds. The first of what it prints is in out.
- * -1: it took too long. */
+/* A script of the package, with a and b as $1 and $2 (a button's: b is NULL), for at most sec seconds. The first of what
+ * it prints is in out. -1: it took too long. */
 static int run_for(const char *id, const char *rel, const char *a, const char *b, int sec, char *out, size_t cap) {
-    char root[MAX_PATH], path[MAX_PATH], me[16 + MAX_ID], buf[4096];
+    char root[MAX_PATH], path[MAX_PATH], me[16], buf[4096];
     long end = now_ms() + sec * 1000L;
     size_t len = 0;
     ssize_t n = 0;
@@ -801,7 +835,7 @@ static int run_for(const char *id, const char *rel, const char *a, const char *b
         snprintf(out, cap, "%s is missing", rel);
         return 127;
     }
-    snprintf(me, sizeof(me), "%d %s", (int)getpid(), id);
+    snprintf(me, sizeof(me), "%d", b ? (int)getpid() : 1);
     fflush(stdout);
     fflush(stderr);
     if (pipe(fds) != 0) return 127;
@@ -815,7 +849,8 @@ static int run_for(const char *id, const char *rel, const char *a, const char *b
         if (chdir(root) != 0) _exit(127);
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
-        setenv("NEMESIS_SETTING", me, 1);
+        if (!inside()) setenv("NEMESIS_SETTING", me, 1);
+        setenv("NEMESIS_PACKAGE", id, 1);
         execl(SETTING_SH, "sh", path, a, b, (char *)NULL);
         _exit(127);
     }
@@ -966,6 +1001,8 @@ static void broadcast(const char *id, const char *receiver) {
     open("/dev/null", O_RDWR);
     dup2(0, 1);
     dup2(0, 2);
+    for (i = 0; i < 60 && !framework_up(); i++) sleep(1); /* it looks down while an app is installed (pm_install_apk) */
+    if (i == 60) _exit(0);
     alarm(60);
     set_path(p, sizeof(p), id, ".tell");
     lk = open(p, O_CREAT | O_RDONLY | O_CLOEXEC, 0644);
@@ -1045,7 +1082,7 @@ static int tell(const char *id, const decl *d, setting *const *ch, int n) {
         if (rc == -1) script = NULL;
     }
     if (service) svc_restart_running(id);
-    if (receiver && framework_up()) {
+    if (receiver) {
         due_add(id, ch, n);
         broadcast(id, receiver);
     }
@@ -1059,10 +1096,19 @@ static int refuse(const char *why) {
     return 1;
 }
 
+/* Another package asks. Its settings are for the owner and the package itself to change (su.c caller_note). */
+static int stranger(const char *id) {
+    const char *who = getenv("NEMESIS_PACKAGE");
+    if (!who || (!strncmp(who, "uid:", 4) ? pkg_app_is(strtoul(who + 4, NULL, 10), id) : !strcmp(who, id))) return 0;
+    log_msg("settings of %s: not for %s to change", id, who);
+    return 1;
+}
+
 /* A job of this package runs, and this is not one of its own scripts. */
 static int busy(const char *id) {
     return queue_running(id) && !getenv("NEMESIS_JOB");
 }
+#define STRANGER "only the package itself and the owner can change its settings"
 #define BUSY "the package is being installed, updated or removed. Try again when that is done"
 
 /* key's new value into d, NULL for its default; ch gathers those that differ. */
@@ -1087,8 +1133,9 @@ static int put(decl *d, const char *id, const char *key, const char *val, settin
 static int change(const char *id, char **kv, int nkv, const char *key, int quiet) {
     decl d;
     setting *ch[SET_MAX];
-    int i, n = 0, lk = -1, rc = 0, in = inside(id);
+    int i, n = 0, lk = -1, rc = 0, in = inside();
     if (!installed(id)) return 1;
+    if (stranger(id)) return refuse(STRANGER);
     if (busy(id)) return refuse(BUSY);
     if (!in && (lk = set_lock(id)) < 0) return refuse("the package is still busy with the last change");
     if (decl_open(id, &d) != 0) {
@@ -1110,7 +1157,7 @@ static int change(const char *id, char **kv, int nkv, const char *key, int quiet
         } else {
             for (i = 0; i < n; i++) /* not a package's own, which may change all the time */
                 if (owners(ch[i])) log_msg("setting %s %s=%s", id, ch[i]->f[F_KEY], atoi(ch[i]->f[F_SECRET]) ? "***" : ch[i]->val);
-            if (!quiet && !in && !(getenv("NEMESIS_JOB") && queue_running(id))) rc = tell(id, &d, ch, n);
+            if (!quiet && !in && !queue_running(id)) rc = tell(id, &d, ch, n);
         }
     }
     db_unlock(lk);
@@ -1143,7 +1190,7 @@ static void read_back(const char *id) {
     const char *script;
     char *out, *had = NULL;
     int lk, rc, i, n = 0;
-    if (busy(id) || inside(id) || (lk = set_lock(id)) < 0) return;
+    if (busy(id) || inside() || (lk = set_lock(id)) < 0) return;
     if (decl_open(id, &d) != 0) {
         db_unlock(lk);
         return;
@@ -1226,14 +1273,15 @@ static int run_button(const char *id, const char *key) {
     const setting *s;
     char out[256];
     int rc = 1;
-    if (busy(id)) {
-        fprintf(stderr, "Not done: %s\n", BUSY);
+    const char *why = stranger(id) ? STRANGER : busy(id) ? BUSY : NULL;
+    if (why) {
+        fprintf(stderr, "Not done: %s\n", why);
         return 1;
     }
     if (decl_open(id, &d) != 0) return 1;
     s = find_key(d.s, d.n, key);
     if (s && s->type == T_BUTTON) {
-        rc = run_for(id, s->f[F_RUN], key, "", RUN_SEC, out, sizeof(out));
+        rc = run_for(id, s->f[F_RUN], key, NULL, RUN_SEC, out, sizeof(out));
         log_msg("setting %s %s: %s rc=%d", id, key, s->f[F_RUN], rc);
         if (rc) script_why(rc, RUN_SEC, out, sizeof(out));
         out[strcspn(out, "\r\n")] = 0;

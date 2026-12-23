@@ -521,12 +521,27 @@ int copy_tree(const char *src, const char *dst) {
     return copy_tree_inner(src, dst);
 }
 
+/* on: not even root can write, move or delete the file, until this takes it off again. On a filesystem that has no such
+ * mark the file stays as it is. */
+void write_protect(const char *path, int on) {
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC), was, now;
+    if (fd < 0) return;
+    if (ioctl(fd, FS_IOC_GETFLAGS, &was) == 0) {
+        now = on ? was | FS_IMMUTABLE_FL : was & ~FS_IMMUTABLE_FL;
+        if (now != was) ioctl(fd, FS_IOC_SETFLAGS, &now);
+    }
+    close(fd);
+}
+
 int rm_rf(const char *path) {
     struct stat st;
     if (!path || !*path || !strcmp(path, "/") || !strcmp(path, "/data")) return -1;
     if (lstat(path, &st) != 0) return 0;
     if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) {
-        unlink(path);
+        if (unlink(path) != 0 && errno == EPERM && S_ISREG(st.st_mode)) {
+            write_protect(path, 0);
+            unlink(path);
+        }
         return 0;
     }
     rm_contents(path);

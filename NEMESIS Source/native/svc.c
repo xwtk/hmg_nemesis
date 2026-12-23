@@ -165,6 +165,8 @@ int svc_start_ex(const char *qname, int manual) {
     int logfd;
     uid_t uid = 0;
     gid_t gid = 0;
+    char owner[MAX_ID] = "", local[MAX_ID];
+    qname_split(qname, owner, sizeof(owner), local, sizeof(local));
     if (find_svc(qname, &s) != 0) {
         fprintf(stderr, "unknown service %s\n", qname);
         return 1;
@@ -211,6 +213,7 @@ int svc_start_ex(const char *qname, int manual) {
         /* A service started by an install is not part of that job, nor of a setting's script. */
         unsetenv("NEMESIS_JOB");
         unsetenv("NEMESIS_SETTING");
+        setenv("NEMESIS_PACKAGE", owner, 1);
         if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
             fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
             _exit(126);

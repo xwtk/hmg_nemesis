@@ -60,6 +60,11 @@ static void test_ini(void) {
     CHECK(v && !strcmp(v, "Spaced Name"), "trim '%s'", v ? v : "(null)");
     ini_free(&ini);
 
+    CHECK(ini_load_mem(&ini, "\xEF\xBB\xBF[nemesis]\nid=a.b\n") == 0, "saved with a BOM");
+    v = ini_get(&ini, "nemesis", "id");
+    CHECK(v && !strcmp(v, "a.b"), "after a BOM: id '%s'", v ? v : "(null)");
+    ini_free(&ini);
+
     CHECK(ini_load_mem(&ini, "[s]\nk=\"say \\\"hi\\\" \\\\ back\"  # tail\n") == 0, "escapes");
     v = ini_get(&ini, "s", "k");
     CHECK(v && !strcmp(v, "say \"hi\" \\ back"), "escapes '%s'", v ? v : "(null)");

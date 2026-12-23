@@ -28,8 +28,8 @@ final class PkgSettings {
 
     /** After a change was saved, or refused. */
     interface After {
-        /** refused: why it was not saved, or null. */
-        void ended(String refused);
+        /** refused: why it was not saved, or null. False: nobody is there any more to read that. */
+        boolean ended(String refused);
     }
 
     private static final class Change {
@@ -88,6 +88,7 @@ final class PkgSettings {
         wrong.clear();
         said.clear();
         touched.clear();
+        stay = false;
     }
 
     PkgSetting find(String key) {
@@ -156,7 +157,7 @@ final class PkgSettings {
     /** Twice a second while a page shows them. */
     void poll() {
         if (!going.isEmpty()) tell(); // for the dots
-        else if (list != null && !loading && !working && !text().equals(file)) load(false);
+        if (list != null && !loading && !working && !text().equals(file)) load(false);
     }
 
     // ---- changing ----
@@ -164,34 +165,37 @@ final class PkgSettings {
     void set(PkgSetting s, String value, After after) {
         if (after == null && value.equals(value(s))) return;
         touched.add(s.key);
-        // The last of several quick ones is what counts.
-        for (Change c : todo)
-            if (c.key.equals(s.key) && c.value != null) {
-                c.value = value;
-                c.args[4] = value;
-                c.after = after;
-                start(s.key, value);
-                return;
-            }
-        run(new Change(s.key, value, after, "setting", "set", id, s.key, value));
+        // The last of several quick ones is what counts, but not across a reset.
+        Change same = null;
+        for (Change c : todo) same = c.key.equals(s.key) ? c : c.key.length() == 0 ? null : same;
+        if (same == null) {
+            run(new Change(s.key, value, after, "setting", "set", id, s.key, value));
+            return;
+        }
+        same.value = value;
+        same.args[4] = value;
+        same.after = after;
+        start(s.key, value);
     }
 
+    /** Its script may take a minute: nothing waits for it. */
     void press(String key) {
-        run(new Change(key, "", null, "setting", "run", id, key));
+        turn++;
+        start(key, "");
+        go(new Change(key, "", null, "setting", "run", id, key));
     }
 
+    /** Its key is "". */
     void reset() {
         wrong.clear();
-        run(new Change("", null, null, "setting", "reset", id));
+        run(new Change("", "", null, "setting", "reset", id));
     }
 
     private void start(String key, String value) {
         wrong.remove(key);
         said.remove(key);
-        if (value != null) {
-            going.put(key, value);
-            since.put(key, SystemClock.uptimeMillis());
-        }
+        going.put(key, value);
+        since.put(key, SystemClock.uptimeMillis());
         tell();
     }
 
@@ -204,9 +208,12 @@ final class PkgSettings {
 
     /** One after another: nemesis would only make them wait for each other. */
     private void next() {
-        final Change c = todo.poll();
+        Change c = todo.poll();
         working = c != null;
-        if (c == null) return;
+        if (c != null) go(c);
+    }
+
+    private void go(final Change c) {
         Page.background(new Runnable() {
             public void run() {
                 final Cli.Result r = Cli.exec(c.args);
@@ -231,18 +238,19 @@ final class PkgSettings {
         String line = Queue.lastLine(r.out);
         boolean button = "run".equals(c.args[1]);
         // 2: saved, but the package could not apply it
-        boolean refused = r.rc != 0 && (r.rc != 2 || button);
-        if (r.rc != 0 && !(refused && c.after != null)) wrong.put(c.key, line);
+        boolean refused = r.rc != 0 && (r.rc != 2 || button), seen = c.after != null && c.after.ended(refused ? line : null);
+        if (r.rc != 0 && c.key.length() == 0 && !refused) said.put("", line); // they were reset all the same
+        else if (r.rc != 0 && !(refused && seen)) wrong.put(c.key, line);
         else if (button && !"ok".equals(line)) said.put(c.key, line);
-        next();
+        if (!button) next();
         tell();
-        if (c.after != null) c.after.ended(refused ? line : null);
     }
 
     // ---- showing ----
 
+    /** There is something to reset, and that is not under way. */
     boolean changed() {
-        if (list != null) for (PkgSetting s : list) if (s.get("changed").length() > 0) return true;
+        if (list != null && !going.containsKey("")) for (PkgSetting s : list) if (s.get("changed").length() > 0) return true;
         return false;
     }
 
@@ -259,7 +267,8 @@ final class PkgSettings {
         });
     }
 
-    private boolean any(String page) {
+    /** Something shows on that page. */
+    boolean any(String page) {
         for (PkgSetting s : list) if (s.get("page").equals(page) && !s.is("heading")) return true;
         return false;
     }
@@ -267,8 +276,9 @@ final class PkgSettings {
     /** Those on the package's own page (""), or on one of its pages. usable: not while the package itself changes. */
     void rows(final Page p, String page, boolean usable, List<Row> out) {
         if (list == null) return;
-        if (wrong.containsKey("")) {
-            Row r = Row.tall(p.getString(R.string.settings_reset_fail), wrong.get(""));
+        if (wrong.containsKey("") || said.containsKey("")) {
+            boolean fail = wrong.containsKey("");
+            Row r = Row.tall(p.getString(fail ? R.string.settings_reset_fail : R.string.settings_reset_done), (fail ? wrong : said).get(""));
             r.titleColor = R.color.warn;
             r.warn = true;
             out.add(r);
@@ -329,7 +339,7 @@ final class PkgSettings {
         r.tall = true;
         when(p, s, r);
         String bad = wrong.get(s.key);
-        if (going.containsKey(s.key) && SystemClock.uptimeMillis() - since.get(s.key) > SLOW_MS) {
+        if (slow(s.key)) {
             r.dots = Dots.now();
             r.summary = Dots.after(p.getString(R.string.applying), r.dots);
         } else if (bad != null) {
@@ -337,6 +347,11 @@ final class PkgSettings {
             r.summaryColor = R.color.warn;
         }
         return r;
+    }
+
+    /** It is being saved, and that takes a while. */
+    boolean slow(String key) {
+        return going.containsKey(key) && SystemClock.uptimeMillis() - since.get(key) > SLOW_MS;
     }
 
     /** Under one that was changed and does not count yet: when it does. */

@@ -402,6 +402,8 @@ static void spawn_runner(void) {
             if (fd > 2) close(fd);
         }
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_PACKAGE");
+        unsetenv("NEMESIS_SETTING");
         execl(BIN_PATH, "nemesis", "queue", "run", "--detach", (char *)NULL);
         _exit(127);
     }

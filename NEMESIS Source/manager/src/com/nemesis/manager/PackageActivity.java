@@ -42,6 +42,8 @@ public class PackageActivity extends Page {
     /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
     private boolean wasInstalled, loading, failed;
+    /** Android made this page anew, for day or night say: what it said still counts. */
+    private boolean remade;
     /** entry has its details: they stay on screen while they are read again. */
     private boolean known;
     /** How its job's row looked last; empty without one. */
@@ -86,7 +88,8 @@ public class PackageActivity extends Page {
             Ui.close(this);
             return;
         }
-        if (savedInstanceState != null) {
+        remade = savedInstanceState != null;
+        if (remade) {
             said = savedInstanceState.getString("said", "");
             saidBad = savedInstanceState.getBoolean("said_bad");
         }
@@ -120,7 +123,9 @@ public class PackageActivity extends Page {
     @Override
     protected void onResume() {
         super.onResume();
-        if (rows != null) reload();
+        if (rows == null) return;
+        if (settings != null) show(); // what was just chosen on a page of its own
+        reload();
     }
 
     private void reload() {
@@ -200,7 +205,7 @@ public class PackageActivity extends Page {
         settings = its;
         if (its == null) return;
         if (first != null) {
-            its.opened();
+            if (!remade) its.opened();
             its.take(first);
         }
         if (resumed) its.resume(new Runnable() {
@@ -385,8 +390,10 @@ public class PackageActivity extends Page {
         }
         if (settings != null) settings.restart(this);
         Row launch = autoLaunch();
-        if (in && settings != null && settings.list != null) {
-            boolean usable = job == null || job.tall;
+        boolean usable = !Queue.busy(id);
+        List<Row> its = new ArrayList<Row>();
+        if (in && settings != null) settings.rows(this, "", usable, its);
+        if (!its.isEmpty()) {
             // Faint, not gone, while there is nothing to reset: with a button the head is higher.
             out.add(Row.head(getString(R.string.settings)).act(getString(R.string.reset), Btn.PLAIN,
                     !usable || !settings.changed() ? null : new Runnable() {
@@ -394,7 +401,7 @@ public class PackageActivity extends Page {
                     settings.askReset(PackageActivity.this, or(have.get("name"), id));
                 }
             }));
-            settings.rows(this, "", usable, out);
+            out.addAll(its);
             if (launch != null) out.add(launch);
             launch = null;
             out.add(Row.head(getString(R.string.details)));

@@ -11,16 +11,17 @@
 /* adbd drops every capability but setuid/setgid from its children's bounding set, so a setuid root
  * started from `adb shell` cannot mount: no reboot shim, no LivePatch views, no remount. The root
  * daemon was started by init and keeps them, so such a command runs there. Its cwd is not ours, so
- * a relative path to an existing file is passed as an absolute one. */
+ * a relative path to an existing file is passed as an absolute one. `setting` takes none, and its words may be the
+ * names of files here. */
 static int via_daemon(int argc, char **argv) {
     static char abs_buf[SU_FWD_MAX][PATH_MAX]; /* realpath() writes up to PATH_MAX */
     char *fwd[SU_FWD_MAX + 1];
     struct stat st;
-    int i, k = 0;
+    int i, k = 0, paths = strcmp(argv[1], "setting") != 0;
     if (argc > SU_FWD_MAX) argc = SU_FWD_MAX;
     for (i = 0; i < argc; i++) {
         fwd[i] = argv[i];
-        if (i < 2 || argv[i][0] == '/' || argv[i][0] == '-' || stat(argv[i], &st) != 0 || !S_ISREG(st.st_mode))
+        if (!paths || i < 2 || argv[i][0] == '/' || argv[i][0] == '-' || stat(argv[i], &st) != 0 || !S_ISREG(st.st_mode))
             continue;
         if (realpath(argv[i], abs_buf[k])) fwd[i] = abs_buf[k++];
     }
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "nemesis: this shell cannot mount and the root daemon is not running; "
                         "mounts will fail (run it from the Manager or reboot)\n");
     }
+    if (getuid() != 0) caller_note(getpid());
     if (become_root() != 0) return 1;
     ensure_dirs();
     if (!strcmp(op, "install")) return cmd_install(argc - 2, argv + 2);
@@ -129,8 +131,11 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "health")) return cmd_health();
     if (!strcmp(op, "adb")) return cmd_adb(argc - 2, argv + 2);
     /* A daemon restarted from inside a job must not defer everyone's reboots. */
-    if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler"))
+    if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler")) {
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_PACKAGE");
+        unsetenv("NEMESIS_SETTING");
+    }
     if (!strcmp(op, "watchdog")) return cmd_watchdog();
     if (!strcmp(op, "svcmgr")) return cmd_svcmgr();
     if (!strcmp(op, "usb-handler")) return cmd_usb_handler();

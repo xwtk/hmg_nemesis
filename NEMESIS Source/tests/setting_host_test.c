@@ -23,7 +23,7 @@ static int t_boot_token(char *out, size_t cap) {
 }
 
 static int t_framework_up(void) {
-    return 1;
+    return !is_file(T "/down");
 }
 
 #define boot_token t_boot_token
@@ -53,6 +53,12 @@ static int fails, checks;
 int pkg_find(const char *id, pkg_rec *out) {
     (void)out;
     return strcmp(id, ID) ? -1 : 0;
+}
+
+/* App 10057 came with another package. */
+int pkg_app_is(unsigned long uid, const char *id) {
+    (void)id;
+    return uid != 10057;
 }
 
 int queue_running(const char *id) {
@@ -88,6 +94,13 @@ static int line_in(const char *path, const char *line) {
     for (l = strtok_r(b, "\n", &sv); l; l = strtok_r(NULL, "\n", &sv))
         if (!strcmp(l, line)) return 1;
     return 0;
+}
+
+/* The values file, written past nemesis: not possible where the file system can protect it (ext4, and the test is root). */
+static void put_values(const char *text) {
+    write_protect(FILE_OF, 0);
+    if (text) put_file(FILE_OF, text, 0644);
+    else unlink(FILE_OF);
 }
 
 /* `nemesis setting <args>`, in a process of its own; its output in T/out. */
@@ -154,7 +167,12 @@ static void test_declared(void) {
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\nmin=4\nmax=3", "min and max"},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\nmax=900", "min and max"},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=[", "pattern="},
-        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=((a{200}){2,200}){200}", "over 1000 times"},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=((a{200}){2,200}){200}", "over 500 characters"},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=x(y|(ab{3}c){10}){20}", "over 500 characters"},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=(.{1,250}){2}", NULL},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=(.{1,250}){2}.", "over 500 characters"},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", NULL},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=^[^]@({]{1,64}@[]a-z.]{1,64}\\({0,1}$", NULL},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=^[0-9]{1,3}(\\.[0-9]{1,3}){3}$", NULL},
         {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0,5\nmax=2,5\nstep=0.5", "not a comma"},
         {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0\nmax=2\nstep=1,0", "not a comma"},
@@ -292,9 +310,9 @@ static void test_file(void) {
     CHECK(run("get " ID " name") == 0 && line_in(T "/out", "a=b #c  $(x)"), "%s", slurp(T "/out"));
 
     /* a value nobody knows, a damaged line: the default */
-    put_file(FILE_OF, "#changed gain units\ngain=9999\nunits=km\nrubbish\nvoice", 0644);
+    put_values("#changed gain units\ngain=9999\nunits=km\nrubbish\nvoice");
     CHECK(run("get " ID " gain") == 0 && line_in(T "/out", "50"), "%s", slurp(T "/out"));
-    unlink(FILE_OF);
+    put_values(NULL);
     CHECK(run("get " ID " gain") == 0 && line_in(T "/out", "50"), "without a file: %s", slurp(T "/out"));
 
     CHECK(run("set " ID " units mi voice 0 gain 100 name x") == 0, "%s", slurp(T "/out"));
@@ -315,6 +333,12 @@ static void test_file(void) {
     CHECK(line_in(FILE_OF, "what=b"), "b is still there: %s", slurp(FILE_OF));
     update("[setting.0]\nkey=what\ntype=multi\ntitle=What\nchoices=d:D|e:E\ndefault=d\n");
     CHECK(line_in(FILE_OF, "what=d"), "none is: %s", slurp(FILE_OF));
+
+    /* An old version put back that breaks a rule of today: what the owner chose waits for the next one. */
+    CHECK(ini_load_mem(&ini, "[setting.0]\nkey=what\ntype=multi\ntitle=What\n") == 0, "ini");
+    settings_sync(ID, &ini);
+    ini_free(&ini);
+    CHECK(line_in(FILE_OF, "what=d"), "it stays: %s", slurp(FILE_OF));
 
     CHECK(ini_load_mem(&ini, "[nemesis]\nid=a.b\n") == 0, "ini");
     settings_sync(ID, &ini);
@@ -358,7 +382,7 @@ static void test_list(void) {
           line_in(T "/out", "summary=x y") && line_in(FILE_OF, "t=a  b"), "%s", slurp(T "/out"));
     CHECK(run("set " ID " t \"$(for i in 1 2 3 4 5 6 7 8 9; do echo '                                                  '; done | tr '\\n' ' ')\"") == 0 &&
           line_in(FILE_OF, "t="), "only spaces are nothing: %s", slurp(FILE_OF));
-    unlink(FILE_OF);
+    put_values(NULL);
     CHECK(run("list " ID) == 0 && line_in(FILE_OF, "t="), "the file comes back");
     package(V1);
     put_file(T "/busy", "", 0644);
@@ -366,9 +390,6 @@ static void test_list(void) {
     CHECK(run("set " ID " units mi") == 1 && strstr(slurp(T "/out"), "is being installed"), "%s", slurp(T "/out"));
     setenv("NEMESIS_JOB", "3", 1);
     CHECK(run("set " ID " units mi") == 0 && line_in(FILE_OF, "units=mi"), "a hook of the job may: %s", slurp(T "/out"));
-    setenv("NEMESIS_SETTING", "1 other", 1);
-    CHECK(run("set " ID " units km") == 0 && !line_in(T "/out", "ok"), "%s", slurp(T "/out"));
-    unsetenv("NEMESIS_SETTING");
     unsetenv("NEMESIS_JOB");
     unlink(T "/busy");
 }
@@ -407,6 +428,18 @@ static void test_told(void) {
     CHECK(run("set " ID " gain 90") == 0 && line_in(FILE_OF, "gain=40") && !strcmp(slurp(T "/told"), "x\n"), "%s\n%s",
           slurp(FILE_OF), slurp(T "/told"));
 
+    /* Set by an install script: only saved, also when no job of the queue runs. Not so by what such a one left running. */
+    put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo x >> \"$TOP/told\"\n", 0755);
+    unlink(T "/told");
+    unlink(T "/restarts");
+    snprintf(cmd, sizeof(cmd), "%d", (int)getpid());
+    setenv("NEMESIS_SETTING", cmd, 1);
+    CHECK(run("set " ID " gain 15") == 0 && line_in(FILE_OF, "gain=15") && !is_file(T "/told") && !is_file(T "/restarts") &&
+          !*slurp(T "/out"), "an install script: %s", slurp(T "/out"));
+    setenv("NEMESIS_SETTING", "2147483000", 1);
+    CHECK(run("set " ID " gain 20") == 0 && is_file(T "/told") && is_file(T "/restarts"), "its nemesis is gone: %s", slurp(T "/out"));
+    unsetenv("NEMESIS_SETTING");
+
     /* Many at once: each is saved, and the last one told of a setting is the one in the file. */
     put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo \"$1=$2\" >> \"$TOP/told\"\n", 0755);
     unlink(T "/told");
@@ -428,6 +461,54 @@ static void test_told(void) {
     }
 }
 
+/* Only the owner and the package itself change them. */
+static void test_whose(void) {
+    static const char *const other[] = {"a.c", "a", "a.b.c", "", "uid:10057"}, *const ok[] = {ID, "uid:10058"};
+    size_t i;
+    package(WITH("changed=changed.sh"));
+    put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo \"$NEMESIS_PACKAGE\" > \"$TOP/told\"\n", 0755);
+    for (i = 0; i < sizeof(other) / sizeof(other[0]); i++) {
+        run("reset " ID);
+        unlink(T "/told");
+        setenv("NEMESIS_PACKAGE", other[i], 1);
+        CHECK(run("set " ID " units km") == 1 && line_in(FILE_OF, "units=car") && !is_file(T "/told") &&
+              line_in(T "/out", "Not changed: only the package itself and the owner can change its settings"), "set by '%s': %s",
+              other[i], slurp(T "/out"));
+        CHECK(run("set --quiet " ID " units km") == 1 && line_in(FILE_OF, "units=car"), "quietly by '%s'", other[i]);
+        CHECK(run("get " ID " units") == 0 && line_in(T "/out", "car") && run("list " ID) == 0, "read by '%s'", other[i]);
+        unsetenv("NEMESIS_PACKAGE");
+        run("set " ID " units km");
+        setenv("NEMESIS_PACKAGE", other[i], 1);
+        CHECK(run("reset " ID) == 1 && run("reset " ID " units") == 1 && line_in(FILE_OF, "units=km"), "reset by '%s'", other[i]);
+        CHECK(run("run " ID " clear") == 1 && strstr(slurp(T "/out"), "Not done: only the package itself"), "button by '%s'", other[i]);
+        unsetenv("NEMESIS_PACKAGE");
+    }
+    for (i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
+        run("reset " ID);
+        setenv("NEMESIS_PACKAGE", ok[i], 1);
+        CHECK(run("set " ID " units km") == 0 && line_in(FILE_OF, "units=km"), "set by '%s': %s", ok[i], slurp(T "/out"));
+        CHECK(!strcmp(slurp(T "/told"), ID "\n"), "its script is its own: %s", slurp(T "/told"));
+        unsetenv("NEMESIS_PACKAGE");
+    }
+}
+
+/* Not even root writes the file past nemesis, where the file system can do that. */
+static void test_protected(void) {
+    int fd;
+    package(V1);
+    if ((fd = open(FILE_OF, O_WRONLY)) >= 0) {
+        close(fd);
+        printf("not checked here: the protected file (needs ext4 and root)\n");
+        return;
+    }
+    CHECK(system("echo units=mi 2>/dev/null >> " FILE_OF) != 0 && system("rm -f " FILE_OF " 2>/dev/null") != 0 &&
+          system("mv " FILE_OF " " T "/x 2>/dev/null") != 0 && line_in(FILE_OF, "units=car"), "%s", slurp(FILE_OF));
+    CHECK(run("set " ID " units km") == 0 && line_in(FILE_OF, "units=km"), "%s", slurp(T "/out"));
+    CHECK(system("rm -f " FILE_OF " 2>/dev/null") != 0, "protected again");
+    settings_drop(ID);
+    CHECK(!is_file(FILE_OF), "an uninstall takes it");
+}
+
 static void test_app(void) {
     static char text[16384] = "[settings]\nreceiver=com.example/.R\n", vals[4096];
     int i;
@@ -443,7 +524,18 @@ static void test_app(void) {
     CHECK(run("set " ID " name '\xF0\x9F\x9A\x97 \xE4\xB8\xAD'") == 0 && line_in(FILE_OF, "name=\xF0\x9F\x9A\x97 \xE4\xB8\xAD"), "%s", slurp(T "/out"));
     for (i = 0; i < 200 && !is_file(T "/sent"); i++) usleep(10000);
     CHECK(line_in(T "/sent", "[\xED\xA0\xBD\xED\xBA\x97 \xE4\xB8\xAD]"), "sent: %s", slurp(T "/sent"));
-    CHECK(run("set " ID " name '\xF0\x9F'") == 1 && run("set " ID " name '\xFF'") == 1, "no text in UTF-8");
+    CHECK(run("set " ID " name '\xF0\x9F'") == 1 && run("set " ID " name '\xFF'") == 1 &&
+          run("set " ID " name '\xF0\x80\x80\x80'") == 1 && run("set " ID " name '\xF4\x90\x80\x80'") == 1, "no text in UTF-8");
+
+    /* While an app is installed Android looks down (pm_install_apk): it is told afterwards. */
+    unlink(T "/sent");
+    put_file(T "/down", "", 0644);
+    CHECK(run("set " ID " name later") == 0, "%s", slurp(T "/out"));
+    usleep(300000);
+    CHECK(!is_file(T "/sent"), "not yet");
+    unlink(T "/down");
+    for (i = 0; i < 300 && !is_file(T "/sent"); i++) usleep(10000);
+    CHECK(line_in(T "/sent", "[later]"), "sent: %s", slurp(T "/sent"));
 
     /* The first one takes longer. The app still hears the last value last. */
     put_file(T "/am", "#!/bin/sh\nfor a; do :; done\n[ \"$a\" = 10 ] && sleep 0.3\necho \"$a\" >> \"$TOP/order\"\n", 0755);
@@ -461,7 +553,7 @@ static void test_app(void) {
         snprintf(vals + strlen(vals), sizeof(vals) - strlen(vals), "m%d=1\n", i);
     }
     package(text);
-    put_file(FILE_OF, vals, 0644);
+    put_values(vals);
     put_file(T "/am", "#!/bin/sh\necho $# >> \"$TOP/parts\"\n", 0755);
     CHECK(run("reset " ID) == 0, "%s", slurp(T "/out"));
     for (i = 0; i < 200 && strlen(slurp(T "/parts")) < 8; i++) usleep(10000);
@@ -490,6 +582,15 @@ static void test_button(void) {
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "\"$NEMESIS_TEST\" setting set " ID " name x; echo All good\n", 0755);
     CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "All good") && line_in(FILE_OF, "name=x"),
           "nothing of nemesis itself: %s", slurp(T "/out"));
+
+    /* What a button sets is told like any other change, once. */
+    package(WITH("changed=changed.sh"));
+    put_file(NEMESIS_APPS "/" ID "/clear.sh", "\"$NEMESIS_TEST\" setting set " ID " gain 5; echo \"$1 $#\"\n", 0755);
+    put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo \"$1=$2\" >> \"$TOP/told\"; \"$NEMESIS_TEST\" setting set " ID " voice 0\n", 0755);
+    unlink(T "/told");
+    unlink(T "/restarts");
+    CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "clear 1") && line_in(FILE_OF, "gain=5") && line_in(FILE_OF, "voice=0") &&
+          !strcmp(slurp(T "/told"), "gain=5\n") && !strcmp(slurp(T "/restarts"), ID "\n"), "%s\n%s", slurp(T "/out"), slurp(T "/told"));
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "exit 4\n", 0755);
     CHECK(run("run " ID " clear") == 4 && strstr(slurp(T "/out"), "ended with 4"), "%s", slurp(T "/out"));
     CHECK(run("run " ID " units") == 1, "no button");
@@ -581,6 +682,8 @@ int main(int argc, char **argv) {
     test_file();
     test_list();
     test_told();
+    test_whose();
+    test_protected();
     test_app();
     test_read();
     test_button();

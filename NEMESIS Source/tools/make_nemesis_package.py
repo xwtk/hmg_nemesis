@@ -104,6 +104,22 @@ def script_ok(root: Path, rel: str) -> bool:
     return not rel.startswith("/") and ".." not in rel and (root / rel).is_file()
 
 
+def spelled(pattern: str) -> int:
+    """How long a pattern is once each {n} is written out, which is what the unit does with it."""
+    parts, last = [0], 0
+    for m in re.finditer(r"\\.|\[\^?\]?[^\]]*\]|\{(\d+)(?:,(\d*))?\}|.", pattern):
+        if m.group(0) == "(":
+            parts.append(0)
+        elif m.group(1):
+            n = int(m.group(2) or m.group(1))
+            parts[-1] += last * (n - 1) if n > 1 else 0
+            last *= max(n, 1)
+        else:
+            last = parts.pop() if m.group(0) == ")" and len(parts) > 1 else 1
+            parts[-1] += last
+    return sum(parts)
+
+
 def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Path) -> list[str]:
     """What native/setting.c refuses, and a show-if= that can never hold. The format: examples/package-settings/README.md."""
     kind, key = s["type"], s.get("key", "")
@@ -142,6 +158,8 @@ def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Pa
             errors.append("choices= has more than 32, or one twice")
         if default and not set(default.split(",") if kind == "multi" else [default]) <= set(words):
             errors.append(f"default={default} is not one of its choices")
+        if kind == "multi" and not int(s.get("min", 0)) <= len(default.split(",") if default else []) <= int(s.get("max", 32)):
+            errors.append(f"default={default} ticks fewer than min= or more than max=")
     elif kind == "checkbox" and default not in ("", "0", "1", "on", "off", "true", "false", "yes", "no"):
         errors.append(f"default={default} is not 1 or 0")
     elif kind in ("slider", "number"):
@@ -159,11 +177,15 @@ def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Pa
         elif val is not None and ((lo is not None and val < lo) or (hi is not None and val > hi) or (val - (lo or 0)) % step):
             errors.append(f"default={default} does not fit it")
     if s.get("pattern"):
-        times = 1
-        for lo, hi in re.findall(r"\{(\d*)(?:,(\d*))?\}", s["pattern"]):
-            times *= int(hi or lo or 1) or 1
-        if times > 1000:
-            errors.append("pattern= repeats a part over 1000 times")
+        if spelled(s["pattern"]) > 500:
+            errors.append("pattern= is over 500 characters with its {} written out")
+        if any(int(n) > 255 for n in re.findall(r"\d+", " ".join(re.findall(r"\{([\d,]+)\}", s["pattern"])))):
+            errors.append("pattern= has a {} over 255")
+        plain = re.sub(r"\[\^?\]?[^\]]*\]", "x", s["pattern"])
+        if re.search(r"(?<!\\)(?:\\\\)*\\[A-Za-z]", plain):
+            errors.append("pattern= has a \\ before a letter, which is only that letter on the unit: [0-9] for a digit")
+        if re.search(r"^\||(?<!\\)[(|][|)]|(?<!\\)\|$", plain):
+            errors.append("pattern= has an empty part, which the unit refuses: (a|b)? for (a|b|)")
     if kind == "button" and not script_ok(root, s.get("run", "")):
         errors.append(f"run={s.get('run', '')} is not a script in the package")
     return errors
@@ -203,7 +225,7 @@ def validate(meta_path: Path) -> list[str]:
     if meta_path.stat().st_size > 65536:
         raise SystemExit(f"{meta_path}: over 64 KB")
     try:
-        kv = parse_ini(meta_path.read_bytes().decode("utf-8"))
+        kv = parse_ini(meta_path.read_bytes().decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as e:
         raise SystemExit(f"{meta_path}: {e}")
 
