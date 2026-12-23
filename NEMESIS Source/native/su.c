@@ -414,6 +414,10 @@ int su_client_main(int argc, char **argv) {
     int restc = argc - 1;
 
     if (restc < 1) return 1;
+    if (restc > SU_MAX_ARGC) {
+        fprintf(stderr, "nemesis: more than %d arguments\n", SU_MAX_ARGC);
+        return 1;
+    }
     fd = connect_retry();
     if (fd < 0) {
         fprintf(stderr, "nemesis: daemon not running (euid=%d)\n", (int)geteuid());

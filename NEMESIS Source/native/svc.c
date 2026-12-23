@@ -208,8 +208,9 @@ int svc_start_ex(const char *qname, int manual) {
         }
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
-        /* A service started by an install is not part of that job. */
+        /* A service started by an install is not part of that job, nor of a setting's script. */
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_SETTING");
         if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
             fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
             _exit(126);

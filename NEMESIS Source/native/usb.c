@@ -375,7 +375,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
     ini_file zini;
     memset(&zini, 0, sizeof(zini));
     if (is_file(full)) {
-        char text[8192];
+        char text[META_FILE_MAX + 2];
         if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 &&
             ini_load_mem(&zini, text) == 0) {
             const char *v = ini_get(&zini, "nemesis", "id");

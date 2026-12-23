@@ -72,7 +72,8 @@ final class PkgSetting {
         if (is("app")) return value.length() == 0 ? c.getString(R.string.none) : app(c, value);
         if (is("number") || is("slider")) return unit(value);
         if (value.length() == 0) return c.getString(R.string.not_set);
-        return secret() ? "\u2022\u2022\u2022\u2022\u2022\u2022" : value;
+        if (secret()) return "\u2022\u2022\u2022\u2022\u2022\u2022";
+        return is("text") && value.length() > 60 ? value.substring(0, 60) + "\u2026" : value; // its page shows all of it
     }
 
     private static String app(Context c, String pkg) {

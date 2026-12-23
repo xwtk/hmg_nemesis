@@ -166,8 +166,8 @@ def check_settings(kv: dict[tuple[str, str], str], root: Path, errors: list[str]
                 settings[sec][key] = value
     by_key: dict[str, dict[str, str]] = {}
     for sec, s in settings.items():
-        if not re.fullmatch(r"setting\.([1-5]?[0-9]|6[0-3])", sec):
-            errors.append(f"[{sec}]: settings are numbered 0 to 63")
+        if not re.fullmatch(r"setting\.[0-9]{1,3}", sec) or int(sec[8:]) > 255:
+            errors.append(f"[{sec}]: settings are numbered 0 to 255")
         if "type" not in s:
             errors.append(f"[{sec}] type= is missing")
         elif s.get("key") and by_key.setdefault(s["key"], s) is not s:
@@ -186,6 +186,8 @@ def check_settings(kv: dict[tuple[str, str], str], root: Path, errors: list[str]
 def validate(meta_path: Path) -> list[str]:
     """Returns warnings; raises SystemExit on errors the head unit would reject."""
     warnings: list[str] = []
+    if meta_path.stat().st_size > 65536:
+        raise SystemExit(f"{meta_path}: over 64 KB")
     try:
         kv = parse_ini(meta_path.read_bytes().decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as e:

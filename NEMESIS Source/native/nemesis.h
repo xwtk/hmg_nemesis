@@ -95,6 +95,8 @@
 #define NEMESIS_BLACKLIST "hmgapi@<=1.0.99.9"
 #define BLACKLIST_MSG "Package \"%s\" (%s) is blocked from installing as it is known to cause issues with " \
     "current version of NEMESIS which may render the HU inoperable. Install a newer version of this package to continue."
+/* A package's NEMESIS.data; 256 settings take about 40 KB. */
+#define META_FILE_MAX 65536
 #define FAVICON_MAX (256 * 1024)
 #define COMPAT_FULL 0
 #define COMPAT_PARTIAL 1

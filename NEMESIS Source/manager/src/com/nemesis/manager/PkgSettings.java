@@ -134,7 +134,8 @@ final class PkgSettings {
     }
 
     private String text() {
-        return Queue.read(new File(DIR, id), 65536);
+        File f = new File(DIR, id);
+        return Queue.read(f, (int) f.length());
     }
 
     private void take(Cli.Result r, String text) {

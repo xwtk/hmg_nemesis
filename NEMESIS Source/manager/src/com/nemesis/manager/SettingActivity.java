@@ -23,6 +23,8 @@ public class SettingActivity extends Page {
     private String key;
     private List<String[]> apps;
     private boolean entry, saving;
+    /** The list is where it opens: with the chosen one in sight. */
+    private boolean placed;
     /** Why the last one entered was not saved. */
     private String refused;
 
@@ -39,6 +41,7 @@ public class SettingActivity extends Page {
         key = String.valueOf(getIntent().getStringExtra("setting_key"));
         PkgSetting s = settings.find(key);
         entry = s != null && (s.is("text") || s.is("number"));
+        placed = saved != null;
         // Its list is there whenever a row opened this page; not when Android brings it back after the Manager was ended.
         if (!open(getIntent().getIntExtra("section", PACKAGES), true, s == null ? "" : s.title(), 0,
                 entry ? R.layout.setting_entry : R.layout.list)) return;
@@ -142,6 +145,10 @@ public class SettingActivity extends Page {
             }
         }
         rows.show(out);
+        int at = rows.find(value);
+        if (placed || at < 0) return;
+        placed = true;
+        list.setSelection(Math.max(0, at - 2));
     }
 
     private String about(PkgSetting s) {

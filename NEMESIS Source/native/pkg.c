@@ -254,10 +254,14 @@ static int manifest_paths_ok(const ini_file *ini) {
 }
 
 int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
-    char text[65536], err[256];
+    char text[META_FILE_MAX + 2], err[256];
     memset(ini, 0, sizeof(*ini));
     if (zip_extract_file(zip, "NEMESIS.data", text, sizeof(text)) != 0) {
         fprintf(stderr, "invalid package metadata: no NEMESIS.data\n");
+        return -1;
+    }
+    if (strlen(text) > META_FILE_MAX) {
+        fprintf(stderr, "invalid package metadata: NEMESIS.data is over %d KB\n", META_FILE_MAX / 1024);
         return -1;
     }
     if (ini_load_mem(ini, text) != 0) {

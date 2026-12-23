@@ -36,7 +36,8 @@ int log_msg(const char *fmt, ...) {
         line[len] = '\n';
         line[len + 1] = 0;
     }
-    fputs(line, stderr);
+    /* What a script behind a package's settings prints is shown to the owner. */
+    if (!getenv("NEMESIS_SETTING")) fputs(line, stderr);
     mkdir_p(NEMESIS_ROOT, 0755);
     log_append(NEMESIS_LOGFILE, line);
     chmod(NEMESIS_LOGFILE, 0666);

@@ -128,9 +128,9 @@ static void test_declared(void) {
         {"[setting.0]\nkey=a.b\ntype=checkbox\ntitle=A", "bad or missing key="},
         {"[setting.0]\ntype=heading\ntitle=A\n[setting.1]\ntype=heading\ntitle=B", NULL},
         {"[setting.0]\nkey=a\ntype=checkbox\ntitle=A\n[setting.1]\nkey=a\ntype=text\ntitle=B", "twice"},
-        {"[setting.63]\nkey=a\ntype=checkbox\ntitle=A", NULL},
-        {"[setting.64]\nkey=a\ntype=checkbox\ntitle=A", "numbered 0 to 63"},
-        {"[setting.x]\nkey=a\ntype=checkbox\ntitle=A", "numbered 0 to 63"},
+        {"[setting.255]\nkey=a\ntype=checkbox\ntitle=A", NULL},
+        {"[setting.256]\nkey=a\ntype=checkbox\ntitle=A", "numbered 0 to 255"},
+        {"[setting.x]\nkey=a\ntype=checkbox\ntitle=A", "numbered 0 to 255"},
         {"[setting.0]\nkey=a\ntype=checkbox\ntitle=A\ndefault=maybe", "default=maybe"},
         {"[setting.0]\nkey=a\ntype=checkbox\ntitle=A\napplies=soon", "applies=soon"},
         {"[setting.0]\nkey=a\ntype=choice\ntitle=A", "choices= is missing"},
@@ -298,10 +298,17 @@ static void test_file(void) {
           !strstr(slurp(FILE_OF), "voice") && line_in(FILE_OF, "#changed units"), "after an update:\n%s", slurp(FILE_OF));
     CHECK(run("reset " ID) == 0 && line_in(FILE_OF, "units=km") && line_in(FILE_OF, "#changed"), "reset all:\n%s", slurp(FILE_OF));
 
+    /* What is still there of a list of several stays ticked; when nothing is, it is the default. */
+    CHECK(run("set " ID " what a,b") == 0, "%s", slurp(T "/out"));
+    update("[setting.0]\nkey=what\ntype=multi\ntitle=What\nchoices=d:D|b:B\ndefault=d\n");
+    CHECK(line_in(FILE_OF, "what=b"), "b is still there: %s", slurp(FILE_OF));
+    update("[setting.0]\nkey=what\ntype=multi\ntitle=What\nchoices=d:D|e:E\ndefault=d\n");
+    CHECK(line_in(FILE_OF, "what=d"), "none is: %s", slurp(FILE_OF));
+
     CHECK(ini_load_mem(&ini, "[nemesis]\nid=a.b\n") == 0, "ini");
     settings_sync(ID, &ini);
     ini_free(&ini);
-    CHECK(!is_file(FILE_OF), "a version without settings leaves no file");
+    CHECK(!is_file(FILE_OF) && access(SETTINGS_DIR "/." ID ".lock", F_OK) != 0, "a version without settings leaves no file");
 }
 
 static void test_list(void) {
@@ -323,6 +330,11 @@ static void test_list(void) {
     CHECK(run("list " ID) == 0 && !line_in(T "/out", "pending=1"), "the unit has restarted");
     CHECK(run("reset " ID) == 0 && run("list " ID) == 0 && line_in(T "/out", "pending=1"), "a default is a change too");
     CHECK(line_in(FILE_OF, "hud=1") && !line_in(T "/out", "changed=1"), "the package's own stays: %s", slurp(FILE_OF));
+    package("[setting.0]\nkey=m\ntype=checkbox\ntitle=M\n[setting.1]\nkey=p\ntype=page\ntitle=P\nshow-if=m=1\n"
+            "[setting.2]\nkey=in\ntype=checkbox\ntitle=In\npage=p\n");
+    CHECK(run("list " ID) == 0 && !line_in(T "/out", "[in]"), "its page does not show: %s", slurp(T "/out"));
+    CHECK(run("set " ID " m 1") == 0 && run("list " ID) == 0 && line_in(T "/out", "[in]"), "%s", slurp(T "/out"));
+    package(V1);
     put_file(T "/busy", "", 0644);
     CHECK(run("list " ID) == 0 && line_in(T "/out", "busy=1"), "%s", slurp(T "/out"));
     CHECK(run("set " ID " units mi") == 1 && strstr(slurp(T "/out"), "is being installed"), "%s", slurp(T "/out"));
@@ -352,8 +364,10 @@ static void test_told(void) {
     put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo 'No phone is connected.'; echo more; exit 3\n", 0755);
     CHECK(run("set " ID " units km") == 2 && line_in(FILE_OF, "units=km") &&
           line_in(T "/out", "Saved, but the package could not apply it: No phone is connected."), "%s", slurp(T "/out"));
-    put_file(NEMESIS_APPS "/" ID "/changed.sh", "sleep 5 & sleep 5\n", 0755);
-    CHECK(run("set " ID " units mi") == 2 && strstr(slurp(T "/out"), "did not answer within 1 second"), "%s", slurp(T "/out"));
+    put_file(NEMESIS_APPS "/" ID "/changed.sh", "echo x >> \"$TOP/told\"; sleep 5 & sleep 5\n", 0755);
+    unlink(T "/told");
+    CHECK(run("set " ID " units mi voice 1 name hangs") == 2 && strstr(slurp(T "/out"), "did not answer within 1 second"), "%s", slurp(T "/out"));
+    CHECK(!strcmp(slurp(T "/told"), "x\n") && line_in(FILE_OF, "name=hangs"), "all saved, and it hangs only once: %s", slurp(T "/told"));
     unlink(NEMESIS_APPS "/" ID "/changed.sh");
     CHECK(run("set " ID " units km") == 2 && strstr(slurp(T "/out"), "changed.sh is missing"), "%s", slurp(T "/out"));
 
@@ -386,6 +400,7 @@ static void test_told(void) {
 }
 
 static void test_app(void) {
+    static char text[16384] = "[settings]\nreceiver=com.example/.R\n", vals[4096];
     int i;
     package(WITH("receiver=com.example/.R"));
     put_file(T "/am", "#!/bin/sh\nfor a; do echo \"[$a]\"; done > \"$TOP/sent.new\"; mv \"$TOP/sent.new\" \"$TOP/sent\"\n", 0755);
@@ -393,6 +408,18 @@ static void test_app(void) {
     for (i = 0; i < 200 && !is_file(T "/sent"); i++) usleep(10000);
     CHECK(strstr(slurp(T "/sent"), "[broadcast]\n[-f]\n[32]\n[-a]\n[com.nemesis.action.SETTING_CHANGED]\n[-n]\n[com.example/.R]\n"
                  "[--es]\n[nemesis.id]\n[" ID "]\n[--es]\n[name]\n[-n x y]\n[--es]\n[voice]\n[0]\n"), "sent: %s", slurp(T "/sent"));
+
+    /* More than one call of am can take. */
+    for (i = 0; i < 150; i++) {
+        snprintf(text + strlen(text), sizeof(text) - strlen(text), "[setting.%d]\nkey=m%d\ntype=checkbox\ntitle=M\n", i, i);
+        snprintf(vals + strlen(vals), sizeof(vals) - strlen(vals), "m%d=1\n", i);
+    }
+    package(text);
+    put_file(FILE_OF, vals, 0644);
+    put_file(T "/am", "#!/bin/sh\necho $# >> \"$TOP/parts\"\n", 0755);
+    CHECK(run("reset " ID) == 0, "%s", slurp(T "/out"));
+    for (i = 0; i < 200 && strlen(slurp(T "/parts")) < 8; i++) usleep(10000);
+    CHECK(line_in(T "/parts", "310") && line_in(T "/parts", "160"), "in two parts: %s", slurp(T "/parts"));
 }
 
 static void test_read(void) {
@@ -413,6 +440,9 @@ static void test_button(void) {
     package(V1);
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "echo \"Cleared 3 files, $1.\"; echo more\n", 0755);
     CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "Cleared 3 files, clear.") && !line_in(T "/out", "more"), "%s", slurp(T "/out"));
+    put_file(NEMESIS_APPS "/" ID "/clear.sh", "\"$NEMESIS_TEST\" setting set " ID " name x; echo All good\n", 0755);
+    CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "All good") && line_in(FILE_OF, "name=x"),
+          "nothing of nemesis itself: %s", slurp(T "/out"));
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "exit 4\n", 0755);
     CHECK(run("run " ID " clear") == 4 && strstr(slurp(T "/out"), "ended with 4"), "%s", slurp(T "/out"));
     CHECK(run("run " ID " units") == 1, "no button");
@@ -459,6 +489,7 @@ static void test_watch(void) {
     CHECK(comes("units=km\n") && !strstr(strstr(slurp(T "/watch"), "pin="), "voice"), "then what changed: %s", slurp(T "/watch"));
     settings_drop(ID);
     CHECK(ends(pid), "ends with the package");
+    CHECK(run("watch " ID) == 1 && line_in(T "/out", ID " has no settings"), "and says so when there is nothing: %s", slurp(T "/out"));
 
     package(V1);
     pid = watcher("\"$NEMESIS_TEST\" setting watch " ID " | { read a; read b; echo \"$a $b\" > \"$TOP/watch\"; }");

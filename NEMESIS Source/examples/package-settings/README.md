@@ -22,7 +22,8 @@ Settings need NEMESIS 1.18.0. An older one ignores these sections, and `nemesis 
 
 ## A setting
 
-Each is a section `[setting.N]`, N from 0 to 63. They show in the order of N; gaps are fine.
+Each is a section `[setting.N]`, N from 0 to 255. They show in the order of N; gaps are fine. A line can have 1000
+characters, which many long `choices=` reach first, and the whole file 64 KB.
 
 | Line | What it is |
 | --- | --- |
@@ -30,7 +31,7 @@ Each is a section `[setting.N]`, N from 0 to 63. They show in the order of N; ga
 | `type=` | One of those below |
 | `title=` | Its name on screen, up to 64 characters. An 8-inch unit has room for about 30 |
 | `summary=` | A line about it, up to 256 characters |
-| `default=` | Its value until the owner changes it |
+| `default=` | Its value until the owner changes it. Without it: a checkbox is off, a choice or color the first one, a number its `min=` or 0, the others empty |
 | `page=` | The key of a `type=page` setting: it shows on that page |
 | `show-if=` | It shows only while another setting has one of these values: `mode=auto\|manual`, or with `!=`, while it has none of them. What hangs on a setting that is not shown is not shown either |
 | `applies=` | When a change counts, see below. Without it, at once |
@@ -38,7 +39,7 @@ Each is a section `[setting.N]`, N from 0 to 63. They show in the order of N; ga
 | `type=` | On screen | Value | Its own lines |
 | --- | --- | --- | --- |
 | `checkbox` | A checkbox | `1` or `0` | |
-| `choice` | A page with one to choose | The word chosen | `choices=word:Name\|word:Name`, up to 32. Without `default=` the first |
+| `choice` | A page with one to choose | The word chosen | `choices=word:Name\|word:Name`, up to 32 |
 | `multi` | A page with checkboxes | The chosen words with commas between, in the order of `choices=`; may be empty | `choices=`; `min=` and `max=`: how many |
 | `slider` | A slider with − and + | A number | `min=`, `max=`; `step=` (1), `unit=`. A step like `0.5` gives decimals, up to three |
 | `number` | A page to enter one | A number | The same, all optional |
@@ -47,7 +48,7 @@ Each is a section `[setting.N]`, N from 0 to 63. They show in the order of N; ga
 | `app` | A page with the installed apps | The app's package name, empty for none | |
 | `info` | A line of text | Whatever the package sets | Until then `summary=` shows |
 | `hidden` | Nothing | Whatever the package sets | For values of the package's own, and for `show-if=` |
-| `button` | A button | None | `run=`, a script in the package; `button=`, the word on it; `confirm=`, a question before it runs |
+| `button` | A button | None | `run=`, a script in the package. The first line it prints shows under the button; `button=`, the word on it; `confirm=`, a question before it runs |
 | `heading` | A heading over what follows | None | Needs no `key=` |
 | `page` | Opens a page with the settings that name it | None | A page cannot be on another page |
 
@@ -78,15 +79,18 @@ nemesis setting watch my.package | while IFS= read -r line; do
 done
 ```
 
+Print such a value with `print -r -- "$value"`: `echo` makes a line break of a `\n` in it.
+
 **A service that reads them once** at its start: give those settings `applies=service`.
 
 **A script is run**, `changed=` in `[settings]`: as root, in the package's folder, with the key as `$1` and the value as
 `$2`, once for each setting that changed. It has 10 seconds. When it ends with anything but 0, the first line it printed
-shows under the setting: "Saved, but the package could not apply it: …".
+shows under the setting: "Saved, but the package could not apply it: …". After one that took too long, it is not run for the
+rest of that change.
 
 **An app gets a broadcast**, `receiver=com.example.app/.SettingReceiver` in `[settings]`: action
 `com.nemesis.action.SETTING_CHANGED`, with `nemesis.id` and each changed key with its value as string extras. The receiver
-has to be exported. An app that runs can also watch the file below with a `FileObserver` (`MOVED_TO` on its folder).
+has to be exported. More than 100 settings changed at once come in several broadcasts. An app that runs can also watch the file below with a `FileObserver` (`MOVED_TO` on its folder).
 
 ## Changing them from the package
 
@@ -98,6 +102,8 @@ nemesis setting set my.package units km voice 0     # several at once: all of th
 nemesis setting set --quiet my.package status "Connected, 5 GHz"
 nemesis setting reset my.package units              # back to its default; without a key, all but info and hidden
 ```
+
+An app, which is not root, can set up to 14 at once this way.
 
 `--quiet` only saves: `changed=`, `receiver=` and `applies=service` are left out. The same goes for a `set` inside
 `changed=` and in the package's install scripts, so neither can go round in circles. `watch` prints those as well.
@@ -123,7 +129,8 @@ default. Any app may read it. Write only with `nemesis setting set`, and take a 
 file with `.` or `eval`, since a text can hold anything. For the same reason quote `"$value"` in scripts, and do not
 keep a password there that must stay secret: `secret=1` only hides it on screen.
 
-- **An update** keeps what the owner changed, as long as it still fits; the others take the new version's defaults. The
-  file is ready before `postinstall` runs.
+- **An update** keeps what the owner changed, as long as it still fits; the others take the new version's defaults. Of a
+  `multi`, the choices that are still there stay ticked. A setting that is gone loses its value, also when a later version
+  has it again. The file is ready before `postinstall` runs.
 - **An uninstall** deletes the file, after `preuninstall`.
 - **While the package is being installed, updated or removed** only its own install scripts can change them.

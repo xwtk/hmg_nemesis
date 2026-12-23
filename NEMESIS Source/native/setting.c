@@ -21,7 +21,7 @@
 #define RUN_SEC 60
 #endif
 
-#define SET_MAX 64
+#define SET_MAX 256
 #define SET_KEY_MAX 32
 #define SET_CHOICES 32
 /* 255 characters of up to 3 bytes. The root daemon takes no longer argument (SU_MAX_ARG). */
@@ -189,11 +189,28 @@ static void word_of(char *choice) {
     choice[strcspn(choice, ":")] = 0;
 }
 
-/* The ticked ones, in the order of choices=, each once. */
+/* The ticked ones, in the order of choices=, each once. Words that are not among them are left out. */
+static int pick_multi(const setting *s, const char *in, char *out, char *why, size_t wcap) {
+    const char *p;
+    char w[SET_VAL];
+    int n = 0, lo = atoi(s->f[F_MIN]), hi = *s->f[F_MAX] ? atoi(s->f[F_MAX]) : SET_CHOICES;
+    out[0] = 0;
+    for (p = s->f[F_CHOICES]; part(&p, '|', w, sizeof(w)); ) {
+        word_of(w);
+        if (!in_list(in, ',', w)) continue;
+        if (n++) strcat(out, ",");
+        strcat(out, w);
+    }
+    if (n < lo || n > hi) {
+        snprintf(why, wcap, "choose at %s %d", n < lo ? "least" : "most", n < lo ? lo : hi);
+        return -1;
+    }
+    return 0;
+}
+
 static int fit_multi(const setting *s, const char *in, char *out, char *why, size_t wcap) {
     const char *p = in;
     char w[SET_VAL];
-    int n = 0, lo = atoi(s->f[F_MIN]), hi = *s->f[F_MAX] ? atoi(s->f[F_MAX]) : SET_CHOICES;
     while (part(&p, ',', w, sizeof(w))) {
         const char *q = s->f[F_CHOICES];
         char c[256];
@@ -207,18 +224,7 @@ static int fit_multi(const setting *s, const char *in, char *out, char *why, siz
             return -1;
         }
     }
-    out[0] = 0;
-    for (p = s->f[F_CHOICES]; part(&p, '|', w, sizeof(w)); ) {
-        word_of(w);
-        if (!in_list(in, ',', w)) continue;
-        if (n++) strcat(out, ",");
-        strcat(out, w);
-    }
-    if (n < lo || n > hi) {
-        snprintf(why, wcap, "choose at %s %d", n < lo ? "least" : "most", n < lo ? lo : hi);
-        return -1;
-    }
-    return 0;
+    return pick_multi(s, in, out, why, wcap);
 }
 
 /* in as it is kept, in out (SET_VAL). Else -1, and why, in words for the owner. */
@@ -434,7 +440,7 @@ static int set_load(const ini_file *ini, setting **out, char *err, size_t ecap) 
         const char *sec = ini->items[i].section, *no = sec + 8;
         if (strncmp(sec, "setting.", 8)) continue;
         j = atoi(no);
-        if (!*no || strspn(no, "0123456789") != strlen(no) || strlen(no) > 2 || j >= SET_MAX) {
+        if (!*no || strspn(no, "0123456789") != strlen(no) || strlen(no) > 3 || j >= SET_MAX) {
             snprintf(err, ecap, "[%.40s]: settings are numbered 0 to %d", sec, SET_MAX - 1);
             free(s);
             return -1;
@@ -544,6 +550,9 @@ static void vals_take(setting *s, int n, char *text, int from) {
         if (!t || !has_value(t) || (from == V_CHANGED && (!changed || !in_list(changed, ' ', line))))
             continue;
         if (fit(t, eq + 1, out, why, sizeof(why)) == 0) strcpy(t->val, out);
+        /* A version with other choices: the ticked ones it still has stay ticked. */
+        else if (from == V_CHANGED && t->type == T_MULTI && pick_multi(t, eq + 1, out, why, sizeof(why)) == 0 && *out)
+            strcpy(t->val, out);
         else if (from != V_FILE) log_msg("setting %s: %.80s left out, %s", line, eq + 1, why);
     }
 }
@@ -578,7 +587,7 @@ static int vals_write(const char *id, const setting *s, int n) {
 
 /* A new version is in: what the owner changed stays where it still fits, the rest is at this version's defaults. */
 void settings_sync(const char *id, const ini_file *ini) {
-    char p[MAX_PATH], err[200];
+    char err[200];
     setting *s;
     int n = set_load(ini, &s, err, sizeof(err)), i, any = 0;
     for (i = 0; i < n; i++) any |= has_value(&s[i]);
@@ -586,8 +595,7 @@ void settings_sync(const char *id, const ini_file *ini) {
         vals_read(id, s, n, V_CHANGED);
         if (vals_write(id, s, n) != 0) log_msg("settings of %s: not written errno=%d", id, errno);
     } else {
-        set_path(p, sizeof(p), id, "");
-        unlink(p);
+        settings_drop(id);
     }
     free(s);
 }
@@ -725,11 +733,14 @@ static void script_why(int rc, int sec, char *out, size_t cap) {
     else if (!*out) snprintf(out, cap, "its script ended with %d", rc);
 }
 
+/* am crashes with 500 arguments, three for each setting. */
+#define TELL_MAX 100
+
 /* One broadcast with every changed setting as a string extra. am takes a second or more on the unit: not waited for. */
 static void broadcast(const char *id, const char *receiver, setting *const *ch, int n) {
-    char *argv[16 + 3 * SET_MAX];
+    char *argv[16 + 3 * TELL_MAX];
     int k = 0, i;
-    if (!framework_up() || fork() != 0) return;
+    if (fork() != 0) return;
     argv[k++] = (char *)"am";
     argv[k++] = (char *)"broadcast";
     argv[k++] = (char *)"-f";
@@ -840,15 +851,17 @@ static int tell(const char *id, const decl *d, setting *const *ch, int n) {
     int i, rc, service = 0;
     for (i = 0; i < n; i++) {
         service |= !strcmp(ch[i]->f[F_APPLIES], "service");
-        if (!script) continue;
+        if (!script) continue; /* or it hung: not once more for each of the others */
         rc = run_for(id, script, ch[i]->f[F_KEY], ch[i]->val, TELL_SEC, out, sizeof(out));
         if (rc == 0) continue;
         script_why(rc, TELL_SEC, out, sizeof(out));
         log_msg("setting %s %s: %s rc=%d %s", id, ch[i]->f[F_KEY], script, rc, out);
         if (!*why) snprintf(why, sizeof(why), "%s", out);
+        if (rc == -1) script = NULL;
     }
     if (service) svc_restart_running(id);
-    if (receiver) broadcast(id, receiver, ch, n);
+    for (i = 0; receiver && framework_up() && i < n; i += TELL_MAX)
+        broadcast(id, receiver, ch + i, n - i < TELL_MAX ? n - i : TELL_MAX);
     if (!*why) return 0;
     fprintf(stderr, "Saved, but the package could not apply it: %s\n", why);
     return 2;
@@ -915,7 +928,7 @@ static int change(const char *id, char **kv, int nkv, const char *key, int quiet
     }
     db_unlock(lk);
     decl_free(&d);
-    if (rc == 0) printf("ok\n");
+    if (rc == 0 && !in) printf("ok\n"); /* what a script of the package prints is for the owner */
     return rc;
 }
 
@@ -964,8 +977,9 @@ static int list(const char *id, int fresh) {
     boot = boot_vals(id);
     printf("busy=%d\n", busy(id));
     for (i = 0; i < d.n; i++) {
-        setting *s = &d.s[i];
-        if (!shown(d.s, d.n, s, 0)) continue;
+        setting *s = &d.s[i], *pg;
+        pg = find_key(d.s, d.n, s->f[F_PAGE]);
+        if (!shown(d.s, d.n, s, 0) || (pg && !shown(d.s, d.n, pg, 0))) continue;
         printf("[%s]\n", s->f[F_KEY]);
         for (j = F_TYPE; j < F_DEFAULT; j++) {
             if (!*s->f[j]) continue;
@@ -1060,6 +1074,11 @@ int settings_watch(const char *id) {
     }
     for (;;) {
         now = file_text(p);
+        if (!now && !had) {
+            fprintf(stderr, "%s has no settings\n", id);
+            close(fd);
+            return 1;
+        }
         if (!now || print_new(now, had) != 0) break;
         free(had);
         had = now;

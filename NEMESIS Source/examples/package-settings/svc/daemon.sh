@@ -6,6 +6,6 @@ nemesis setting watch $id | while IFS= read -r line; do
     key=${line%%=*}
     value=${line#*=}
     [ "$key" = pin ] && value="(not shown)"
-    echo "$key is $value"
-    echo "$key=$value" >> /data/nemesis/$id.log
+    print -r -- "$key is $value"
+    print -r -- "$key=$value" >> /data/nemesis/$id.log
 done
