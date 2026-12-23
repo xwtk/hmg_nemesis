@@ -5,8 +5,10 @@ import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -54,6 +56,8 @@ public class PackageActivity extends Page {
     private boolean hadJob;
     /** Its settings, when it has any. */
     private PkgSettings settings;
+    /** Those opened, the last one from the one before it: that one shows in place of the rows. */
+    private final List<SettingPane> panes = new ArrayList<SettingPane>();
 
     /** The page of a Store row or a stick's: one with its zip set. */
     static Intent intent(Page from, StoreList.Entry e, String root) {
@@ -92,6 +96,11 @@ public class PackageActivity extends Page {
         if (remade) {
             said = savedInstanceState.getString("said", "");
             saidBad = savedInstanceState.getBoolean("said_bad");
+            for (String key : savedInstanceState.getStringArrayList("panes")) {
+                settings = PkgSettings.of(id);
+                PkgSetting s = settings.find(key);
+                if (s != null) open(s);
+            }
         }
         entry = fresh();
         if (entry != null) show();
@@ -124,7 +133,7 @@ public class PackageActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
-        if (settings != null) show(); // what was just chosen on a page of its own
+        if (settings != null && have != null) show(); // what was just answered in a popup
         reload();
     }
 
@@ -315,6 +324,7 @@ public class PackageActivity extends Page {
     void icons() {
         super.icons();
         icon();
+        for (SettingPane s : panes) s.redraw();
     }
 
     /** The installed one's own icon, else the Store's or the stick's. */
@@ -418,6 +428,62 @@ public class PackageActivity extends Page {
         if (loading && e != null) out.add(Row.load());
         rows.show(out);
         buttons(e, in, job, other ? newer : 0);
+        while (!panes.isEmpty() && (settings == null || !last().there())) pop();
+        if (!panes.isEmpty()) last().show();
+    }
+
+    // ---- a setting in place of the rows ----
+
+    private SettingPane last() {
+        return panes.get(panes.size() - 1);
+    }
+
+    /** What is in the right column under the pane at i: another one, or the rows. */
+    private View under(int i) {
+        return i == 0 ? (View) list.getParent() : panes.get(i - 1).view;
+    }
+
+    void open(PkgSetting s) {
+        ViewGroup body = (ViewGroup) under(0).getParent();
+        under(panes.size()).setVisibility(View.GONE);
+        panes.add(new SettingPane(this, settings, s, body, remade && have == null));
+        body.addView(last().view);
+        openedAt = SystemClock.uptimeMillis();
+        last().show();
+        last().opened();
+    }
+
+    private void pop() {
+        SettingPane s = last();
+        s.closed();
+        ((ViewGroup) s.view.getParent()).removeView(s.view);
+        panes.remove(s);
+        under(panes.size()).setVisibility(View.VISIBLE);
+    }
+
+    /** The rows again: they tell what becomes of what was just pressed. */
+    private void home() {
+        while (!panes.isEmpty()) pop();
+    }
+
+    boolean shows(SettingPane s) {
+        return !isFinishing() && !isDestroyed() && !panes.isEmpty() && last() == s;
+    }
+
+    /** s is done with. */
+    void close(SettingPane s) {
+        if (shows(s)) onBackPressed();
+    }
+
+    /** From a setting to where it was opened. */
+    @Override
+    public void onBackPressed() {
+        if (panes.isEmpty()) {
+            super.onBackPressed();
+            return;
+        }
+        pop();
+        show();
     }
 
     /** Whether its app opens by itself, or null when it has none. */
@@ -640,6 +706,7 @@ public class PackageActivity extends Page {
     }
 
     private void install(StoreList.Entry e) {
+        home();
         startActivity(installIntent(this, e));
     }
 
@@ -664,6 +731,7 @@ public class PackageActivity extends Page {
     }
 
     private void uninstall() {
+        home();
         Intent i = new Intent(this, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_uninstall");
         i.putExtra("nemesis_id", id);
@@ -678,6 +746,7 @@ public class PackageActivity extends Page {
         boolean had = said.length() > 0 || saidBad;
         said = text;
         saidBad = bad;
+        if (bad || text.length() > 0) home();
         if (had || bad || text.length() > 0) show();
         if (bad || text.length() > 0) list.setSelection(0);
     }
@@ -698,6 +767,9 @@ public class PackageActivity extends Page {
         super.onSaveInstanceState(out);
         out.putString("said", said);
         out.putBoolean("said_bad", saidBad);
+        ArrayList<String> open = new ArrayList<String>();
+        for (SettingPane s : panes) open.add(s.key);
+        out.putStringArrayList("panes", open);
     }
 
     private static String or(String v, String d) {

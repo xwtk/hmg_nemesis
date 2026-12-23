@@ -1,13 +1,11 @@
 package com.nemesis.manager;
 
 import android.content.Context;
-import android.content.Intent;
-import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.WindowManager;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -15,116 +13,107 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page of one setting of a package: one of several to choose, several to tick, a colour, an app, a number or a text
- *  to enter; or a page of further settings. */
-public class SettingActivity extends Page {
+/** One setting of a package, in place of the rows on the package's page (PackageActivity.open): one of several to choose,
+ *  several to tick, a colour, an app, a number or a text to enter; or a page of further settings. */
+final class SettingPane {
     /** Long enough to see the mark move */
     private static final int BACK_MS = 180;
-    private PkgSettings settings;
-    private String key;
+    final String key;
+    final View view;
+    private final PackageActivity p;
+    private final PkgSettings settings;
+    private final RowList list;
+    private final Rows rows;
+    private final boolean entry;
     private List<String[]> apps;
-    private boolean entry, saving;
-    /** It could be changed when this was last drawn: not while its package is worked on. */
+    private boolean saving;
+    /** It can be changed: not while its package is worked on. */
     private boolean could;
     /** The list is where it opens: with the chosen one in sight. */
     private boolean placed;
     /** Why the last one entered was not saved. */
     private String refused;
 
-    static void open(Page from, String id, PkgSetting s) {
-        PkgSettings.of(id).stay = true;
-        from.startActivity(new Intent(from, SettingActivity.class).putExtra("nemesis_id", id).putExtra("setting_key", s.key)
-                .putExtra("section", from.section));
-    }
-
-    @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        settings = PkgSettings.of(String.valueOf(getIntent().getStringExtra("nemesis_id")));
-        key = String.valueOf(getIntent().getStringExtra("setting_key"));
-        PkgSetting s = settings.find(key);
-        entry = s != null && (s.is("text") || s.is("number"));
-        placed = saved != null;
-        // Its list is there whenever a row opened this page; not when Android brings it back after the Manager was ended.
-        if (!open(getIntent().getIntExtra("section", PACKAGES), true, s == null ? "" : s.title(), 0,
-                entry ? R.layout.setting_entry : R.layout.list)) return;
-        if (s == null) {
-            Ui.close(this);
+    /** again: Android made the page anew, for day or night say. */
+    SettingPane(PackageActivity p, PkgSettings settings, PkgSetting s, ViewGroup in, boolean again) {
+        this.p = p;
+        this.settings = settings;
+        key = s.key;
+        entry = s.is("text") || s.is("number");
+        placed = again;
+        view = p.getLayoutInflater().inflate(R.layout.setting_pane, in, false);
+        TextView title = (TextView) view.findViewById(R.id.pane_title);
+        title.setText(s.title());
+        title.setBackgroundDrawable(new Look.Glow(p, R.color.line));
+        rows = new Rows(p);
+        list = (RowList) view.findViewById(R.id.pane_list);
+        list.fill(rows);
+        if (!entry) {
+            if (s.is("app")) loadApps();
             return;
         }
-        if (entry) bindEntry(s, saved == null);
-        else if (s.is("app")) loadApps();
-        show();
+        list.setVisibility(View.GONE);
+        p.getLayoutInflater().inflate(R.layout.setting_entry, (ViewGroup) view);
+        bindEntry(s);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        settings.resume(new Runnable() {
+    /** False: an update has done away with it, or nothing in it shows any more. */
+    boolean there() {
+        PkgSetting s = settings.find(key);
+        return s != null && (!s.is("page") || settings.any(key));
+    }
+
+    /** It is on screen now. */
+    void opened() {
+        if (!entry) return;
+        final EditText field = field();
+        field.requestFocus();
+        field.post(new Runnable() {
             public void run() {
-                show();
+                keyboard().showSoftInput(field, 0);
             }
         });
     }
 
-    @Override
-    protected void onPause() {
-        settings.pause();
-        super.onPause();
+    void closed() {
+        if (entry) keyboard().hideSoftInputFromWindow(field().getWindowToken(), 0);
     }
 
-    @Override
-    public void finish() {
-        if (settings != null) settings.stay = true;
-        super.finish();
+    private InputMethodManager keyboard() {
+        return (InputMethodManager) p.getSystemService(Context.INPUT_METHOD_SERVICE);
     }
 
-    @Override
-    void poll() {
-        super.poll();
-        settings.poll();
-        if (usable() == could) return;
-        if (!could) settings.load(false); // the update may have changed what there is to choose
-        show();
+    void redraw() {
+        rows.redraw();
     }
 
     private void loadApps() {
-        background(new Runnable() {
+        Page.background(new Runnable() {
             public void run() {
-                final List<String[]> found = AppList.load(SettingActivity.this, false, false);
-                ui(new Runnable() {
+                final List<String[]> found = AppList.load(p, false, false);
+                p.ui(new Runnable() {
                     public void run() {
                         apps = found;
-                        show();
+                        if (there()) show();
                     }
                 });
             }
         });
     }
 
-    private boolean usable() {
-        return !Queue.busy(settings.id);
-    }
-
-    private void show() {
+    void show() {
         final PkgSetting s = settings.find(key);
-        // An update has done away with it, it was uninstalled, or nothing on this page shows any more
-        if (s == null || (s.is("page") && !settings.any(key))) {
-            if (!isFinishing()) Ui.close(this);
-            return;
-        }
-        settings.restart(this);
-        could = usable();
+        could = !Queue.busy(settings.id);
         String bad = settings.wrong(key);
         if (entry) {
             hint(s, bad);
             return;
         }
         List<Row> out = new ArrayList<Row>();
-        if (!could) out.add(Row.note(getString(R.string.settings_busy)));
+        if (!could) out.add(Row.note(p.getString(R.string.settings_busy)));
         if (s.is("page")) {
             if (s.get("summary").length() > 0) out.add(Row.note(s.get("summary")));
-            settings.rows(this, key, could, out);
+            settings.rows(p, key, could, out);
             rows.show(out);
             return;
         }
@@ -143,13 +132,13 @@ public class SettingActivity extends Page {
         } else if (s.is("app")) {
             if (apps == null) out.add(Row.load());
             else {
-                out.add(one(s, "", getString(R.string.none), value));
+                out.add(one(s, "", p.getString(R.string.none), value));
                 for (String[] a : apps) out.add(one(s, a[0], a[1], value).icon(Icons.APP + a[0]));
             }
         } else {
             for (String[] c : s.choices()) {
                 Row r = one(s, c[0], c[1], value);
-                if (s.is("color")) r.value = Swatch.text(this, c[0]);
+                if (s.is("color")) r.value = Swatch.text(p, c[0]);
                 out.add(r);
             }
         }
@@ -162,7 +151,7 @@ public class SettingActivity extends Page {
     }
 
     private String about(PkgSetting s) {
-        String when = s.when(this), sum = s.get("summary");
+        String when = s.when(p), sum = s.get("summary");
         return sum + (sum.length() > 0 && when.length() > 0 ? " " : "") + when;
     }
 
@@ -173,9 +162,9 @@ public class SettingActivity extends Page {
         return could ? r.tap(new Runnable() {
             public void run() {
                 settings.set(s, word, null);
-                handler.postDelayed(new Runnable() {
+                p.handler.postDelayed(new Runnable() {
                     public void run() {
-                        if (!isFinishing()) onBackPressed();
+                        p.close(SettingPane.this);
                     }
                 }, BACK_MS);
             }
@@ -205,10 +194,10 @@ public class SettingActivity extends Page {
     // ---- a number or a text ----
 
     private EditText field() {
-        return (EditText) findViewById(R.id.entry);
+        return (EditText) view.findViewById(R.id.entry);
     }
 
-    private void bindEntry(final PkgSetting s, boolean first) {
+    private void bindEntry(PkgSetting s) {
         final EditText field = field();
         boolean number = s.is("number");
         int type = number ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
@@ -221,66 +210,60 @@ public class SettingActivity extends Page {
         // One that is there may be longer here: an emoji counts as two.
         field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Math.max(settings.value(s).length(),
                 number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255))});
-        TextView unit = (TextView) findViewById(R.id.entry_unit);
+        TextView unit = (TextView) view.findViewById(R.id.entry_unit);
         unit.setText(s.get("unit"));
-        if (first) {
-            field.setText(settings.value(s));
-            field.selectAll();
-        }
+        // After the page was made anew Android puts back what had been typed.
+        field.setText(settings.value(s));
+        field.selectAll();
         field.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) {
                 save();
                 return true;
             }
         });
-        findViewById(R.id.entry_save).setOnClickListener(new View.OnClickListener() {
+        Btn save = (Btn) view.findViewById(R.id.entry_save);
+        save.look(Btn.MAIN).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 save();
             }
         });
-        ((Btn) findViewById(R.id.entry_save)).look(Btn.MAIN);
-        ((TextView) findViewById(R.id.entry_about)).setText(about(s));
-        field.requestFocus();
-        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        ((TextView) view.findViewById(R.id.entry_about)).setText(about(s));
     }
 
     /** Under the field: what fits, or why the last one did not. */
     private void hint(PkgSetting s, String bad) {
-        TextView t = (TextView) findViewById(R.id.entry_note);
+        TextView t = (TextView) view.findViewById(R.id.entry_note);
         if (refused != null) bad = refused;
         boolean slow = settings.slow(key);
-        t.setText(slow ? Dots.after(getString(R.string.applying), Dots.now())
-                : !could ? getString(R.string.settings_busy) : bad != null ? bad : range(s));
-        t.setTextColor(getResources().getColor(could && !slow && bad != null ? R.color.warn : R.color.sub));
-        ((Btn) findViewById(R.id.entry_save)).usable(could && !saving);
+        t.setText(slow ? Dots.after(p.getString(R.string.applying), Dots.now())
+                : !could ? p.getString(R.string.settings_busy) : bad != null ? bad : range(s));
+        t.setTextColor(p.getResources().getColor(could && !slow && bad != null ? R.color.warn : R.color.sub));
+        ((Btn) view.findViewById(R.id.entry_save)).usable(could && !saving);
     }
 
     private String range(PkgSetting s) {
         String lo = s.get("min"), hi = s.get("max");
         boolean text = s.is("text");
         if (text && lo.length() > 0 && !"0".equals(lo) && hi.length() > 0)
-            return getString(R.string.chars_range).replace("%a", lo).replace("%b", hi);
-        if (text) return hi.length() > 0 ? getString(R.string.chars_most).replace("%b", hi) : "";
-        if (lo.length() > 0 && hi.length() > 0) return getString(R.string.number_range).replace("%a", s.unit(lo)).replace("%b", s.unit(hi));
-        if (lo.length() > 0) return getString(R.string.number_least).replace("%a", s.unit(lo));
-        return hi.length() > 0 ? getString(R.string.number_most).replace("%b", s.unit(hi)) : "";
+            return p.getString(R.string.chars_range).replace("%a", lo).replace("%b", hi);
+        if (text) return hi.length() > 0 ? p.getString(R.string.chars_most).replace("%b", hi) : "";
+        if (lo.length() > 0 && hi.length() > 0) return p.getString(R.string.number_range).replace("%a", s.unit(lo)).replace("%b", s.unit(hi));
+        if (lo.length() > 0) return p.getString(R.string.number_least).replace("%a", s.unit(lo));
+        return hi.length() > 0 ? p.getString(R.string.number_most).replace("%b", s.unit(hi)) : "";
     }
 
     private void save() {
         final PkgSetting s = settings.find(key);
-        if (s == null || saving || !usable()) return;
+        if (s == null || saving || Queue.busy(settings.id)) return;
         saving = true;
-        ((Btn) findViewById(R.id.entry_save)).usable(false);
+        ((Btn) view.findViewById(R.id.entry_save)).usable(false);
         settings.set(s, field().getText().toString().trim(), new PkgSettings.After() {
             public boolean ended(String why) {
                 saving = false;
-                if (isFinishing() || isDestroyed()) return false;
+                if (!p.shows(SettingPane.this)) return false;
                 refused = why;
                 hint(s, null);
-                if (why != null) return true;
-                ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field().getWindowToken(), 0);
-                onBackPressed();
+                if (why == null) p.close(SettingPane.this);
                 return true;
             }
         });

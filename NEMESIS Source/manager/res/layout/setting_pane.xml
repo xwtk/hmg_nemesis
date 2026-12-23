@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A package's setting in the right column of its page (SettingPane): its name, and its rows or its field under it -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1">
+    <TextView
+        android:id="@+id/pane_title"
+        android:gravity="bottom|left"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:textColor="@color/section"
+        android:textSize="18sp"
+        android:minHeight="52dp"
+        android:paddingLeft="@dimen/page_pad"
+        android:paddingRight="@dimen/page_pad"
+        android:paddingTop="11dp"
+        android:paddingBottom="11dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.nemesis.manager.RowList
+        android:id="@+id/pane_list"
+        style="@style/List"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

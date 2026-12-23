@@ -72,7 +72,8 @@ abstract class Page extends Activity {
     int section;
     /** Opened from its section, not from the sections on the left. */
     private boolean sub;
-    private long openedAt;
+    /** What was just opened is not for a second tap in the same place. */
+    long openedAt;
     private boolean deaf;
     /** On a download thread, for each icon that came in; a list is drawn again for several at a time. */
     private final Runnable iconIn = new Runnable() {

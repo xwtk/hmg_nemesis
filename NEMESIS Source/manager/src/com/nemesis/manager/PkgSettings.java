@@ -60,7 +60,7 @@ final class PkgSettings {
     private boolean working, loading;
     /** Goes up with each change: a list that was asked for before it is out of date. */
     private int turn;
-    /** One of our own pages was over this one, so nobody else can have changed them meanwhile. */
+    /** One of our own popups was over its page, so nobody else can have changed them meanwhile. */
     boolean stay;
     /** The values file as of the last list: the package may write it too. */
     private String file = "";
@@ -274,7 +274,7 @@ final class PkgSettings {
     }
 
     /** Those on the package's own page (""), or on one of its pages. usable: not while the package itself changes. */
-    void rows(final Page p, String page, boolean usable, List<Row> out) {
+    void rows(PackageActivity p, String page, boolean usable, List<Row> out) {
         if (list == null) return;
         if (wrong.containsKey("") || said.containsKey("")) {
             boolean fail = wrong.containsKey("");
@@ -298,7 +298,7 @@ final class PkgSettings {
         }
     }
 
-    private Row row(final Page p, final PkgSetting s, boolean usable) {
+    private Row row(final PackageActivity p, final PkgSetting s, boolean usable) {
         final String value = value(s), about = s.get("summary");
         Row r;
         if (s.is("checkbox")) {
@@ -331,7 +331,7 @@ final class PkgSettings {
         } else {
             r = new Row(Row.ROW, s.key, s.title(), s.is("page") ? about : s.says(p, value)).more(new Runnable() {
                 public void run() {
-                    SettingActivity.open(p, id, s);
+                    p.open(s);
                 }
             });
             if (s.is("color")) r.value = Swatch.text(p, value);
@@ -381,7 +381,7 @@ final class PkgSettings {
                 .putExtra("nemesis_id", id).putExtra("nemesis_message", p.getString(R.string.settings_reset_q).replace("%s", name)));
     }
 
-    /** What to say on a setting's own page of what went wrong with it, or null. */
+    /** What to say in a setting's own pane of what went wrong with it, or null. */
     String wrong(String key) {
         return wrong.get(key);
     }

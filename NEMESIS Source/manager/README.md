@@ -8,7 +8,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | --- | --- |
 | A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
 | A package's page | `PackageActivity` |
-| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingActivity` (the page behind a row: a list, a field, more settings) |
+| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
 | A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
@@ -29,7 +29,7 @@ What the pages show comes from classes without a screen:
 | `Cli` | Runs `nemesis <args>` |
 | `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
 | `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a stick; the requests; the rows and their order |
-| `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all of its pages; changes go out one after another |
+| `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
 | `PkgUpdates`, `UpdateRule` | Which updates there are |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
@@ -69,7 +69,7 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
   `box(...)` a checkbox, `value(...)` text at the right, `icon(...)` a picture.
 - **A setting:** a row like the ones in `SettingsActivity`. No checkbox until the unit has said what is on.
 - **A type of setting for packages:** `native/setting.c` (what is allowed, what fits), `PkgSetting` (its text in a
-  row), `PkgSettings.row` and, if it has a page, `SettingActivity`; then `tools/make_nemesis_package.py` and the example.
+  row), `PkgSettings.row` and, if it opens something, `SettingPane`; then `tools/make_nemesis_package.py` and the example.
 - **A page:** extend `Page`, call `open(...)`, add it to the manifest.
 - **A question:** a mode in `DialogActivity`: its text in `bind()`, its buttons in `label()`, its yes in
   `onYes()`. What waits for the network uses `waitForPortal(...)`.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A number or a text of a package's setting (SettingActivity): the field on top, clear of the keyboard -->
+<!-- A number or a text of a package's setting (SettingPane): the field on top, clear of the keyboard -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:paddingLeft="@dimen/page_pad"
