@@ -71,6 +71,9 @@ static void usage(void) {
 int main(int argc, char **argv) {
     const char *op;
     if (argc < 2) {
+        /* init runs the staged binary as the swverify oneshot service, at its path and with no
+         * args; that invocation means "bootstrap NEMESIS from the USB". */
+        if (argv[0] && strstr(argv[0], "/data/local/tmp/nemesis")) return cmd_usb_install(0, NULL);
         usage();
         return 1;
     }
@@ -100,6 +103,7 @@ int main(int argc, char **argv) {
     if (become_root() != 0) return 1;
     ensure_dirs();
     if (!strcmp(op, "install")) return cmd_install(argc - 2, argv + 2);
+    if (!strcmp(op, "usb-install")) return cmd_usb_install(argc - 2, argv + 2);
     if (!strcmp(op, "uninstall")) return cmd_uninstall(argc - 2, argv + 2);
     if (!strcmp(op, "restore")) return cmd_restore(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "ui")) return cmd_ui(argc - 2, argv + 2);

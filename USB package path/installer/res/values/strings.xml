@@ -56,4 +56,10 @@
     <string name="why_unread">the install script ran, but did not find the answer.</string>
     <string name="why_busy">an earlier run of the install script is still running. Restart the head unit, then try again.</string>
     <string name="submit_error">Something went wrong triggering the install: %s\n\nYou can try again.</string>
+    <!-- Status-view headings (the detail line comes from the root binary). -->
+    <string name="st_working">Installing NEMESIS</string>
+    <string name="st_waiting">Waiting for the USB stick</string>
+    <string name="st_done">NEMESIS installed</string>
+    <string name="st_already">NEMESIS already installed</string>
+    <string name="st_problem">Installation could not continue</string>
 </resources>

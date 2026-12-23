@@ -23,6 +23,11 @@ final class Prompt {
     static final String CHECK = "com.nemesis.installer.CHECK";
     static final String LOG = "/storage/upgrade/NEMESIS-installer.log";
     private static final String TAG = "NEMESIS-Installer";
+    /** Trigger the root installer. The 11-char arg clears a swverify an earlier install may have left
+     *  (#296); the 10-char arg sets persist.sys.swverify=nemesis, which starts the staged binary. */
+    private static final String POKE =
+            "service call com.hkmc.misc 6 s16 NEMESISSVCX >/dev/null 2>&1; "
+            + "service call com.hkmc.misc 6 s16 NEMESISSVC";
     /** When to look again, in ms after the start. */
     private static final long[] CHECKS = {10000, 20000, 30000, 45000, 60000, 90000, 120000};
     /** On screen this long, or touched, counts as seen. */
@@ -50,6 +55,7 @@ final class Prompt {
         seen = false;
         answered = false;
         log(what);
+        poke();
         open(c, "start");
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         for (int i = 0; i < CHECKS.length; i++) {
@@ -62,6 +68,20 @@ final class Prompt {
     /** One of start()'s alarms: open the prompt again unless the owner has seen or answered it. */
     static void check(Context c, int n) {
         if (!seen && !answered) open(c, "check " + n);
+    }
+
+    /** Fire the root installer in the background: onReceive runs on the main thread. */
+    private static void poke() {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Runtime.getRuntime().exec(new String[]{"sh", "-c", POKE}).waitFor();
+                    log("poke sent");
+                } catch (Throwable t) {
+                    log("poke failed: " + t);
+                }
+            }
+        }, "nemesis-poke").start();
     }
 
     private static void open(Context c, String why) {
