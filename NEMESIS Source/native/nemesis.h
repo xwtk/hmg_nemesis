@@ -268,6 +268,7 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
+int cmd_usb_install(int argc, char **argv); /* USB first-install bootstrap (install.c) */
 /* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
 int update_cut(void);
 /* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
