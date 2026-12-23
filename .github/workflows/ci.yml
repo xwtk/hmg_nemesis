@@ -74,6 +74,14 @@ jobs:
 
       - uses: ./.github/actions/setup-nemesis
 
+      # The USB installer and troubleshooter tests run their scripts in a private root (a user and mount
+      # namespace). Ubuntu 24.04 lets only programs AppArmor names make a user namespace; lift that here.
+      - name: Allow user namespaces
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Build everything (test-signed)
         env:
           OUT: ${{ github.workspace }}/dist

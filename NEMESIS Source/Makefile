@@ -83,6 +83,8 @@ test-hooks:
 	python3 tests/health_logic_test.py
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
+	bash tests/usb_installer_test.sh
+	bash tests/troubleshooter_test.sh
 	python3 tests/pkg_livepatch_check.py
 	python3 tests/hu_script_check.py
 	@# head-unit toolbox mv takes no options: `mv -f` fails and moves nothing

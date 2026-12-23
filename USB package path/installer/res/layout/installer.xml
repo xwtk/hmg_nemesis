@@ -135,6 +135,18 @@
                             android:layout_marginTop="18dp" />
                     </LinearLayout>
                 </ScrollView>
+                <!-- While a stick with the installer's files is in; the buttons wait for it to come out -->
+                <TextView
+                    android:id="@+id/stick_page"
+                    android:text="@string/stick_out"
+                    style="@style/Text"
+                    android:textColor="@color/ink"
+                    android:background="@color/warn_ground"
+                    android:paddingLeft="@dimen/page_pad"
+                    android:paddingRight="@dimen/page_pad"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:visibility="gone" />
                 <View
                     android:background="@color/line"
                     android:layout_width="match_parent"
