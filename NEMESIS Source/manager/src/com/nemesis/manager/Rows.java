@@ -162,9 +162,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         if (kind == Row.HEAD) {
             // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
-            v.getLayoutParams().height = Ui.dp(c, has ? 66 : 52);
-            title.setGravity(has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM);
-            title.setPadding(title.getPaddingLeft(), 0, 0, has ? 0 : Ui.dp(c, 11));
+            v.getLayoutParams().height = has ? Ui.dp(c, 66) : ViewGroup.LayoutParams.WRAP_CONTENT;
+            v.setMinimumHeight(Ui.dp(c, 52));
+            title.setSingleLine(has);
+            title.setGravity(Gravity.LEFT | (has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
+            title.setPadding(title.getPaddingLeft(), has ? 0 : Ui.dp(c, 14), has ? 0 : title.getPaddingLeft(), has ? 0 : Ui.dp(c, 11));
             bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
@@ -238,6 +240,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             int pad = Ui.dp(c, 5);
             v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
             sum.setLineSpacing(0, 1.12f);
+            text(v, R.id.row_title).setSingleLine(false);
         } else {
             sum.setSingleLine(true);
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -251,6 +254,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
         final TextView value = text(v, R.id.row_value);
         value.setText(r.slide.says(r.slide.at));
+        // As wide as it gets, or a long name beside it would wrap anew while it is moved.
+        float most = 0;
+        for (int at : new int[] {0, 1, r.slide.places}) most = Math.max(most, value.getPaint().measureText(r.slide.says(at)));
+        value.setMinWidth((int) Math.ceil(most));
         ((Slider) v.findViewById(R.id.slide)).show(r.slide.places, r.slide.at, !r.slide.usable ? null : new Slider.Moved() {
             public void to(int place, boolean done) {
                 Row now = of(v);

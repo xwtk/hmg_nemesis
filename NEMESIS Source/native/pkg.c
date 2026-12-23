@@ -1186,6 +1186,7 @@ int cmd_install(int argc, char **argv) {
                     off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
                     pkg_remove(id);
                     lp_finish_remove(id);
+                    settings_drop(id);
                 }
             }
             out_back(saved);

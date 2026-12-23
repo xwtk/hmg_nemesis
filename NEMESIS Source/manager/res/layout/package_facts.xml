@@ -40,6 +40,7 @@
     <!-- The source's address is there to read: a car has nothing to open it with. -->
     <TextView
         android:id="@+id/pkg_source"
+        android:gravity="left"
         android:singleLine="true"
         android:ellipsize="middle"
         android:includeFontPadding="false"

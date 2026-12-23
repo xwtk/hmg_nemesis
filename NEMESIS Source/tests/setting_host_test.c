@@ -154,6 +154,17 @@ static void test_declared(void) {
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\nmin=4\nmax=3", "min and max"},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\nmax=900", "min and max"},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=[", "pattern="},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=((a{200}){2,200}){200}", "over 1000 times"},
+        {"[setting.0]\nkey=a\ntype=text\ntitle=A\npattern=^[0-9]{1,3}(\\.[0-9]{1,3}){3}$", NULL},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0,5\nmax=2,5\nstep=0.5", "not a comma"},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0\nmax=2\nstep=1,0", "not a comma"},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=.\nmax=2", "min=."},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0\nmax=1000", NULL},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0\nmax=1001", "at most 1000 steps"},
+        {"[setting.0]\nkey=a\ntype=slider\ntitle=A\nmin=0\nmax=10\nunit=12345678901234567", "unit is over 16"},
+        {"[setting.0]\nkey=a\ntype=checkbox\ntitle=\"  \n \xE3\x80\x80\xC2\xA0\"", "title= is missing"},
+        {"[setting.0]\nkey=a\ntype=choice\ntitle=A\nchoices=x:X|y:\xC2\xA0", "bad choice 2"},
+        {"[setting.0]\nkey=a\ntype=choice\ntitle=A\nchoices=x:12345678901234567890123456789012345678901234567890123456789012345", "over 64"},
         {"[setting.0]\nkey=a\ntype=text\ntitle=A\nmin=4", NULL},
         {"[setting.0]\nkey=a\ntype=button\ntitle=A", "run="},
         {"[setting.0]\nkey=a\ntype=button\ntitle=A\nrun=/system/bin/reboot", "run="},
@@ -309,6 +320,13 @@ static void test_file(void) {
     settings_sync(ID, &ini);
     ini_free(&ini);
     CHECK(!is_file(FILE_OF) && access(SETTINGS_DIR "/." ID ".lock", F_OK) != 0, "a version without settings leaves no file");
+
+    /* What no longer fits is named in the log, but not a secret one. */
+    package("[setting.0]\nkey=pin\ntype=text\ntitle=Pin\nsecret=1\n");
+    CHECK(run("set " ID " pin hunter2") == 0, "%s", slurp(T "/out"));
+    unlink(NEMESIS_LOGFILE);
+    update("[setting.0]\nkey=pin\ntype=text\ntitle=Pin\nsecret=1\nmax=4\n");
+    CHECK(strstr(slurp(NEMESIS_LOGFILE), "pin: *** left out") && !strstr(slurp(NEMESIS_LOGFILE), "hunter2"), "log: %s", slurp(NEMESIS_LOGFILE));
 }
 
 static void test_list(void) {
@@ -334,12 +352,23 @@ static void test_list(void) {
             "[setting.2]\nkey=in\ntype=checkbox\ntitle=In\npage=p\n");
     CHECK(run("list " ID) == 0 && !line_in(T "/out", "[in]"), "its page does not show: %s", slurp(T "/out"));
     CHECK(run("set " ID " m 1") == 0 && run("list " ID) == 0 && line_in(T "/out", "[in]"), "%s", slurp(T "/out"));
+    /* Any number of spaces and line breaks is one space on the screen, and none at the ends of a value. */
+    package("[setting.0]\nkey=t\ntype=text\ntitle=\" A\n\n\t  B\xE3\x80\x80 C \"\nsummary=\"x\n\n\n\ny\"\n");
+    CHECK(run("set " ID " t '   a  b\xC2\xA0 '") == 0 && run("list " ID) == 0 && line_in(T "/out", "title=A B C") &&
+          line_in(T "/out", "summary=x y") && line_in(FILE_OF, "t=a  b"), "%s", slurp(T "/out"));
+    CHECK(run("set " ID " t \"$(for i in 1 2 3 4 5 6 7 8 9; do echo '                                                  '; done | tr '\\n' ' ')\"") == 0 &&
+          line_in(FILE_OF, "t="), "only spaces are nothing: %s", slurp(FILE_OF));
+    unlink(FILE_OF);
+    CHECK(run("list " ID) == 0 && line_in(FILE_OF, "t="), "the file comes back");
     package(V1);
     put_file(T "/busy", "", 0644);
     CHECK(run("list " ID) == 0 && line_in(T "/out", "busy=1"), "%s", slurp(T "/out"));
     CHECK(run("set " ID " units mi") == 1 && strstr(slurp(T "/out"), "is being installed"), "%s", slurp(T "/out"));
     setenv("NEMESIS_JOB", "3", 1);
     CHECK(run("set " ID " units mi") == 0 && line_in(FILE_OF, "units=mi"), "a hook of the job may: %s", slurp(T "/out"));
+    setenv("NEMESIS_SETTING", "1 other", 1);
+    CHECK(run("set " ID " units km") == 0 && !line_in(T "/out", "ok"), "%s", slurp(T "/out"));
+    unsetenv("NEMESIS_SETTING");
     unsetenv("NEMESIS_JOB");
     unlink(T "/busy");
 }
@@ -406,8 +435,25 @@ static void test_app(void) {
     put_file(T "/am", "#!/bin/sh\nfor a; do echo \"[$a]\"; done > \"$TOP/sent.new\"; mv \"$TOP/sent.new\" \"$TOP/sent\"\n", 0755);
     CHECK(run("set " ID " name '-n x y' voice 0") == 0, "%s", slurp(T "/out"));
     for (i = 0; i < 200 && !is_file(T "/sent"); i++) usleep(10000);
-    CHECK(strstr(slurp(T "/sent"), "[broadcast]\n[-f]\n[32]\n[-a]\n[com.nemesis.action.SETTING_CHANGED]\n[-n]\n[com.example/.R]\n"
-                 "[--es]\n[nemesis.id]\n[" ID "]\n[--es]\n[name]\n[-n x y]\n[--es]\n[voice]\n[0]\n"), "sent: %s", slurp(T "/sent"));
+    CHECK(strstr(slurp(T "/sent"), "[broadcast]\n[-f]\n[0x10000020]\n[-a]\n[com.nemesis.action.SETTING_CHANGED]\n[-n]\n[com.example/.R]\n"
+                 "[--es]\n[nemesis.id]\n[" ID "]\n[--es]\n[voice]\n[0]\n[--es]\n[name]\n[-n x y]\n"), "sent: %s", slurp(T "/sent"));
+
+    /* am crashes on a character of four bytes: it gets the two halves Java makes of it. */
+    unlink(T "/sent");
+    CHECK(run("set " ID " name '\xF0\x9F\x9A\x97 \xE4\xB8\xAD'") == 0 && line_in(FILE_OF, "name=\xF0\x9F\x9A\x97 \xE4\xB8\xAD"), "%s", slurp(T "/out"));
+    for (i = 0; i < 200 && !is_file(T "/sent"); i++) usleep(10000);
+    CHECK(line_in(T "/sent", "[\xED\xA0\xBD\xED\xBA\x97 \xE4\xB8\xAD]"), "sent: %s", slurp(T "/sent"));
+    CHECK(run("set " ID " name '\xF0\x9F'") == 1 && run("set " ID " name '\xFF'") == 1, "no text in UTF-8");
+
+    /* The first one takes longer. The app still hears the last value last. */
+    put_file(T "/am", "#!/bin/sh\nfor a; do :; done\n[ \"$a\" = 10 ] && sleep 0.3\necho \"$a\" >> \"$TOP/order\"\n", 0755);
+    run("set " ID " gain 10");
+    usleep(100000);
+    run("set " ID " gain 20");
+    run("set " ID " gain 30");
+    for (i = 0; i < 300 && strlen(slurp(T "/order")) < 6; i++) usleep(10000);
+    usleep(200000);
+    CHECK(!strcmp(slurp(T "/order"), "10\n30\n"), "one after another, as it is by then, and only once: %s", slurp(T "/order"));
 
     /* More than one call of am can take. */
     for (i = 0; i < 150; i++) {
@@ -437,6 +483,7 @@ static void test_read(void) {
 }
 
 static void test_button(void) {
+    int i;
     package(V1);
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "echo \"Cleared 3 files, $1.\"; echo more\n", 0755);
     CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "Cleared 3 files, clear.") && !line_in(T "/out", "more"), "%s", slurp(T "/out"));
@@ -446,6 +493,16 @@ static void test_button(void) {
     put_file(NEMESIS_APPS "/" ID "/clear.sh", "exit 4\n", 0755);
     CHECK(run("run " ID " clear") == 4 && strstr(slurp(T "/out"), "ended with 4"), "%s", slurp(T "/out"));
     CHECK(run("run " ID " units") == 1, "no button");
+
+    /* It never stops printing, and leaves something running that does not either: neither holds anything up or fills a file. */
+    put_file(NEMESIS_APPS "/" ID "/clear.sh", "echo Started\n(while :; do echo y || exit; done) &\necho $! > \"$TOP/left\"\n", 0755);
+    CHECK(run("run " ID " clear") == 0 && line_in(T "/out", "Started") && !line_in(T "/out", "y"), "%s", slurp(T "/out"));
+    i = atoi(slurp(T "/left"));
+    usleep(300000);
+    CHECK(i > 1 && kill(i, 0) == 0, "what it left still runs");
+    if (i > 1) kill(i, SIGKILL);
+    put_file(NEMESIS_APPS "/" ID "/clear.sh", "while :; do echo y; done\n", 0755);
+    CHECK(run("run " ID " clear") == 1 && line_in(T "/out", "it did not answer within 1 seconds"), "%s", slurp(T "/out"));
 }
 
 /* Until T/watch holds text, for at most 3 s. */
@@ -487,6 +544,7 @@ static void test_watch(void) {
     put_file(T "/watch.mark", "", 0644);
     run("set " ID " units km");
     CHECK(comes("units=km\n") && !strstr(strstr(slurp(T "/watch"), "pin="), "voice"), "then what changed: %s", slurp(T "/watch"));
+    unlink(NEMESIS_APPS "/" ID "/NEMESIS.data");
     settings_drop(ID);
     CHECK(ends(pid), "ends with the package");
     CHECK(run("watch " ID) == 1 && line_in(T "/out", ID " has no settings"), "and says so when there is nothing: %s", slurp(T "/out"));

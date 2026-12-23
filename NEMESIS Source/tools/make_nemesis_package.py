@@ -15,6 +15,8 @@ VER_RE = re.compile(r"^\d+(\.\d+)*$")
 SETTING_TYPES = ("checkbox", "choice", "multi", "slider", "number", "text", "app", "color", "info", "hidden",
                  "button", "heading", "page")
 NO_VALUE = ("button", "heading", "page")
+SETTING_FIELDS = ("key", "type", "title", "summary", "choices", "min", "max", "step", "unit", "hint", "secret", "page", "applies",
+                  "button", "confirm", "default", "show-if", "pattern", "run")
 ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$")
 
 
@@ -108,9 +110,9 @@ def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Pa
     errors = []
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,31}", key) and (key or kind != "heading"):
         errors.append(f"bad or missing key={key!r}")
-    if kind != "hidden" and not s.get("title"):
+    if kind != "hidden" and not s.get("title", "").strip():
         errors.append("title= is missing")
-    for field, limit in (("title", 64), ("summary", 256)):
+    for field, limit in (("title", 64), ("summary", 256), ("unit", 16), ("hint", 64), ("button", 16), ("confirm", 256)):
         if len(s.get(field, "")) > limit:
             errors.append(f"{field} is {len(s[field])} characters (max {limit})")
     if s.get("applies", "now") not in ("now", "connect", "service", "restart"):
@@ -129,8 +131,10 @@ def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Pa
         word = r"#[0-9a-fA-F]{6}" if kind == "color" else r"[^\s,=\":|]{1,63}"
         words = []
         for c in s.get("choices", "").split("|"):
-            m = re.fullmatch(rf"\s*({word})\s*:.+", c)
-            if m:
+            m = re.fullmatch(rf"\s*({word})\s*:(.*\S.*)", c)
+            if m and len(m.group(2)) > 64:
+                errors.append(f"the name of choice {m.group(1)} is {len(m.group(2))} characters (max 64)")
+            elif m:
                 words.append(m.group(1))
             else:
                 errors.append(f"bad or missing choice {c!r}, want {'#rrggbb' if kind == 'color' else 'word'}:Name")
@@ -150,8 +154,16 @@ def check_setting(s: dict[str, str], by_key: dict[str, dict[str, str]], root: Pa
             errors.append(f"bad step={step}")
         elif kind == "slider" and (lo is None or hi is None or lo >= hi or (hi - lo) % step):
             errors.append("a slider needs min= and max=, a whole number of steps apart")
+        elif kind == "slider" and (hi - lo) / step > 1000:
+            errors.append("a slider has at most 1000 steps, use a larger step= or a number")
         elif val is not None and ((lo is not None and val < lo) or (hi is not None and val > hi) or (val - (lo or 0)) % step):
             errors.append(f"default={default} does not fit it")
+    if s.get("pattern"):
+        times = 1
+        for lo, hi in re.findall(r"\{(\d*)(?:,(\d*))?\}", s["pattern"]):
+            times *= int(hi or lo or 1) or 1
+        if times > 1000:
+            errors.append("pattern= repeats a part over 1000 times")
     if kind == "button" and not script_ok(root, s.get("run", "")):
         errors.append(f"run={s.get('run', '')} is not a script in the package")
     return errors
@@ -173,10 +185,12 @@ def check_settings(kv: dict[tuple[str, str], str], root: Path, errors: list[str]
         elif s.get("key") and by_key.setdefault(s["key"], s) is not s:
             errors.append(f"[{sec}] its key {s['key']} is there twice")
     for sec, s in settings.items():
+        warnings += [f"[{sec}] {f}= is not known" for f in s if f not in SETTING_FIELDS]
         if s.get("type") in SETTING_TYPES:
             errors += [f"[{sec}] {e}" for e in check_setting(s, by_key, root)]
         elif "type" in s:
             warnings.append(f"[{sec}] type={s['type']} is not known, the Manager will not show it")
+    warnings += [f"[settings] {f}= is not known" for sec, f in kv if sec == "settings" and f not in ("changed", "read", "receiver")]
     for field in ("changed", "read"):
         rel = kv.get(("settings", field))
         if rel and not script_ok(root, rel):

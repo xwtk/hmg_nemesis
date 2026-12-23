@@ -51,6 +51,7 @@
                 android:layout_height="48dp">
                 <TextView
                     android:id="@+id/alert_text"
+                    android:gravity="left"
                     android:singleLine="true"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
@@ -78,6 +79,7 @@
                 android:layout_height="wrap_content">
                 <TextView
                     android:id="@+id/note_text"
+                    android:gravity="left"
                     android:maxLines="4"
                     android:ellipsize="end"
                     android:includeFontPadding="false"

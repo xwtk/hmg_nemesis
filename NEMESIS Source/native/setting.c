@@ -7,6 +7,7 @@
 #include <poll.h>
 #include <regex.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
@@ -74,6 +75,54 @@ static size_t chars(const char *s) {
 static int plain_text(const char *s) {
     for (; *s; s++)
         if ((unsigned char)*s < 32 || *s == 127) return 0;
+    return 1;
+}
+
+/* The bytes of a space at s, or of what looks like one or turns the text around it. 0: it is something else. */
+static int gap(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    if (*p && (*p <= 32 || *p == 127)) return 1;
+    if (p[0] == 0xC2 && p[1] >= 0x80 && p[1] <= 0xA0) return 2;
+    if (p[0] == 0xE2 && p[1] == 0x80 && ((p[2] >= 0x80 && p[2] <= 0x8B) || (p[2] >= 0xA8 && p[2] <= 0xAF))) return 3;
+    if (p[0] == 0xE2 && p[1] == 0x81 && (p[2] == 0x9F || p[2] == 0xA0)) return 3;
+    return !strncmp(s, "\xE3\x80\x80", 3) || !strncmp(s, "\xEF\xBB\xBF", 3) ? 3 : 0;
+}
+
+/* in without the spaces at its ends. The bytes left, from *in on. */
+static size_t trimmed(const char **in) {
+    const char *p, *end;
+    int g;
+    while ((g = gap(*in)) > 0) *in += g;
+    for (p = end = *in; *p; )
+        if ((g = gap(p)) > 0) p += g;
+        else end = ++p;
+    return (size_t)(end - *in);
+}
+
+static int blank(const char *s) {
+    return trimmed(&s) == 0;
+}
+
+/* For the screen: any number of spaces and line breaks in a row are one space. */
+static void squeeze(const char *in, char *out, size_t cap) {
+    size_t n = 0, len = trimmed(&in);
+    const char *end = in + len;
+    int g;
+    while (in < end && n + 1 < cap) {
+        if ((g = gap(in)) == 0) out[n++] = *in++;
+        else if (in += g, !gap(in)) out[n++] = ' ';
+    }
+    out[n] = 0;
+}
+
+static int utf8_ok(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        int more = *p < 0x80 ? 0 : *p >= 0xC2 && *p < 0xE0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : *p >= 0xF0 && *p < 0xF5 ? 3 : -1;
+        if (more < 0 || (*p == 0xED && p[1] >= 0xA0)) return 0;
+        for (p++; more > 0; more--)
+            if ((*p++ & 0xC0) != 0x80) return 0;
+    }
     return 1;
 }
 
@@ -227,16 +276,22 @@ static int fit_multi(const setting *s, const char *in, char *out, char *why, siz
     return pick_multi(s, in, out, why, wcap);
 }
 
-/* in as it is kept, in out (SET_VAL). Else -1, and why, in words for the owner. */
+/* in as it is kept, in out (SET_VAL): without spaces at its ends. Else -1, and why, in words for the owner. */
 static int fit(const setting *s, const char *in, char *out, char *why, size_t wcap) {
     const char *p;
-    char w[256];
-    if (strlen(in) >= SET_VAL || chars(in) > SET_CHARS) {
+    char w[256], text[SET_VAL];
+    size_t len = trimmed(&in);
+    if (len < sizeof(text)) {
+        memcpy(text, in, len);
+        text[len] = 0;
+    }
+    if (len >= sizeof(text) || chars(text) > SET_CHARS) {
         snprintf(why, wcap, "enter at most %d characters", SET_CHARS);
         return -1;
     }
-    if (!plain_text(in)) {
-        snprintf(why, wcap, "it has to be one line of text");
+    in = text;
+    if (!plain_text(in) || !utf8_ok(in)) {
+        snprintf(why, wcap, "it has to be one line of text, in UTF-8");
         return -1;
     }
     switch (s->type) {
@@ -290,6 +345,10 @@ static int rel_path_ok(const char *p) {
     return *p && *p != '/' && !strstr(p, "..") && plain_text(p);
 }
 
+#define LABEL_CHARS 64
+/* What a slider can still be set to with a finger and its two buttons. */
+#define SLIDER_STEPS 1000
+
 static int choices_ok(const setting *s, char *why, size_t wcap) {
     const char *p = s->f[F_CHOICES];
     char c[256], words[SET_CHOICES][64], *label;
@@ -301,7 +360,11 @@ static int choices_ok(const setting *s, char *why, size_t wcap) {
             return 0;
         }
         label = strchr(c, ':');
-        if (label && !label[1]) label = NULL;
+        if (label && blank(label + 1)) label = NULL;
+        if (label && chars(label + 1) > LABEL_CHARS) {
+            snprintf(why, wcap, "the name of choice %d is over %d characters", n + 1, LABEL_CHARS);
+            return 0;
+        }
         word_of(c);
         if (!*c || strlen(c) > 63 || strpbrk(c, " ,=\"") || !plain_text(c) || !label ||
             (s->type == T_COLOR && (c[0] != '#' || strlen(c) != 7 || strspn(c + 1, "0123456789abcdefABCDEF") != 6))) {
@@ -335,13 +398,32 @@ static int range_ok(const setting *s, char *why, size_t wcap) {
             snprintf(why, wcap, "min and max are not from 0 to %d", most);
         return !why[0];
     }
-    if (dec > 3 || (*st && (num(st, dec, &step) != 0 || step <= 0))) snprintf(why, wcap, "bad step=%s", st);
+    if (strchr(lo, ',') || strchr(hi, ',') || strchr(st, ','))
+        snprintf(why, wcap, "min, max and step are written with a point, not a comma");
+    else if (dec > 3 || (*st && (num(st, dec, &step) != 0 || step <= 0))) snprintf(why, wcap, "bad step=%s", st);
     else if (*lo && num(lo, dec, &a) != 0) snprintf(why, wcap, "min=%s does not go with its step", lo);
     else if (*hi && num(hi, dec, &b) != 0) snprintf(why, wcap, "max=%s does not go with its step", hi);
     else if (*lo && *hi && a >= b) snprintf(why, wcap, "min is not below max");
     else if (s->type == T_SLIDER && (!*lo || !*hi)) snprintf(why, wcap, "a slider needs min= and max=");
     else if (s->type == T_SLIDER && (b - a) % step) snprintf(why, wcap, "max is not a whole number of steps from min");
+    else if (s->type == T_SLIDER && (b - a) / step > SLIDER_STEPS)
+        snprintf(why, wcap, "a slider has at most %d steps, use a larger step= or a number", SLIDER_STEPS);
     return !why[0];
+}
+
+/* {200} and the like make regcomp write a part out that many times, and one in another multiplies. */
+static int pattern_ok(const char *p) {
+    long all = 1;
+    regex_t re;
+    const char *c;
+    for (c = p; (c = strchr(c, '{')) != NULL; c++) {
+        const char *most = c + 1 + strcspn(c + 1, ",}");
+        long n = atol(*most == ',' && isdigit((unsigned char)most[1]) ? most + 1 : c + 1);
+        if (n > 1 && (all *= n) > 1000) return 0;
+    }
+    if (regcomp(&re, p, REG_EXTENDED | REG_NOSUB) != 0) return 0;
+    regfree(&re);
+    return 1;
 }
 
 /* show-if=key=value|value or key!=value|value, taken apart. */
@@ -360,12 +442,14 @@ static int show_if(const setting *s, char *key, size_t kcap, int *not, const cha
 
 static int one_ok(setting *s, setting *all, int n, char *why, size_t wcap) {
     static const char *const applies[] = {"", "now", "connect", "service", "restart"};
+    static const struct {
+        int field, most;
+    } text[] = {{F_TITLE, 64}, {F_SUMMARY, 256}, {F_UNIT, 16}, {F_HINT, 64}, {F_BUTTON, 16}, {F_CONFIRM, 256}};
     char key[SET_KEY_MAX + 1];
     const char *v, *a = s->f[F_APPLIES];
     size_t i;
     int not;
     setting *o;
-    regex_t re;
     why[0] = 0;
     if (!key_ok(s->f[F_KEY]) && (*s->f[F_KEY] || s->type != T_HEADING))
         snprintf(why, wcap, "bad or missing key=, 1 to %d of a-z A-Z 0-9 _ -", SET_KEY_MAX);
@@ -375,9 +459,10 @@ static int one_ok(setting *s, setting *all, int n, char *why, size_t wcap) {
         if (fit(s, s->f[F_DEFAULT], s->def, key, sizeof(key)) != 0) s->def[0] = 0;
         return 1;
     }
-    if (s->type != T_HIDDEN && !*s->f[F_TITLE]) snprintf(why, wcap, "title= is missing");
-    else if (chars(s->f[F_TITLE]) > 64) snprintf(why, wcap, "title is over 64 characters");
-    else if (chars(s->f[F_SUMMARY]) > 256) snprintf(why, wcap, "summary is over 256 characters");
+    if (s->type != T_HIDDEN && blank(s->f[F_TITLE])) snprintf(why, wcap, "title= is missing");
+    for (i = 0; !why[0] && i < sizeof(text) / sizeof(text[0]); i++)
+        if (chars(s->f[text[i].field]) > (size_t)text[i].most)
+            snprintf(why, wcap, "%s is over %d characters", FIELDS[text[i].field], text[i].most);
     if (why[0]) return 0;
     for (i = 0; i < sizeof(applies) / sizeof(applies[0]) && strcmp(a, applies[i]); i++) {}
     if (i == sizeof(applies) / sizeof(applies[0])) {
@@ -397,12 +482,9 @@ static int one_ok(setting *s, setting *all, int n, char *why, size_t wcap) {
     if ((s->type == T_CHOICE || s->type == T_COLOR || s->type == T_MULTI) && !choices_ok(s, why, wcap)) return 0;
     if ((s->type == T_SLIDER || s->type == T_NUMBER || s->type == T_TEXT || s->type == T_MULTI) && !range_ok(s, why, wcap))
         return 0;
-    if (s->type == T_TEXT && *s->f[F_PATTERN]) {
-        if (regcomp(&re, s->f[F_PATTERN], REG_EXTENDED | REG_NOSUB) != 0) {
-            snprintf(why, wcap, "pattern= is no regular expression");
-            return 0;
-        }
-        regfree(&re);
+    if (s->type == T_TEXT && *s->f[F_PATTERN] && !pattern_ok(s->f[F_PATTERN])) {
+        snprintf(why, wcap, "pattern= is no regular expression, or repeats a part over 1000 times");
+        return 0;
     }
     if (s->type == T_BUTTON && !rel_path_ok(s->f[F_RUN])) {
         snprintf(why, wcap, "run= is not a script in the package");
@@ -553,7 +635,7 @@ static void vals_take(setting *s, int n, char *text, int from) {
         /* A version with other choices: the ticked ones it still has stay ticked. */
         else if (from == V_CHANGED && t->type == T_MULTI && pick_multi(t, eq + 1, out, why, sizeof(why)) == 0 && *out)
             strcpy(t->val, out);
-        else if (from != V_FILE) log_msg("setting %s: %.80s left out, %s", line, eq + 1, why);
+        else if (from != V_FILE) log_msg("setting %s: %.80s left out, %s", line, atoi(t->f[F_SECRET]) ? "***" : eq + 1, why);
     }
 }
 
@@ -585,29 +667,39 @@ static int vals_write(const char *id, const setting *s, int n) {
     return rc;
 }
 
-/* A new version is in: what the owner changed stays where it still fits, the rest is at this version's defaults. */
-void settings_sync(const char *id, const ini_file *ini) {
-    char err[200];
-    setting *s;
-    int n = set_load(ini, &s, err, sizeof(err)), i, any = 0;
-    for (i = 0; i < n; i++) any |= has_value(&s[i]);
-    if (any) {
-        vals_read(id, s, n, V_CHANGED);
-        if (vals_write(id, s, n) != 0) log_msg("settings of %s: not written errno=%d", id, errno);
-    } else {
-        settings_drop(id);
-    }
-    free(s);
-}
-
-void settings_drop(const char *id) {
-    static const char *const kinds[] = {"", ".boot", ".lock"};
+static void drop_files(const char *id) {
+    static const char *const kinds[] = {"", ".boot", ".lock", ".due", ".tell"};
     char p[MAX_PATH];
     size_t i;
     for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
         set_path(p, sizeof(p), id, kinds[i]);
         unlink(p);
     }
+}
+
+/* A new version is in: what the owner changed stays where it still fits, the rest is at this version's defaults. */
+void settings_sync(const char *id, const ini_file *ini) {
+    char err[200];
+    setting *s;
+    int n = set_load(ini, &s, err, sizeof(err)), i, any = 0, lk;
+    for (i = 0; i < n; i++) any |= has_value(&s[i]);
+    mkdir_p(SETTINGS_DIR, 0755);
+    lk = db_lock(SETTINGS_DIR "/.lock"); /* a change that began before the job may be saving */
+    if (any) {
+        vals_read(id, s, n, V_CHANGED);
+        if (vals_write(id, s, n) != 0) log_msg("settings of %s: not written errno=%d", id, errno);
+    } else {
+        drop_files(id);
+    }
+    db_unlock(lk);
+    free(s);
+}
+
+/* Its package is no longer listed by now, so nothing saves them again. */
+void settings_drop(const char *id) {
+    int lk = db_lock(SETTINGS_DIR "/.lock");
+    drop_files(id);
+    db_unlock(lk);
 }
 
 /* ---- what waits for a restart: its value when it was first changed after this start ---- */
@@ -668,10 +760,10 @@ static int set_lock(const char *id) {
     return -1;
 }
 
-/* Called by a script this runs, which holds that lock. What such a script sets is only saved: it knows of it. */
-static int inside(void) {
-    const char *p = getenv("NEMESIS_SETTING");
-    return p && atoi(p) > 1 && pid_alive((pid_t)atoi(p));
+/* Called by a script this runs for id, which holds that lock. What such a script sets is only saved: it knows of it. */
+static int inside(const char *id) {
+    const char *p = getenv("NEMESIS_SETTING"), *of = p ? strchr(p, ' ') : NULL;
+    return of && !strcmp(of + 1, id) && atoi(p) > 1 && pid_alive((pid_t)atoi(p));
 }
 
 static long now_ms(void) {
@@ -680,13 +772,28 @@ static long now_ms(void) {
     return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
 }
 
-/* A script of the package, with a and b as $1 and $2, for at most sec seconds. Its output goes to a file, which a process
- * it leaves running can hold on to without holding up the caller. -1: it took too long. */
+/* What a process left running by a script still prints goes nowhere, slowly: not into a file, and not to its caller. */
+static void drain(int fd) {
+    char b[4096];
+    int i;
+    if (fork() != 0) return;
+    setsid();
+    dup2(fd, 0);
+    for (i = 1; i < 64; i++) close(i);
+    fcntl(0, F_SETFL, 0);
+    while (read(0, b, sizeof(b)) > 0) usleep(10000);
+    _exit(0);
+}
+
+/* A script of the package, with a and b as $1 and $2, for at most sec seconds. The first of what it prints is in out.
+ * -1: it took too long. */
 static int run_for(const char *id, const char *rel, const char *a, const char *b, int sec, char *out, size_t cap) {
-    char root[MAX_PATH], path[MAX_PATH], tmp[MAX_PATH], me[16];
+    char root[MAX_PATH], path[MAX_PATH], me[16 + MAX_ID], buf[4096];
     long end = now_ms() + sec * 1000L;
+    size_t len = 0;
+    ssize_t n = 0;
     pid_t pid;
-    int st = 0, got;
+    int st = 0, got, fds[2], i;
     out[0] = 0;
     snprintf(root, sizeof(root), "%s/%s", NEMESIS_APPS, id);
     snprintf(path, sizeof(path), "%s/%s", root, rel);
@@ -694,18 +801,15 @@ static int run_for(const char *id, const char *rel, const char *a, const char *b
         snprintf(out, cap, "%s is missing", rel);
         return 127;
     }
-    snprintf(me, sizeof(me), "%d", (int)getpid());
-    snprintf(tmp, sizeof(tmp), "%s/.%s.out.%s", SETTINGS_DIR, id, me);
-    mkdir_p(SETTINGS_DIR, 0755);
+    snprintf(me, sizeof(me), "%d %s", (int)getpid(), id);
     fflush(stdout);
     fflush(stderr);
+    if (pipe(fds) != 0) return 127;
     pid = fork();
-    if (pid < 0) return 127;
     if (pid == 0) {
-        int i, in = open("/dev/null", O_RDONLY), fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         setpgid(0, 0);
-        dup2(in, 0);
-        dup2(fd >= 0 ? fd : in, 1);
+        dup2(open("/dev/null", O_RDONLY), 0);
+        dup2(fds[1], 1);
         dup2(1, 2);
         for (i = 3; i < 64; i++) close(i);
         if (chdir(root) != 0) _exit(127);
@@ -715,14 +819,26 @@ static int run_for(const char *id, const char *rel, const char *a, const char *b
         execl(SETTING_SH, "sh", path, a, b, (char *)NULL);
         _exit(127);
     }
-    while ((got = waitpid(pid, &st, WNOHANG)) == 0 && now_ms() < end) usleep(10000);
+    close(fds[1]);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    do {
+        got = pid < 0 ? -1 : waitpid(pid, &st, WNOHANG);
+        for (i = 0; i < 16 && (n = read(fds[0], buf, sizeof(buf))) > 0; i++) { /* a full pipe */
+            if ((size_t)n > cap - 1 - len) n = (ssize_t)(cap - 1 - len);
+            memcpy(out + len, buf, (size_t)n);
+            len += (size_t)n;
+        }
+        if (got == 0) usleep(10000);
+    } while (got == 0 && now_ms() < end);
+    out[len] = 0;
     if (got == 0) {
         kill(-pid, SIGKILL);
         kill(pid, SIGKILL);
         waitpid(pid, &st, 0);
     }
-    read_file(tmp, out, cap);
-    unlink(tmp);
+    if (read(fds[0], buf, sizeof(buf)) != 0) drain(fds[0]);
+    close(fds[0]);
+    if (pid < 0) return 127;
     return got == 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
@@ -731,41 +847,6 @@ static void script_why(int rc, int sec, char *out, size_t cap) {
     out[strcspn(out, "\r\n")] = 0;
     if (rc == -1) snprintf(out, cap, "it did not answer within %d seconds", sec);
     else if (!*out) snprintf(out, cap, "its script ended with %d", rc);
-}
-
-/* am crashes with 500 arguments, three for each setting. */
-#define TELL_MAX 100
-
-/* One broadcast with every changed setting as a string extra. am takes a second or more on the unit: not waited for. */
-static void broadcast(const char *id, const char *receiver, setting *const *ch, int n) {
-    char *argv[16 + 3 * TELL_MAX];
-    int k = 0, i;
-    if (fork() != 0) return;
-    argv[k++] = (char *)"am";
-    argv[k++] = (char *)"broadcast";
-    argv[k++] = (char *)"-f";
-    argv[k++] = (char *)"32"; /* also an app that was never opened */
-    argv[k++] = (char *)"-a";
-    argv[k++] = (char *)"com.nemesis.action.SETTING_CHANGED";
-    argv[k++] = (char *)"-n";
-    argv[k++] = (char *)receiver;
-    argv[k++] = (char *)"--es";
-    argv[k++] = (char *)"nemesis.id";
-    argv[k++] = (char *)id;
-    for (i = 0; i < n; i++) {
-        argv[k++] = (char *)"--es";
-        argv[k++] = (char *)ch[i]->f[F_KEY];
-        argv[k++] = ch[i]->val;
-    }
-    argv[k] = NULL;
-    setsid();
-    for (i = 0; i < 64; i++) close(i);
-    open("/dev/null", O_RDWR);
-    dup2(0, 1);
-    dup2(0, 2);
-    alarm(20);
-    execv(SETTING_AM, argv);
-    _exit(127);
 }
 
 /* ---- nemesis setting ... ---- */
@@ -802,6 +883,110 @@ static int decl_open(const char *id, decl *d) {
     }
     vals_read(id, d->s, d->n, V_FILE);
     return 0;
+}
+
+/* am crashes with 500 arguments, three for each setting. */
+#define TELL_MAX 100
+#define AM_FIRST 6
+
+/* s for am, whose Java crashes on a character of four bytes, such as an emoji: as two of three bytes each. */
+static char *java_text(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    char *out = malloc(strlen(s) * 3 / 2 + 1), *o = out;
+    int i;
+    if (!out) return NULL;
+    while (*p) {
+        unsigned c = (p[0] & 7u) << 18 | (p[0] < 0xF0 ? 0 : (p[1] & 63u) << 12 | (p[2] & 63u) << 6 | (p[3] & 63u));
+        if (*p < 0xF0) {
+            *o++ = (char)*p++;
+            continue;
+        }
+        c -= 0x10000;
+        for (i = 0; i < 2; i++) {
+            unsigned half = i ? 0xDC00 | (c & 0x3FF) : 0xD800 | c >> 10;
+            *o++ = (char)(0xE0 | half >> 12);
+            *o++ = (char)(0x80 | (half >> 6 & 63));
+            *o++ = (char)(0x80 | (half & 63));
+        }
+        p += 4;
+    }
+    *o = 0;
+    return out;
+}
+
+/* The keys the package's app has yet to be told of, one on a line. */
+static void due_add(const char *id, setting *const *ch, int n) {
+    char p[MAX_PATH], b[SET_MAX * (SET_KEY_MAX + 1) + 1] = "";
+    int i, fd;
+    size_t len = 0;
+    for (i = 0; i < n; i++) len += (size_t)snprintf(b + len, sizeof(b) - len, "%s\n", ch[i]->f[F_KEY]);
+    set_path(p, sizeof(p), id, ".due");
+    if ((fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0644)) < 0) return;
+    flock(fd, LOCK_EX);
+    if (write(fd, b, len) != (ssize_t)len) log_msg("settings of %s: broadcast not noted errno=%d", id, errno);
+    close(fd);
+}
+
+static char *due_take(const char *id) {
+    char p[MAX_PATH], *b;
+    int fd;
+    set_path(p, sizeof(p), id, ".due");
+    if ((fd = open(p, O_WRONLY)) < 0) return NULL;
+    flock(fd, LOCK_EX);
+    b = file_text(p);
+    if (b && ftruncate(fd, 0) != 0) b[0] = 0;
+    close(fd);
+    return b;
+}
+
+/* -f: also an app that was never opened, and not behind what Android sends at its start. */
+static void am(char **argv, int k) {
+    static const char *const first[] = {"am", "broadcast", "-f", "0x10000020", "-a", "com.nemesis.action.SETTING_CHANGED"};
+    pid_t pid = fork();
+    int i;
+    if (pid == 0) {
+        for (i = 0; i < AM_FIRST; i++) argv[i] = (char *)first[i];
+        argv[k] = NULL;
+        alarm(20);
+        execv(SETTING_AM, argv);
+        _exit(127);
+    }
+    if (pid > 0) waitpid(pid, NULL, 0);
+}
+
+/* The changed settings as string extras. am takes a second or more on the unit: not waited for. Two at once can arrive in
+ * the wrong order, so one sends at a time, all that is due, with the values as they are by then. */
+static void broadcast(const char *id, const char *receiver) {
+    char *argv[AM_FIRST + 6 + 3 * TELL_MAX], p[MAX_PATH], *keys, *v;
+    decl d;
+    int k, i, lk;
+    if (fork() != 0) return;
+    setsid();
+    for (i = 0; i < 64; i++) close(i);
+    open("/dev/null", O_RDWR);
+    dup2(0, 1);
+    dup2(0, 2);
+    alarm(60);
+    set_path(p, sizeof(p), id, ".tell");
+    lk = open(p, O_CREAT | O_RDONLY | O_CLOEXEC, 0644);
+    if (lk < 0 || flock(lk, LOCK_EX) != 0 || !(keys = due_take(id)) || !*keys || decl_open(id, &d) != 0) _exit(0);
+    alarm(0);
+    argv[AM_FIRST] = (char *)"-n";
+    argv[AM_FIRST + 1] = (char *)receiver;
+    argv[AM_FIRST + 2] = (char *)"--es";
+    argv[AM_FIRST + 3] = (char *)"nemesis.id";
+    argv[AM_FIRST + 4] = (char *)id;
+    for (i = 0, k = AM_FIRST + 5; i < d.n; i++) {
+        if (!has_value(&d.s[i]) || !in_list(keys, '\n', d.s[i].f[F_KEY]) || !(v = java_text(d.s[i].val))) continue;
+        argv[k++] = (char *)"--es";
+        argv[k++] = (char *)d.s[i].f[F_KEY];
+        argv[k++] = v;
+        if (k < AM_FIRST + 5 + 3 * TELL_MAX) continue;
+        am(argv, k);
+        k = AM_FIRST + 5;
+    }
+    if (k > AM_FIRST + 5) am(argv, k);
+    _exit(0);
 }
 
 static const char *script_of(const decl *d, const char *key) {
@@ -860,8 +1045,10 @@ static int tell(const char *id, const decl *d, setting *const *ch, int n) {
         if (rc == -1) script = NULL;
     }
     if (service) svc_restart_running(id);
-    for (i = 0; receiver && framework_up() && i < n; i += TELL_MAX)
-        broadcast(id, receiver, ch + i, n - i < TELL_MAX ? n - i : TELL_MAX);
+    if (receiver && framework_up()) {
+        due_add(id, ch, n);
+        broadcast(id, receiver);
+    }
     if (!*why) return 0;
     fprintf(stderr, "Saved, but the package could not apply it: %s\n", why);
     return 2;
@@ -900,7 +1087,7 @@ static int put(decl *d, const char *id, const char *key, const char *val, settin
 static int change(const char *id, char **kv, int nkv, const char *key, int quiet) {
     decl d;
     setting *ch[SET_MAX];
-    int i, n = 0, lk = -1, rc = 0, in = inside();
+    int i, n = 0, lk = -1, rc = 0, in = inside(id);
     if (!installed(id)) return 1;
     if (busy(id)) return refuse(BUSY);
     if (!in && (lk = set_lock(id)) < 0) return refuse("the package is still busy with the last change");
@@ -921,15 +1108,32 @@ static int change(const char *id, char **kv, int nkv, const char *key, int quiet
             log_msg("settings of %s: not written errno=%d", id, errno);
             rc = refuse("it could not be saved, the unit's storage may be full");
         } else {
-            for (i = 0; i < n; i++)
-                log_msg("setting %s %s=%s", id, ch[i]->f[F_KEY], atoi(ch[i]->f[F_SECRET]) ? "***" : ch[i]->val);
-            if (!quiet && !in && !getenv("NEMESIS_JOB")) rc = tell(id, &d, ch, n);
+            for (i = 0; i < n; i++) /* not a package's own, which may change all the time */
+                if (owners(ch[i])) log_msg("setting %s %s=%s", id, ch[i]->f[F_KEY], atoi(ch[i]->f[F_SECRET]) ? "***" : ch[i]->val);
+            if (!quiet && !in && !(getenv("NEMESIS_JOB") && queue_running(id))) rc = tell(id, &d, ch, n);
         }
     }
     db_unlock(lk);
     decl_free(&d);
-    if (rc == 0 && !in) printf("ok\n"); /* what a script of the package prints is for the owner */
+    if (rc == 0 && !getenv("NEMESIS_SETTING")) printf("ok\n"); /* what a script of the package prints is for the owner */
     return rc;
+}
+
+/* Their file is gone, by hand or with a damaged storage: it comes back with the defaults. */
+static void fill(const char *id) {
+    char p[MAX_PATH];
+    decl d;
+    int lk, i, any = 0;
+    set_path(p, sizeof(p), id, "");
+    if (is_file(p) || geteuid() != 0 || pkg_find(id, NULL) != 0) return;
+    mkdir_p(SETTINGS_DIR, 0755);
+    lk = db_lock(SETTINGS_DIR "/.lock");
+    if (!is_file(p) && decl_open(id, &d) == 0) {
+        for (i = 0; i < d.n; i++) any |= has_value(&d.s[i]);
+        if (any && vals_write(id, d.s, d.n) == 0) log_msg("settings of %s: their file was gone, all are at the defaults", id);
+        decl_free(&d);
+    }
+    db_unlock(lk);
 }
 
 /* [settings] read=: the package keeps the values itself as well, and prints them as they are now. */
@@ -939,7 +1143,7 @@ static void read_back(const char *id) {
     const char *script;
     char *out, *had = NULL;
     int lk, rc, i, n = 0;
-    if (busy(id) || inside() || (lk = set_lock(id)) < 0) return;
+    if (busy(id) || inside(id) || (lk = set_lock(id)) < 0) return;
     if (decl_open(id, &d) != 0) {
         db_unlock(lk);
         return;
@@ -969,9 +1173,10 @@ static void read_back(const char *id) {
 /* A [key] block for each setting that shows, its fields escaped as in pkg-list. */
 static int list(const char *id, int fresh) {
     decl d;
-    char esc[2048 * 3 + 1], was[SET_VAL], *boot;
+    char text[2048], esc[2048 * 3 + 1], was[SET_VAL], *boot;
     int i, j;
     if (!installed(id)) return 1;
+    fill(id);
     if (fresh) read_back(id);
     if (decl_open(id, &d) != 0) return 1;
     boot = boot_vals(id);
@@ -983,7 +1188,8 @@ static int list(const char *id, int fresh) {
         printf("[%s]\n", s->f[F_KEY]);
         for (j = F_TYPE; j < F_DEFAULT; j++) {
             if (!*s->f[j]) continue;
-            meta_escape_field(s->f[j], esc, sizeof(esc));
+            squeeze(s->f[j], text, sizeof(text));
+            meta_escape_field(text, esc, sizeof(esc));
             printf("%s=%s\n", FIELDS[j], esc);
         }
         if (!has_value(s)) continue;
@@ -1056,7 +1262,7 @@ static int print_new(const char *text, const char *had) {
 }
 
 /* For a service: prints every key=value, then each one again as it changes, until the service or the package is gone.
- * It only reads, so it runs as whoever asks: main() does not hand it to the daemon, whose answers come at the end. */
+ * It runs as whoever asks: main() does not hand it to the daemon, whose answers come at the end. */
 int settings_watch(const char *id) {
     char p[MAX_PATH], ev[4096], *had = NULL, *now;
     struct pollfd pf[2];
@@ -1068,6 +1274,7 @@ int settings_watch(const char *id) {
     signal(SIGPIPE, SIG_IGN);
     prctl(PR_SET_PDEATHSIG, SIGTERM); /* the service's shell is stopped by its pid only */
     set_path(p, sizeof(p), id, "");
+    fill(id);
     if (fd < 0 || inotify_add_watch(fd, SETTINGS_DIR, IN_MOVED_TO | IN_DELETE) < 0) {
         fprintf(stderr, "cannot watch %s\n", SETTINGS_DIR);
         return 1;

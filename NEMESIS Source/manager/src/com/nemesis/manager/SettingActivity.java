@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -23,6 +24,8 @@ public class SettingActivity extends Page {
     private String key;
     private List<String[]> apps;
     private boolean entry, saving;
+    /** It could be changed when this was last drawn: not while its package is worked on. */
+    private boolean could;
     /** The list is where it opens: with the chosen one in sight. */
     private boolean placed;
     /** Why the last one entered was not saved. */
@@ -80,6 +83,7 @@ public class SettingActivity extends Page {
     void poll() {
         super.poll();
         settings.poll();
+        if (usable() != could) show();
     }
 
     private void loadApps() {
@@ -102,17 +106,19 @@ public class SettingActivity extends Page {
 
     private void show() {
         final PkgSetting s = settings.find(key);
-        if (s == null) { // an update has done away with it
+        if (s == null) { // an update has done away with it, or it was uninstalled
             if (!isFinishing()) Ui.close(this);
             return;
         }
         settings.restart(this);
+        could = usable();
         String bad = settings.wrong(key);
         if (entry) {
             hint(s, bad);
             return;
         }
         List<Row> out = new ArrayList<Row>();
+        if (!could) out.add(Row.note(getString(R.string.settings_busy)));
         if (s.is("page")) {
             if (s.get("summary").length() > 0) out.add(Row.note(s.get("summary")));
             settings.rows(this, key, usable(), out);
@@ -158,6 +164,7 @@ public class SettingActivity extends Page {
 
     private Row one(final PkgSetting s, final String word, String name, String now) {
         Row r = new Row(Row.ROW, word, name, "");
+        r.tall = true;
         r.radio = word.equals(now);
         return usable() ? r.tap(new Runnable() {
             public void run() {
@@ -173,6 +180,7 @@ public class SettingActivity extends Page {
 
     private Row tick(final PkgSetting s, final String[] c, final List<String> on) {
         Row r = new Row(Row.ROW, c[0], c[1], "").box(on.contains(c[0]));
+        r.tall = true;
         return usable() ? r.tap(new Runnable() {
             public void run() {
                 // As they are now: this row may be older than the last tap.
@@ -205,6 +213,8 @@ public class SettingActivity extends Page {
         if (!number && s.secret()) type |= InputType.TYPE_TEXT_VARIATION_PASSWORD;
         field.setInputType(type);
         field.setHint(s.get("hint"));
+        String most = s.get("max");
+        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255)});
         TextView unit = (TextView) findViewById(R.id.entry_unit);
         unit.setText(s.get("unit"));
         if (first) {
@@ -233,8 +243,8 @@ public class SettingActivity extends Page {
     private void hint(PkgSetting s, String bad) {
         TextView t = (TextView) findViewById(R.id.entry_note);
         if (refused != null) bad = refused;
-        t.setText(bad != null ? bad : range(s));
-        t.setTextColor(getResources().getColor(bad != null ? R.color.warn : R.color.sub));
+        t.setText(!could ? getString(R.string.settings_busy) : bad != null ? bad : range(s));
+        t.setTextColor(getResources().getColor(could && bad != null ? R.color.warn : R.color.sub));
         ((Btn) findViewById(R.id.entry_save)).usable(usable() && !saving);
     }
 

@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,6 +65,8 @@ final class PkgSettings {
     /** The values file as of the last list: the package may write it too. */
     private String file = "";
     private Runnable view;
+    /** The package has been uninstalled. */
+    boolean gone;
 
     private PkgSettings(String id) {
         this.id = id;
@@ -142,6 +145,8 @@ final class PkgSettings {
         file = text;
         // It may be on its way out, or its update just moves the folder: what is known stays
         if (r.rc == 0) list = PkgSetting.parse(r.out);
+        gone = r.rc != 0 && r.out.contains("package not installed");
+        if (gone) list = new ArrayList<PkgSetting>();
     }
 
     private void tell() {

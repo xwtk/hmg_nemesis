@@ -28,9 +28,10 @@
         android:contentDescription="@string/back"
         android:visibility="gone"
         android:layout_marginLeft="18dp" />
-    <TextView
+    <com.nemesis.manager.BarTitle
         android:id="@+id/title_bar_text"
-        android:singleLine="true"
+        android:gravity="left"
+        android:maxLines="2"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:textColor="@color/ink"

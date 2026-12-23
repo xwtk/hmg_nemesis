@@ -242,6 +242,7 @@
     <string name="applies_restart">Takes effect after the head unit restarts.</string>
     <string name="applies_connect">Takes effect the next time the phone connects.</string>
     <string name="settings_reset_q">Reset the settings of \"%s\"?\n\nAll of them go back to their defaults.</string>
+    <string name="settings_busy">Settings can\'t be changed while the package is being updated or uninstalled.</string>
     <string name="settings_reset_fail">Couldn\'t reset the settings.</string>
     <string name="chars_range" formatted="false">%a to %b characters</string>
     <string name="chars_most" formatted="false">Up to %b characters</string>

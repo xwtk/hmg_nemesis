@@ -7,7 +7,7 @@
     android:layout_height="52dp">
     <TextView
         android:id="@+id/row_title"
-        android:gravity="bottom"
+        android:gravity="bottom|left"
         android:singleLine="true"
         android:ellipsize="end"
         android:includeFontPadding="false"

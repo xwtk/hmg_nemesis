@@ -18,6 +18,7 @@
             android:layout_height="60dp">
             <TextView
                 android:id="@+id/title_bar_text"
+                android:gravity="left"
                 android:singleLine="true"
                 android:includeFontPadding="false"
                 android:textColor="@color/brand"

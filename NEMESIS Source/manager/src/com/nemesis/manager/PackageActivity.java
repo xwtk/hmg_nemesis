@@ -205,7 +205,8 @@ public class PackageActivity extends Page {
         }
         if (resumed) its.resume(new Runnable() {
             public void run() {
-                show();
+                if (settings != null && settings.gone) reload();
+                else show();
             }
         });
     }
