@@ -44,6 +44,7 @@ static void usage(void) {
             "nemesis pkg-info <zip|package-id>\n"
             "nemesis compat <zip|package-id>\n"
             "nemesis pkg-launch <package-id>\n"
+            "nemesis setting list|get|set|reset|run|watch <package-id> ...\n"
             "nemesis root [uid] [-c command]\n"
             "nemesis remount [rw|ro] [--bypass-livepatch]\n"
             "nemesis service start|status|stop|list <package-id>/<name>\n"
@@ -81,6 +82,7 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(op, "blacklist")) return cmd_blacklist(argc - 2, argv + 2);
     if (!strcmp(op, "boot-apply")) return cmd_boot_apply(argc > 2 && !strcmp(argv[2], "--test"));
+    if (!strcmp(op, "setting") && argc > 2 && !strcmp(argv[2], "watch")) return settings_watch(argc > 3 ? argv[3] : NULL);
     if (!strcmp(op, "ping")) return su_ping_tries(3) == 0 ? 0 : 1;
     if (geteuid() != 0) {
         if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") ||
@@ -107,6 +109,7 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "pkg-info")) return cmd_pkg_info(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "compat")) return cmd_compat(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "pkg-launch")) return cmd_pkg_launch(argc > 2 ? argv[2] : NULL);
+    if (!strcmp(op, "setting")) return cmd_setting(argc - 2, argv + 2);
     if (!strcmp(op, "root")) return cmd_root(argc - 2, argv + 2);
     if (!strcmp(op, "remount")) return cmd_remount(argc - 2, argv + 2);
     if (!strcmp(op, "service")) return cmd_service(argc - 2, argv + 2);

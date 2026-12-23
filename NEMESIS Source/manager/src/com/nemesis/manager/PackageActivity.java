@@ -50,6 +50,8 @@ public class PackageActivity extends Page {
     private String said = "";
     private boolean saidBad;
     private boolean hadJob;
+    /** Its settings, when it has any. */
+    private PkgSettings settings;
 
     /** The page of a Store row or a stick's: one with its zip set. */
     static Intent intent(Page from, StoreList.Entry e, String root) {
@@ -141,6 +143,8 @@ public class PackageActivity extends Page {
                 final File dir = new File("/data/nemesis/apps", id);
                 final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0;
                 final String android = in ? AppList.of(PackageActivity.this, id) : null;
+                final PkgSettings had = settings, its = whole && "1".equals(m.get("settings")) ? PkgSettings.of(id) : null;
+                final Cli.Result list = its != null && had == null ? Cli.exec("setting", "list", id) : null;
                 final StoreList.Entry usb = in && !whole && root == null ? PkgUpdates.onStick(id) : null;
                 post(g, new Runnable() {
                     public void run() {
@@ -157,6 +161,7 @@ public class PackageActivity extends Page {
                         log = newest;
                         app = android;
                         since = at;
+                        settings(its, list);
                         boolean moved = !zip(usb).equals(zip(stick));
                         stick = usb;
                         if (entry == null || moved) {
@@ -188,6 +193,27 @@ public class PackageActivity extends Page {
                 });
             }
         });
+    }
+
+    /** first: they were just read, for the page's first look. */
+    private void settings(PkgSettings its, Cli.Result first) {
+        settings = its;
+        if (its == null) return;
+        if (first != null) {
+            its.opened();
+            its.take(first);
+        }
+        if (resumed) its.resume(new Runnable() {
+            public void run() {
+                show();
+            }
+        });
+    }
+
+    @Override
+    protected void onPause() {
+        if (settings != null) settings.pause();
+        super.onPause();
     }
 
     private static String zip(StoreList.Entry e) {
@@ -264,6 +290,7 @@ public class PackageActivity extends Page {
     void poll() {
         super.poll();
         if (rows == null) return;
+        if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
         // Every other second: did a stick come or go, with a copy of it?
@@ -355,6 +382,22 @@ public class PackageActivity extends Page {
                 }
             }));
         }
+        if (settings != null) settings.restart(this);
+        Row launch = autoLaunch();
+        if (in && settings != null && settings.list != null) {
+            boolean usable = job == null || job.tall;
+            // Faint, not gone, while there is nothing to reset: with a button the head is higher.
+            out.add(Row.head(getString(R.string.settings)).act(getString(R.string.reset), Btn.PLAIN,
+                    !usable || !settings.changed() ? null : new Runnable() {
+                public void run() {
+                    settings.askReset(PackageActivity.this, or(have.get("name"), id));
+                }
+            }));
+            settings.rows(this, "", usable, out);
+            if (launch != null) out.add(launch);
+            launch = null;
+            out.add(Row.head(getString(R.string.details)));
+        }
         String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
                 : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
         if (in) about = StoreList.unescape(about);
@@ -363,18 +406,22 @@ public class PackageActivity extends Page {
         // An update tells its own.
         if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
         depends(in ? have.get("depends") : e == null ? null : e.depends, out);
-        if (app != null) {
-            out.add(Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
-                    .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
-                public void run() {
-                    AutoLaunch.toggle(PackageActivity.this, app);
-                    show();
-                }
-            }));
-        }
+        if (launch != null) out.add(launch);
         if (loading && e != null) out.add(Row.load());
         rows.show(out);
         buttons(e, in, job, other ? newer : 0);
+    }
+
+    /** Whether its app opens by itself, or null when it has none. */
+    private Row autoLaunch() {
+        if (app == null) return null;
+        return Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
+                .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
+            public void run() {
+                AutoLaunch.toggle(PackageActivity.this, app);
+                show();
+            }
+        });
     }
 
     /** A word or two on a ground of its own colour. */

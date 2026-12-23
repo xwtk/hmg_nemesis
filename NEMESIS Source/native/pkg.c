@@ -254,7 +254,7 @@ static int manifest_paths_ok(const ini_file *ini) {
 }
 
 int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
-    char text[16384], err[128];
+    char text[65536], err[256];
     memset(ini, 0, sizeof(*ini));
     if (zip_extract_file(zip, "NEMESIS.data", text, sizeof(text)) != 0) {
         fprintf(stderr, "invalid package metadata: no NEMESIS.data\n");
@@ -276,6 +276,11 @@ int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
     }
     if (!manifest_paths_ok(ini)) {
         fprintf(stderr, "invalid package metadata: a path contains ..\n");
+        ini_free(ini);
+        return -1;
+    }
+    if (settings_check(ini, err, sizeof(err)) != 0) {
+        fprintf(stderr, "invalid package metadata: %s\n", err);
         ini_free(ini);
         return -1;
     }
@@ -816,6 +821,7 @@ static int uninstall_tree(const char *id, int allow_locked, int force) {
     kept_drop(root); /* an update a power cut stopped kept it */
     pkg_remove(id);
     lp_finish_remove(id);
+    settings_drop(id);
     remove_pkg_logs(id);
     log_msg("uninstalled %s", id);
     return 0;
@@ -862,6 +868,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     pkg_upsert(&rec);
+    settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
     rc = run_named_hook(ini, dest, "postinstall", 1);
     lp_swap_flush();
     start_pkg_services(id);
@@ -1460,6 +1467,7 @@ int cmd_pkg_info(const char *arg) {
     if (inst) installed_version(m.id, have, sizeof(have));
     bad = inst && damaged(m.id);
     printf("installed=%d\ninstalled-version=%s\nlocked=%d\ndamaged=%d\n", inst, have, inst ? rec.locked : 0, bad);
+    if (inst && !is_file(arg) && settings_any(m.id)) printf("settings=1\n");
     if (bad && kept_meta(m.id, &kept) == 0) printf("kept=1\nkept-version=%s\n", kept.pkg_ver); /* for restore */
     if (m.meta_ver[0]) { /* empty: no descriptor to judge */
         c = pkg_compat(&m, reasons, sizeof(reasons));

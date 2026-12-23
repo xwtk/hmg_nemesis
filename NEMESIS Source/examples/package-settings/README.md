@@ -1,0 +1,129 @@
+# Settings for a package
+
+A package can have settings on its page in NEMESIS Manager. It lists them in `NEMESIS.data`; the Manager draws them,
+NEMESIS checks and keeps the values, and the package is told when one changes. No app of its own is needed, and one that
+has its own screens can still use this for the basics: both sides see the same values.
+
+This package has every kind of setting. Build it with `make packages`, or copy what you need:
+
+```ini
+[setting.0]
+key=units
+type=choice
+title=Distance units
+choices=car:Same as the car|km:Kilometers|mi:Miles
+```
+
+```sh
+units=$(nemesis setting get my.package units)
+```
+
+Settings need NEMESIS 1.18.0. An older one ignores these sections, and `nemesis setting` fails there.
+
+## A setting
+
+Each is a section `[setting.N]`, N from 0 to 63. They show in the order of N; gaps are fine.
+
+| Line | What it is |
+| --- | --- |
+| `key=` | Its name for the package: up to 32 of `a-z A-Z 0-9 _ -` |
+| `type=` | One of those below |
+| `title=` | Its name on screen, up to 64 characters. An 8-inch unit has room for about 30 |
+| `summary=` | A line about it, up to 256 characters |
+| `default=` | Its value until the owner changes it |
+| `page=` | The key of a `type=page` setting: it shows on that page |
+| `show-if=` | It shows only while another setting has one of these values: `mode=auto\|manual`, or with `!=`, while it has none of them. What hangs on a setting that is not shown is not shown either |
+| `applies=` | When a change counts, see below. Without it, at once |
+
+| `type=` | On screen | Value | Its own lines |
+| --- | --- | --- | --- |
+| `checkbox` | A checkbox | `1` or `0` | |
+| `choice` | A page with one to choose | The word chosen | `choices=word:Name\|word:Name`, up to 32. Without `default=` the first |
+| `multi` | A page with checkboxes | The chosen words with commas between, in the order of `choices=`; may be empty | `choices=`; `min=` and `max=`: how many |
+| `slider` | A slider with − and + | A number | `min=`, `max=`; `step=` (1), `unit=`. A step like `0.5` gives decimals, up to three |
+| `number` | A page to enter one | A number | The same, all optional |
+| `text` | A page to enter it | One line, may be empty | `min=` and `max=` characters, 255 at most; `pattern=`, an extended regular expression; `hint=`, an example of what fits; `secret=1` shows dots |
+| `color` | A page with colors | `#rrggbb` | `choices=#0abddb:Blue\|#ffffff:White` |
+| `app` | A page with the installed apps | The app's package name, empty for none | |
+| `info` | A line of text | Whatever the package sets | Until then `summary=` shows |
+| `hidden` | Nothing | Whatever the package sets | For values of the package's own, and for `show-if=` |
+| `button` | A button | None | `run=`, a script in the package; `button=`, the word on it; `confirm=`, a question before it runs |
+| `heading` | A heading over what follows | None | Needs no `key=` |
+| `page` | Opens a page with the settings that name it | None | A page cannot be on another page |
+
+A package with a mistake in these is not installed, and `tools/make_nemesis_package.py` finds most of them on the PC. A
+type this NEMESIS does not know keeps its value and is not shown, so a package may use one of a newer NEMESIS.
+
+`applies=` tells the owner when a change counts:
+
+| `applies=` | |
+| --- | --- |
+| `now` | At once |
+| `connect` | The next time the phone connects. The Manager says so under the setting |
+| `service` | At once: the package's running services are started again |
+| `restart` | After the head unit restarts. The Manager says so and offers it |
+
+## Hearing of a change
+
+Use whichever suits the package. They work side by side.
+
+**A service follows them.** `nemesis setting watch <id>` prints `key=value` for every setting, then again for each one
+that changes, and ends with the service. It waits without using the processor. See `svc/daemon.sh`:
+
+```sh
+nemesis setting watch my.package | while IFS= read -r line; do
+    key=${line%%=*}
+    value=${line#*=}
+    ...
+done
+```
+
+**A service that reads them once** at its start: give those settings `applies=service`.
+
+**A script is run**, `changed=` in `[settings]`: as root, in the package's folder, with the key as `$1` and the value as
+`$2`, once for each setting that changed. It has 10 seconds. When it ends with anything but 0, the first line it printed
+shows under the setting: "Saved, but the package could not apply it: …".
+
+**An app gets a broadcast**, `receiver=com.example.app/.SettingReceiver` in `[settings]`: action
+`com.nemesis.action.SETTING_CHANGED`, with `nemesis.id` and each changed key with its value as string extras. The receiver
+has to be exported. An app that runs can also watch the file below with a `FileObserver` (`MOVED_TO` on its folder).
+
+## Changing them from the package
+
+A package with its own screen for the same setting changes it with `nemesis setting set`. The Manager shows it at once, or
+when it is opened next.
+
+```sh
+nemesis setting set my.package units km voice 0     # several at once: all of them, or none if one does not fit
+nemesis setting set --quiet my.package status "Connected, 5 GHz"
+nemesis setting reset my.package units              # back to its default; without a key, all but info and hidden
+```
+
+`--quiet` only saves: `changed=`, `receiver=` and `applies=service` are left out. The same goes for a `set` inside
+`changed=` and in the package's install scripts, so neither can go round in circles. `watch` prints those as well.
+
+**When the package keeps its settings itself**, in a file of its own say, `read=` in `[settings]` names a script that
+prints them as they are now, a `key=value` on each line. It runs when the settings are opened in the Manager, and has 5
+seconds. Together with a `changed=` that writes them there, an existing package needs nothing else. `changed=` has to be
+done writing when it ends.
+
+## The values
+
+| Command | |
+| --- | --- |
+| `nemesis setting get <id> <key>` | One value |
+| `nemesis setting list <id>` | Every setting that shows, with its lines and `value=` |
+| `nemesis setting run <id> <key>` | Presses a button |
+
+They end with 0 when it is done, 1 when it is not (why is printed), and `set` and `reset` with 2 when the value is saved
+but the package could not apply it.
+
+The values are in `/data/nemesis/settings/<id>`, a `key=value` on each line for every setting, also those at their
+default. Any app may read it. Write only with `nemesis setting set`, and take a line apart at its first `=`: do not run the
+file with `.` or `eval`, since a text can hold anything. For the same reason quote `"$value"` in scripts, and do not
+keep a password there that must stay secret: `secret=1` only hides it on screen.
+
+- **An update** keeps what the owner changed, as long as it still fits; the others take the new version's defaults. The
+  file is ready before `postinstall` runs.
+- **An uninstall** deletes the file, after `preuninstall`.
+- **While the package is being installed, updated or removed** only its own install scripts can change them.

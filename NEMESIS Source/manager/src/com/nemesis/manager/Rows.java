@@ -20,7 +20,7 @@ import java.util.Map;
 /** The one list adapter of the Manager: a list of Row. */
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** A row whose summary wraps is laid out apart, so the two are not recycled into each other. */
-    private static final int TALL = 5;
+    private static final int TALL = 6;
     private static final int[] CARDS = {R.id.pick_a, R.id.pick_b};
 
     private final Context c;
@@ -114,7 +114,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     @Override
     public int getViewTypeCount() {
-        return 6;
+        return 7;
     }
 
     @Override
@@ -155,6 +155,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         TextView title = text(v, R.id.row_title);
         title.setText(r.title);
         if (kind == Row.NOTE) return v;
+        if (kind == Row.SLIDE) {
+            slide(v, r);
+            return v;
+        }
         if (kind == Row.HEAD) {
             // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
@@ -210,7 +214,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     private View make(int kind, ViewGroup parent) {
         int layout = kind == Row.HEAD ? R.layout.row_head : kind == Row.NOTE ? R.layout.row_note
-                : kind == Row.PICK ? R.layout.row_pick : kind == Row.LOAD ? R.layout.row_load : R.layout.row;
+                : kind == Row.PICK ? R.layout.row_pick : kind == Row.LOAD ? R.layout.row_load
+                : kind == Row.SLIDE ? R.layout.row_slide : R.layout.row;
         View v = inf.inflate(layout, parent, false);
         if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
@@ -227,7 +232,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
-        if (kind == Row.HEAD || kind == Row.NOTE) return v;
+        if (kind == Row.HEAD || kind == Row.NOTE || kind == Row.SLIDE) return v;
         TextView sum = text(v, R.id.row_summary);
         if (kind == TALL) {
             int pad = Ui.dp(c, 5);
@@ -238,6 +243,44 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         return v;
+    }
+
+    private void slide(final View v, final Row r) {
+        TextView sum = text(v, R.id.row_summary);
+        say(sum, r.summary);
+        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        final TextView value = text(v, R.id.row_value);
+        value.setText(r.slide.says(r.slide.at));
+        ((Slider) v.findViewById(R.id.slide)).show(r.slide.places, r.slide.at, !r.slide.usable ? null : new Slider.Moved() {
+            public void to(int place, boolean done) {
+                Row now = of(v);
+                value.setText(now.slide.says(place));
+                if (done) now.slide.set(place);
+            }
+        });
+        step(v, R.id.slide_less, Glyph.LESS, R.string.less, r, -1);
+        step(v, R.id.slide_more, Glyph.PLUS, R.string.more, r, 1);
+        float alpha = r.faint ? 0.55f : 1f;
+        for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide}) v.findViewById(id).setAlpha(alpha);
+    }
+
+    /** One place down or up. */
+    private void step(final View row, int id, String glyph, int says, Row r, final int by) {
+        Btn b = (Btn) row.findViewById(id);
+        b.setText(Glyph.text(c, glyph, 24, ""));
+        b.setContentDescription(c.getString(says));
+        b.usable(r.slide.usable && r.slide.at + by >= 0 && r.slide.at + by <= r.slide.places);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final Row now = of(row);
+                final int to = now.slide.at + by;
+                if (now.slide.usable && to >= 0 && to <= now.slide.places) Rows.this.run(new Runnable() {
+                    public void run() {
+                        now.slide.set(to);
+                    }
+                });
+            }
+        });
     }
 
     private void card(View v, int pos, Row r) {

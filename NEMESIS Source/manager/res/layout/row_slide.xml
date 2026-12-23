@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row with a slider: what it sets and its value, then the bar between a step down and a step up -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:paddingTop="14dp"
+    android:paddingBottom="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/row_title"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:textColor="@color/ink"
+            android:textSize="23sp"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+        <TextView
+            android:id="@+id/row_value"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/ink"
+            android:textSize="21sp"
+            android:layout_marginLeft="@dimen/gap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/row_summary"
+        android:includeFontPadding="false"
+        android:lineSpacingMultiplier="1.12"
+        android:textColor="@color/sub"
+        android:textSize="18sp"
+        android:layout_marginTop="5dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.nemesis.manager.Btn
+            android:id="@+id/slide_less"
+            style="@style/Btn.Icon" />
+        <com.nemesis.manager.Slider
+            android:id="@+id/slide"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/slide_more"
+            style="@style/Btn.Icon" />
+    </LinearLayout>
+</LinearLayout>

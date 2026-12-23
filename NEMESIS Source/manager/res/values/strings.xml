@@ -232,6 +232,22 @@
     <string name="run">Run</string>
     <string name="turn_on">Turn On</string>
     <string name="this_package">this package</string>
+    <!-- A package's settings -->
+    <string name="none">None</string>
+    <string name="not_set">Not set</string>
+    <string name="save">Save</string>
+    <string name="reset">Reset</string>
+    <string name="less">Less</string>
+    <string name="applying">Applying</string>
+    <string name="applies_restart">Takes effect after the head unit restarts.</string>
+    <string name="applies_connect">Takes effect the next time the phone connects.</string>
+    <string name="settings_reset_q">Reset the settings of \"%s\"?\n\nAll of them go back to their defaults.</string>
+    <string name="settings_reset_fail">Couldn\'t reset the settings.</string>
+    <string name="chars_range" formatted="false">%a to %b characters</string>
+    <string name="chars_most" formatted="false">Up to %b characters</string>
+    <string name="number_range" formatted="false">From %a to %b</string>
+    <string name="number_least" formatted="false">%a or more</string>
+    <string name="number_most" formatted="false">%b or less</string>
     <!-- Store -->
     <string name="tab_featured">Featured</string>
     <string name="tab_all">All</string>
@@ -289,6 +305,7 @@
     <string name="details_failed_usb">The USB drive was removed, or the package on it is damaged.</string>
     <string name="community">Community package</string>
     <string name="about">About</string>
+    <string name="details">Details</string>
     <string name="whats_new">What\'s new</string>
     <string name="whats_new_in">What\'s new in %s</string>
     <string name="published">Published</string>

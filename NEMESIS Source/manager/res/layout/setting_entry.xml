@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A number or a text of a package's setting (SettingActivity): the field on top, clear of the keyboard -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:paddingTop="16dp"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/field_bg"
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1">
+            <EditText
+                android:id="@+id/entry"
+                android:background="@null"
+                android:singleLine="true"
+                android:imeOptions="actionDone|flagNoExtractUi"
+                android:textColor="@color/ink"
+                android:textColorHint="@color/field_hint"
+                android:textSize="22sp"
+                android:paddingLeft="14dp"
+                android:paddingRight="8dp"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <TextView
+                android:id="@+id/entry_unit"
+                android:singleLine="true"
+                android:includeFontPadding="false"
+                android:textColor="@color/sub"
+                android:textSize="20sp"
+                android:layout_marginRight="14dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+        <com.nemesis.manager.Btn
+            android:id="@+id/entry_save"
+            android:text="@string/save"
+            style="@style/Btn"
+            android:layout_marginLeft="@dimen/gap" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/entry_note"
+        android:includeFontPadding="false"
+        android:textColor="@color/sub"
+        android:textSize="18sp"
+        android:layout_marginTop="12dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <TextView
+        android:id="@+id/entry_about"
+        android:includeFontPadding="false"
+        android:lineSpacingMultiplier="1.12"
+        android:textColor="@color/sub"
+        android:textSize="18sp"
+        android:layout_marginTop="14dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

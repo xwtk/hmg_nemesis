@@ -5,8 +5,8 @@ import java.util.List;
 
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
-    /** A row, a section's name, a paragraph, the Store's big picks, or that the rest is still loading. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4;
+    /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading, or a slider. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, SLIDE = 5;
 
     static final class Act {
         final CharSequence text;
@@ -22,6 +22,23 @@ final class Row {
             this.look = look;
             this.run = run;
         }
+    }
+
+    /** What a SLIDE moves: places 0 to `places`, `at` now. */
+    abstract static class Slide {
+        final int places, at;
+        final boolean usable;
+
+        Slide(int places, int at, boolean usable) {
+            this.places = places;
+            this.at = at;
+            this.usable = usable;
+        }
+
+        /** The value of a place, as text. */
+        abstract String says(int at);
+
+        abstract void set(int at);
     }
 
     final int type;
@@ -53,6 +70,7 @@ final class Row {
     Runnable tap;
     /** What a PICK is made of: one or two cards side by side, each with its own tap and button. */
     Row[] cards = {};
+    Slide slide;
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
@@ -134,6 +152,7 @@ final class Row {
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
                 .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(area).append(more).append(warn).append(banner)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
+        if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at));
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         for (Row r : cards) sb.append('|').append(r.looks());
         return sb.append('\n').toString();

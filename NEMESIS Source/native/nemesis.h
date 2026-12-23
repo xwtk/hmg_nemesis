@@ -57,6 +57,8 @@
 #define SM_PIDFILE "/data/nemesis/svcmgr.pid"
 #define SU_SOCK_DEV "/dev/nemesis.sock"
 #define SU_SOCK_DATA "/data/nemesis/root.sock"
+/* The values of each package's settings, a file per package (setting.c). */
+#define SETTINGS_DIR NEMESIS_ROOT "/settings"
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
@@ -319,6 +321,14 @@ int svc_start_ex(const char *qname, int manual);
 void svc_forget(const char *qname);
 int svc_stop(const char *qname);
 int svc_status(const char *qname);
+void svc_restart_running(const char *id);
+
+int settings_check(const ini_file *ini, char *err, size_t ecap);
+void settings_sync(const char *id, const ini_file *ini);
+void settings_drop(const char *id);
+int settings_any(const char *id);
+int settings_watch(const char *id);
+int cmd_setting(int argc, char **argv);
 
 int cmd_root(int argc, char **argv);
 int cmd_remount(int argc, char **argv);

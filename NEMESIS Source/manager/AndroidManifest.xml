@@ -63,6 +63,9 @@
             android:name=".PackageActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".SettingActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".ServiceActivity"
             android:theme="@style/Hkmc" />
         <activity
