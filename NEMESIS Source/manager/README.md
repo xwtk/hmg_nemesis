@@ -8,7 +8,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | --- | --- |
 | A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
 | A package's page | `PackageActivity` |
-| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column: a list, a field, more settings) |
+| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
 | A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |

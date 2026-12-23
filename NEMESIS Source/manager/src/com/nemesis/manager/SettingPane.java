@@ -13,8 +13,9 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One setting of a package, in place of the rows on the package's page (PackageActivity.open): one of several to choose,
- *  several to tick, a colour, an app, a number or a text to enter; or a page of further settings. */
+/** One setting of a package, in place of the rows on the package's page (PackageActivity.open), its name in the title
+ *  bar: one of several to choose, several to tick, a colour, an app, a number or a text to enter; or a page of further
+ *  settings. */
 final class SettingPane {
     /** Long enough to see the mark move */
     private static final int BACK_MS = 180;
@@ -42,9 +43,6 @@ final class SettingPane {
         entry = s.is("text") || s.is("number");
         placed = again;
         view = p.getLayoutInflater().inflate(R.layout.setting_pane, in, false);
-        TextView title = (TextView) view.findViewById(R.id.pane_title);
-        title.setText(s.title());
-        title.setBackgroundDrawable(new Look.Glow(p, R.color.line));
         rows = new Rows(p);
         list = (RowList) view.findViewById(R.id.pane_list);
         list.fill(rows);
@@ -103,6 +101,7 @@ final class SettingPane {
 
     void show() {
         final PkgSetting s = settings.find(key);
+        p.title(s.title());
         could = !Queue.busy(settings.id);
         String bad = settings.wrong(key);
         if (entry) {

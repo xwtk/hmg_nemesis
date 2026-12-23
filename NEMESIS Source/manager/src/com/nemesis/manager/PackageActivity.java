@@ -54,6 +54,7 @@ public class PackageActivity extends Page {
     private String said = "";
     private boolean saidBad;
     private boolean hadJob;
+    private String name = "";
     /** Its settings, when it has any. */
     private PkgSettings settings;
     /** Those opened, the last one from the one before it: that one shows in place of the rows. */
@@ -368,11 +369,11 @@ public class PackageActivity extends Page {
         StoreList.Entry e = entry;
         // A damaged one shows as what the Store or the stick has to repair it with.
         boolean in = have != null && !damaged();
-        String name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
+        name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
         Row job = job();
         boolean damaged = damaged() && job == null;
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
-        title(name);
+        if (panes.isEmpty()) title(name);
         icon();
         if (damaged) pill(R.id.pkg_version, getString(R.string.damaged), R.color.warn);
         else pill(R.id.pkg_version, ver.length() == 0 ? "" : getString(in ? R.string.version_in : R.string.version_line).replace("%s", ver),
@@ -459,6 +460,7 @@ public class PackageActivity extends Page {
         ((ViewGroup) s.view.getParent()).removeView(s.view);
         panes.remove(s);
         under(panes.size()).setVisibility(View.VISIBLE);
+        if (panes.isEmpty()) title(name);
     }
 
     /** The rows again: they tell what becomes of what was just pressed. */
