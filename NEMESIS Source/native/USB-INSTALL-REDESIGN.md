@@ -51,13 +51,20 @@ re-scan closed it. States:
 | `nostick` | no package found within the wait; trigger cleared |
 | `failed` | left as it was; re-insert and restart to retry (trigger kept) |
 
+## Done on this branch
+
+- `native/install.c` (`cmd_usb_install`) — the root bootstrap. Builds clean.
+- `make_nemesis_installer.py` — slim tars (binary + Installer APK) + `NEMESIS-core.zip` on the
+  stick; control script removed. Logic self-tested.
+- Installer app — `BootReceiver`/`Prompt` poke the misc service on boot (no Proceed/Decline),
+  `InstallerActivity` is a status viewer reading `/storage/upgrade/NEMESIS-status`. Dead
+  Proceed/Decline UI (card/installer layouts, SweepBar, PathText) removed. APK compiles
+  (unsigned; signing needs the keystore on the build machine).
+
 ## Still TODO on this branch
 
-- Installer app rewrite: `BootReceiver` auto-poke + status activity reading the file above
-  (replaces the Proceed/Decline UI from #274).
-- `make_nemesis_installer.py`: slim the tars to (binary + Installer APK) and drop the
-  control-script / 5-member payload; write `NEMESIS-core.zip` onto the stick.
-- Tests: host/mksh coverage for `usb-install` (needs stubs for `am`, `pm`, the misc service,
+- Tests: host/native coverage for `usb-install` (needs stubs for `am`, `pm`, the misc service,
   and a stand-in stick + `/system`), added to `make test-hooks`.
+- Cleanup: dead strings/drawables left from the old Proceed/Decline UI (harmless, unreferenced).
 - Validation: the boot auto-trigger and the real USB-sourced install only prove out on a
-  car; the mksh harness covers the logic meanwhile. Root reading the vfat stick is confirmed.
+  car; the test harness covers the logic meanwhile. Root reading the vfat stick is confirmed.
