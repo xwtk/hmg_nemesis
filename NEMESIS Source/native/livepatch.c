@@ -2134,15 +2134,21 @@ static int porter_fault(char *why, size_t cap) {
     size_t len = 0;
     int r, bad;
     if (!dex) return -1;
+    errno = 0;
     r = zip_extract_bin(LP_ENGINE "/porter.jar", "classes.dex", dex, 16 * MB, &len);
-    bad = r == -1 || (r == 0 && (len < 112 || memcmp(dex, "dex\n", 4) || get32(dex + 32) != len ||
-                                 adler32(adler32(0, Z_NULL, 0), dex + 12, (uInt)len - 12) != get32(dex + 8)));
+    if (r == -2 || (r == -1 && errno && errno != EINVAL)) { /* no memory or a failed read (EINVAL: a damaged offset) */
+        free(dex);
+        return -1;
+    }
+    /* the checksum starts after itself; Dalvik takes versions 035 and 036 */
+    bad = r != 0 || len < 112 || (memcmp(dex, "dex\n035", 8) && memcmp(dex, "dex\n036", 8)) || get32(dex + 32) != len ||
+          adler32(adler32(0, Z_NULL, 0), dex + 12, (uInt)len - 12) != get32(dex + 8);
     free(dex);
     if (bad) {
         snprintf(why, cap, "LivePatch's porter.jar is damaged: reinstall NEMESIS from the USB package");
     } else {
         /* a whole optimized dex is there: room was not it */
-        if (r != 0 || dex_whole(CACHE, 0) || statfs(LP_DIR "/porter/dalvik-cache", &fs) != 0) return -1;
+        if (dex_whole(CACHE, 0) || statfs(LP_DIR, &fs) != 0) return -1;
         need = len + len / 6; /* optimized, 1.18.0's is 13% larger than its dex */
         room = (long long)fs.f_bavail * fs.f_bsize + (stat(CACHE, &st) == 0 ? st.st_blocks * 512LL : 0);
         if (room >= need) return -1;
