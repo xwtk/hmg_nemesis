@@ -246,6 +246,7 @@ void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
 int set_mode(const char *path, mode_t mode);
+int svc_list_put(svc_rec **list, int n, const char *id, const svc_rec *add, int nadd);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);

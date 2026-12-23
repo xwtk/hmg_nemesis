@@ -595,18 +595,10 @@ static int install_apks(const ini_file *ini, const char *root) {
 }
 
 static int register_services(const ini_file *ini, const char *id, const char *root) {
-    svc_rec *list = NULL;
-    int n = 0, i, w;
-    char prefix[MAX_ID + 2];
+    svc_rec *list = NULL, add[32];
+    int n = 0, i, nadd = 0;
     int lk = db_hold();
-    snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
-    w = 0;
-    for (i = 0; i < n; i++) {
-        if (!strncmp(list[i].qname, prefix, strlen(prefix))) continue;
-        list[w++] = list[i];
-    }
-    n = w;
     for (i = 0; i < 32; i++) {
         char sec[32], qn[MAX_QNAME], resolved[MAX_PATH];
         const char *local, *kind, *path, *uid, *mode;
@@ -630,10 +622,10 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
         snprintf(s.path, sizeof(s.path), "%s", resolved);
         snprintf(s.uid, sizeof(s.uid), "%s", uid ? uid : "root");
         snprintf(s.mode, sizeof(s.mode), "%s", mode ? mode : "background");
-        list = realloc(list, (size_t)(n + 1) * sizeof(svc_rec));
-        list[n++] = s;
+        add[nadd++] = s;
     }
-    i = svc_save_all(list, n);
+    n = svc_list_put(&list, n, id, add, nadd);
+    i = n < 0 ? -1 : svc_save_all(list, n);
     free(list);
     db_unlock(lk);
     return i;
