@@ -329,7 +329,7 @@
     <string name="published">Published</string>
     <string name="size">Size</string>
     <string name="package_id">Package ID</string>
-    <string name="fits">Compatible with this head unit</string>
+    <string name="fits">Compatible</string>
     <string name="fit_unsure">Unconfirmed</string>
     <string name="needs">Requires</string>
     <string name="conflicts">Conflicts with</string>
