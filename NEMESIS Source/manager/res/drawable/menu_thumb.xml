@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clear of a menu's round corners. The ends come off the thumb, which can be as short as 16dp -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/scroll_thumb"
+    android:insetTop="4dp"
+    android:insetBottom="4dp"
+    android:insetRight="4dp" />

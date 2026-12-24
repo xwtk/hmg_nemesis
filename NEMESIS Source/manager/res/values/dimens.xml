@@ -8,6 +8,7 @@
     <dimen name="brand_text">25sp</dimen>
     <dimen name="page_pad">18dp</dimen>
     <dimen name="gap">14dp</dimen>
+    <dimen name="menu_row">54dp</dimen>
     <dimen name="tab_pad">14dp</dimen>
     <!-- A package's page: the column with its icon and buttons -->
     <dimen name="card_w">213dp</dimen>
