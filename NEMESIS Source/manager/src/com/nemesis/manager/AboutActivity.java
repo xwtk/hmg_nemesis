@@ -1,8 +1,11 @@
 package com.nemesis.manager;
 
 import android.content.Intent;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
+import android.view.MotionEvent;
+import android.view.View;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -16,6 +19,15 @@ public class AboutActivity extends Page {
     /** The update the daily check (or Check for updates) downloaded and was not installed yet, and its version. */
     private File ready;
     private String readyVersion;
+
+    /** How long the version is held down for the easter egg. */
+    private static final int HOLD_MS = 5000;
+    private Bounce bounce;
+    private final Runnable held = new Runnable() {
+        public void run() {
+            bounce = Bounce.over(AboutActivity.this);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,6 +56,35 @@ public class AboutActivity extends Page {
                 });
             }
         });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(held);
+        if (bounce != null) bounce.close();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (bounce == null || !bounce.close()) super.onBackPressed();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN && onVersion(e)) handler.postDelayed(held, HOLD_MS);
+        else if (what != MotionEvent.ACTION_MOVE || !onVersion(e)) handler.removeCallbacks(held);
+        return super.dispatchTouchEvent(e);
+    }
+
+    /** On the first row's text, not on its button. */
+    private boolean onVersion(MotionEvent e) {
+        if (bounce != null && bounce.getParent() != null) return false;
+        if (list == null || list.getChildCount() == 0 || list.getFirstVisiblePosition() != 0) return false;
+        Rect r = new Rect();
+        View text = (View) list.getChildAt(0).findViewById(R.id.row_title).getParent();
+        return text.getGlobalVisibleRect(r) && r.contains((int) e.getX(), (int) e.getY());
     }
 
     private void show() {
