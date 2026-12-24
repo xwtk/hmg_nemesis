@@ -315,7 +315,7 @@ public class DialogActivity extends Activity {
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
             confirm = true;
-        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode)) {
+        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)) {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
@@ -485,6 +485,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_clear_log".equals(mode)) {
             text = R.string.clear_log;
             look = Btn.RISK;
+        } else if ("confirm_clear_cache".equals(mode)) {
+            text = R.string.clear_cache;
         } else if ("wipe2".equals(mode)) {
             text = R.string.wipe_short;
             look = Btn.RISK;
@@ -712,6 +714,10 @@ public class DialogActivity extends Activity {
         if ("confirm_selinux_off".equals(mode)) {
             FirstRun.answer(this, "selinux", "yes");
             runHostToggle("selinux", "off");
+            return;
+        }
+        if ("confirm_clear_cache".equals(mode)) {
+            runHostToggle("storage", "clear-cache");
             return;
         }
         if ("confirm_adb_usb".equals(mode)) {

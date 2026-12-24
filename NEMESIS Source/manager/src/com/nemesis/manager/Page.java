@@ -29,11 +29,11 @@ import java.util.Set;
  * top. Close, at the far left, leaves the whole Manager; the button before a page's title goes back one page.
  */
 abstract class Page extends Activity {
-    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, LOGS = 3, SETTINGS = 4, TOOLS = 5, ABOUT = 6;
-    private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.logs,
-            R.string.settings, R.string.advanced, R.string.about};
+    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, STORAGE = 3, LOGS = 4, SETTINGS = 5, TOOLS = 6, ABOUT = 7;
+    private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.storage,
+            R.string.logs, R.string.settings, R.string.advanced, R.string.about};
     private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
-            LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
+            StorageActivity.class, LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
     /** How far the sections were scrolled on the last page, so the next one shows them the same. */
     private static int railY;
     private static final int POLL_MS = 500;

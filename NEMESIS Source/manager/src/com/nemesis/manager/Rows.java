@@ -21,7 +21,7 @@ import java.util.Map;
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
     private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
-            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row};
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row};
     private static final int TALL = LAYOUTS.length - 1;
 
     private final Context c;
@@ -163,6 +163,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             }
             return v;
         }
+        if (kind == Row.SPACE) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++)
+                space(((ViewGroup) v).getChildAt(i), i < r.cards.length ? r.cards[i] : null);
+            return v;
+        }
         if (kind == Row.BAR) {
             bind((Btn) v.findViewById(R.id.btn_sort), v, r, null, 0);
             mark(v, R.id.row_box, r.box);
@@ -230,6 +235,14 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             for (int i = 0; i < g.getChildCount(); i++) nthCard(g.getChildAt(i), v, i);
             return v;
         }
+        if (kind == Row.SPACE) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                g.getChildAt(i).setBackgroundDrawable(Look.card(c));
+                nthCard(g.getChildAt(i), v, i);
+            }
+            return v;
+        }
         if (kind == Row.PICK) {
             v.findViewById(R.id.pick_head).setBackgroundDrawable(new Look.Glow(c, R.color.line));
             v.findViewById(R.id.row_act).setVisibility(View.GONE);
@@ -290,6 +303,17 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
         Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.good);
         Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
+    }
+
+    /** A storage's card; null for none. */
+    private static void space(View v, Row r) {
+        v.setVisibility(r == null ? View.GONE : View.VISIBLE);
+        if (r == null) return;
+        text(v, R.id.row_title).setText(r.title);
+        text(v, R.id.row_value).setText(r.value);
+        text(v, R.id.row_summary).setText(r.summary);
+        ((SweepBar) v.findViewById(R.id.row_bar)).setPct(r.pct);
+        ((Look.Bevel) v.getBackground()).chosen(r.radio);
     }
 
     /** What a row's view shows now. */

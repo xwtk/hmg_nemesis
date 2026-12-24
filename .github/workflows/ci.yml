@@ -92,11 +92,11 @@ jobs:
           tar -C "$T/s" -cf "$T/template.tar" ./update.info ./usb_news
           USB_TEMPLATE="$T/template.tar" bash .github/scripts/build_all.sh
 
-      - name: Host tests (make test-meta test-db test-log test-update test-md5 test-modem test-hooks)
+      - name: Host tests (make test-meta test-db test-log test-update test-md5 test-space test-modem test-hooks)
         working-directory: NEMESIS Source
         env:
           ANDROID_JAR: ${{ env.ANDROID_JAR_MANAGER }}
-        run: make test-meta test-db test-log test-update test-md5 test-modem test-hooks
+        run: make test-meta test-db test-log test-update test-md5 test-space test-modem test-hooks
 
       - name: Porter unit tests
         working-directory: NEMESIS Source

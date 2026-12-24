@@ -471,28 +471,35 @@ static int android_pkg_id(const ini_file *ini, const char *sec, char *out, size_
     return safe_pkg_name(tmp, out, cap);
 }
 
-/* The Android package name of every installed package's [app.N] kind=apk, one per line (modem.c). */
+/* The Android package name of each [app.N] kind=apk of an installed package, one per line; how much was written. */
+size_t pkg_apks(const char *id, char *out, size_t cap) {
+    char meta[MAX_PATH];
+    ini_file ini;
+    size_t o = 0;
+    int j;
+    out[0] = 0;
+    snprintf(meta, sizeof(meta), "%s/%s/NEMESIS.data", NEMESIS_APPS, id);
+    if (!is_file(meta) || ini_load(&ini, meta) != 0) return 0;
+    for (j = 0; j < 32; j++) {
+        char sec[32], apkid[160];
+        const char *kind;
+        snprintf(sec, sizeof(sec), "app.%d", j);
+        kind = ini_has_section(&ini, sec) ? ini_get(&ini, sec, "kind") : NULL;
+        if (!kind || strcmp(kind, "apk") || android_pkg_id(&ini, sec, apkid, sizeof(apkid)) != 0) continue;
+        if (o + strlen(apkid) + 2 <= cap) o += (size_t)snprintf(out + o, cap - o, "%s\n", apkid);
+    }
+    ini_free(&ini);
+    return o;
+}
+
+/* The same of every installed package (modem.c). */
 void pkg_android_apps(char *out, size_t cap) {
     pkg_rec *list = NULL;
-    int n = 0, i, j;
+    int n = 0, i;
     size_t o = 0;
     out[0] = 0;
     pkg_list_load(&list, &n);
-    for (i = 0; i < n; i++) {
-        char meta[MAX_PATH];
-        ini_file ini;
-        snprintf(meta, sizeof(meta), "%s/%s/NEMESIS.data", NEMESIS_APPS, list[i].id);
-        if (!is_file(meta) || ini_load(&ini, meta) != 0) continue;
-        for (j = 0; j < 32; j++) {
-            char sec[32], apkid[160];
-            const char *kind;
-            snprintf(sec, sizeof(sec), "app.%d", j);
-            kind = ini_has_section(&ini, sec) ? ini_get(&ini, sec, "kind") : NULL;
-            if (!kind || strcmp(kind, "apk") || android_pkg_id(&ini, sec, apkid, sizeof(apkid)) != 0) continue;
-            if (o + strlen(apkid) + 2 <= cap) o += (size_t)snprintf(out + o, cap - o, "%s\n", apkid);
-        }
-        ini_free(&ini);
-    }
+    for (i = 0; i < n; i++) o += pkg_apks(list[i].id, out + o, cap - o);
     free(list);
 }
 

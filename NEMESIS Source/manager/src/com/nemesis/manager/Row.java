@@ -6,8 +6,8 @@ import java.util.List;
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
     /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading,
-     *  the Store's order and filter, or pull areas of the drawer. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6;
+     *  the Store's order and filter, pull areas of the drawer, or how full the storages are. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7;
 
     static final class Act {
         final CharSequence text;
@@ -52,7 +52,7 @@ final class Row {
     /** The two tags of a Featured card: NEMESIS's own, and patched through LivePatch. */
     boolean ours, livepatch;
     Runnable tap;
-    /** What a PICK (Carousel) or AREAS is made of: cards side by side, each with its own tap. */
+    /** What a PICK (Carousel), AREAS or SPACE is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);

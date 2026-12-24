@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How full each storage is, to pick the one the list is about -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
+    android:paddingTop="12dp"
+    android:paddingLeft="@dimen/pick_margin"
+    android:paddingRight="@dimen/pick_margin"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <include layout="@layout/space" />
+    <include
+        layout="@layout/space"
+        android:layout_marginLeft="12dp"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+</LinearLayout>

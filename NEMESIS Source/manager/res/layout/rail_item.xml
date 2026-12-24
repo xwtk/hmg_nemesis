@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 62dp: with seven sections the last shows in part, faded, so it is plain there are more -->
+<!-- 62dp: with eight sections the last shows in part, faded, so it is plain there are more -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"

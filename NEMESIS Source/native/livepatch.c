@@ -584,6 +584,38 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
     return n;
 }
 
+/* Each output, with the packages that change its target (space.c). chain_for for every one would read every
+ * package's entries again each time. */
+void lp_outputs(void (*each)(const char *path, const char *const *ids, int n)) {
+    static lp_row rows[LP_MAX];
+    static const char *ids[LP_MAX][CHAIN_MAX];
+    static int on[LP_MAX];
+    int i, k, f, n = lp_load(rows, LP_MAX);
+    DIR *d = opendir(LP_PKG);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char meta[MAX_PATH], sec[24], *id;
+        ini_file ini;
+        if (e->d_name[0] == '.') continue;
+        snprintf(meta, sizeof(meta), "%s/%s/entries", LP_PKG, e->d_name);
+        if (ini_load(&ini, meta) != 0) continue;
+        id = strdup(e->d_name); /* kept: this runs once */
+        for (k = 1; id && k < 100; k++)
+            for (f = 0; f < 2; f++) {
+                const char *t;
+                snprintf(sec, sizeof(sec), "%s.%d", f ? "patch" : "file", k);
+                t = ini_get(&ini, sec, "target");
+                for (i = 0; t && i < n; i++)
+                    if (on[i] < CHAIN_MAX && !(on[i] && ids[i][on[i] - 1] == id) &&
+                        !fnmatch(t, rows[i].target, FNM_PATHNAME))
+                        ids[i][on[i]++] = id;
+            }
+        ini_free(&ini);
+    }
+    if (d) closedir(d);
+    for (i = 0; i < n; i++) each(rows[i].output, ids[i], on[i]);
+}
+
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 static int cmp_ptr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
