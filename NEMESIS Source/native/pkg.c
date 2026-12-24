@@ -1040,7 +1040,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
                             const char *version, const char *types, int locked, int again) {
     char dest[MAX_PATH];
     pkg_rec rec;
-    int rc;
+    int rc, first;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
     rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
@@ -1077,8 +1077,9 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
     pkg_upsert(&rec);
-    settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
+    first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
     rc = run_named_hook(ini, dest, "postinstall", 1);
+    if (first) settings_begin(id);
     if (rc != 0) log_msg("install %s: %s", id, hook_why);
     lp_swap_flush();
     start_pkg_services(id);

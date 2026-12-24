@@ -336,7 +336,8 @@ int svc_status(const char *qname);
 void svc_restart_running(const char *id);
 
 int settings_check(const ini_file *ini, char *err, size_t ecap);
-void settings_sync(const char *id, const ini_file *ini);
+int settings_sync(const char *id, const ini_file *ini);
+void settings_begin(const char *id);
 void settings_drop(const char *id);
 int settings_any(const char *id);
 int settings_watch(const char *id);

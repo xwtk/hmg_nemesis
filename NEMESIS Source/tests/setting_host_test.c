@@ -151,6 +151,23 @@ static void package(const char *text) {
 
 /* ---- the tests ---- */
 
+/* What a first install brings over is how things are, not a change that waits for a restart. An update's is one. */
+static void test_first(void) {
+    static const char text[] = "[setting.0]\nkey=size\ntype=number\ntitle=Size\ndefault=100\napplies=restart\n";
+    ini_file ini;
+    CHECK(ini_load_mem(&ini, text) == 0, "ini");
+    settings_drop(ID);
+    put_file(NEMESIS_APPS "/" ID "/NEMESIS.data", text, 0644);
+    CHECK(settings_sync(ID, &ini) == 1, "it had none before");
+    CHECK(run("set " ID " size 80") == 0, "%s", slurp(T "/out"));
+    settings_begin(ID);
+    CHECK(run("list " ID) == 0 && line_in(T "/out", "value=80") && !line_in(T "/out", "pending=1"), "%s", slurp(T "/out"));
+    CHECK(run("set " ID " size 90") == 0 && run("list " ID) == 0 && line_in(T "/out", "pending=1"), "%s", slurp(T "/out"));
+    CHECK(run("set " ID " size 80") == 0 && run("list " ID) == 0 && !line_in(T "/out", "pending=1"), "%s", slurp(T "/out"));
+    CHECK(settings_sync(ID, &ini) == 0 && line_in(FILE_OF, "size=80"), "an update: %s", slurp(FILE_OF));
+    ini_free(&ini);
+}
+
 static void test_declared(void) {
     static const struct {
         const char *text, *err; /* NULL: fine */
@@ -700,6 +717,7 @@ int main(int argc, char **argv) {
     setenv("TOP", top, 1);
     put_file(T "/boot", "first", 0644);
     test_declared();
+    test_first();
     test_fits();
     test_file();
     test_list();

@@ -148,7 +148,8 @@ scripts are root, and there is nothing on the unit that root cannot undo.
 
 Each change goes to the NEMESIS log, a `secret=1` as `***`; an `info` or `hidden` does not, since a package may set those often.
 
-- **A first install** starts with the defaults.
+- **A first install** starts with the defaults. What its `postinstall` sets, for example from a file the package had
+  before, is how things are, and no restart is asked for.
 - **An update** keeps what the owner changed, as long as it still fits; the others take the new version's defaults. Of a
   `multi`, the choices that are still there stay ticked. A setting that is gone loses its value, also when a later version
   has it again. The file is ready before `postinstall` runs.

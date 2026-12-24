@@ -706,18 +706,21 @@ static void drop_files(const char *id) {
     }
 }
 
-/* A new version is in: what the owner changed stays where it still fits, the rest is at this version's defaults. */
-void settings_sync(const char *id, const ini_file *ini) {
-    char err[200];
+/* A new version is in: what the owner changed stays where it still fits, the rest is at this version's defaults. 1: it
+ * had no values before. */
+int settings_sync(const char *id, const ini_file *ini) {
+    char err[200], p[MAX_PATH];
     setting *s;
-    int n = set_load(ini, &s, err, sizeof(err)), i, any = 0, lk;
+    int n = set_load(ini, &s, err, sizeof(err)), i, any = 0, first, lk;
     if (n < 0) { /* an old version put back: what it cannot read stays for the next one */
         log_msg("settings of %s: left as they are, %s", id, err);
-        return;
+        return 0;
     }
+    set_path(p, sizeof(p), id, "");
     for (i = 0; i < n; i++) any |= has_value(&s[i]);
     mkdir_p(SETTINGS_DIR, 0755);
     lk = db_lock(SETTINGS_DIR "/.lock"); /* a change that began before the job may be saving */
+    first = !is_file(p);
     if (any) {
         vals_read(id, s, n, V_CHANGED);
         if (vals_write(id, s, n) != 0) log_msg("settings of %s: not written errno=%d", id, errno);
@@ -726,6 +729,14 @@ void settings_sync(const char *id, const ini_file *ini) {
     }
     db_unlock(lk);
     free(s);
+    return first;
+}
+
+/* The first values are in, with those its postinstall brought over: they are what counts now, and wait for no restart. */
+void settings_begin(const char *id) {
+    char p[MAX_PATH];
+    set_path(p, sizeof(p), id, ".boot");
+    unlink(p);
 }
 
 /* Its package is no longer listed by now, so nothing saves them again. */
