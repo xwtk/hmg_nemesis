@@ -281,7 +281,8 @@ public class Carousel extends ViewGroup {
             float dx = Math.abs(e.getX() - x);
             if (!pulled && dx > slop && dx > Math.abs(e.getY() - y)) {
                 pulled = true;
-                x = e.getX();
+                // Only the way to here is left out: a quick swipe may be this one move.
+                x += e.getX() > x ? slop : -slop;
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
             if (pulled) place(from - (e.getX() - x) / step);
