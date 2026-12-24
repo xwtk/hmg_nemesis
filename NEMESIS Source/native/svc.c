@@ -165,6 +165,8 @@ int svc_start_ex(const char *qname, int manual) {
     int logfd;
     uid_t uid = 0;
     gid_t gid = 0;
+    char owner[MAX_ID] = "", local[MAX_ID];
+    qname_split(qname, owner, sizeof(owner), local, sizeof(local));
     if (find_svc(qname, &s) != 0) {
         fprintf(stderr, "unknown service %s\n", qname);
         return 1;
@@ -208,8 +210,10 @@ int svc_start_ex(const char *qname, int manual) {
         }
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
-        /* A service started by an install is not part of that job. */
+        /* A service started by an install is not part of that job, nor of a setting's script. */
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_SETTING");
+        setenv("NEMESIS_PACKAGE", owner, 1);
         if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
             fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
             _exit(126);
@@ -240,6 +244,24 @@ int svc_start(const char *qname) {
     return svc_start_ex(qname, 0);
 }
 
+/* A setting of the package changed that its services read at their start. One that is stopped stays so. */
+void svc_restart_running(const char *id) {
+    svc_rec *list = NULL;
+    int n = 0, i;
+    char prefix[MAX_ID + 2];
+    snprintf(prefix, sizeof(prefix), "%s/", id);
+    svc_list_load(&list, &n);
+    for (i = 0; i < n; i++) {
+        if (strncmp(list[i].qname, prefix, strlen(prefix)) || !strcmp(list[i].kind, "instance") ||
+            !svc_proc_ok(&list[i]))
+            continue;
+        log_msg("restart %s for a changed setting", list[i].qname);
+        svc_stop(list[i].qname);
+        svc_start(list[i].qname);
+    }
+    free(list);
+}
+
 int svc_status(const char *qname) {
     svc_rec s;
     pid_t pid;
@@ -254,6 +276,19 @@ int svc_status(const char *qname) {
     else st = "stopped";
     printf("%s|%s|%s|%d\n", qname, s.mode, st, (int)pid);
     return 0;
+}
+
+/* nemesis health: "service=<qname>" for each service that died too often and is no longer restarted. */
+void svc_health_print(void) {
+    svc_rec *list = NULL;
+    int n = 0, i;
+    svc_list_load(&list, &n);
+    for (i = 0; i < n; i++) {
+        if (svc_locked(list[i].qname) || svc_fails(list[i].qname) < RESTART_LIMIT) continue;
+        if (svc_proc_ok(&list[i]) && svc_pid(list[i].qname) > 0) continue;
+        printf("service=%s\n", list[i].qname);
+    }
+    free(list);
 }
 
 int cmd_service(int argc, char **argv) {
@@ -387,6 +422,19 @@ static void read_boot_id(char *out, size_t cap) {
     out[strcspn(out, "\n")] = 0;
 }
 
+/* On its own, not as the watchdog's child: putting the old version back stops the watchdog. */
+static void finish_update(void) {
+    pid_t pid = fork();
+    if (pid < 0) return;
+    if (pid == 0) {
+        setsid();
+        if (fork() != 0) _exit(0);
+        execl(BIN_PATH, "nemesis", "update", "--finish", (char *)NULL);
+        _exit(127);
+    }
+    waitpid(pid, NULL, 0);
+}
+
 /*
  * One "Android up" event per boot. HMG's package manager clears
  * sys.boot_completed for a moment during an install, so the value has to hold
@@ -409,6 +457,7 @@ static void android_up_tick(void) {
     if (ts.tv_sec - since < ANDROID_UP_SEC) return;
     done = 1;
     lp_boot_ok();
+    if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
     queue_scan_boot(); /* boot-apply ran after the watchdog started: its damaged list becomes repair jobs */
     read_boot_id(id, sizeof(id));
     seen[0] = 0;
@@ -469,7 +518,7 @@ int cmd_watchdog(void) {
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
-        lp_wrapper_first_start();
+        if (!update_cut()) lp_wrapper_first_start(); /* else after the update is finished, it may refuse this unit */
         for (;;) {
             reap_children();
             if (!pidfile_is(SM_PIDFILE, "svcmgr")) {

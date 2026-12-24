@@ -50,10 +50,10 @@ def main() -> None:
         text=True,
         errors="replace",
     )
-    if "(type 0x10)0x20" not in dump:
-        fail("Manager versionCode is not 32:\n" + dump[:800])
-    if 'versionName(0x0101021c)="1.17.4"' not in dump and '="1.17.4"' not in dump:
-        fail("Manager versionName is not 1.17.4:\n" + dump[:800])
+    if "(type 0x10)0x22" not in dump:
+        fail("Manager versionCode is not 34:\n" + dump[:800])
+    if 'versionName(0x0101021c)="1.18.0"' not in dump and '="1.18.0"' not in dump:
+        fail("Manager versionName is not 1.18.0:\n" + dump[:800])
     if "SetupReceiver" not in dump or "mobis.intent.action.SHORTCUT_SETUP" not in dump:
         fail("AndroidManifest missing SETUP shortcut receiver")
     if "mobis.intent.action.SHORTCUT_MODE" not in dump:
@@ -86,17 +86,14 @@ def main() -> None:
         fail("SetupReceiver blocks the broadcast thread")
     if "sleep 1" not in receiver:
         fail("SetupReceiver does not retry the launch from a detached shell")
-    tree = subprocess.check_output(
-        [AAPT, "dump", "xmltree", str(APK), "res/layout/activity_main.xml"],
-        text=True,
-        errors="replace",
-    )
-    if "btn_usb" in tree:
-        fail("activity_main still has btn_usb (old layout)")
-    if "list" not in tree:
-        fail("activity_main missing ListView id list")
-    if "com.nemesis.manager.IconPager" not in tree:
-        fail("activity_main missing the icon pager")
+    # Every page is drawn in the one frame: the title bar, the sections, and the page's own layout.
+    page_xml = (ROOT / "manager" / "res" / "layout" / "page.xml").read_text()
+    for needle in ("@layout/title_bar", "@+id/rail", "@+id/page_body"):
+        if needle not in page_xml:
+            fail(f"page.xml missing {needle}")
+    # Native starts these by name; the USB handler opens an install's row through the old one.
+    if "PackageManagerActivity" not in dump or "activity-alias" not in dump:
+        fail("AndroidManifest missing the PackageManagerActivity alias")
     for perm in ("android.permission.INTERNET", "android.permission.GET_TASKS",
                  "android.permission.SYSTEM_ALERT_WINDOW"):
         if perm not in dump:
@@ -108,7 +105,8 @@ def main() -> None:
         fail("AndroidManifest missing DrawerService in process :drawer")
     if "DrawerActivity" not in dump:
         fail("AndroidManifest missing DrawerActivity")
-    for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "UpdateService", "EventReceiver"):
+    for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "ToolsActivity", "AboutActivity",
+                 "ChoiceActivity", "UpdateService", "EventReceiver"):
         if comp not in dump:
             fail(f"AndroidManifest missing {comp}")
     if "OptionsActivity" in dump:
@@ -129,41 +127,30 @@ def main() -> None:
                    "string/settings", "string/trigger_button",
                    "string/store", "string/my_packages", "string/update_offline",
                    "string/installing", "string/uninstalling",
-                   "string/confirm_install_named", "string/uninstall_first",
+                   "string/confirm_install_named",
                    "string/confirm_uninstall", "string/confirm_stop"):
         if needle not in strings:
             fail(f"missing string {needle}")
-    title = subprocess.check_output(
-        [AAPT, "dump", "xmltree", str(APK), "res/layout/title_bar.xml"],
-        text=True,
-        errors="replace",
-    )
-    mid = re.search(
-        r"(0x7f[0-9a-f]+) com\.nemesis\.manager:id/title_bar_credit",
-        strings,
-    )
-    if not mid or ("@" + mid.group(1)) not in title:
-        fail("title_bar missing title_bar_credit")
-    list_xml = (ROOT / "manager" / "res" / "layout" / "activity_list.xml").read_text()
-    if "co_bt_bottom" in list_xml:
-        fail("activity_list still uses stretched co_bt_bottom")
-    if "co_bt_title" not in list_xml:
-        fail("activity_list must use co_bt_title (same as Close)")
-    log_xml = (ROOT / "manager" / "res" / "layout" / "activity_log.xml").read_text()
-    if "@string/close" in log_xml:
-        fail("activity_log has a second Close; Close belongs on the title bar only")
+    for name in ("log_tools", "log_body", "store_tools", "row_sort", "package_body", "list"):
+        if "@string/close" in (ROOT / "manager" / "res" / "layout" / f"{name}.xml").read_text():
+            fail(f"{name} has a second Close; Close belongs on the title bar only")
+    # Day and night are the same names twice: one missing from day would show night's colour.
+    def colours(folder: str) -> set[str]:
+        xml = (ROOT / "manager" / "res" / folder / "colors.xml").read_text()
+        return set(re.findall(r'<(?:color|item type="drawable") name="([^"]+)"', xml))
+    odd = colours("values") ^ colours("values-notnight")
+    if odd:
+        fail("colours in only one of day and night: " + ", ".join(sorted(odd)))
     dlg = (ROOT / "manager" / "res" / "layout" / "dialog_alert.xml").read_text()
     if "pop_icon" in dlg or "pop_bg" in dlg:
         fail("dialog still uses the stock popup chrome")
-    if "@layout/title_bar" not in dlg:
-        fail("dialog missing Manager title bar")
+    if "@+id/title_bar_text" not in dlg or "@+id/btn_close" not in dlg:
+        fail("dialog missing its title and close button")
     if "popup_card" not in dlg or 'layout_gravity="center"' not in dlg:
         fail("dialog is not a centered card")
     if 'layout_height="match_parent"' in dlg.split("popup_card", 1)[-1][:400]:
         fail("popup card is full height")
-    if "@drawable/co_bg\"" in dlg:
-        fail("popup card uses the full-screen background bitmap")
-    print("OK: Manager APK DEX 035, all Java classes present, no Application, versionCode 32")
+    print("OK: Manager APK DEX 035, all Java classes present, no Application, versionCode 34")
 
 
 if __name__ == "__main__":

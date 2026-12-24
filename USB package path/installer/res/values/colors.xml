@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The NEMESIS Manager's colours, under its names. Night, also used where the unit says neither. Day: values-notnight. -->
 <resources>
-    <color name="text_title_bar">#ff62797f</color>
-    <color name="hkmc_bg">#ff1a1d1e</color>
+    <color name="bg">#ff12181a</color>
+    <color name="ink">#ffffffff</color>
+    <color name="sub">#ff8d9a9f</color>
+    <color name="accent">#ff0abddb</color>
+    <color name="track">#ff2a3438</color>
 </resources>

@@ -26,7 +26,8 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -38,7 +39,6 @@ import javax.net.ssl.X509TrustManager;
 
 /** xwtk.Portal over HTTPS. Endpoints are described on the wiki: https://github.com/xwtk/hmg_nemesis/wiki/Cloud-Store-API. */
 final class Portal {
-    /** Placeholder: nothing resolves here until the real host is filled in. */
     private static final String NET_PREFS = "network";
     private static final String KEY_TELEMATICS = "use_telematics";
     static final String BASE_URL = "https://portal.xwtk.cloud/nemesis/v1";
@@ -78,23 +78,38 @@ final class Portal {
         JSONArray a = o.getJSONArray("packages");
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         for (int i = 0; i < a.length(); i++) {
-            JSONObject p = a.getJSONObject(i);
+            JSONObject p = a.optJSONObject(i);
+            // One bad entry costs that package only.
+            if (p == null || text(p, "id", "").length() == 0) continue;
             StoreList.Entry e = new StoreList.Entry();
-            e.id = p.getString("id");
-            e.name = p.optString("name", e.id);
-            e.shortDesc = p.optString("short-desc", "");
-            e.published = p.optString("published", "");
-            e.version = p.optString("package-version", "");
-            e.os = p.optString("os", "any");
-            e.models = p.optString("models", "any");
-            e.depends = p.optString("depends", "");
+            e.id = text(p, "id", "");
+            e.name = text(p, "name", e.id);
+            StoreList.rememberName(e.id, e.name);
+            e.shortDesc = text(p, "short-desc", "");
+            e.published = text(p, "published", "");
+            e.added = text(p, "first-published", e.published);
+            e.version = text(p, "package-version", "");
+            e.os = text(p, "os", "any");
+            e.models = text(p, "models", "any");
+            e.depends = text(p, "depends", "");
             e.needsDescriptor = !p.has("depends");
-            e.legacy = StoreList.isLegacy(p.optString("descriptor", ""));
-            e.changelog = p.optString("changelog", "");
-            e.iconUrl = p.optString("favicon", "");
+            e.legacy = StoreList.isLegacy(text(p, "descriptor", ""));
+            e.changelog = text(p, "changelog", "");
+            e.iconUrl = text(p, "favicon", "");
+            e.featured = p.optInt("featured", 0);
+            e.downloads = p.optLong("downloads", 0);
+            e.community = p.optBoolean("community", false);
+            e.livepatch = p.optBoolean("livepatch", false);
             out.add(e);
         }
+        KEPT.clear();
         return out;
+    }
+
+    /** o's key, or other when it has none: optString turns a null into the word. */
+    static String text(JSONObject o, String key, String other) {
+        String s = o.isNull(key) ? "" : o.optString(key, "");
+        return s.length() > 0 ? s : other;
     }
 
     private static final int MAX_ICON = 256 * 1024;
@@ -129,9 +144,29 @@ final class Portal {
         if (!tmp.renameTo(out)) throw new IOException("rename failed");
     }
 
-    /** The descriptor-by-id endpoint: os, models, depends, package-version, url, sha256. */
-    static JSONObject descriptor(Context c, String id) throws Exception {
-        return new JSONObject(getText(c, BASE_URL + PATH_PACKAGE + enc(id)));
+    /** Descriptors read since the last catalog, by id. */
+    private static final Map<String, JSONObject> KEPT = new ConcurrentHashMap<String, JSONObject>();
+
+    /** The descriptor-by-id endpoint: os, models, depends, package-version, url, sha256. One read since the last
+     *  catalog is given again, so a package's page and its install need no second answer; fresh: not then. */
+    static JSONObject descriptor(Context c, String id, boolean fresh) throws Exception {
+        checkNetwork(c);
+        JSONObject d = fresh ? null : KEPT.get(id);
+        if (d != null) return d;
+        d = new JSONObject(getText(c, BASE_URL + PATH_PACKAGE + enc(id)));
+        KEPT.put(id, d);
+        return d;
+    }
+
+    /** A request failed for want of an answer, so the next one would too, after the whole timeout; not when the
+     *  portal only said that it has no such package. */
+    static boolean silent(Throwable t) {
+        return !String.valueOf(t.getMessage()).startsWith("HTTP 4");
+    }
+
+    /** id's download failed: its address may have changed. */
+    static void forget(String id) {
+        KEPT.remove(id);
     }
 
     private static String enc(String s) throws Exception {
@@ -150,7 +185,12 @@ final class Portal {
 
     /** The one gate for all of Manager's traffic: Wi-Fi or a hotspot, or Use built-in modem for network services. */
     private static void checkNetwork(Context c) throws IOException {
-        if (useTelematics(c)) return;
+        if (!connected(c)) throw new IOException("blocked by network policy");
+    }
+
+    /** There is a connection this traffic may use. The modem does not say, so with it allowed this is true. */
+    static boolean connected(Context c) {
+        if (useTelematics(c)) return true;
         int type = -1;
         try {
             NetworkInfo n = ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE))
@@ -166,7 +206,7 @@ final class Portal {
             lastNetwork = seen;
             CrashLog.note("network.log", seen);
         }
-        if (!ok) throw new IOException("blocked by network policy");
+        return ok;
     }
 
     private static volatile String lastNetwork;
@@ -217,13 +257,17 @@ final class Portal {
         }
     }
 
-    /** Download into the Manager's private cache, so no other app can swap the
-     *  file between the hash check and the install. Null when the hash is wrong. */
-    static File download(Context c, String url, String sha256, String name) throws Exception {
-        return download(c, url, sha256, name, null);
+    /** A download as the screen sees it, and the way to stop it. */
+    static final class Fetch {
+        volatile long got;
+        /** All of it in bytes, -1 when unknown. */
+        volatile long size = -1;
+        volatile boolean stop;
+        /** Of NEMESIS's own update: what is on its way. */
+        volatile String version;
     }
 
-    /** Thrown out of download when `cancel` was set. */
+    /** Thrown out of download when it was stopped. */
     static final class Cancelled extends IOException {
     }
 
@@ -236,47 +280,42 @@ final class Portal {
         return d.isDirectory() && d.canWrite() ? d : c.getCacheDir();
     }
 
-    /** cancel, when given, is read at every buffer; the partial file is removed. */
-    static File download(Context c, String url, String sha256, String name, AtomicBoolean cancel) throws Exception {
-        return download(c, url, sha256, name, cancel, null);
-    }
-
-    /** prog, when given, gets {bytes so far, Content-Length}; prog[1] is kept when the server sends none. */
-    static File download(Context c, String url, String sha256, String name, AtomicBoolean cancel,
-                         long[] prog) throws Exception {
+    /** Download into a folder only the Manager writes (downloadDir), so no other app can swap the
+     *  file between the hash check and the install. Null when the hash is wrong. watch: a Fetch, or null. */
+    static File download(Context c, String url, String sha256, String name, Fetch watch) throws Exception {
+        if (watch == null) watch = new Fetch();
         File dir = downloadDir(c);
         File out = new File(dir, name);
-        File tmp = new File(dir, name + ".part");
+        // Its own file: one that was stopped may still be writing.
+        File tmp = new File(dir, name + "." + System.nanoTime() + ".part");
         HttpURLConnection h = open(c, url);
         try {
             if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            if (prog != null) {
-                prog[0] = 0;
-                long len = h.getContentLength();
-                if (len > 0) prog[1] = len;
-            }
+            watch.got = 0;
+            long len = h.getContentLength();
+            if (len > 0) watch.size = len;
             InputStream in = h.getInputStream();
             OutputStream os = new FileOutputStream(tmp);
             try {
                 byte[] buf = new byte[65536];
                 int n;
                 while ((n = in.read(buf)) > 0) {
-                    if (cancel != null && cancel.get()) throw new Cancelled();
+                    if (watch.stop) throw new Cancelled();
                     md.update(buf, 0, n);
                     os.write(buf, 0, n);
-                    if (prog != null) prog[0] += n;
+                    watch.got += n;
                 }
             } finally {
                 os.close();
             }
+            if (watch.stop) throw new Cancelled();
             if (!hex(md.digest()).equalsIgnoreCase(sha256 == null ? "" : sha256.trim())) {
                 tmp.delete();
                 return null;
             }
             out.delete();
             if (!tmp.renameTo(out)) throw new IOException("rename failed");
-            // nemesis runs as root and reads the file by path.
             return out;
         } finally {
             h.disconnect();

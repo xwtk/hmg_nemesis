@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The order and the filter of the Store's list, over it -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layout_width="match_parent"
+    android:layout_height="64dp">
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_sort"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="@dimen/pick_margin" />
+    <LinearLayout
+        android:id="@+id/btn_compat"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="@dimen/gap"
+        android:paddingRight="@dimen/gap"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent">
+        <com.nemesis.manager.Mark
+            android:id="@+id/row_box"
+            android:layout_width="32dp"
+            android:layout_height="32dp" />
+        <TextView
+            android:text="@string/compatible_only"
+            style="@style/Text"
+            android:singleLine="true"
+            android:layout_marginLeft="10dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/row_value"
+        style="@style/Text.Sub"
+        android:gravity="right"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:layout_marginRight="@dimen/page_pad"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+</LinearLayout>

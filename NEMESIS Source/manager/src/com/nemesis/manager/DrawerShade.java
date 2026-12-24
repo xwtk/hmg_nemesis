@@ -5,14 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.PorterDuff;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.StateListDrawable;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -34,8 +27,6 @@ final class DrawerShade extends FrameLayout {
     interface Host {
         void open(String id);
 
-        void settings();
-
         void closed();
 
         void opened();
@@ -46,20 +37,10 @@ final class DrawerShade extends FrameLayout {
         void pulled(float px);
     }
 
-    private static final int CARD = 0xF51A1D1E, LINE = 0xFF3A4347, MUTED = 0xFF62797F;
-    /** The gear: a shade darker than the card, flat, its cog the grey of the Manager's glyphs
-     *  (co_btn_close_nor, ic_refresh); pressed, blue with a black cog as co_btn_close_push. */
-    private static final int GEAR = 0xFF15181A, GEAR_PUSH = 0xFF44A3BE, GLYPH = 0xFFB6C1C8;
-    /** MainActivity.iconCell at three quarters (153x125 dp, PLATE_H), and 13 dp more below the plate
-     *  behind the icon, so the label clears it. TRIM dp of the image's empty top are cut off, so the
-     *  plates sit closer under the title. */
-    static final int TILE_W = 153, PLATE_H = 125, TRIM = 10, TILE_H = 138 - TRIM;
-    private static final int CARD_MIN_DP = 560, CARD_MAX_DP = 1000;
-    /** dp a card keeps from the screen's side: in the left or right area, and when it is as wide as the
-     *  screen allows. */
+    /** dp: the narrowest card. The tiles' sizes are dimens, as the 8-inch units have less room. */
+    private static final int CARD_DP = 580;
+    /** dp a card keeps from the screen's side in the left or right area. */
     private static final int SIDE = 24;
-    /** sp: a label in a TILE_W column, and the least it is made to fit a narrower one. */
-    private static final float LABEL_SP = 19, LABEL_MIN_SP = 14;
     private static final float FLING_DP = 500;
     private static final float SCRIM = 0.55f;
 
@@ -68,11 +49,13 @@ final class DrawerShade extends FrameLayout {
     private final LinearLayout card;
     private final FrameLayout top;
     private final LinearLayout row;
-    private final TextView empty;
+    private final Wait empty;
     private final View handle;
     private final GradientDrawable bg;
     private final int slop;
     private final float density;
+    /** px: a tile's column, and what the card keeps free at its sides. */
+    private final int tileW, pad;
     private boolean bottom;
     private float pull;
     private ValueAnimator anim;
@@ -84,6 +67,8 @@ final class DrawerShade extends FrameLayout {
         super(c);
         host = h;
         density = c.getResources().getDisplayMetrics().density;
+        tileW = px(R.dimen.tile_w);
+        pad = px(R.dimen.drawer_pad);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         // Without an offscreen layer per frame for its alpha: it is the whole screen.
         scrim = new View(c) {
@@ -96,73 +81,69 @@ final class DrawerShade extends FrameLayout {
         scrim.setAlpha(0f);
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        int brand = c.getResources().getColor(R.color.brand);
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setStroke(Math.max(1, (int) density), LINE);
+        bg.setColor(c.getResources().getColor(R.color.drawer));
+        bg.setStroke(Math.max(1, (int) density), c.getResources().getColor(R.color.drawer_edge));
         card.setBackgroundDrawable(bg);
         card.setClickable(true);
 
         top = new FrameLayout(c);
         TextView title = new TextView(c);
         title.setText(R.string.title);
-        title.setTextColor(MUTED);
+        title.setTextColor(brand);
         title.setTextSize(20);
         // bold in the theme's own font, as the Manager's title bar (textStyle bold)
         title.setTypeface(android.graphics.Typeface.create(title.getTypeface(), android.graphics.Typeface.BOLD));
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        title.setPadding(Ui.dp(c, 8), 0, 0, 0);
+        title.setPadding(Ui.dp(c, 10), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        FrameLayout gear = new FrameLayout(c);
-        // A tile's plate wide (52 dp) and 40 dp high, at the right of a 68x48 dp touch area
-        gear.setBackgroundDrawable(new InsetDrawable(pressed(round(c, GEAR_PUSH), round(c, GEAR)),
-                Ui.dp(c, 16), Ui.dp(c, 4), 0, Ui.dp(c, 4)));
-        gear.setClickable(true);
-        gear.setContentDescription(c.getString(R.string.settings));
-        // The home tile's cog in the glyph's one color, not its own blue. On the view: KitKat's
-        // StateListDrawable clears its images' own color filters.
-        ImageView cog = new ImageView(c) {
-            @Override
-            protected void drawableStateChanged() {
-                super.drawableStateChanged();
-                setColorFilter(pressedIn(getDrawableState()) ? Color.BLACK : GLYPH, PorterDuff.Mode.SRC_IN);
-            }
-        };
-        cog.setImageResource(R.drawable.ic_home_settings);
-        cog.setColorFilter(GLYPH, PorterDuff.Mode.SRC_IN);
-        cog.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        cog.setDuplicateParentStateEnabled(true);
-        LayoutParams cl = new LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        cl.rightMargin = Ui.dp(c, 11);
-        gear.addView(cog, cl);
-        gear.setOnClickListener(new OnClickListener() {
+        // All of the bar's height takes the button's tap, and some room before it.
+        FrameLayout touch = new FrameLayout(c);
+        touch.setClickable(true);
+        touch.setContentDescription(c.getString(R.string.manager_name));
+        Btn gear = new Btn(c, null);
+        gear.setText(Glyph.text(c, Glyph.GEAR, 24, c.getString(R.string.sec_manager)));
+        // Quieter than the shortcuts
+        gear.setTextColor(c.getResources().getColor(R.color.sub));
+        gear.setTextSize(18);
+        gear.setSingleLine();
+        gear.setGravity(Gravity.CENTER);
+        gear.setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 16), 0);
+        gear.setIncludeFontPadding(false);
+        gear.setDuplicateParentStateEnabled(true);
+        touch.setPadding(Ui.dp(c, 20), 0, 0, 0);
+        touch.addView(gear, new LayoutParams(LayoutParams.WRAP_CONTENT, Ui.dp(c, 46), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        touch.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
-                host.settings();
+                host.open(DrawerConfig.APP + getContext().getPackageName());
             }
         });
-        top.addView(gear, new LayoutParams(Ui.dp(c, 68), Ui.dp(c, 48), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        top.addView(touch, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.RIGHT));
 
         row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
+        row.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        empty = new TextView(c);
-        empty.setText(R.string.loading);
-        empty.setTextColor(MUTED);
-        empty.setTextSize(20);
-        empty.setGravity(Gravity.CENTER);
-        empty.setPadding(Ui.dp(c, 16), Ui.dp(c, 24), Ui.dp(c, 16), Ui.dp(c, 28));
+        empty = new Wait(c, null);
+        empty.setTextColor(c.getResources().getColor(R.color.sub));
+        empty.setTextSize(19);
 
         handle = new View(c);
         GradientDrawable hd = new GradientDrawable();
-        hd.setColor(LINE);
+        hd.setColor(brand);
         hd.setCornerRadius(Ui.dp(c, 3));
         handle.setBackgroundDrawable(hd);
 
         arrange();
-        addView(card, new LayoutParams(Ui.dp(c, CARD_MIN_DP), LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        addView(card, new LayoutParams(Ui.dp(c, CARD_DP), LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         setPull(0);
+    }
+
+    private int px(int dimen) {
+        return getResources().getDimensionPixelSize(dimen);
     }
 
     /** The handle on the side away from the edge, and the corners rounded there. */
@@ -171,71 +152,41 @@ final class DrawerShade extends FrameLayout {
         card.removeAllViews();
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 5));
         hl.gravity = Gravity.CENTER_HORIZONTAL;
-        if (bottom) {
-            hl.bottomMargin = Ui.dp(c, 2);
-            card.addView(handle, hl);
-        }
-        // The gear's 48 dp
-        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 48)));
+        if (bottom) card.addView(handle, hl);
+        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(R.dimen.drawer_top)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        card.addView(empty, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(Ui.dp(getContext(), 16), Ui.dp(getContext(), 14), Ui.dp(getContext(), 16), Ui.dp(getContext(), 18));
+        card.addView(empty, lp);
         if (!bottom) {
-            hl.topMargin = Ui.dp(c, 6);
+            hl.topMargin = Ui.dp(c, 10);
             card.addView(handle, hl);
         }
-        float r = Ui.dp(c, 8);
+        float r = Ui.dp(c, 10);
         bg.setCornerRadii(bottom ? new float[] {r, r, r, r, 0, 0, 0, 0} : new float[] {0, 0, 0, 0, r, r, r, r});
-        if (bottom) card.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), Ui.dp(c, 6));
-        else card.setPadding(Ui.dp(c, 16), Ui.dp(c, 6), Ui.dp(c, 16), Ui.dp(c, 10));
-    }
-
-    /** on while pressed, else off. */
-    private static Drawable pressed(Drawable on, Drawable off) {
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[] {android.R.attr.state_pressed}, on);
-        s.addState(new int[0], off);
-        return s;
-    }
-
-    /** The card's corners. */
-    private static Drawable round(Context c, int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(Ui.dp(c, 8));
-        return d;
-    }
-
-    private static boolean pressedIn(int[] state) {
-        for (int s : state) if (s == android.R.attr.state_pressed) return true;
-        return false;
+        int end = Ui.dp(c, 5);
+        card.setPadding(pad, bottom ? end : 0, pad, bottom ? Ui.dp(c, 10) : end);
     }
 
     boolean bottom() {
         return bottom;
     }
 
-    /** pkgs as Stubs.packages gives them; with none, the card says emptyText. */
-    void fill(List<String[]> pkgs, int emptyText, String area, boolean isBottom) {
+    /** pkgs as Installed.withApp gives them; with none, the card says so, or that they are loading. */
+    void fill(List<String[]> pkgs, boolean loading, String area, boolean isBottom) {
         Context c = getContext();
         if (isBottom != bottom) {
             bottom = isBottom;
             arrange();
         }
         row.removeAllViews();
-        // Six tiles are wider than an 8-inch unit's screen (853 dp): there the columns narrow to fit, and
-        // the labels shrink until they wrap as on a wide screen. The plates keep their size.
-        float screen = c.getResources().getDisplayMetrics().widthPixels / density;
-        int tileW = pkgs.isEmpty() ? TILE_W : Math.min(TILE_W, (int) ((screen - 2 * SIDE - 32) / pkgs.size()));
-        float labelSp = tileW < TILE_W ? fitLabels(pkgs, tileW) : LABEL_SP;
-        for (String[] p : pkgs) {
-            row.addView(tile(p, tileW, labelSp), new LinearLayout.LayoutParams(Ui.dp(c, tileW), Ui.dp(c, TILE_H)));
-        }
-        empty.setText(emptyText);
+        // As high as the longest name needs
+        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(tileW, LinearLayout.LayoutParams.MATCH_PARENT));
+        empty.say(loading ? null : c.getString(R.string.drawer_empty));
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
-        int w = Math.max(CARD_MIN_DP, Math.min(CARD_MAX_DP, pkgs.size() * tileW + 32));
         LayoutParams lp = (LayoutParams) card.getLayoutParams();
-        lp.width = Ui.dp(c, w);
+        lp.width = Math.max(Ui.dp(c, CARD_DP), pkgs.size() * tileW + 2 * pad);
         lp.gravity = (bottom ? Gravity.BOTTOM : Gravity.TOP)
                 | ("left".equals(area) ? Gravity.LEFT : "right".equals(area) ? Gravity.RIGHT : Gravity.CENTER_HORIZONTAL);
         lp.leftMargin = "left".equals(area) ? Ui.dp(c, SIDE) : 0;
@@ -244,64 +195,31 @@ final class DrawerShade extends FrameLayout {
         setPull(pull);
     }
 
-    /** sp: the largest, down to LABEL_MIN_SP, at which no label takes more lines in a w dp column than in a
-     *  TILE_W one at LABEL_SP, so none loses a word it shows on a wide screen. A label longer than its two
-     *  lines there is cut off there too, so it is left out: it would take every label down to the least. */
-    private float fitLabels(List<String[]> pkgs, int w) {
-        TextPaint tp = new TextPaint(new TextView(getContext()).getPaint());
-        float sp = LABEL_SP;
-        for (; sp > LABEL_MIN_SP; sp -= 0.5f) {
-            boolean fits = true;
-            for (String[] p : pkgs) {
-                int wide = lines(tp, p[1], LABEL_SP, TILE_W);
-                if (wide <= 2 && lines(tp, p[1], sp, w) > wide) fits = false;
-            }
-            if (fits) break;
-        }
-        return sp;
-    }
-
-    /** text's lines as a tile's label: sp, in a w dp column less its 4 dp each side. */
-    private int lines(TextPaint tp, String text, float sp, int w) {
+    private View tile(final String[] p) {
         Context c = getContext();
-        tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, c.getResources().getDisplayMetrics()));
-        int px = Ui.dp(c, w) - 2 * Ui.dp(c, 4);
-        return new StaticLayout(text, tp, Math.max(1, px), Layout.Alignment.ALIGN_NORMAL, 1, 0, false).getLineCount();
-    }
-
-    /** A tile w dp wide, its label labelSp. */
-    private View tile(final String[] p, int w, float labelSp) {
-        Context c = getContext();
-        FrameLayout t = new FrameLayout(c);
-        // The home tile's image (its plate ends 79 dp down it) PLATE_H high, so the plate stays square, from
-        // TRIM above the tile (empty there, so nothing is lost); pressed still lights it. The inset is not
-        // padding: that would clip the label's foot. In a narrower column the image stays TILE_W wide, its
-        // empty sides cut off, so the plate keeps its size.
-        int cut = Ui.dp(c, TILE_W) - Ui.dp(c, w);
-        t.setBackgroundDrawable(new InsetDrawable(c.getResources().getDrawable(R.drawable.home_tile),
-                -cut / 2, -Ui.dp(c, TRIM), cut / 2 - cut, Ui.dp(c, TILE_H + TRIM - PLATE_H)));
-        t.setPadding(0, 0, 0, 0);
+        LinearLayout t = new LinearLayout(c);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setBackgroundDrawable(new Look.Glow(c, 0));
+        t.setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 12));
         t.setClickable(true);
         t.setContentDescription(p[1]);
         ImageView icon = new ImageView(c);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(px(R.dimen.tile_icon), px(R.dimen.tile_icon)));
         Icons.set(icon, p[2]);
-        LayoutParams ip = new LayoutParams(Ui.dp(c, 50), Ui.dp(c, 50), Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-        ip.topMargin = Ui.dp(c, 25 - TRIM);
-        t.addView(icon, ip);
+        t.addView(icon);
         TextView label = new TextView(c);
         label.setText(p[1]);
-        label.setTextSize(labelSp);
-        label.setTextColor(Color.WHITE);
-        label.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.tile_text));
+        label.setTextColor(c.getResources().getColor(R.color.ink));
+        label.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setMaxLines(2);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setIncludeFontPadding(false);
-        label.setLineSpacing(-Ui.dp(c, 2), 1);
-        label.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
-        // 8 dp below the plate, with the home label's room for two lines (51 dp) to the tile's foot.
-        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, TILE_H + TRIM - 87), Gravity.TOP);
-        lp.topMargin = Ui.dp(c, 87 - TRIM);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(c, 10);
         t.addView(label, lp);
         t.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {

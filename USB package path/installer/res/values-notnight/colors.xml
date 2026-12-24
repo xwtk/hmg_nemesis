@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Day -->
+<resources>
+    <color name="bg">#fff3f5f6</color>
+    <color name="ink">#ff172022</color>
+    <color name="sub">#ff56656a</color>
+    <color name="accent">#ff00849f</color>
+    <color name="track">#ffd0d9dc</color>
+</resources>

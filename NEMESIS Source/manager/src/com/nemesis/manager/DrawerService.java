@@ -41,8 +41,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private DrawerShade shade;
     private WindowManager.LayoutParams shadeLp;
     private boolean shadeAdded, shadeShown, primed;
+    /** The uiMode the windows were made in. */
+    private int night;
     private DrawerConfig config;
-    /** id to {id, name, favicon, desc}; null until pkg-list has answered. */
+    /** id to {id, name, favicon}; null until pkg-list has answered. */
     private Map<String, String[]> pkgs;
     private String applied;
     private boolean running, listing;
@@ -60,9 +62,11 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
     };
 
-    /** A new install starts with the Manager's shortcut: it is always there, as NEMESIS is. */
     static DrawerConfig load(Context c) {
-        return DrawerConfig.load(prefs(c).getString(KEY, null), AppList.manager(c).key);
+        DrawerConfig cfg = DrawerConfig.parse(prefs(c).getString(KEY, null));
+        // The Manager button opens it: its own shortcut, there from the start before, is no more.
+        cfg.shortcuts.remove(c.getPackageName());
+        return cfg;
     }
 
     static void save(Context c, DrawerConfig cfg) {
@@ -97,10 +101,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         ioThread.start();
         io = new Handler(ioThread.getLooper());
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        // The Manager's theme: a service's own is the system default, whose text is not the head unit's font.
-        Context ui = new android.view.ContextThemeWrapper(this, R.style.Hkmc);
-        shade = new DrawerShade(ui, this);
-        strip = new DrawerStrip(ui, this);
+        create();
         IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(AutoLaunch.ACTION_SCREEN_OFF);
@@ -109,6 +110,14 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         CrashLog.note("drawer.log", "started");
         apply();
         listPackages();
+    }
+
+    private void create() {
+        night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        // The Manager's theme: a service's own is the system default, whose text is not the head unit's font.
+        Context ui = new android.view.ContextThemeWrapper(this, R.style.Hkmc);
+        shade = new DrawerShade(ui, this);
+        strip = new DrawerStrip(ui, this);
     }
 
     @Override
@@ -142,6 +151,13 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if ((c.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night) {
+            // Day or night: both are made again in the other colours.
+            if (shadeShown) shade.snapClosed();
+            removeStrip();
+            removeShade();
+            create();
+        }
         apply();
     }
 
@@ -161,7 +177,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 try {
                     String out = Cli.run("pkg-list");
                     ids = DrawerConfig.installed(out);
-                    for (String[] p : Stubs.packages(out == null ? "" : out)) next.put(p[0], p);
+                    for (String[] p : Installed.withApp(out)) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
@@ -191,18 +207,39 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         });
     }
 
-    /** The ticked packages uninstalled since (DrawerConfig.gone), when a second pkg-list a second later
-     *  misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come back
-     *  short, and an update has the package's folder away meanwhile. Off the main thread. */
+    /** The ticked packages and Android apps uninstalled since (DrawerConfig.gone), when a second read a second
+     *  later misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come
+     *  back short, and an update has the package's folder away meanwhile. Off the main thread. */
     static Set<String> uninstalled(Context c, List<String> ticked, Set<String> installed) {
-        String keep = manager(c)[0];
-        Set<String> gone = DrawerConfig.gone(ticked, installed, keep, DrawerConfig.APPS);
+        Set<String> gone = DrawerConfig.gone(ticked, installed, apps(c, ticked), DrawerConfig.APPS);
         if (gone.isEmpty()) return gone;
         android.os.SystemClock.sleep(1000);
         Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
         if (again == null) return new HashSet<String>();
-        gone.retainAll(DrawerConfig.gone(ticked, again, keep, DrawerConfig.APPS));
+        gone.retainAll(DrawerConfig.gone(ticked, again, apps(c, ticked), DrawerConfig.APPS));
         return gone;
+    }
+
+    /** The ticked Android apps Android knows, one it cannot open yet (storage not mounted) too. null while
+     *  package work is unfinished (cut off or failed too, until it is retried or removed), as an update can take
+     *  a package's app away until it reinstalls it, and when Package Manager does not answer. */
+    static Set<String> apps(Context c, List<String> ticked) {
+        if (Queue.unfinished()) return null;
+        Set<String> known = new HashSet<String>();
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (String id : ticked) {
+            if (!id.startsWith(DrawerConfig.APP)) continue;
+            try {
+                pm.getApplicationInfo(id.substring(DrawerConfig.APP.length()),
+                        android.content.pm.PackageManager.GET_UNINSTALLED_PACKAGES);
+                known.add(id);
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                // not on the unit
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return known;
     }
 
     private boolean same(Map<String, String[]> a, Map<String, String[]> b) {
@@ -221,17 +258,13 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
             return;
         }
         List<String[]> shown = new ArrayList<String[]>();
-        // The Manager's tile needs no pkg-list, so it shows before the list has answered.
-        String[] m = manager(this);
         for (String id : config.shortcuts) {
-            String[] p = m[0].equals(id) ? m : id.startsWith(DrawerConfig.APP) ? app(this, id)
-                    : pkgs == null ? null : pkgs.get(id);
+            String[] p = id.startsWith(DrawerConfig.APP) ? app(this, id) : pkgs == null ? null : pkgs.get(id);
             if (p != null) shown.add(p);
         }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
         boolean listed = pkgs != null;
-        shade.fill(shown, listed || config.shortcuts.isEmpty() ? R.string.drawer_empty : R.string.loading,
-                config.area, config.bottom());
+        shade.fill(shown, !listed && !config.shortcuts.isEmpty(), config.area, config.bottom());
         addShade();
         placeStrip();
     }
@@ -373,27 +406,21 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown) shade.release(vy);
     }
 
-    /** AppList's Manager row as Stubs.packages gives a package, with the app's own icon. */
-    static String[] manager(Context c) {
-        TwoLineAdapter.Row m = AppList.manager(c);
-        return new String[] {m.key, m.title, Icons.APP + m.key, m.summary};
-    }
-
-    /** An Android app's tile, as manager(); null once it is uninstalled. Its key is also its icon (Icons.APP). */
+    /** An Android app's tile, as Installed.withApp gives a package's; null once it is uninstalled. Its key is also its icon (Icons.APP). */
     static String[] app(Context c, String key) {
         try {
             android.content.pm.PackageManager pm = c.getPackageManager();
             CharSequence label = pm.getApplicationInfo(key.substring(DrawerConfig.APP.length()), 0).loadLabel(pm);
-            return new String[] {key, String.valueOf(label), key, ""};
+            return new String[] {key, String.valueOf(label), key};
         } catch (Throwable t) {
             return null;
         }
     }
 
+    /** A tile's; for the Manager button, the Manager's own app. */
     public void open(String id) {
         shade.closeNow();
-        if (manager(this)[0].equals(id)) openApp(id);
-        else if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
+        if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
         else launch(getApplicationContext(), id);
     }
 
@@ -411,7 +438,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     static void launch(final Context app, final String id) {
         new Thread(new Runnable() {
             public void run() {
-                final String text = Cli.run("pkg-launch", id).replace("ok launched " + id, "").trim();
+                final String text = Cli.launch(id).out;
                 if (text.length() == 0) return;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     public void run() {
@@ -420,16 +447,6 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 });
             }
         }).start();
-    }
-
-    public void settings() {
-        shade.closeNow();
-        try {
-            startActivity(new Intent(this, DrawerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        } catch (Throwable t) {
-            CrashLog.note("drawer.log", "settings: " + t);
-        }
     }
 
     public void opened() {

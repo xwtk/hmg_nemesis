@@ -1,0 +1,212 @@
+package com.nemesis.manager;
+
+import android.content.Intent;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Downloads and queued installs as rows: all of them in My Packages, a package's own on its page. */
+final class Jobs {
+    /** Why a failed job failed, by its output file: the rows are made twice a second, so it is read once. */
+    private static final Map<String, String> WHY = new HashMap<String, String>();
+
+    private Jobs() {
+    }
+
+    /** How many are under way, and how many wait for the user: what My Packages is badged with. */
+    static int[] count(Page p) {
+        int[] n = new int[2];
+        for (Queue.Job j : p.jobs) n[j.active() ? 0 : 1]++;
+        for (Downloads.Item it : downloads(p)) n[it.state == Downloads.DL ? 0 : 1]++;
+        return n;
+    }
+
+    /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
+    static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
+        for (Downloads.Item it : downloads(p)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
+        int running = p.jobs.isEmpty() ? -1 : Queue.runningSeq();
+        for (Queue.Job j : p.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
+    }
+
+    /** Those not in the queue yet: one being handed over is in both lists for a moment. */
+    private static List<Downloads.Item> downloads(Page p) {
+        List<Downloads.Item> out = new ArrayList<Downloads.Item>();
+        for (Downloads.Item it : Downloads.items(p)) {
+            boolean handed = false;
+            for (Queue.Job j : p.jobs) handed |= it.done && j.active() && j.id.equals(it.id);
+            if (!handed) out.add(it);
+        }
+        return out;
+    }
+
+    private static Row row(String id, String name, String icon, String summary, boolean stopped) {
+        Row r = new Row(Row.ROW, id, name, summary).icon(icon);
+        // Why it stopped, in full
+        r.tall = stopped;
+        if (stopped) r.summaryColor = R.color.warn;
+        return r;
+    }
+
+    /** The way out of a stopped one other than trying again. stays: a version is installed and is not touched. */
+    private static void drop(Page p, Row r, boolean stays, Runnable run) {
+        r.act(p.getString(stays ? R.string.dismiss : R.string.remove), Btn.PLAIN, run);
+    }
+
+    private static Row download(final Page p, final Downloads.Item it, Set<String> have) {
+        final boolean stopped = it.state != Downloads.DL;
+        int pct = -2;
+        String s;
+        if (it.state == Downloads.FAILED) {
+            s = it.error;
+        } else if (it.state == Downloads.INTERRUPTED) {
+            s = p.getString(R.string.download_interrupted);
+        } else if (it.state == Downloads.ASK) {
+            s = p.getString(R.string.waiting_confirm);
+        } else if (it.done) {
+            s = p.getString(R.string.queued);
+        } else if (!it.started) {
+            s = p.getString(R.string.waiting_download);
+        } else {
+            long cur = it.fetch.got, max = it.fetch.size;
+            pct = max > 0 ? (int) Math.min(100, cur * 100 / max) : -1;
+            s = p.getString(R.string.downloading) + "  " + (max > 0 ? mb(cur) + " of " + mb(max) : mb(cur));
+        }
+        Row r = row(it.id, it.name, it.favicon.length() > 0 ? it.favicon : Icons.forId(it.id), s, stopped);
+        r.pct = pct;
+        if (pct >= 0) r.value = pct + "%";
+        if (stopped) {
+            r.act(p.getString(it.state == Downloads.ASK ? R.string.resume : R.string.retry), Btn.PLAIN, new Runnable() {
+                public void run() {
+                    if (it.state == Downloads.ASK) Downloads.ask(p, it);
+                    else Downloads.resume(p, it.group);
+                    p.poll();
+                }
+            });
+        }
+        Runnable drop = new Runnable() {
+            public void run() {
+                Downloads.drop(p, it.group);
+                p.poll();
+            }
+        };
+        if (stopped) drop(p, r, have.contains(it.id), drop);
+        // Once handed to the queue the zip is not ours to cancel.
+        else if (!it.done) r.act(Glyph.CLOSE, p.getString(R.string.cancel), drop);
+        return r;
+    }
+
+    static String mb(long bytes) {
+        if (bytes > 0 && bytes < 104858) return (bytes + 1023) / 1024 + " KB"; // not "0.0 MB"
+        boolean gb = bytes >= 1L << 30;
+        return String.format(java.util.Locale.US, gb ? "%.1f GB" : "%.1f MB", bytes / (gb ? 1073741824.0 : 1048576.0));
+    }
+
+    private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
+        boolean uninstall = "uninstall".equals(j.action);
+        final boolean repair = "repair".equals(j.action);
+        boolean interrupted = "interrupted".equals(j.state);
+        String s, count = "";
+        int pct = -2;
+        boolean moving = false;
+        if (repair && !j.active()) {
+            s = p.getString(R.string.lp_damaged);
+        } else if (interrupted) {
+            s = p.getString(j.unclean ? R.string.interrupted_unclean : R.string.interrupted);
+        } else if ("failed".equals(j.state)) {
+            File f = Queue.out(j);
+            String key = f.getPath() + f.lastModified() + j.rc;
+            s = WHY.get(key);
+            if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536)));
+        } else if (!running) {
+            s = p.getString(uninstall ? R.string.queued_uninstall : R.string.queued);
+        } else {
+            String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
+            s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
+                    : "restore".equals(j.action) ? R.string.restoring
+                    : have.contains(j.id) ? R.string.updating : R.string.installing);
+            moving = true;
+            int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
+            pct = at == null ? -1 : at[0];
+            count = at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
+        }
+        Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
+        if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
+        r.pct = pct;
+        r.value = count;
+        // With its state: what went wrong with a button is not said of the job once that has moved on.
+        final String seq = String.valueOf(j.seq), key = "job " + seq + j.state;
+        if (!running) {
+            p.trouble(r, key);
+            // The other sign of a stopped one
+            r.tall = !j.active();
+        }
+        if (!j.active()) {
+            final boolean risk = j.rc == 20;
+            r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.PLAIN, new Runnable() {
+                public void run() {
+                    if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
+                    else p.cli(key, R.string.result_fail, null, "queue", "resume", seq);
+                }
+            });
+        }
+        Runnable drop = new Runnable() {
+            public void run() {
+                if (repair) askRemove(p, j);
+                else p.cli(key, R.string.result_fail, null, "queue", "delete", seq);
+            }
+        };
+        if (!j.active()) drop(p, r, have.contains(j.id) && !repair, drop);
+        else if (!"running".equals(j.state)) r.act(Glyph.CLOSE, p.getString(R.string.cancel), drop);
+        return r;
+    }
+
+    /** Dropping a repair uninstalls the package, so that is asked first. */
+    private static void askRemove(Page p, Queue.Job j) {
+        p.startActivity(new Intent(p, DialogActivity.class).putExtra("nemesis_mode", "confirm_uninstall")
+                .putExtra("nemesis_id", j.id).putExtra("nemesis_seq", String.valueOf(j.seq))
+                .putExtra("nemesis_message", p.getString(R.string.confirm_uninstall).replace("%s", j.name)));
+    }
+
+    /** ui.progress is "type max cur": type 0 is a percent, else cur of max. {percent, cur, max}, with max 0
+     *  for a percent; null when there is none. */
+    static int[] progress(String line) {
+        String[] t = line == null ? new String[0] : line.split("\\s+");
+        if (t.length < 3) return null;
+        try {
+            int type = Integer.parseInt(t[0]), max = Integer.parseInt(t[1]), cur = Integer.parseInt(t[2]);
+            if (type == 0) return new int[] {Math.max(0, Math.min(100, cur)), 0, 0};
+            if (max <= 0) max = 1;
+            cur = Math.max(0, Math.min(max, cur));
+            return new int[] {(int) (cur * 100L / max), cur, max};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** What the failed install or uninstall printed, in the words of the popups. */
+    private static String failReason(Page p, Queue.Job j, String out) {
+        if (j.rc == 20) return p.getString(R.string.risk_note);
+        String deps = InstallPlan.namesAfter(out, "dependent ");
+        if (j.rc == 4 && deps != null) return p.getString(R.string.uninstall_blocked).replace("%s", deps);
+        String conflicts = InstallPlan.namesAfter(out, "conflict ");
+        if (conflicts != null) return named(p, R.string.install_conflict, j.name, conflicts);
+        if (deps != null) return named(p, R.string.update_blocked, j.name, deps);
+        if (j.rc == 22) return named(p, R.string.deps_unmet, j.name, InstallPlan.bullets(DepPlan.unmet(out)));
+        String last = Queue.lastLine(out);
+        return last.length() > 0 ? last : p.getString(R.string.result_fail);
+    }
+
+    private static String named(Page p, int res, String name, String list) {
+        // On a row the text has no room for the popup's blank line.
+        return InstallPlan.named(p, res, name, list).replace("\n\n", "\n");
+    }
+
+    /** An installed package's page, opened from the section on screen. */
+    static void openPackage(Page p, String id) {
+        p.startActivity(new Intent(p, PackageActivity.class).putExtra("nemesis_id", id).putExtra("section", p.section));
+    }
+}

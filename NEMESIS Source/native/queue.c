@@ -144,6 +144,60 @@ static int count_state(const char *s1, const char *s2) {
     return c;
 }
 
+/* A job is at work on id: its folder may be half there. */
+int queue_running(const char *id) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0 && !strcmp(j.state, "running") && !strcmp(j.id, id)) return 1;
+    return 0;
+}
+
+/* The queue's job that this process is, when that is id's uninstall. Else 0: run from a shell, or by another job's hook. */
+int queue_uninstalling(const char *id) {
+    const char *s = getenv("NEMESIS_JOB");
+    qjob j;
+    return s && atoi(s) > 0 && job_load(atoi(s), &j) == 0 && !strcmp(j.action, "uninstall") && !strcmp(j.id, id) ? j.seq : 0;
+}
+
+/* The job waiting right behind seq, when it is an uninstall: its seq and package. Else 0: one of another kind keeps
+ * its turn, and what is behind it too. */
+int queue_behind(int seq, char *id, size_t cap) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++) {
+        if (seqs[i] <= seq) continue;
+        if (job_load(seqs[i], &j) != 0) return 0; /* being added: not known yet what it is */
+        if (strcmp(j.state, "queued")) continue;
+        if (strcmp(j.action, "uninstall")) return 0;
+        snprintf(id, cap, "%s", j.id);
+        return j.seq;
+    }
+    return 0;
+}
+
+/* Job seq, id's uninstall, goes with the running one. -1: it was cancelled; a job added since may have its number. */
+int queue_take(int seq, const char *id) {
+    qjob j;
+    if (job_load(seq, &j) != 0 || strcmp(j.action, "uninstall") || strcmp(j.id, id) || strcmp(j.state, "queued")) return -1;
+    snprintf(j.state, sizeof(j.state), "running");
+    return job_save(&j);
+}
+
+/* A taken one gets its own turn after all. */
+void queue_give_back(int seq) {
+    qjob j;
+    if (job_load(seq, &j) != 0 || strcmp(j.state, "running")) return;
+    snprintf(j.state, sizeof(j.state), "queued");
+    job_save(&j);
+}
+
+void queue_taken_done(int seq, int with) {
+    qjob j;
+    if (job_load(seq, &j) == 0) log_msg("queue: job %d %s %s rc=0, with job %d", seq, j.action, j.id, with);
+    job_remove(seq);
+}
+
 /* ---- the tunnel ---- */
 
 static int tunnel_fd = -1;
@@ -393,40 +447,22 @@ static void spawn_runner(void) {
             if (fd > 2) close(fd);
         }
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_PACKAGE");
+        unsetenv("NEMESIS_SETTING");
         execl(BIN_PATH, "nemesis", "queue", "run", "--detach", (char *)NULL);
         _exit(127);
     }
     waitpid(pid, NULL, 0);
 }
 
-/* The last non-empty line a job printed (its error, when it failed). */
-static void job_tail(int seq, char *out, size_t cap) {
-    char p[MAX_PATH], buf[2048];
-    FILE *f;
-    long sz;
-    size_t n;
-    char *e, *b;
-    out[0] = 0;
-    job_path(p, sizeof(p), seq, "out");
-    if (!(f = fopen(p, "r"))) return;
-    fseek(f, 0, SEEK_END);
-    sz = ftell(f);
-    fseek(f, sz > (long)sizeof(buf) - 1 ? sz - (long)sizeof(buf) + 1 : 0, SEEK_SET);
-    n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    for (e = buf + n; e > buf && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) *(e - 1) = 0;
-    b = strrchr(buf, '\n');
-    snprintf(out, cap, "%s", b ? b + 1 : buf);
-}
-
 /* One line per finished job, for whoever runs or follows the queue from a shell. */
 static void report_job(int seq, const char *action, const char *id, int ok, int rc) {
-    char tail[300];
+    char tail[600], p[MAX_PATH];
     if (ok) {
         printf("%d %s %s: ok\n", seq, action, id);
     } else {
-        job_tail(seq, tail, sizeof(tail));
+        job_path(p, sizeof(p), seq, "out");
+        last_line(p, 0, tail, sizeof(tail)); /* its error */
         printf("%d %s %s: failed rc=%d%s%s\n", seq, action, id, rc, tail[0] ? ": " : "", tail);
     }
     fflush(stdout);
@@ -434,6 +470,7 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
 
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
+    int list[512], n, i;
     pid_t pid;
     int st, rc = 1;
     snprintf(seqs, sizeof(seqs), "%d", j->seq);
@@ -455,8 +492,8 @@ static int run_job(qjob *j) {
             if (fd > 2) close(fd);
         }
         argv[n++] = (char *)"nemesis";
-        if (!strcmp(j->action, "uninstall")) {
-            argv[n++] = (char *)"uninstall";
+        if (!strcmp(j->action, "uninstall") || !strcmp(j->action, "restore")) {
+            argv[n++] = j->action;
             argv[n++] = j->id;
         } else if (!strcmp(j->action, "repair")) {
             argv[n++] = (char *)"livepatch";
@@ -481,6 +518,10 @@ static int run_job(qjob *j) {
     tunnel_leave();
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
+    /* An uninstall that died had others with it: they get their own turn. */
+    n = job_list(list, 512);
+    for (i = 0; i < n; i++)
+        if (list[i] != j->seq) queue_give_back(list[i]);
     log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
@@ -671,7 +712,8 @@ static int queue_add(int argc, char **argv) {
     return 0;
 }
 
-static int queue_uninstall(const char *id) {
+/* action: uninstall, restore or repair. */
+int queue_installed(const char *action, const char *id) {
     pkg_rec rec;
     qjob j;
     int seq;
@@ -683,7 +725,7 @@ static int queue_uninstall(const char *id) {
     if (seq < 0) return 1;
     memset(&j, 0, sizeof(j));
     j.seq = seq;
-    snprintf(j.action, sizeof(j.action), "uninstall");
+    snprintf(j.action, sizeof(j.action), "%s", action);
     snprintf(j.id, sizeof(j.id), "%s", id);
     snprintf(j.name, sizeof(j.name), "%s", rec.name[0] ? rec.name : id);
     snprintf(j.state, sizeof(j.state), "queued");
@@ -750,9 +792,9 @@ static int queue_delete(const char *which) {
         hit++;
         /* Delete on a damaged output uninstalls the package; a stopped job's ports go to the cache. */
         if (!strcmp(j.action, "repair")) {
-            if (pkg_find(j.id, NULL) == 0) queue_uninstall(j.id);
-        } else if (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed"))
-            lp_discard(j.id);
+            if (pkg_find(j.id, NULL) == 0) queue_installed("uninstall", j.id);
+        } else if ((!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed") || lp_is_off(j.id)) && lp_discard(j.id))
+            queue_installed("repair", j.id); /* it stays, and its patches were off already */
     }
     return hit ? 0 : 1;
 }
@@ -773,12 +815,12 @@ int cmd_queue(int argc, char **argv) {
     mkdir_p(QUEUE_DIR, 0755);
     chmod(QUEUE_DIR, 0755);
     if (!strcmp(op, "add")) return queue_add(argc - 1, argv + 1);
-    if (!strcmp(op, "uninstall")) return queue_uninstall(argc > 1 ? argv[1] : NULL);
+    if (!strcmp(op, "uninstall") || !strcmp(op, "restore")) return queue_installed(op, argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "resume")) return queue_resume(argc - 1, argv + 1);
     if (!strcmp(op, "delete")) return queue_delete(argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "list")) return queue_list();
     /* From a job's own hook, following would wait on the runner that waits on the hook. */
     if (!strcmp(op, "run")) return queue_run((argc > 1 && !strcmp(argv[1], "--detach")) || getenv("NEMESIS_JOB"));
-    fprintf(stderr, "usage: nemesis queue add|uninstall|resume|delete|list|run ...\n");
+    fprintf(stderr, "usage: nemesis queue add|uninstall|restore|resume|delete|list|run ...\n");
     return 1;
 }

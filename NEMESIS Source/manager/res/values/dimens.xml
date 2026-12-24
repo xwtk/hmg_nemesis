@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 8-inch units (853dp wide). 10.25-inch ones: values-w1000dp. -->
+<resources>
+    <dimen name="rail_w">199dp</dimen>
+    <dimen name="rail_pad">20dp</dimen>
+    <dimen name="close_w">54dp</dimen>
+    <dimen name="rail_text">20sp</dimen>
+    <dimen name="brand_text">25sp</dimen>
+    <dimen name="page_pad">18dp</dimen>
+    <dimen name="gap">14dp</dimen>
+    <dimen name="menu_row">54dp</dimen>
+    <dimen name="tab_pad">14dp</dimen>
+    <!-- A package's page: the column with its icon and buttons -->
+    <dimen name="card_w">213dp</dimen>
+    <dimen name="card_icon">84dp</dimen>
+    <dimen name="card_icon_low">64dp</dimen>
+    <dimen name="fact_gap">16dp</dimen>
+    <dimen name="fact_text">16sp</dimen>
+    <!-- A Featured package's card -->
+    <dimen name="pick_pad">12dp</dimen>
+    <dimen name="pick_margin">14dp</dimen>
+    <dimen name="pick_icon">52dp</dimen>
+    <dimen name="pick_text">20sp</dimen>
+    <dimen name="pick_note">16sp</dimen>
+    <!-- About -->
+    <dimen name="about_title">22sp</dimen>
+    <dimen name="about_version">50sp</dimen>
+    <!-- From the foot of its digits to NEMESIS -->
+    <dimen name="about_gap">18dp</dimen>
+    <dimen name="about_btn">18sp</dimen>
+    <!-- The shortcut drawer: a tile, the card's sides, its top line. Six tiles have to fit 853dp -->
+    <dimen name="tile_w">130dp</dimen>
+    <dimen name="tile_icon">60dp</dimen>
+    <dimen name="tile_text">18sp</dimen>
+    <dimen name="drawer_pad">14dp</dimen>
+    <dimen name="drawer_top">60dp</dimen>
+    <!-- The New Year greeting -->
+    <dimen name="new_year">56sp</dimen>
+</resources>

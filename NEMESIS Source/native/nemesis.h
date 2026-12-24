@@ -11,7 +11,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define NEMESIS_VERSION "1.17.4"
+#define NEMESIS_VERSION "1.18.0"
 #define NEMESIS_ROOT "/data/nemesis"
 #define NEMESIS_APPS "/data/nemesis/apps"
 #define NEMESIS_TMP "/data/local/tmp/nemesis"
@@ -57,6 +57,8 @@
 #define SM_PIDFILE "/data/nemesis/svcmgr.pid"
 #define SU_SOCK_DEV "/dev/nemesis.sock"
 #define SU_SOCK_DATA "/data/nemesis/root.sock"
+/* The values of each package's settings, a file per package (setting.c). */
+#define SETTINGS_DIR NEMESIS_ROOT "/settings"
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
@@ -93,6 +95,8 @@
 #define NEMESIS_BLACKLIST "hmgapi@<=1.0.99.9"
 #define BLACKLIST_MSG "Package \"%s\" (%s) is blocked from installing as it is known to cause issues with " \
     "current version of NEMESIS which may render the HU inoperable. Install a newer version of this package to continue."
+/* A package's NEMESIS.data; 256 settings take about 40 KB. */
+#define META_FILE_MAX 65536
 #define FAVICON_MAX (256 * 1024)
 #define COMPAT_FULL 0
 #define COMPAT_PARTIAL 1
@@ -134,10 +138,12 @@ int path_exists(const char *path);
 int copy_file(const char *src, const char *dst, mode_t mode);
 int copy_tree(const char *src, const char *dst);
 int rm_rf(const char *path);
+void write_protect(const char *path, int on);
 int rm_contents(const char *path);
 int storage_up(void);
 void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
+void last_line(const char *path, long from, char *out, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
@@ -197,6 +203,8 @@ const char *meta_conflict_spec(const char *deps, const char *id, char *spec, siz
 int meta_deps_unmet(const pkg_meta *m, meta_lookup_fn lookup, char *reasons, size_t cap);
 int meta_too_new(const pkg_meta *m);
 int meta_blacklisted(const char *id, const char *ver);
+int meta_sys_remount(const char *cmd, int *rw);
+void meta_own_mount(char *cmd);
 int meta_compat(const pkg_meta *m, const char *os_id, const char *model,
                 meta_lookup_fn lookup, char *reasons, size_t cap);
 const char *compat_name(int c);
@@ -232,7 +240,9 @@ int pkg_find(const char *id, pkg_rec *out);
 int pkg_save_all(pkg_rec *list, int n);
 int pkg_upsert(const pkg_rec *p);
 int pkg_remove(const char *id);
+size_t pkg_apks(const char *id, char *out, size_t cap);
 void pkg_android_apps(char *out, size_t cap);
+int pkg_app_is(unsigned long uid, const char *id);
 void modem_tick(void);
 int svc_list_load(svc_rec **out, int *n);
 int svc_save_all(svc_rec *list, int n);
@@ -243,11 +253,17 @@ int db_lock(const char *lock_path);
 void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
+int set_mode(const char *path, mode_t mode);
+int svc_list_put(svc_rec **list, int n, const char *id, const svc_rec *add, int nadd);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
+int cmd_restore(const char *id);
 int cmd_ui(int argc, char **argv);
 void ui_reset(void);
+int ui_put(const char *path, const char *line);
+void ui_say(const char *line);
+void ui_fix(const char *line);
 int cmd_wipe(int argc, char **argv);
 int cmd_pkg_info(const char *arg);
 int cmd_compat(const char *arg);
@@ -261,7 +277,12 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
-int cacerts_install(const char *dir, char *added, size_t cap);
+int cmd_usb_install(int argc, char **argv); /* USB first-install bootstrap (install.c) */
+/* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
+int update_cut(void);
+/* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
+int update_unfinished(void);
+int cacerts_install(const char *dir);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
@@ -274,6 +295,10 @@ void md5_str_hex(const char *s, char out[33]);
 int cmd_service(int argc, char **argv);
 int cmd_watchdog(void);
 int cmd_livepatch(int argc, char **argv);
+int cmd_storage(int argc, char **argv);
+void lp_outputs(void (*each)(const char *path, const char *const *ids, int n));
+int cmd_health(void);
+void svc_health_print(void);
 int cmd_boot_apply(int test);
 void lp_boot_ok(void);
 int lp_wrapper_install(void);
@@ -283,17 +308,20 @@ int system_server_running(void);
 int stock_app_process(const char *path);
 int lp_wrapper_remove(void);
 int lp_check(const ini_file *ini, const char *id);
+#define LP_AGAIN 2 /* lp_prepare: an uninstall came in behind this one that takes steps off it: take it along, call again */
 int lp_prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage);
 int lp_commit(const char *id);
 void lp_swap_flush(void);
 void lp_finish_remove(const char *id);
-void lp_discard(const char *id);
+int lp_is_off(const char *id);
+int lp_discard(const char *id);
 int lp_damaged_take(char *buf, size_t cap);
 void lp_damaged_clear(void);
 void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
 int lp_aside_active(void);
+void lp_restart_list(const char *svcs);
 int lp_props_check(const ini_file *ini, const char *id);
 int cmd_prop(int argc, char **argv);
 void lp_props_remove(const char *id);
@@ -305,6 +333,15 @@ int svc_start_ex(const char *qname, int manual);
 void svc_forget(const char *qname);
 int svc_stop(const char *qname);
 int svc_status(const char *qname);
+void svc_restart_running(const char *id);
+
+int settings_check(const ini_file *ini, char *err, size_t ecap);
+int settings_sync(const char *id, const ini_file *ini);
+void settings_begin(const char *id);
+void settings_drop(const char *id);
+int settings_any(const char *id);
+int settings_watch(const char *id);
+int cmd_setting(int argc, char **argv);
 
 int cmd_root(int argc, char **argv);
 int cmd_remount(int argc, char **argv);
@@ -321,6 +358,18 @@ void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
+int queue_running(const char *id);
+int queue_uninstalling(const char *id);
+int queue_behind(int seq, char *id, size_t cap);
+int queue_take(int seq, const char *id);
+void queue_give_back(int seq);
+void queue_taken_done(int seq, int with);
+int queue_installed(const char *action, const char *id);
+
+/* The uninstall job at work (pkg.c), for lp_prepare. */
+const char *uninstall_with(int i);
+int uninstall_joined(void);
+int uninstall_waits(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);
@@ -333,6 +382,7 @@ int become_root(void);
 int su_listen(int fds[2]);
 int su_poll(int fds[2], int nfds, int timeout_ms);
 int su_client_main(int argc, char **argv);
+void caller_note(pid_t pid);
 int su_ping(void);
 int su_ping_tries(int tries);
 

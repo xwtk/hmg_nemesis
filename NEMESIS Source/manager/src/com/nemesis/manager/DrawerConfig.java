@@ -11,7 +11,7 @@ import java.util.Set;
 final class DrawerConfig {
     static final int MAX = 6;
     static final String[] EDGES = {"top", "bottom"};
-    static final String[] AREAS = {"center", "left", "right", "full"};
+    static final String[] AREAS = {"left", "center", "right", "full"};
     static final int[] CLOSES = {8, 12, 20, 0};
 
     boolean on = true;
@@ -21,14 +21,7 @@ final class DrawerConfig {
     boolean handle;
     int close = 8;
 
-    /** With nothing saved yet (a new install), the defaults and first as the one shortcut. A saved
-     *  list is kept, even an empty one. */
-    static DrawerConfig load(String saved, String first) {
-        DrawerConfig c = parse(saved);
-        if (saved == null && first != null) c.add(first);
-        return c;
-    }
-
+    /** null, nothing saved yet: the defaults, without a shortcut. */
     static DrawerConfig parse(String text) {
         DrawerConfig c = new DrawerConfig();
         if (text == null) return c;
@@ -77,14 +70,17 @@ final class DrawerConfig {
         return true;
     }
 
-    /** Of ticked, the packages that look uninstalled: pkg-list has no line for them and their folder in apps
-     *  (native NEMESIS_APPS) is gone. An update keeps its line, so an updated package stays. keep (the
-     *  Manager's own) and Android apps are not NEMESIS packages. */
-    static Set<String> gone(List<String> ticked, Set<String> installed, String keep, File apps) {
+    /** Of ticked, those that look uninstalled: a package that pkg-list has no line for and whose folder in apps
+     *  (native NEMESIS_APPS) is gone, and an Android app not in known (the ticked apps Android knows). An update
+     *  keeps a package's line, so an updated package stays. known is null when no app can be judged (package
+     *  work unfinished), so every app stays. */
+    static Set<String> gone(List<String> ticked, Set<String> installed, Set<String> known, File apps) {
         Set<String> out = new LinkedHashSet<String>();
-        for (String id : ticked)
-            if (!id.equals(keep) && !id.startsWith(APP) && !installed.contains(id) && !new File(apps, id).exists())
+        for (String id : ticked) {
+            if (id.startsWith(APP) ? known != null && !known.contains(id)
+                    : !installed.contains(id) && !new File(apps, id).exists())
                 out.add(id);
+        }
         return out;
     }
 

@@ -1,7 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Night, also used where the unit says neither. Day: values-notnight. The head unit's own
+     display setting picks between them (the uiMode night flag). -->
 <resources>
-    <color name="text_title_bar">#ff62797f</color>
-    <color name="hkmc_bg">#ff1a1d1e</color>
-    <!-- The Store's installed check: the list highlight's blue. -->
-    <color name="installed_mark">#ff0abddb</color>
+    <color name="bg">#ff12181a</color>
+    <color name="rail">#ff0d1214</color>
+    <color name="line">#ff253034</color>
+    <color name="ink">#ffffffff</color>
+    <color name="sub">#ff8d9a9f</color>
+    <color name="dim">#ff5f6c71</color>
+    <color name="accent">#ff85deed</color>
+    <!-- Behind selected text: the accent, see-through -->
+    <color name="highlight">#5585deed</color>
+    <color name="brand">#ff62797f</color>
+    <color name="section">#ff8aa1a7</color>
+    <color name="risk">#ffe2463a</color>
+    <color name="warn">#ffe9a23b</color>
+    <color name="warn_ground">#24e9a23b</color>
+    <color name="good">#ff72d98b</color>
+    <color name="livepatch">#ff7db4ff</color>
+    <color name="mark">#ffb6c1c8</color>
+    <color name="track">#ff2a3438</color>
+    <!-- Selected section, bluer than the accent: its line and its light -->
+    <color name="section_line">#ff0abddb</color>
+    <color name="glow">#4d0abddb</color>
+    <!-- The lines behind the version in About -->
+    <color name="wave">#ff86a3aa</color>
+    <!-- Pressed buttons and rows -->
+    <color name="press">#24ffffff</color>
+    <color name="row_press">#17ffffff</color>
+    <!-- Title bar -->
+    <color name="bar_top">#ff1d2326</color>
+    <color name="bar_bottom">#ff14191b</color>
+    <color name="bar_edge">#ff000000</color>
+    <!-- Buttons -->
+    <color name="btn_top">#ff2e3538</color>
+    <color name="btn_bottom">#ff1d2225</color>
+    <color name="btn_edge">#ff080b0c</color>
+    <color name="btn_light">#12ffffff</color>
+    <color name="sunk_top">#ff0b0f10</color>
+    <color name="sunk_bottom">#ff13181a</color>
+    <color name="sunk_shade">#1f000000</color>
+    <color name="key_top">#ff3b4347</color>
+    <color name="key_mid">#ff31383c</color>
+    <color name="key_low">#ff22282b</color>
+    <color name="key_foot">#ff0f1314</color>
+    <!-- The plate behind the generic icon and the drawer's tiles -->
+    <color name="plate_top">#ff272f33</color>
+    <color name="plate_bottom">#ff14191b</color>
+    <color name="plate_edge">#00000000</color>
+    <!-- Search box -->
+    <color name="field">#ff0b1012</color>
+    <color name="field_edge">#ff617177</color>
+    <color name="field_hint">#ffb3bec2</color>
+    <!-- The Store's big pick, and drop-down lists -->
+    <color name="card_top">#ff1f272b</color>
+    <color name="card_bottom">#ff182023</color>
+    <color name="card_edge">#ff2b363a</color>
+    <color name="menu_top">#ff272e31</color>
+    <color name="menu_bottom">#ff1d2326</color>
+    <color name="menu_edge">#ff000000</color>
+    <color name="log_bg">#ff0a0e0f</color>
+    <color name="log_ink">#ffb9c6cb</color>
+    <color name="log_handle">#cc7f8c91</color>
+    <!-- Popups and the shortcut drawer -->
+    <color name="popup">#ff1a1d1e</color>
+    <color name="popup_edge">#ff2c3437</color>
+    <color name="popup_text">#ff8fa6ac</color>
+    <color name="drawer">#ff1a1d1e</color>
+    <color name="drawer_edge">#ff3a4347</color>
+    <!-- Under a night and a day name, as KitKat would else keep the first one it drew when the other comes. -->
+    <item type="drawable" name="title_bg">@drawable/title_shape</item>
+    <item type="drawable" name="popup_bg">@drawable/popup_shape</item>
+    <item type="drawable" name="popup_title_bg">@drawable/popup_title_shape</item>
+    <item type="drawable" name="field_bg">@drawable/field_shape</item>
 </resources>

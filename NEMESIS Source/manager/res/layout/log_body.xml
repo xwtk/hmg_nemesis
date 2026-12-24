@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@color/log_bg"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ListView
+        android:id="@+id/log_lines"
+        style="@style/List"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
+        android:clipToPadding="false"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <com.nemesis.manager.Handle
+        android:id="@+id/log_handle"
+        android:visibility="gone"
+        android:layout_gravity="right"
+        android:layout_width="44dp"
+        android:layout_height="match_parent" />
+    <!-- Clear of the handle -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_end"
+        android:contentDescription="@string/scroll_end"
+        style="@style/Btn.Icon"
+        android:visibility="invisible"
+        android:layout_gravity="right|bottom"
+        android:layout_marginRight="48dp"
+        android:layout_marginBottom="16dp" />
+    <com.nemesis.manager.Wait
+        android:id="@+id/log_wait"
+        android:textColor="@color/log_ink"
+        android:textSize="20sp"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

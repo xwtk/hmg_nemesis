@@ -1,0 +1,168 @@
+# Every kind of setting a package can have in NEMESIS Manager. README.md says what each line does.
+[nemesis]
+version=1.2
+id=example.settings
+name=Settings Example
+type=service
+package-version=1.0.0
+short-desc="Every kind of setting, and how a package hears of them."
+detailed-desc="For developers. It does nothing but write to its log what was changed."
+os=any
+models=any
+postinstall=scripts/post.sh
+postuninstall=scripts/postun.sh
+
+[service.0]
+name=example-settings
+kind=sh
+path=svc/daemon.sh
+uid=root
+mode=restart
+
+# How the package hears of a change and gives back its own. All three are optional.
+[settings]
+changed=scripts/changed.sh
+read=scripts/read.sh
+#receiver=com.example.app/.SettingReceiver
+
+[setting.0]
+key=voice
+type=checkbox
+title=Voice guidance
+summary=Speak the turns
+default=1
+
+[setting.1]
+key=volume
+type=slider
+title=Voice volume
+min=0
+max=100
+step=5
+unit=%
+default=60
+show-if=voice=1
+
+[setting.2]
+key=units
+type=choice
+title=Distance units
+summary=For the distances on the map and in the cluster.
+choices=car:Same as the car|km:Kilometers|mi:Miles
+
+[setting.3]
+key=features
+type=multi
+title=Features
+summary=Choose which features to enable.
+choices=turns:Turn arrows|lanes:Lane guidance|speed:Speed limit|cameras:Camera warnings
+default=turns,lanes
+
+[setting.4]
+key=status
+type=info
+title=Last change
+summary=Nothing yet
+
+[setting.10]
+type=heading
+title=Phone
+
+[setting.11]
+key=autoplay
+type=checkbox
+title=Play when connected
+applies=connect
+
+[setting.12]
+key=player
+type=app
+title=Music app
+summary=The app that starts to play.
+show-if=autoplay=1
+
+[setting.20]
+type=heading
+title=More
+
+[setting.21]
+key=advanced
+type=page
+title=Advanced
+summary=Colors, numbers and text
+
+[setting.30]
+key=accent
+type=color
+title=Arrow color
+page=advanced
+choices=#0abddb:Blue|#72d98b:Green|#e9a23b:Orange|#ffffff:White
+
+[setting.31]
+key=tilt
+type=slider
+title=Map tilt
+page=advanced
+min=-10
+max=10
+step=2.5
+unit=°
+default=0
+
+[setting.32]
+key=ahead
+type=number
+title=Announce turns ahead
+summary=How long before a turn it is spoken.
+page=advanced
+min=50
+max=2000
+step=10
+unit=m
+default=300
+
+[setting.33]
+key=server
+type=text
+title=Server address
+summary=The computer that receives the log.
+page=advanced
+pattern=^[0-9]{1,3}(\.[0-9]{1,3}){3}$
+hint=192.168.1.20
+applies=service
+
+[setting.34]
+key=pin
+type=text
+title=PIN
+page=advanced
+min=4
+max=8
+secret=1
+
+[setting.35]
+key=cluster
+type=checkbox
+title=Show in the cluster
+page=advanced
+applies=restart
+
+# Not shown: scripts/post.sh sets it by the car, and the setting under it is there only when it says 1.
+[setting.40]
+key=has-hud
+type=hidden
+
+[setting.41]
+key=hud
+type=checkbox
+title=Show in the head-up display
+show-if=has-hud=1
+
+[setting.42]
+key=clear
+type=button
+title=Its log
+summary=What the service has heard so far
+button=Clear
+run=scripts/clear.sh
+confirm=Delete what the service has heard so far?

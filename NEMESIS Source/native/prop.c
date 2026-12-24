@@ -9,6 +9,7 @@
 #define PROPS NEMESIS_ROOT "/livepatch/props"
 #define PROPS_STOCK NEMESIS_ROOT "/livepatch/props.stock"
 #define PROP_AREA "/dev/__properties__"
+#define KMAX 32 /* 4.4 names are at most 31 bytes: readers copy them into 32 */
 #define VMAX 92
 #define PMAX 64
 #define LINEMAX 700
@@ -105,7 +106,7 @@ int prop_area_set(const char *key, const char *val) {
     uint32_t n, vl = strlen(val);
     struct bt *b;
     struct info *pi;
-    if (area_open() != 0 || !*key || vl >= VMAX) return -1;
+    if (area_open() != 0 || !*key || strlen(key) >= KMAX || vl >= VMAX) return -1;
     n = walk(key, 1);
     if (!n) return -1;
     b = BT(n);
@@ -174,17 +175,12 @@ static int props_load(pown *o, int cap) {
 }
 
 static int props_save(const pown *o, int n) {
-    char tmp[MAX_PATH];
-    FILE *f;
+    char buf[PMAX * LINEMAX] = "";
+    size_t len = 0;
     int i;
-    snprintf(tmp, sizeof(tmp), "%s.tmp", PROPS);
-    f = fopen(tmp, "w");
-    if (!f) return -1;
-    for (i = 0; i < n; i++) fprintf(f, "%s\t%s\t%s\n", o[i].key, o[i].val, o[i].owners);
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
-    return rename(tmp, PROPS);
+    for (i = 0; i < n; i++)
+        len += snprintf(buf + len, sizeof(buf) - len, "%s\t%s\t%s\n", o[i].key, o[i].val, o[i].owners);
+    return write_whole(PROPS, buf, 0644);
 }
 
 static int stock_load(pstock *s, int cap) {
@@ -210,19 +206,13 @@ static int stock_load(pstock *s, int cap) {
 }
 
 static int stock_save(const pstock *s, int n) {
-    char tmp[MAX_PATH];
-    FILE *f;
+    char buf[PMAX * LINEMAX] = "";
+    size_t len = 0;
     int i;
-    snprintf(tmp, sizeof(tmp), "%s.tmp", PROPS_STOCK);
-    f = fopen(tmp, "w");
-    if (!f) return -1;
     for (i = 0; i < n; i++)
-        fprintf(f, "%s\t%s%s\t%s%s\n", s[i].key, s[i].has_live ? "=" : "-", s[i].has_live ? s[i].live : "",
-                s[i].has_file ? "=" : "-", s[i].has_file ? s[i].file : "");
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
-    return rename(tmp, PROPS_STOCK);
+        len += snprintf(buf + len, sizeof(buf) - len, "%s\t%s%s\t%s%s\n", s[i].key, s[i].has_live ? "=" : "-",
+                        s[i].has_live ? s[i].live : "", s[i].has_file ? "=" : "-", s[i].has_file ? s[i].file : "");
+    return write_whole(PROPS_STOCK, buf, 0644);
 }
 
 static void persist_path(char *out, size_t cap, const char *key) {
@@ -260,10 +250,7 @@ static void drop_owner(char *owners, const char *id) {
 }
 
 static void prop_restart(const char *restart) {
-    char cmd[160];
-    if (!restart || !*restart || strpbrk(restart, " ;|&$`'\"")) return;
-    snprintf(cmd, sizeof(cmd), "stop %s; start %s", restart, restart);
-    run_cmd(cmd);
+    if (restart) lp_restart_list(restart);
 }
 
 /* restart= of the [prop.N] in owner's NEMESIS.data that sets key. */
@@ -320,11 +307,21 @@ void lp_props_remove(const char *id) {
         }
     }
     if (!changed) return;
-    props_save(own, j);
-    stock_save(st, ns);
+    if (props_save(own, j) != 0 || stock_save(st, ns) != 0)
+        log_msg("livepatch: %s: its properties are back, but the saved list could not be updated (disk full?)", id);
 }
 
-/* Before anything is extracted: a [prop.N] another package sets to a different value. */
+/* key= and value= that fit the property area; otherwise a message. */
+static int prop_bad(const char *sec, const char *key, const char *val) {
+    if (key && val && *key && strlen(key) < KMAX && strlen(val) < VMAX && !strpbrk(key, "\t\n /") &&
+        !strpbrk(val, "\t\n"))
+        return 0;
+    fprintf(stderr, "[%s]: need key= (at most 31 bytes) and value= (at most 91 bytes)\n", sec);
+    return 1;
+}
+
+/* Before anything is extracted: a [prop.N] that does not fit, or that another package sets to a
+ * different value. */
 int lp_props_check(const ini_file *ini, const char *id) {
     pown own[PMAX];
     char sec[24];
@@ -335,7 +332,7 @@ int lp_props_check(const ini_file *ini, const char *id) {
         if (!ini_has_section(ini, sec)) continue;
         key = ini_get(ini, sec, "key");
         val = ini_get(ini, sec, "value");
-        if (!key || !val) continue;
+        if (prop_bad(sec, key, val)) return 1;
         for (i = 0; i < n; i++) {
             char other[MAX_ID], name[MAX_NAME];
             pkg_rec p;
@@ -370,11 +367,7 @@ int lp_props_install(const ini_file *ini, const char *id) {
         key = ini_get(ini, sec, "key");
         val = ini_get(ini, sec, "value");
         restart = ini_get(ini, sec, "restart");
-        if (!key || !val || !*key || strlen(key) >= 96 || strlen(val) >= VMAX ||
-            strpbrk(key, "\t\n /") || strpbrk(val, "\t\n")) {
-            fprintf(stderr, "[%s]: need key= and value= (at most 91 bytes)\n", sec);
-            return 1;
-        }
+        if (prop_bad(sec, key, val)) return 1;
         n = props_load(own, PMAX);
         ns = stock_load(st, PMAX);
         for (i = 0; i < n; i++)
@@ -409,8 +402,10 @@ int lp_props_install(const ini_file *ini, const char *id) {
             n++;
         }
         mkdir_p(NEMESIS_ROOT "/livepatch", 0711);
-        stock_save(st, ns);
-        if (props_save(own, n) != 0) return 1;
+        if (stock_save(st, ns) != 0 || props_save(own, n) != 0) {
+            fprintf(stderr, "[%s]: cannot save the original value of %s (disk full?)\n", sec, key);
+            return 1;
+        }
         prop_apply_one(key, val);
         prop_restart(restart);
         log_msg("livepatch: %s sets %s", id, key);
@@ -427,8 +422,7 @@ void lp_props_boot(void) {
         char cur[VMAX];
         if (is_persist(own[i].key)) continue;
         if (prop_area_get(own[i].key, cur, sizeof(cur)) == 0 && !strcmp(cur, own[i].val)) continue;
-        prop_area_set(own[i].key, own[i].val);
-        prop_restart_owner(own[i].owners, own[i].key);
+        if (prop_area_set(own[i].key, own[i].val) == 0) prop_restart_owner(own[i].owners, own[i].key);
     }
 }
 

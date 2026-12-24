@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Installer's whole screen now: a status view the root binary drives through
+     /storage/upgrade/NEMESIS-status. No buttons — the install starts on boot. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@color/bg"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="40dp">
+
+    <TextView
+        android:id="@+id/status_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/ink"
+        android:textSize="30sp"
+        android:textStyle="bold" />
+
+    <com.nemesis.installer.Ring
+        android:id="@+id/status_spinner"
+        android:layout_width="76dp"
+        android:layout_height="76dp"
+        android:layout_marginTop="28dp" />
+
+    <TextView
+        android:id="@+id/status_detail"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:gravity="center"
+        android:textColor="@color/ink"
+        android:textSize="24sp" />
+
+    <TextView
+        android:id="@+id/status_note"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:textColor="@color/sub"
+        android:textSize="20sp" />
+</LinearLayout>

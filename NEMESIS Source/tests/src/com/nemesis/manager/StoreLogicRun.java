@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Host driver for UpdateRule and StoreList. Not packaged into the Manager APK. */
+/** Host driver for UpdateRule, StoreList, DepPlan and Space. Not packaged into the Manager APK. */
 public class StoreLogicRun {
     private static int failed;
     private static final long DAY = UpdateRule.PERIOD_MS;
@@ -11,6 +11,7 @@ public class StoreLogicRun {
 
     public static void main(String[] args) {
         versions();
+        newYear();
         dueWithGoodClock();
         dueWithBadClock();
         listParsing();
@@ -20,16 +21,31 @@ public class StoreLogicRun {
         searchMatchesNameAndDescription();
         defaultFilterHidesPartialAndNone();
         sorting();
+        featuredNewAndTheRest();
         dateSortsToTheSecond();
         reasonsAndInstalled();
         updatesPicksNewest();
         depPlanOrder();
         wholeCatalogState();
+        installedNames();
+        space();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " store logic checks");
             System.exit(1);
         }
         System.out.println("ALL STORE LOGIC TESTS PASSED");
+    }
+
+    private static void newYear() {
+        check(UpdateRule.newYear(2027, 0, 1, 0), "due on January 1");
+        check(!UpdateRule.newYear(2027, 0, 1, 2027), "not again once answered");
+        check(UpdateRule.newYear(2028, 0, 1, 2027), "due again the next year");
+        check(!UpdateRule.newYear(2027, 0, 2, 0) && !UpdateRule.newYear(2027, 1, 1, 0)
+                && !UpdateRule.newYear(2026, 11, 31, 0), "on that day only");
+        check(!UpdateRule.newYear(2015, 0, 1, 0), "not by the unit's clock without real time");
+        check("1.18".equals(UpdateRule.shown("1.18.0")) && "1.18".equals(UpdateRule.shown("1.18")), "1.18.0 reads 1.18");
+        check("1.18.1".equals(UpdateRule.shown("1.18.1")) && "1.18.10".equals(UpdateRule.shown("1.18.10"))
+                && "2.0".equals(UpdateRule.shown("2.0")) && UpdateRule.shown(null) == null, "other versions as they are");
     }
 
     private static void versions() {
@@ -137,7 +153,7 @@ public class StoreLogicRun {
         all.add(row("A", "2026-11-01 10:00:05", StoreList.FULL));
         all.add(row("B", "2026-11-01 10:00:09", StoreList.FULL));
         all.add(row("C", "2026-11-01", StoreList.FULL));
-        java.util.List<StoreList.Entry> l = StoreList.view(all, "", true, true, false);
+        java.util.List<StoreList.Entry> l = StoreList.view(all, "", true, StoreList.NEWEST);
         check("B".equals(l.get(0).name) && "A".equals(l.get(1).name) && "C".equals(l.get(2).name), "date sorts to the second, newest first");
     }
 
@@ -148,6 +164,21 @@ public class StoreLogicRun {
         check(StoreList.matches(e, "navig"), "description");
         check(!StoreList.matches(e, "radio"), "no match");
         check(StoreList.matches(e, "  "), "blank matches all");
+        e.id = "nav.maps";
+        check(StoreList.matches(e, "NAV.M"), "package id");
+        StoreList.Entry u = row("U", "", StoreList.FULL);
+        u.isInstalled = true;
+        u.installed = "1.0.6";
+        u.version = "1.0.7";
+        check(StoreList.isUpdate(u), "newer than installed is an update");
+        u.locked = true;
+        check(!StoreList.isUpdate(u), "locked is not");
+        u.locked = false;
+        u.version = "1.0.6";
+        check(!StoreList.isUpdate(u), "same version is not");
+        u.isInstalled = false;
+        u.version = "1.0.7";
+        check(!StoreList.isUpdate(u), "not installed is not");
     }
 
     private static List<StoreList.Entry> sample() {
@@ -162,25 +193,76 @@ public class StoreLogicRun {
     private static void defaultFilterHidesPartialAndNone() {
         List<StoreList.Entry> all = sample();
         check(StoreList.hiddenCount(all) == 2, "two hidden");
-        check(StoreList.view(all, "", false, true, false).size() == 2, "default shows two");
-        check(StoreList.view(all, "", true, true, false).size() == 4, "show all shows four");
+        check(StoreList.view(all, "", false, StoreList.NEWEST).size() == 2, "default shows two");
+        check(StoreList.view(all, "", true, StoreList.NEWEST).size() == 4, "show all shows four");
     }
 
     private static void sorting() {
         List<StoreList.Entry> all = sample();
-        List<StoreList.Entry> v = StoreList.view(all, "", true, true, false);
+        List<StoreList.Entry> v = StoreList.view(all, "", true, StoreList.NEWEST);
         check("Delta".equals(v.get(0).name), "date descending: newest first");
-        v = StoreList.view(all, "", true, true, true);
+        v = StoreList.view(all, "", true, StoreList.OLDEST);
         check("Gamma".equals(v.get(0).name), "date ascending: oldest first");
-        v = StoreList.view(all, "", true, false, true);
+        v = StoreList.view(all, "", true, StoreList.AZ);
         check("alpha".equals(v.get(0).name), "name ascending ignores case");
-        v = StoreList.view(all, "", true, false, false);
+        v = StoreList.view(all, "", true, StoreList.ZA);
         check("Gamma".equals(v.get(0).name), "name descending");
+        long[] n = {1, 999, 1000, 1099, 1100, 1999, 15249, 100000, 999999, 1000000, 2390000};
+        String[] says = {"1", "999", "1k", "1k", "1.1k", "1.9k", "15.2k", "100k", "999.9k", "1M", "2.3M"};
+        for (int i = 0; i < n.length; i++) check(says[i].equals(StoreList.count(n[i])), n[i] + " downloads in short");
+        check(!StoreList.counted(all), "no counts: nothing to sort by");
+        v = StoreList.view(all, "", true, StoreList.NEWEST);
+        String newest = names(v);
+        check(newest.equals(names(StoreList.view(all, "", true, StoreList.MOST))), "as many each: the newest first");
+        v.get(1).downloads = 5000000000L;
+        v.get(2).downloads = 7;
+        check(StoreList.counted(all), "counts");
+        String second = v.get(1).name, third = v.get(2).name, first = v.get(0).name;
+        check(names(StoreList.view(all, "", true, StoreList.MOST)).startsWith(second + " " + third + " " + first), "most downloads, then the newest");
+        check(names(StoreList.view(all, "", true, StoreList.FEWEST)).endsWith(third + " " + second), "fewest downloads");
+    }
+
+    private static String names(List<StoreList.Entry> rows) {
+        StringBuilder sb = new StringBuilder();
+        for (StoreList.Entry e : rows) sb.append(sb.length() > 0 ? " " : "").append(e.name);
+        return sb.toString();
+    }
+
+    private static void featuredNewAndTheRest() {
+        List<StoreList.Entry> all = sample();
+        for (int i = 1; i < 7; i++) all.add(row("n" + i, "2026-05-0" + i, StoreList.FULL));
+        for (StoreList.Entry e : all) {
+            e.id = e.name;
+            e.community = e.name.startsWith("n");
+        }
+        java.util.Set<String> shown = new java.util.HashSet<String>();
+        check("alpha Beta".equals(names(StoreList.featured(all, shown))), "no marks: NEMESIS's own that fit, newest first");
+        all.get(0).featured = 2; // Beta
+        all.get(3).featured = 1; // Delta, not for this unit
+        all.get(5).featured = 1; // n2
+        check("n2 Beta".equals(names(StoreList.featured(all, shown))), "marked: in the catalog's order, only what fits");
+        shown.add("n2");
+        check("Beta".equals(names(StoreList.featured(all, shown))), "not again what is above");
+        check("n6 n5 n4 n3".equals(names(StoreList.newest(all, shown))), "the four newest");
+        shown.add("n5");
+        all.get(9).locked = true; // n6
+        check("n4 n3 n1 alpha".equals(names(StoreList.newest(all, shown))), "new: neither shown nor locked");
+        for (StoreList.Entry e : all) e.added = "n4".equals(e.name) ? "2020-01-01" : "2026-01-01";
+        check("n3 n1 alpha Beta".equals(names(StoreList.newest(all, shown))), "new: by its first version, not by its last");
+        check("n6 n4 n3 n1 alpha Beta".equals(names(StoreList.without(StoreList.view(all, "", false, StoreList.NEWEST), shown))),
+                "the rest keeps its order");
+        for (StoreList.Entry e : all) e.added = e.published;
+        check("".equals(names(StoreList.updated(all, shown))), "a catalog without first dates: nothing counts as updated");
+        for (StoreList.Entry e : all) if (!"n3".equals(e.name)) e.added = "2020-01-01";
+        check("n4 n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: the last version first, not one with only its first");
+        shown.add("n4");
+        check("n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: not again what is above");
     }
 
     private static void reasonsAndInstalled() {
         String out = "compat=partial\ndep-missing a\nos=any\nos X not in Y\nmodel m not in n\n";
-        check("Software X not in Y\nCar model m not in n".equals(StoreList.reasons(out)), "readable reasons only");
+        check("Made for software Y. This unit runs X.\nMade for n. This car is m.".equals(StoreList.reasons(out)), "readable reasons only");
+        check("Software odd".equals(StoreList.reasons("os odd\n")), "an unknown reason wording stays as it came");
         check("".equals(StoreList.reasons(null)), "no reasons");
         java.util.Map<String, String> m = StoreList.parseInstalled("a|A|0|tool|1.2|desc\nb|B|1|tool||\nbad\n");
         check("1.2".equals(m.get("a")) && "".equals(m.get("b")) && m.size() == 2, "pkg-list versions");
@@ -281,14 +363,37 @@ public class StoreLogicRun {
         List<StoreList.Entry> copy = StoreList.copy(rows);
         StoreList.applyInstalled(rows, "");
         check(!a.isInstalled && "".equals(a.installed) && copy.get(0).isInstalled, "uninstall clears, a copy keeps");
+        String bad = "a|A|0|application|||| 1\nc|C|0|tool|1.0|d||0\n";
+        StoreList.applyInstalled(rows, bad);
+        a.compat = StoreList.FULL;
+        check(!a.isInstalled && rows.get(2).isInstalled, "a damaged package is to be installed again");
+        check(!StoreList.isUpdate(a) && StoreList.parseInstalled(bad).containsKey("a"), "no update of it is offered, and it stays listed");
+        StoreList.applyInstalled(rows, "");
         rows.get(2).models = "m\t1";
         check("any\tany\tx@>=1, y\nA, B\tany\t\nany\tm 1\t\n".equals(StoreList.batchText(rows)),
                 "one tab-separated line per row, tabs and newlines in values become spaces");
         rows.get(2).compat = StoreList.FULL;
         StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nos X not in A, B\n--\n");
         check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");
-        check(rows.get(1).compat == StoreList.NONE && "Software X not in A, B".equals(rows.get(1).reasons), "second verdict");
+        check(rows.get(1).compat == StoreList.NONE && "Made for software A, B. This unit runs X.".equals(rows.get(1).reasons), "second verdict");
         check(rows.get(2).compat == StoreList.FULL, "a row with no block keeps its verdict");
+    }
+
+    private static void installedNames() {
+        StoreList.applyInstalled(new ArrayList<StoreList.Entry>(), "pipe|Left%7CRight 100%25|0|tool|1.0\n");
+        check("Left|Right 100%".equals(StoreList.nameOf("pipe")), "pkg-list's name is decoded");
+        check("Plain 50%".equals(StoreList.unescape("Plain 50%")) && "nobody".equals(StoreList.nameOf("nobody")),
+                "a bare % stays, an id without a name stays the id");
+    }
+
+    private static void space() {
+        Space s = Space.parse("nemesis: noise\ncache|500|0\nnemesis|10|300\npackage|b|0|40\npackage|a|70|40\npackage|c|5|900\nodd|x|1|2\n");
+        check(s != null && s.cache[Space.DATA] == 500 && s.nemesis[Space.OWN] == 300 && s.packages.size() == 3, "storage report");
+        check("[c, a, b]".equals(s.largest(Space.OWN).toString()), "largest first, the same size by id");
+        check("[a, c]".equals(s.largest(Space.DATA).toString()), "a package with nothing there is left out");
+        check(s.rest(Space.DATA, 1000) == 415 && s.rest(Space.OWN, 1000) == 0, "the rest is never below nothing");
+        check(Space.parse("nemesis: daemon not running (euid=10057)\n") == null && Space.parse("") == null, "no report");
+        check("7%".equals(Space.percent(7, 100)) && "<1%".equals(Space.percent(1, 1000)) && "0%".equals(Space.percent(0, 100)), "percent");
     }
 
     private static void check(boolean cond, String msg) {

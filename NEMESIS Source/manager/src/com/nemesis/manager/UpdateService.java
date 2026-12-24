@@ -30,9 +30,8 @@ public class UpdateService extends IntentService {
         try {
             if (ACTION_ANDROID_UP.equals(intent.getAction())) {
                 AutoLaunch.run(this);
-                Stubs.removeAll(this);
                 // Interrupted work comes first; the questions then wait for this version's next boot.
-                if (!askResume() && openFirstRun()) {
+                if (!askResume() && (openFirstRun() || NewYearActivity.greet(this))) {
                     // The update popup would take the question's place; the next tick checks.
                     sweep(this);
                     return;
@@ -41,6 +40,7 @@ public class UpdateService extends IntentService {
             if (ACTION_WOKE.equals(intent.getAction())) {
                 SystemClock.sleep(WOKE_DELAY_MS);
                 AutoLaunch.run(this);
+                if (NewYearActivity.greet(this)) return;
             }
             sweep(this);
             if (!backgroundCheck()) packageCheck();
@@ -49,10 +49,12 @@ public class UpdateService extends IntentService {
         }
     }
 
-    /** Work a reboot cut off: Package Manager asks whether to continue it. True when it asked. */
+    /** Work a reboot cut off: My Packages asks whether to continue it. True when it asked. */
     private boolean askResume() {
-        if (Queue.count(Queue.list(), false) == 0 && !Downloads.hasInterrupted(this)) return false;
-        Intent i = new Intent(this, PackageManagerActivity.class);
+        boolean cut = Downloads.hasInterrupted(this);
+        for (Queue.Job j : Queue.list()) cut |= "interrupted".equals(j.state);
+        if (!cut) return false;
+        Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         i.putExtra("ask_resume", true);
         startActivity(i);
@@ -97,7 +99,7 @@ public class UpdateService extends IntentService {
         if (!UpdateRule.due(System.currentTimeMillis(), p.getLong("wall", 0),
                 SystemClock.elapsedRealtime(), p.getLong("elapsed", 0))) return false;
         try {
-            File f = fetch(this, null);
+            File f = fetch(this, null, null);
             if (f == null) return false;
             Intent i = new Intent(this, DialogActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -125,24 +127,36 @@ public class UpdateService extends IntentService {
         return null;
     }
 
+    /** The downloaded update when it is newer than this install, else null. Only reads: About shows it. */
+    static File ready(Context c) {
+        File f = new File(Portal.downloadDir(c), ZIP_NAME);
+        String v = f.isFile() ? zipVersion(f) : null;
+        return v != null && UpdateRule.compare(v, Ui.versionName(c)) > 0 ? f : null;
+    }
+
     static String zipVersion(File f) {
         Map<String, String> m = Cli.fields(Cli.run("pkg-info", f.getPath()));
         return "nemesis.core".equals(m.get("id")) ? m.get("package-version") : null;
     }
 
-    /** A partial core update; an update popup on screen may own it, so it waits. Store
+    /** Partial core updates; an update popup on screen may own one, so they wait. Store
      *  downloads are Downloads' own: it clears their leftovers when it first loads. */
     static void sweep(Context c) {
         if (DialogActivity.visible) return;
-        new File(Portal.downloadDir(c), ZIP_NAME + ".part").delete();
-        new File(c.getCacheDir(), ZIP_NAME + ".part").delete();
+        // Downloads moved to NEMESIS storage; the cache holds ones from before, or from while it was missing.
+        File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
+        for (File d : dirs) {
+            File[] all = d.listFiles();
+            if (all != null) for (File f : all)
+                if (f.getName().startsWith(ZIP_NAME) && f.getName().endsWith(".part")) f.delete();
+        }
         held(c);
     }
 
     /** The update to offer: the one on disk when the portal has nothing newer or cannot be
      *  reached, else a fresh download (replacing an older one). Null when up to date.
-     *  `onDownload` runs just before a download starts. */
-    static File fetch(Context c, Runnable onDownload) throws Exception {
+     *  onDownload, or null, runs just before a download starts; watch: see Portal.download. */
+    static File fetch(Context c, Runnable onDownload, Portal.Fetch watch) throws Exception {
         File have = held(c);
         Portal.Update u;
         try {
@@ -164,8 +178,9 @@ public class UpdateService extends IntentService {
             }
             have.delete();
         }
+        if (watch != null) watch.version = u.version;
         if (onDownload != null) onDownload.run();
-        File f = Portal.download(c, u.url, u.sha256, ZIP_NAME);
+        File f = Portal.download(c, u.url, u.sha256, ZIP_NAME, watch);
         if (f == null) throw new java.io.IOException("bad hash for " + u.version);
         saveChecked(c);
         return f;

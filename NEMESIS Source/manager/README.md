@@ -1,0 +1,113 @@
+# NEMESIS Manager: how the screens are built
+
+Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src/com/nemesis/manager/`.
+
+## Where things are
+
+| You want to change | Look at |
+| --- | --- |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
+| A package's page | `PackageActivity` |
+| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
+| A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
+| About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
+| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
+| A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
+| How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
+| The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
+| The cards on the Storage page | `layout/row_space.xml`, `layout/space.xml`; the frame of the one picked `Look.Bevel.chosen`, as for the pull areas |
+| The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |
+| Reading a log, and what is added to it while its page shows | `LogFeed` |
+| Buttons, plates and the glow of the selected section | `Btn`, `Look` |
+| A line icon | `Glyph` |
+| Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens). A colour that is the same by day and night is in `colors_fixed.xml`. Only `Ui.fallbackDialog`, the popup for when the resources fail, has colours of its own |
+| How buttons, tags and the two common kinds of text look | `res/values/styles.xml` |
+| The shortcut drawer | `DrawerService` (its own process), `DrawerStrip` (the edge), `DrawerShade` (the panel), `DrawerConfig` |
+| The USB package's Installer, one page before NEMESIS is there | `USB package path/installer/` (root of the repository): an app of its own, with copies of the colours, shapes and popup it uses |
+
+What the pages show comes from classes without a screen:
+
+| Class | What it knows |
+| --- | --- |
+| `Cli` | Runs `nemesis <args>` |
+| `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
+| `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a stick; the requests; the rows and their order |
+| `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
+| `PkgUpdates`, `UpdateRule` | Which updates there are |
+| `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
+| `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
+| `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
+| `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
+| `Health` | Safe mode and broken packages, for the banner |
+| `UpdateService` | NEMESIS's own update: the check and the download |
+
+## How a page works
+
+1. `open(...)` in `onCreate` puts the title bar, the left column and the page's layout on screen.
+2. `poll()` runs twice a second while the page shows. It only reads local files; what takes longer it
+   starts in the background.
+3. `show()` makes the whole list again as `Row`s and hands it to `rows.show(...)`. Nothing is drawn unless a
+   row looks different, so call it whenever something may have changed.
+4. Slow work goes through `background(...)`. Its answer comes back with `post(gen, ...)`, which drops it when
+   the page has asked again since or is gone. `cli(key, fail, after, args...)` does this for one command; when it
+   fails, the row with that key says `fail` and why.
+
+## Telling the user something
+
+No toasts while a page is on screen: they cover it, go away unread and do not say which row they are about. What
+happened shows where it was pressed:
+
+| What | Where |
+| --- | --- |
+| It is under way, or done | The row or button itself: "Queued", "Copying…", "Copied", the number at My Packages |
+| A row's button failed | In that row: put the text in `wrong` under the row's key and draw the row with `trouble(row, key)`. It stays until the button is pressed again |
+| Nothing on the page to say it on | `note(...)`: a line over the page, with an X |
+| What a package's script printed, or why it did not launch | `said(...)`: a row on the package's page, else the line over the page |
+| A question, or something the user must know before going on | A popup |
+
+A toast is for what happens over other apps: what a shortcut in the drawer printed (`DrawerService.launch`).
+
+## Adding things
+
+- **A row:** `out.add(Row.tall(title, summary).more(tap))` in the page's `show()`. `act(...)` adds a button,
+  `box(...)` a checkbox, `value(...)` text at the right, `icon(...)` a picture.
+- **A setting:** a row like the ones in `SettingsActivity`. No checkbox until the unit has said what is on.
+- **A type of setting for packages:** `native/setting.c` (what is allowed, what fits), `PkgSetting` (its text in a
+  row), `PkgSettings.row` and, if it opens something, `SettingPane`; then `tools/make_nemesis_package.py` and the example.
+- **A page:** extend `Page`, call `open(...)`, add it to the manifest.
+- **A question:** a mode in `DialogActivity`: its text in `bind()`, its buttons in `label()`, its yes in
+  `onYes()`. What waits for the network uses `waitForPortal(...)`.
+- **An icon:** a path on a 24x24 grid in `Glyph`. Android 4.4 has no SVG or vector drawables; a picture that
+  cannot be drawn that way is a palette PNG in `res/drawable-hdpi/` at the size it shows (1 dp = 1.5 px).
+
+## Worth knowing
+
+- **Slow or no internet:** a page without rows, or the rest of one, shows `Wait`: a ring over "Loading…". What is
+  already known stays on screen until the portal has failed to answer; then the Store says so, and the catalog is
+  asked for again every half minute.
+- **A step under way:** the running job's line ends in dots that move every half second (`Dots`), so a long
+  step does not look stuck. Its row's `dots` holds how many show, or the list would not be drawn again.
+- **Restart, for a setting that needs one:** a button in the title bar (`PkgSettings.restart`). A row above the list
+  would push away what was just tapped.
+- **Taps:** Android 4.4 drops a press when its list is drawn again. `RowList` holds new rows back until the
+  finger is up.
+- **Long text:** a `TextView` lays out all of its text before it shows any, on the main thread, and the Manager stands
+  still meanwhile. Text of any length goes in a list, a row for each line, as in `LogLines`.
+- **Logs are live:** `LogFeed` reads on until the page is left, and `LogActivity.follow` takes the new rows twice a
+  second. At the end the page goes along with them; scrolled up, or with a finger on it, it stays still, and
+  `Handle` shows the button that goes back to the end. Logcat runs in the root shell of `nemesis root`, since
+  `nemesis log logcat` only answers when logcat has ended. Nothing may run a nemesis command on a timer there: each
+  one adds a line to NEMESIS's log.
+- **Lists side by side with something:** the horizontal `LinearLayout` around them needs `baselineAligned="false"`.
+  Without it Android 4.4 measures the list once without a width, and text in rows it uses again may not wrap.
+- **Popups:** `DialogActivity` is a task of its own and there is only one. A new popup takes the place of the open
+  one, or follows it when it has the `WAITS` extra. Work that a yes started ends with `end(...)`, which shows the
+  result also when another popup has come meanwhile. Open it with `DialogActivity.show(...)` when a page may have
+  come to the front just before.
+- **Screens:** 1280x480 dp (10.25 inch) and 853x480 dp (8 inch). `Ui.narrow()` tells them apart.
+- **Day and night:** the system makes a page again when it changes. The list stays where it was (`Rows.keep`).
+- **Fonts:** the car's theme gives text the car's own font, not the emulator's Roboto, and it can be wider. Text
+  drawn by hand or restyled takes its font from a `TextView` (`Typeface.create(view.getTypeface(), style)`), never
+  `Typeface.DEFAULT`.
+
+Build: `Makefile` here. Host tests: `NEMESIS Source/tests/`.

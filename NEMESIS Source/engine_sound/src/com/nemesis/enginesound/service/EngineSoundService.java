@@ -16,6 +16,7 @@ import com.nemesis.enginesound.audio.LoopBank;
 import com.nemesis.enginesound.audio.NaviBus;
 import com.nemesis.enginesound.model.Gearbox;
 import com.nemesis.enginesound.model.Inputs;
+import com.nemesis.enginesound.model.PedalFilter;
 import com.nemesis.enginesound.synth.EngineVoice;
 import com.nemesis.enginesound.synth.SampleVoice;
 import com.nemesis.enginesound.vehicle.VehicleProbe;
@@ -29,11 +30,20 @@ public final class EngineSoundService extends Service {
     private static final String TAG = "EngineSound";
     private static final int NOTE_ID = 42;
     private static final long POLL_MS = 50L;
+    /** With the sound off the tick only checks the switch. */
+    private static final long IDLE_MS = 1000L;
+    /**
+     * Gearbox steps per poll. The voice was tuned with the tick running twice
+     * per poll; two steps on one reading of the car keep that feel.
+     */
+    private static final int STEPS = 2;
+    private static final float STEP_S = POLL_MS / 1000f;
 
     private final Binder binder = new LocalBinder();
     private final Handler handler = new Handler();
     private final Gearbox box = new Gearbox();
     private final Inputs inputs = new Inputs();
+    private final PedalFilter pedalFilter = new PedalFilter();
 
     private Prefs prefs;
     private VehicleProbe probe;
@@ -60,8 +70,7 @@ public final class EngineSoundService extends Service {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            step();
-            handler.postDelayed(this, POLL_MS);
+            handler.postDelayed(this, step() ? POLL_MS : IDLE_MS);
         }
     };
 
@@ -83,7 +92,8 @@ public final class EngineSoundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        handler.post(tick);
+        // onCreate started the tick. Posting it again here ran a second copy
+        // on every start (boot, and each time the screen opened).
         return START_STICKY;
     }
 
@@ -107,6 +117,9 @@ public final class EngineSoundService extends Service {
     public void setEnabled(boolean on) {
         prefs.setEnabled(on);
         if (!on) stopAudio();
+        // Back to the 50 ms poll now, not after the idle wait.
+        handler.removeCallbacks(tick);
+        handler.post(tick);
     }
 
     public String profileId() {
@@ -143,10 +156,11 @@ public final class EngineSoundService extends Service {
         return LoopBank.open(this, SampleVoice.V8);
     }
 
-    private void step() {
+    /** @return false while the sound is switched off */
+    private boolean step() {
         if (!prefs.enabled()) {
             if (playing) stopAudio();
-            return;
+            return false;
         }
         VehicleSnapshot snap = probe.poll();
         last = snap;
@@ -155,18 +169,24 @@ public final class EngineSoundService extends Service {
         }
         inputs.running = snap.running;
         inputs.kmh = snap.speedOk ? snap.kmh : 0f;
-        inputs.pedal = snap.pedalOk ? snap.pedal : 0f;
         inputs.brake = snap.brakeOk && snap.brake;
         inputs.shifter = snap.shifter;
-        box.update(POLL_MS / 1000f, inputs);
+        for (int i = 0; i < STEPS; i++) {
+            inputs.pedal = snap.pedalOk ? pedalFilter.sample(snap.pedal, STEP_S) : 0f;
+            box.update(STEP_S, inputs);
+        }
+        snap.pedal = inputs.pedal;
         outRpm = box.rpm;
         outPedal = box.throttle;
         outLimiter = box.limiter;
         if (snap.running && box.rpm > 40f) {
             startAudio();
-        } else if (!snap.running && box.rpm < 30f) {
+        } else if (!snap.running && box.rpm < 30f && audioThread != null) {
+            // Only once: stopping again on every poll ended the audio stream
+            // and logged "alert mix closed" each time.
             stopAudio();
         }
+        return true;
     }
 
     private void startAudio() {

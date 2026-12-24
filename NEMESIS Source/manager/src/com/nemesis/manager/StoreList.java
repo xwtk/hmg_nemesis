@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Store rows: the USB list file, search, filter and sort. No Android. */
 final class StoreList {
@@ -29,6 +30,8 @@ final class StoreList {
         String name = "";
         String shortDesc = "";
         String published = "";
+        /** When its first version came out; as published while the catalog does not say. */
+        String added = "";
         String version = "";
         String installed = "";
         boolean isInstalled;
@@ -55,6 +58,20 @@ final class StoreList {
         String iconUrl = "";
         /** A catalog without "depends": the verdict waits for the row's descriptor. */
         boolean needsDescriptor;
+        /** The catalog's order of what is featured, from 1; 0 for a package that is not. */
+        int featured;
+        /** How often it was downloaded; 0 when the catalog does not say. */
+        long downloads;
+        /** Published by someone other than NEMESIS. */
+        boolean community;
+        /** The catalog says its patches go through LivePatch. */
+        boolean livepatch;
+        /** The source's address; "" when the package names none. */
+        String repository = "";
+        /** "1 app, 2 services", from the descriptor. */
+        String holds = "";
+        /** Installed, with something to open. */
+        boolean opens;
     }
 
     private StoreList() {
@@ -164,8 +181,8 @@ final class StoreList {
         String[] lines = out == null ? new String[0] : out.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String ln = lines[i].trim();
-            String text = ln.startsWith("os ") ? "Software " + ln.substring(3)
-                    : ln.startsWith("model ") ? "Car model " + ln.substring(6) : null;
+            String text = ln.startsWith("os ") ? reason(ln.substring(3), "Made for software ", ". This unit runs ", "Software ")
+                    : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ") : null;
             if (text == null) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(text);
@@ -173,7 +190,50 @@ final class StoreList {
         return sb.toString();
     }
 
-    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon. */
+    /** "X not in Y" (meta.c) as "Made for Y. This unit runs X."; any other wording as it came. */
+    private static String reason(String rest, String made, String has, String plain) {
+        int at = rest.indexOf(" not in ");
+        if (at <= 0) return plain + rest;
+        return made + rest.substring(at + 8).trim().replace(",", ", ").replace(",  ", ", ") + has + rest.substring(0, at) + ".";
+    }
+
+    private static final Map<String, String> NAMES = new HashMap<String, String>();
+
+    /** Names the catalog and pkg-list gave, for a details page that lists ids. */
+    static synchronized void rememberName(String id, String name) {
+        if (id != null && id.length() > 0 && name != null && name.length() > 0) NAMES.put(id, name);
+    }
+
+    static synchronized String nameOf(String id) {
+        String n = NAMES.get(id);
+        return n == null ? id : n;
+    }
+
+    /** Reverses nemesis pkg-list percent-encoding (%25 %7C %0A %0D). Here so the host test has it. */
+    static String unescape(String s) {
+        if (s.indexOf('%') < 0) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c == '%' && k + 2 < s.length()) {
+                try {
+                    sb.append((char) Integer.parseInt(s.substring(k + 1, k + 3), 16));
+                    k += 2;
+                    continue;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /** In a line of pkg-list: installed, but its files are missing or cannot be read. */
+    static boolean damaged(String[] f) {
+        return f.length > 7 && "1".equals(f[7].trim());
+    }
+
+    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon|damaged. */
     static Map<String, String> parseInstalled(String text) {
         Map<String, String> out = new HashMap<String, String>();
         String[] lines = text == null ? new String[0] : text.split("\n");
@@ -190,14 +250,20 @@ final class StoreList {
         String[] lines = pkgList == null ? new String[0] : pkgList.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) have.put(f[0].trim(), f);
+            if (f.length >= 5 && f[0].trim().length() > 0) {
+                have.put(f[0].trim(), f);
+                rememberName(f[0].trim(), unescape(f[1].trim()));
+            }
         }
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
             String[] f = have.get(e.id);
+            // To be installed again, which repairs it
+            if (f != null && damaged(f)) f = null;
             e.isInstalled = f != null;
             e.installed = f == null ? "" : f[4].trim();
             e.locked = f != null && "1".equals(f[2]);
+            e.opens = f != null && hasWord(f[3], "application");
             e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
         }
     }
@@ -239,8 +305,13 @@ final class StoreList {
 
     /** The one rule for "this row updates an installed package": the Store's marker, its badge and Package Manager. */
     static boolean isUpdate(Entry e) {
-        return e.isInstalled && !e.locked && e.compat != NONE && e.compat != UNKNOWN
-                && UpdateRule.compare(e.version, e.installed) > 0;
+        return e.isInstalled && e.compat != NONE && against(e, e.installed) > 0;
+    }
+
+    /** Over 0 when e is newer than the installed version have, under 0 when older; 0 also while that does not count:
+     *  NEMESIS's own, or not known yet whether this unit can run it. */
+    static int against(Entry e, String have) {
+        return e.locked || e.compat == UNKNOWN || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, have);
     }
 
     /** The row a package would be updated from: newest per id, the stick's on a tie. */
@@ -256,11 +327,82 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
+    /** Featured by the catalog, NEMESIS's own when it marks none, and under New and Recently updated each: at most
+     *  this many. */
+    private static final int PICKS = 6, OWN = 4, NEW = 4;
+
+    /** What Featured, New and Recently updated choose from, newest first: what this unit can run, and not what shown
+     *  has, the ids above them. */
+    private static List<Entry> fitting(List<Entry> all, Set<String> shown) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !shown.contains(e.id)) out.add(e);
+        return out;
+    }
+
+    /** What the catalog marks, in its order. One that marks none has NEMESIS's own packages here, newest first. */
+    static List<Entry> featured(List<Entry> all, Set<String> shown) {
+        List<Entry> out = new ArrayList<Entry>();
+        boolean marked = false;
+        for (Entry e : all) marked |= e.featured > 0;
+        for (Entry e : fitting(all, shown)) if (marked ? e.featured > 0 : !e.community) out.add(e);
+        if (!marked) return first(out, OWN);
+        Collections.sort(out, new Comparator<Entry>() {
+            public int compare(Entry a, Entry b) {
+                return a.featured - b.featured;
+            }
+        });
+        return first(out, PICKS);
+    }
+
+    /** 982, 1k, 1.1k, 15.2k, 2.3M: rounded down. */
+    static String count(long n) {
+        if (n < 1000) return String.valueOf(n);
+        boolean big = n >= 1000000;
+        long tenths = n / (big ? 100000 : 100);
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + (big ? "M" : "k");
+    }
+
+    /** The catalog counts downloads: there is something to sort by. */
+    static boolean counted(List<Entry> all) {
+        for (Entry e : all) if (e.downloads > 0) return true;
+        return false;
+    }
+
+    /** What came to the Store last. By published alone, an update makes a package new again. */
+    static List<Entry> newest(List<Entry> all, Set<String> shown) {
+        List<Entry> out = fitting(all, shown);
+        Collections.sort(out, new Comparator<Entry>() {
+            public int compare(Entry a, Entry b) {
+                return b.added.compareTo(a.added);
+            }
+        });
+        return first(out, NEW);
+    }
+
+    /** What got a new version last, of what was in the Store before it. None while the catalog does not say since
+     *  when a package is there. */
+    static List<Entry> updated(List<Entry> all, Set<String> shown) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : fitting(all, shown)) if (e.published.compareTo(e.added) > 0) out.add(e);
+        return first(out, NEW);
+    }
+
+    private static List<Entry> first(List<Entry> rows, int n) {
+        return rows.size() > n ? rows.subList(0, n) : rows;
+    }
+
+    static List<Entry> without(List<Entry> rows, Set<String> ids) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : rows) if (!ids.contains(e.id)) out.add(e);
+        return out;
+    }
+
     static boolean matches(Entry e, String query) {
         if (query == null || query.trim().length() == 0) return true;
         String q = query.trim().toLowerCase(Locale.US);
         return e.name.toLowerCase(Locale.US).contains(q)
-                || e.shortDesc.toLowerCase(Locale.US).contains(q);
+                || e.shortDesc.toLowerCase(Locale.US).contains(q)
+                || e.id.toLowerCase(Locale.US).contains(q);
     }
 
     /** Rows hidden by the default filter: known and not fully compatible. */
@@ -273,8 +415,10 @@ final class StoreList {
         return n;
     }
 
-    static List<Entry> view(List<Entry> all, String query, boolean showAll,
-                            final boolean byDate, final boolean ascending) {
+    /** The orders of the list. By downloads, those with as many go by date, and by date those of one time by name. */
+    static final int NEWEST = 0, OLDEST = 1, AZ = 2, ZA = 3, MOST = 4, FEWEST = 5;
+
+    static List<Entry> view(List<Entry> all, String query, boolean showAll, final int order) {
         List<Entry> out = new ArrayList<Entry>();
         for (int i = 0; i < all.size(); i++) {
             Entry e = all.get(i);
@@ -284,12 +428,14 @@ final class StoreList {
         }
         Collections.sort(out, new Comparator<Entry>() {
             public int compare(Entry a, Entry b) {
-                int r = byDate ? a.published.compareTo(b.published) : 0;
-                if (r == 0) {
-                    r = a.name.compareToIgnoreCase(b.name);
-                    return byDate || ascending ? r : -r;
+                int r = order == MOST ? Long.compare(b.downloads, a.downloads)
+                        : order == FEWEST ? Long.compare(a.downloads, b.downloads) : 0;
+                if (r == 0 && order != AZ && order != ZA) {
+                    r = order == OLDEST ? a.published.compareTo(b.published) : b.published.compareTo(a.published);
                 }
-                return ascending ? r : -r;
+                if (r != 0) return r;
+                r = a.name.compareToIgnoreCase(b.name);
+                return order == ZA ? -r : r;
             }
         });
         return out;

@@ -1,6 +1,8 @@
 package com.nemesis.manager;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.IOException;
 import java.io.InputStream;
 
 public class Cli {
@@ -24,13 +26,14 @@ public class Cli {
 
     /** Same as exec, and each output line also goes to cb as it arrives. */
     public static Result exec(Lines cb, String... args) {
+        Process p = null;
         try {
             String[] cmd = new String[args.length + 1];
             cmd[0] = "/system/xbin/nemesis";
             System.arraycopy(args, 0, cmd, 1, args.length);
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
-            Process p = pb.start();
+            p = pb.start();
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             ByteArrayOutputStream line = new ByteArrayOutputStream();
             InputStream in = p.getInputStream();
@@ -48,16 +51,52 @@ public class Cli {
                     line.reset();
                 }
             }
-            in.close();
             int rc = p.waitFor();
             return new Result(rc, bos.toString("UTF-8"));
         } catch (Exception e) {
             return new Result(1, "ERR " + e.getMessage());
+        } finally {
+            if (p != null) {
+                close(p.getInputStream());
+                close(p.getOutputStream());
+                close(p.getErrorStream());
+            }
+        }
+    }
+
+    private static void close(Closeable c) {
+        try {
+            c.close();
+        } catch (IOException ignored) {
         }
     }
 
     public static String run(String... args) {
         return exec(args).out;
+    }
+
+    /** As much as is shown of what a script printed. */
+    private static final int SAID = 4000;
+
+    /** pkg-launch, with only what the package's script printed, or why it did not launch: without nemesis's own ok
+     *  line and am's word that the app was open already. am ends well also when there is no such screen. */
+    static Result launch(String id) {
+        Result r = exec("pkg-launch", id);
+        StringBuilder sb = new StringBuilder();
+        for (String line : r.out.replace("ok launched " + id, "").split("\n"))
+            if (!line.startsWith("Warning: Activity not started")) sb.append(line).append('\n');
+        String s = sb.toString().trim();
+        if (s.length() > SAID) {
+            // Its end, from a whole line on when there is one.
+            int from = s.length() - SAID, line = s.indexOf('\n', from);
+            s = "\u2026\n" + s.substring(line < 0 ? from : line + 1);
+        }
+        return new Result(r.rc == 0 && noScreen(s) ? 1 : r.rc, s);
+    }
+
+    /** am's answer says that nothing was opened. */
+    static boolean noScreen(String out) {
+        return ("\n" + out).contains("\nError: Activity");
     }
 
     /** key=value lines from usb-info and pkg-info. */

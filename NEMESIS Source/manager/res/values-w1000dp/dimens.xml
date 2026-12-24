@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="rail_w">244dp</dimen>
+    <dimen name="rail_pad">26dp</dimen>
+    <dimen name="close_w">68dp</dimen>
+    <dimen name="rail_text">21sp</dimen>
+    <dimen name="brand_text">28sp</dimen>
+    <dimen name="page_pad">24dp</dimen>
+    <dimen name="gap">18dp</dimen>
+    <dimen name="tab_pad">18dp</dimen>
+    <dimen name="card_w">270dp</dimen>
+    <dimen name="card_icon">96dp</dimen>
+    <dimen name="fact_gap">40dp</dimen>
+    <dimen name="fact_text">18sp</dimen>
+    <dimen name="pick_pad">16dp</dimen>
+    <dimen name="pick_margin">20dp</dimen>
+    <dimen name="pick_icon">64dp</dimen>
+    <dimen name="pick_text">23sp</dimen>
+    <dimen name="pick_note">18sp</dimen>
+    <!-- About -->
+    <dimen name="about_title">26sp</dimen>
+    <dimen name="about_version">84sp</dimen>
+    <!-- From the foot of its digits to NEMESIS -->
+    <dimen name="about_gap">26dp</dimen>
+    <dimen name="about_btn">20sp</dimen>
+    <!-- The shortcut drawer: a tile, the card's sides, its top line -->
+    <dimen name="tile_w">150dp</dimen>
+    <dimen name="tile_icon">68dp</dimen>
+    <dimen name="tile_text">19sp</dimen>
+    <dimen name="drawer_pad">20dp</dimen>
+    <dimen name="drawer_top">64dp</dimen>
+    <!-- The New Year greeting -->
+    <dimen name="new_year">76sp</dimen>
+</resources>

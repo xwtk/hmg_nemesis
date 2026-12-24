@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page (Page.java): the title bar, the sections, and the page's own layout in page_body. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:focusableInTouchMode="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <include layout="@layout/title_bar" />
+    <!-- baselineAligned would measure the page without a width first, and a list keeps the rows it made then: they do
+         not wrap. -->
+    <LinearLayout
+        android:orientation="horizontal"
+        android:baselineAligned="false"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <!-- The sections: they scroll when they are more than the screen is tall, and fade where there are more -->
+        <ScrollView
+            android:id="@+id/rail_scroll"
+            style="@style/Scroll"
+            android:scrollbars="none"
+            android:overScrollMode="never"
+            android:background="@color/rail"
+            android:layout_width="@dimen/rail_w"
+            android:layout_height="match_parent">
+            <LinearLayout
+                android:id="@+id/rail"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </ScrollView>
+        <View
+            android:background="@color/line"
+            android:layout_width="1dp"
+            android:layout_height="match_parent" />
+        <LinearLayout
+            android:orientation="vertical"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+            <!-- Safe mode, over every page -->
+            <LinearLayout
+                android:id="@+id/alert"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:visibility="gone"
+                android:paddingLeft="@dimen/page_pad"
+                android:paddingRight="@dimen/page_pad"
+                android:layout_width="match_parent"
+                android:layout_height="48dp">
+                <TextView
+                    android:id="@+id/alert_text"
+                    style="@style/Text"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+                <ImageView
+                    android:id="@+id/alert_sign"
+                    android:scaleType="center"
+                    android:layout_marginLeft="@dimen/gap"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp" />
+            </LinearLayout>
+            <!-- Page.note -->
+            <LinearLayout
+                android:id="@+id/note"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:visibility="gone"
+                android:paddingLeft="@dimen/page_pad"
+                android:paddingRight="6dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:id="@+id/note_text"
+                    style="@style/Text"
+                    android:maxLines="4"
+                    android:ellipsize="end"
+                    android:lineSpacingMultiplier="1.12"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+                <ImageView
+                    android:id="@+id/note_close"
+                    android:contentDescription="@string/close"
+                    android:scaleType="center"
+                    android:layout_marginLeft="@dimen/gap"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp" />
+            </LinearLayout>
+            <FrameLayout
+                android:id="@+id/page_body"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

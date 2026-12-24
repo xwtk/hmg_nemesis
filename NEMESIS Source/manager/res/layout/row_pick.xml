@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Store's Featured packages: the section's name and a dot for each in one row, and the cards (pick.xml), as
+     high as the longest one's text needs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <FrameLayout
+        android:id="@+id/pick_head"
+        android:layout_width="match_parent"
+        android:layout_height="52dp">
+        <include layout="@layout/row_head" />
+        <view
+            class="com.nemesis.manager.Carousel$Dots"
+            android:id="@+id/pick_dots"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+    <com.nemesis.manager.Carousel
+        android:id="@+id/pick_cards"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

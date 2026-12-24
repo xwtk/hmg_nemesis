@@ -5,6 +5,9 @@
 #include <strings.h>
 #include <sys/system_properties.h>
 #include <sys/xattr.h>
+#include <time.h>
+
+static int damaged(const char *id);
 
 static int pkg_id_ok(const char *id) {
     size_t i, n;
@@ -251,10 +254,14 @@ static int manifest_paths_ok(const ini_file *ini) {
 }
 
 int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
-    char text[16384], err[128];
+    char text[META_FILE_MAX + 2], err[256];
     memset(ini, 0, sizeof(*ini));
     if (zip_extract_file(zip, "NEMESIS.data", text, sizeof(text)) != 0) {
         fprintf(stderr, "invalid package metadata: no NEMESIS.data\n");
+        return -1;
+    }
+    if (strlen(text) > META_FILE_MAX) {
+        fprintf(stderr, "invalid package metadata: NEMESIS.data is over %d KB\n", META_FILE_MAX / 1024);
         return -1;
     }
     if (ini_load_mem(ini, text) != 0) {
@@ -276,15 +283,20 @@ int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
         ini_free(ini);
         return -1;
     }
+    if (settings_check(ini, err, sizeof(err)) != 0) {
+        fprintf(stderr, "invalid package metadata: %s\n", err);
+        ini_free(ini);
+        return -1;
+    }
     return 0;
 }
 
-/* Metadata of an installed package, from apps/<id>/NEMESIS.data. */
-static int installed_meta(const char *id, pkg_meta *m) {
+/* Metadata from dir/NEMESIS.data. */
+static int meta_in(const char *dir, pkg_meta *m) {
     char path[MAX_PATH], err[128];
     ini_file ini;
     int rc;
-    snprintf(path, sizeof(path), "%s/%s/NEMESIS.data", NEMESIS_APPS, id);
+    snprintf(path, sizeof(path), "%s/NEMESIS.data", dir);
     if (ini_load(&ini, path) != 0) {
         memset(m, 0, sizeof(*m));
         return -1;
@@ -294,12 +306,33 @@ static int installed_meta(const char *id, pkg_meta *m) {
     return rc;
 }
 
+/* Metadata of an installed package, from apps/<id>/NEMESIS.data. */
+static int installed_meta(const char *id, pkg_meta *m) {
+    char dir[MAX_PATH];
+    snprintf(dir, sizeof(dir), "%s/%s", NEMESIS_APPS, id);
+    return meta_in(dir, m);
+}
+
 static int installed_version(const char *id, char *ver, size_t cap) {
     pkg_meta m;
-    if (pkg_find(id, NULL) != 0) return 0;
+    if (pkg_find(id, NULL) != 0 || damaged(id)) return 0; /* a damaged one is no dependency, whatever the version */
     if (installed_meta(id, &m) == 0) snprintf(ver, cap, "%s", m.pkg_ver);
     else if (cap) ver[0] = 0;
     return 1;
+}
+
+/* Listed, but its NEMESIS.data is gone or cannot be read. Not while a job has the folder moved aside: read again
+ * after that check, as the job may have ended in between. */
+static int damaged(const char *id) {
+    pkg_meta m;
+    return installed_meta(id, &m) != 0 && !queue_running(id) && installed_meta(id, &m) != 0;
+}
+
+/* The version an update set aside and did not get to replace (kept_dir). One the blacklist names does not go back. */
+static int kept_meta(const char *id, pkg_meta *m) {
+    char name[MAX_ID + 8];
+    snprintf(name, sizeof(name), ".%s.old", id);
+    return installed_meta(name, m) == 0 && !meta_blacklisted(id, m->pkg_ver) ? 0 : -1;
 }
 
 static void device_ids(char *os_id, size_t ocap, char *model, size_t mcap) {
@@ -337,10 +370,40 @@ int pkg_compat(const pkg_meta *m, char *reasons, size_t cap) {
     return meta_compat(m, os_id, model, installed_version, reasons, cap);
 }
 
+/* The packages one uninstall takes off: its own, then those whose uninstalls wait right behind it in the queue (a wipe:
+ * all of them). LivePatch works out once what is left, so it rebuilds nothing that the next one would take off again. */
+typedef struct {
+    char id[MAX_ID];
+    int seq;   /* its job; 0: none */
+    int begun; /* its preuninstall ran: it goes along */
+} going;
+static going *group;
+static int group_n;
+static int group_lp; /* how many of them LivePatch works with */
+static int group_no; /* the job that cannot come along, so nor can what is behind it */
+
+static int group_add(const char *id, int seq) {
+    going *g = realloc(group, (group_n + 1) * sizeof(*g));
+    if (!g) return -1;
+    group = g;
+    memset(&g[group_n], 0, sizeof(*g));
+    snprintf(g[group_n].id, sizeof(g[0].id), "%s", id);
+    g[group_n++].seq = seq;
+    return 0;
+}
+
+static int group_has(const char *id) {
+    int i;
+    for (i = 0; i < group_n; i++)
+        if (!strcmp(group[i].id, id)) return 1;
+    return 0;
+}
+
 /*
  * Installed packages (other than `id`) whose depends= name `id`. With `newver`
  * set, only those whose version spec `newver` would not satisfy are listed.
  * With `say`, prints "dependent <id>|<name>" per hit; returns the count.
+ * Those being uninstalled before it do not count.
  */
 static int print_dependents(const char *id, const char *newver, int say) {
     pkg_rec *list = NULL;
@@ -349,7 +412,7 @@ static int print_dependents(const char *id, const char *newver, int say) {
     for (i = 0; i < n; i++) {
         pkg_meta m;
         char spec[64];
-        if (!strcmp(list[i].id, id)) continue;
+        if (!strcmp(list[i].id, id) || group_has(list[i].id)) continue;
         if (installed_meta(list[i].id, &m) != 0) continue;
         if (!meta_dep_spec(m.depends, id, spec, sizeof(spec))) continue;
         if (newver && dep_spec_match(spec, newver)) continue;
@@ -417,29 +480,56 @@ static int android_pkg_id(const ini_file *ini, const char *sec, char *out, size_
     return safe_pkg_name(tmp, out, cap);
 }
 
-/* The Android package name of every installed package's [app.N] kind=apk, one per line (modem.c). */
+/* The Android package name of each [app.N] kind=apk of an installed package, one per line; how much was written. */
+size_t pkg_apks(const char *id, char *out, size_t cap) {
+    char meta[MAX_PATH];
+    ini_file ini;
+    size_t o = 0;
+    int j;
+    out[0] = 0;
+    snprintf(meta, sizeof(meta), "%s/%s/NEMESIS.data", NEMESIS_APPS, id);
+    if (!is_file(meta) || ini_load(&ini, meta) != 0) return 0;
+    for (j = 0; j < 32; j++) {
+        char sec[32], apkid[160];
+        const char *kind;
+        snprintf(sec, sizeof(sec), "app.%d", j);
+        kind = ini_has_section(&ini, sec) ? ini_get(&ini, sec, "kind") : NULL;
+        if (!kind || strcmp(kind, "apk") || android_pkg_id(&ini, sec, apkid, sizeof(apkid)) != 0) continue;
+        if (o + strlen(apkid) + 2 <= cap) o += (size_t)snprintf(out + o, cap - o, "%s\n", apkid);
+    }
+    ini_free(&ini);
+    return o;
+}
+
+/* The same of every installed package (modem.c). */
 void pkg_android_apps(char *out, size_t cap) {
     pkg_rec *list = NULL;
-    int n = 0, i, j;
+    int n = 0, i;
     size_t o = 0;
     out[0] = 0;
     pkg_list_load(&list, &n);
-    for (i = 0; i < n; i++) {
-        char meta[MAX_PATH];
-        ini_file ini;
-        snprintf(meta, sizeof(meta), "%s/%s/NEMESIS.data", NEMESIS_APPS, list[i].id);
-        if (!is_file(meta) || ini_load(&ini, meta) != 0) continue;
-        for (j = 0; j < 32; j++) {
-            char sec[32], apkid[160];
-            const char *kind;
-            snprintf(sec, sizeof(sec), "app.%d", j);
-            kind = ini_has_section(&ini, sec) ? ini_get(&ini, sec, "kind") : NULL;
-            if (!kind || strcmp(kind, "apk") || android_pkg_id(&ini, sec, apkid, sizeof(apkid)) != 0) continue;
-            if (o + strlen(apkid) + 2 <= cap) o += (size_t)snprintf(out + o, cap - o, "%s\n", apkid);
+    for (i = 0; i < n; i++) o += pkg_apks(list[i].id, out + o, cap - o);
+    free(list);
+}
+
+/* 0: an app with this uid came with another package, and not with id. */
+int pkg_app_is(unsigned long uid, const char *id) {
+    pkg_rec *list = NULL;
+    int n = 0, i, ours = 0, any = 0;
+    pkg_list_load(&list, &n);
+    for (i = 0; i < n && !ours; i++) {
+        char apps[2048], p[MAX_PATH], *a, *sv = NULL;
+        struct stat st;
+        pkg_apks(list[i].id, apps, sizeof(apps));
+        for (a = strtok_r(apps, "\n", &sv); a; a = strtok_r(NULL, "\n", &sv)) {
+            snprintf(p, sizeof(p), "/data/data/%s", a);
+            if (stat(p, &st) != 0 || st.st_uid % 100000 != uid % 100000) continue;
+            any = 1;
+            ours |= !strcmp(list[i].id, id);
         }
-        ini_free(&ini);
     }
     free(list);
+    return ours || !any;
 }
 
 static int shell_quoted_ok(const char *s) {
@@ -478,6 +568,8 @@ static int pm_uninstall_apks(const ini_file *ini, const char *root) {
     return left;
 }
 
+static char pm_why[MAX_PATH + 16]; /* why the last app did not go in */
+
 /*
  * KitKat pm prints Success/Failure and almost always exits 0. Trust the text.
  *
@@ -493,6 +585,7 @@ static int pm_install_apk(const char *apk, const char *apkid) {
     char out[768];
     char prev[96];
     char pathout[256];
+    char *said;
     int cleared = 0;
     int ok;
 
@@ -531,14 +624,11 @@ static int pm_install_apk(const char *apk, const char *apkid) {
     }
 
     if (ok) return 0;
-    if (out[0]) {
-        char *nl = strchr(out, '\n');
-        if (nl) *nl = 0;
-        fprintf(stderr, "%s\n", out);
-        log_msg("pm install failed %s: %s", apk, out);
-    } else {
-        log_msg("pm install failed %s", apk);
-    }
+    /* pm names the file first, then says "Failure [INSTALL_FAILED_...]". */
+    said = strstr(out, "Failure");
+    snprintf(pm_why, sizeof(pm_why), "%s", said ? said : out[0] ? out : "no answer");
+    pm_why[strcspn(pm_why, "\n")] = 0;
+    log_msg("pm install failed %s: %s", apk, pm_why);
     return 1;
 }
 
@@ -554,12 +644,14 @@ static int install_apks(const ini_file *ini, const char *root) {
         if (!kind || strcmp(kind, "apk") || !path) continue;
         snprintf(apk, sizeof(apk), "%s/%s", root, path);
         if (!is_file(apk)) {
-            log_msg("missing apk %s", apk);
+            snprintf(pm_why, sizeof(pm_why), "missing apk %s", apk);
+            log_msg("%s", pm_why);
             rc = 1;
             continue;
         }
         apkid[0] = 0;
         android_pkg_id(ini, sec, apkid, sizeof(apkid));
+        ui_say("Installing the app");
         if (pm_install_apk(apk, apkid[0] ? apkid : NULL) != 0) {
             /* Android is down during recovery installs. A booted unit must not
              * record the package when Package Manager rejected the apk. */
@@ -570,18 +662,10 @@ static int install_apks(const ini_file *ini, const char *root) {
 }
 
 static int register_services(const ini_file *ini, const char *id, const char *root) {
-    svc_rec *list = NULL;
-    int n = 0, i, w;
-    char prefix[MAX_ID + 2];
+    svc_rec *list = NULL, add[32];
+    int n = 0, i, nadd = 0;
     int lk = db_hold();
-    snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
-    w = 0;
-    for (i = 0; i < n; i++) {
-        if (!strncmp(list[i].qname, prefix, strlen(prefix))) continue;
-        list[w++] = list[i];
-    }
-    n = w;
     for (i = 0; i < 32; i++) {
         char sec[32], qn[MAX_QNAME], resolved[MAX_PATH];
         const char *local, *kind, *path, *uid, *mode;
@@ -605,10 +689,10 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
         snprintf(s.path, sizeof(s.path), "%s", resolved);
         snprintf(s.uid, sizeof(s.uid), "%s", uid ? uid : "root");
         snprintf(s.mode, sizeof(s.mode), "%s", mode ? mode : "background");
-        list = realloc(list, (size_t)(n + 1) * sizeof(svc_rec));
-        list[n++] = s;
+        add[nadd++] = s;
     }
-    i = svc_save_all(list, n);
+    n = svc_list_put(&list, n, id, add, nadd);
+    i = n < 0 ? -1 : svc_save_all(list, n);
     free(list);
     db_unlock(lk);
     return i;
@@ -640,15 +724,49 @@ static int stop_pkg_services(const char *id) {
     return 0;
 }
 
+/* A job's row in the Manager shows the last line the job printed, so the reason it failed has to be that line. out_at
+ * and out_since pick up what a step printed, when the output goes to a file, as a queued job's does. */
+static long out_at(void) {
+    struct stat st;
+    fflush(stdout);
+    return fstat(1, &st) == 0 && S_ISREG(st.st_mode) ? (long)st.st_size : -1;
+}
+
+/* ": <the last line printed since at, without its date>", or nothing. */
+static const char *out_since(long at) {
+    static char s[400];
+    char line[390] = "";
+    int date = 0;
+    fflush(stdout);
+    if (at >= 0) last_line("/proc/self/fd/1", at, line, sizeof(line));
+    sscanf(line, "%*4d-%*2d-%*2d %*2d:%*2d:%*2d %n", &date);
+    snprintf(s, sizeof(s), "%s%s", line[date] ? ": " : "", line + date);
+    return s;
+}
+
+static char hook_why[480]; /* how the last script ended: "preuninstall exited 1: <its last line>" */
+
 /* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
  * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
  * (NEMESIS_LEGACY_HOOK, usb.c), and they are rebuilt from the real dirs once the hook is done. */
+static void ui_hold(void);
+
 static int run_hook_script(const ini_file *ini, const char *script, const char *root, const char *key) {
-    const char *v = ini_get(ini, "nemesis", "version");
+    const char *v = ini_get(ini, "nemesis", "version"), *id = ini_get(ini, "nemesis", "id");
     int legacy = ver_cmp(v && *v ? v : "1.0", "1.2") < 0, rc;
+    char me[16];
+    long at;
+    snprintf(me, sizeof(me), "%d", (int)getpid());
     if (legacy) setenv("NEMESIS_LEGACY_HOOK", "1", 1);
+    setenv("NEMESIS_PACKAGE", id ? id : "", 1);
+    setenv("NEMESIS_SETTING", me, 1); /* the settings it sets are only saved (setting.c inside) */
     lp_hook_watch(key, 0);
+    at = out_at();
     rc = run_script(script, root, "root");
+    unsetenv("NEMESIS_PACKAGE");
+    unsetenv("NEMESIS_SETTING");
+    snprintf(hook_why, sizeof(hook_why), "%s exited %d%s", key, rc, out_since(at));
+    ui_hold();
     if (!legacy) {
         lp_hook_watch(key, 1);
         return rc;
@@ -660,10 +778,13 @@ static int run_hook_script(const ini_file *ini, const char *script, const char *
     return rc;
 }
 
-static int run_named_hook(const ini_file *ini, const char *root, const char *key) {
-    char script[MAX_PATH];
+/* say: 0 leaves the job's line as it is. */
+static int run_named_hook(const ini_file *ini, const char *root, const char *key, int say) {
+    char script[MAX_PATH], line[64];
     const char *rel = ini_get(ini, "nemesis", key);
     if (!hook_path(script, sizeof(script), root, rel)) return 0;
+    snprintf(line, sizeof(line), "Running the %s script", key);
+    if (say) ui_say(line);
     log_msg("hook %s -> %s", key, script);
     return run_hook_script(ini, script, root, key);
 }
@@ -701,6 +822,9 @@ static void remove_pkg_logs(const char *id) {
     free(list);
 }
 
+#define RESTORING "restore" /* in .<id>.old.for while that version goes back */
+#define RESTORED "restored" /* it is back, but its postinstall failed: only a retry still wants the kept folder */
+
 /* An update keeps the old version's folder here until the new one is in. Ids never start with a dot. */
 static void kept_dir(const char *id, char *out, size_t cap) {
     snprintf(out, cap, "%s/.%s.old", NEMESIS_APPS, id);
@@ -717,72 +841,197 @@ static void kept_drop(const char *kept) {
     else rm_rf(kept);
 }
 
-/* force: carry on when preuninstall or pm uninstall fails. Without it the
- * package stays registered with its files, and its services run again. */
-static int uninstall_tree(const char *id, int allow_locked, int force) {
+/* Its manifest, when it can be read. */
+static int uninstall_ini(const char *id, ini_file *ini, char *root, size_t cap) {
+    char meta[MAX_PATH];
+    snprintf(root, cap, "%s/%s", NEMESIS_APPS, id);
+    snprintf(meta, sizeof(meta), "%s/NEMESIS.data", root);
+    return is_file(meta) && ini_load(ini, meta) == 0;
+}
+
+/* A hook runs as its own package's job: cut off in it, that row says so. */
+static void job_as(int seq) {
+    char s[16];
+    snprintf(s, sizeof(s), "%d", seq);
+    if (seq) setenv("NEMESIS_JOB", s, 1);
+}
+
+/* Up to where nothing of the package has changed yet. force: carry on when preuninstall or pm uninstall fails. Without
+ * it the package stays registered with its files, and its services run again. */
+static int uninstall_begin(going *g, int allow_locked, int force) {
     pkg_rec rec;
-    char root[MAX_PATH], meta[MAX_PATH], tmpun[MAX_PATH];
+    char root[MAX_PATH];
     ini_file ini;
-    int have_ini = 0, rc;
-    if (pkg_find(id, &rec) != 0) {
-        fprintf(stderr, "package not installed: %s\n", id);
+    int rc = 0;
+    if (pkg_find(g->id, &rec) != 0) {
+        fprintf(stderr, "package not installed: %s\n", g->id);
         return 1;
     }
     if (rec.locked && !allow_locked) {
-        fprintf(stderr, "package is locked: %s\n", id);
+        fprintf(stderr, "package is locked: %s\n", g->id);
         return 2;
     }
-    snprintf(root, sizeof(root), "%s/%s", NEMESIS_APPS, id);
-    snprintf(meta, sizeof(meta), "%s/NEMESIS.data", root);
-    if (is_file(meta) && ini_load(&ini, meta) == 0) have_ini = 1;
-    stop_pkg_services(id);
-    if (have_ini) {
-        rc = run_named_hook(&ini, root, "preuninstall");
-        if (rc != 0 && !force) {
-            log_msg("uninstall %s: preuninstall exited %d", id, rc);
-            fprintf(stderr, "uninstall failed: %s: preuninstall exited %d\n", id, rc);
-            ini_free(&ini);
-            start_pkg_services(id);
-            return 5;
-        }
+    stop_pkg_services(g->id);
+    if (uninstall_ini(g->id, &ini, root, sizeof(root))) {
+        job_as(g->seq);
+        rc = run_named_hook(&ini, root, "preuninstall", 1);
+        job_as(group[0].seq);
+        ini_free(&ini);
     }
-    /* The rest of each chain is re-ported while the old output stays mounted. */
-    if (lp_prepare(id, NULL, NULL, NULL, NULL) != 0 || lp_commit(id) != 0) {
-        fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages\n", id);
-        if (have_ini) ini_free(&ini);
-        start_pkg_services(id);
+    if (rc != 0 && !force) {
+        log_msg("uninstall %s: %s", g->id, hook_why);
+        start_pkg_services(g->id);
+        fprintf(stderr, "uninstall failed: %s: %s\n", g->id, hook_why);
         return 5;
     }
-    if (have_ini) {
-        if (pm_uninstall_apks(&ini, root) && !force) {
-            log_msg("uninstall %s: apps still installed", id);
-            fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id);
-            ini_free(&ini);
-            start_pkg_services(id);
-            lp_swap_flush(); /* shortcut: its patches are already off; a retried uninstall finds nothing to port */
-            return 5;
-        }
+    g->begun = 1;
+    return 0;
+}
+
+/* The rest, once LivePatch has its patches off. */
+static int uninstall_end(const going *g, int force) {
+    char root[MAX_PATH], script[MAX_PATH], tmpun[MAX_PATH];
+    ini_file ini;
+    int have_ini = uninstall_ini(g->id, &ini, root, sizeof(root));
+    ui_say("Removing the package");
+    if (have_ini && pm_uninstall_apks(&ini, root) && !force) {
+        log_msg("uninstall %s: apps still installed", g->id);
+        ini_free(&ini);
+        start_pkg_services(g->id);
+        lp_swap_flush(); /* shortcut: its patches are already off; a retried uninstall finds nothing to port */
+        return 5;
     }
-    svc_remove_prefix(id);
+    svc_remove_prefix(g->id);
     if (have_ini) {
-        const char *rel = ini_get(&ini, "nemesis", "postuninstall");
-        char script[MAX_PATH];
-        if (hook_path(script, sizeof(script), root, rel) && is_file(script)) {
-            snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, id);
+        if (hook_path(script, sizeof(script), root, ini_get(&ini, "nemesis", "postuninstall")) && is_file(script)) {
+            snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, g->id);
             copy_file(script, tmpun, 0755);
+            ui_say("Running the postuninstall script");
+            job_as(g->seq);
             run_hook_script(&ini, tmpun, root, "postuninstall");
+            job_as(group[0].seq);
             unlink(tmpun);
         }
         ini_free(&ini);
     }
     rm_rf(root);
-    kept_dir(id, root, sizeof(root));
+    kept_dir(g->id, root, sizeof(root));
     kept_drop(root); /* an update a power cut stopped kept it */
-    pkg_remove(id);
-    lp_finish_remove(id);
-    remove_pkg_logs(id);
-    log_msg("uninstalled %s", id);
+    pkg_remove(g->id);
+    lp_finish_remove(g->id);
+    settings_drop(g->id);
+    remove_pkg_logs(g->id);
+    log_msg("uninstalled %s", g->id);
     return 0;
+}
+
+/* The uninstalls waiting right behind the group's last join its list, once nothing that stays needs them. One that
+ * cannot come along keeps its turn, and fails or not by itself. Returns how many are new. */
+static int group_look(void) {
+    char id[MAX_ID];
+    int n = 0, seq;
+    if (!group_n || !group[0].seq) return 0;
+    while ((seq = queue_behind(group[group_n - 1].seq, id, sizeof(id))) && seq != group_no) {
+        pkg_rec rec;
+        if (group_has(id) || pkg_find(id, &rec) != 0 || rec.locked || print_dependents(id, NULL, 0) > 0
+            || group_add(id, seq) != 0) group_no = seq;
+        else n++;
+    }
+    return n;
+}
+
+/* Those from i on stay, or get their own turn. */
+static void group_cut(int i) {
+    int k;
+    for (k = i; k < group_n; k++) {
+        if (!group[k].begun) continue;
+        start_pkg_services(group[k].id);
+        if (group[k].seq) queue_give_back(group[k].seq);
+    }
+    group_n = i;
+}
+
+/* Everything is ready: from here on they cannot be cancelled. Returns the first that was, or whose preuninstall fails;
+ * group_n: none. */
+static int group_begin(void) {
+    int i;
+    for (i = 1; i < group_n; i++) {
+        if (group[i].begun) continue;
+        if (queue_take(group[i].seq, group[i].id) != 0) break;
+        if (uninstall_begin(&group[i], 0, 0) != 0) {
+            queue_give_back(group[i].seq);
+            break;
+        }
+        log_msg("uninstall %s: goes with job %d, %s", group[i].id, group[0].seq, group[0].id);
+    }
+    return i;
+}
+
+/* For lp_prepare: the i-th package that goes along. NULL: no more. */
+const char *uninstall_with(int i) {
+    return i + 1 < group_lp ? group[i + 1].id : NULL;
+}
+
+/* Did one come in while it waits for its ports? */
+int uninstall_joined(void) {
+    static time_t last;
+    time_t now = time(NULL);
+    if (now == last) return 0;
+    last = now;
+    return group_look() > 0;
+}
+
+/* Is id one that came in? */
+int uninstall_waits(const char *id) {
+    int i;
+    for (i = group_lp; i < group_n; i++)
+        if (!strcmp(group[i].id, id)) return 1;
+    return 0;
+}
+
+/* The group's first has begun. The rest of each chain is re-ported while the old output stays mounted; the others wait
+ * in the queue until that is done. id: the first's, not the list's own copy, which moves when one comes in. */
+static int group_livepatch(const char *id) {
+    const char *why;
+    long at;
+    int i, r;
+    for (;;) {
+        group_look();
+        group_lp = group_n;
+        at = out_at();
+        if ((r = lp_prepare(id, NULL, NULL, NULL, NULL)) == LP_AGAIN) continue;
+        group_n = group_lp; /* one that came in and shares nothing: its own turn is as good */
+        if (r != 0) break;
+        if ((i = group_begin()) == group_n) {
+            if (lp_commit(id) == 0) return 0;
+            break;
+        }
+        group_no = group[i].seq;
+        group_cut(i);
+    }
+    why = out_since(at);
+    group_cut(1);
+    start_pkg_services(id);
+    fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages%s\n", id, why);
+    return 5;
+}
+
+/* One package, and with it those waiting behind it in the queue. */
+static int uninstall_now(const char *id, int force) {
+    int i, rc;
+    if (group_add(id, force ? 0 : queue_uninstalling(id)) != 0) return 1;
+    if (group[0].seq && pkg_find(id, NULL) != 0) { /* a power cut came after it was gone and before its job was */
+        lp_finish_remove(id);
+        return 0;
+    }
+    if ((rc = uninstall_begin(&group[0], 0, force)) != 0 || (rc = group_livepatch(id)) != 0) return rc;
+    for (i = 0; i < group_n; i++) {
+        if ((rc = uninstall_end(&group[i], force)) != 0) break;
+        if (i) queue_taken_done(group[i].seq, group[0].seq);
+    }
+    if (rc) group_cut(i ? i : 1); /* the failed one too: its own turn says why */
+    if (rc && !i) fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id); /* after what group_cut started */
+    return i ? 0 : rc;
 }
 
 /* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. again: the
@@ -791,15 +1040,17 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
                             const char *version, const char *types, int locked, int again) {
     char dest[MAX_PATH];
     pkg_rec rec;
-    int rc;
+    int rc, first;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
-    rc = run_named_hook(ini, stage, "preinstall");
+    rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
-        log_msg("preinstall failed rc=%d", rc);
+        log_msg("install %s: %s", id, hook_why);
+        fprintf(stderr, "install failed: %s: %s\n", id, hook_why);
         return rc;
     }
     if (!again && lp_check(ini, id) != 0) return 25;
     if (lp_prepare(id, ini, name, version, stage) != 0) return 26;
+    ui_say("Copying files");
     rm_rf(dest);
     mkdir_p(dest, 0755);
     if (copy_tree(stage, dest) != 0) {
@@ -810,7 +1061,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     if (install_apks(ini, dest) != 0) {
         pm_uninstall_apks(ini, dest);
         rm_rf(dest);
-        fprintf(stderr, "pm install failed\n");
+        fprintf(stderr, "pm install failed: %s\n", pm_why);
         return 1;
     }
     if (lp_commit(id) != 0) {
@@ -824,10 +1075,15 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(rec.name, sizeof(rec.name), "%s", name);
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
+    if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
     pkg_upsert(&rec);
-    rc = run_named_hook(ini, dest, "postinstall");
+    first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
+    rc = run_named_hook(ini, dest, "postinstall", 1);
+    if (first) settings_begin(id);
+    if (rc != 0) log_msg("install %s: %s", id, hook_why);
     lp_swap_flush();
     start_pkg_services(id);
+    if (rc != 0) fprintf(stderr, "installed %s, but its %s\n", id, hook_why);
     return rc;
 }
 
@@ -923,7 +1179,7 @@ int package_root(const char *stage, char *out, size_t cap) {
 int cmd_install(int argc, char **argv) {
     int update = 0, i, locked_exist = 0, accept_risk = 0, compat, core = 0, force = 0;
     const char *zip = NULL;
-    char stage[MAX_PATH], stage_top[MAX_PATH], reasons[1024];
+    char stage[MAX_PATH], stage_top[MAX_PATH], reasons[1024], line[160];
     const char *id;
     ini_file ini;
     pkg_meta meta;
@@ -949,6 +1205,10 @@ int cmd_install(int argc, char **argv) {
     job_guard("install");
     ui_reset();
     if (load_zip_meta(zip, &ini, &meta) != 0) return 1;
+    if (core) { /* in the popup of NEMESIS's update */
+        snprintf(line, sizeof(line), "Updating %s", meta.name);
+        ui_fix(line);
+    }
     id = meta.id;
     /* Not a risk to accept, nor one --force skips: the HU may not start again. */
     if (!core && meta_blacklisted(id, meta.pkg_ver)) {
@@ -1023,6 +1283,7 @@ int cmd_install(int argc, char **argv) {
                 log_msg("install %s: no link at %s/stage errno=%d", id, NEMESIS_TMP, errno);
         }
     }
+    ui_say("Unpacking");
     rm_rf(stage);
     mkdir_p(stage, 0755);
     if (zip_extract(zip, stage) != 0) {
@@ -1053,7 +1314,7 @@ int cmd_install(int argc, char **argv) {
          * that run's, so it is removed, and the kept one stays the way back until the new version is in.
          * .<id>.old.for holds the md5 of the zip whose update kept the folder: only a run of that update resumes.
          * A folder an earlier job left behind is not the way back from this one, so it goes, unless apps/<id> holds
-         * no version: then it is the only one left. */
+         * no version, or a restore did not finish there: then it is the only one left. */
         md5_file_hex(zip, zmd5);
         snprintf(forf, sizeof(forf), "%s.for", kept);
         read_file(forf, was, sizeof(was));
@@ -1061,7 +1322,7 @@ int cmd_install(int argc, char **argv) {
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", kept);
         resumed = is_file(oldmeta);
         snprintf(oldmeta, sizeof(oldmeta), "%s/NEMESIS.data", oldroot);
-        if (strcmp(was, zmd5) && is_file(oldmeta)) resumed = 0;
+        if (strcmp(was, zmd5) && strcmp(was, RESTORING) && is_file(oldmeta)) resumed = 0;
         if (!resumed) kept_drop(kept);
         /* On storage before anything changes: without it, a run after a power cut would take this update's way
          * back for a leftover and delete it. */
@@ -1072,24 +1333,26 @@ int cmd_install(int argc, char **argv) {
             rm_rf(stage_top);
             return 1;
         }
+        ui_say("Removing the old version");
         stop_pkg_services(id);
         if (is_file(oldmeta) && ini_load(&oldini, oldmeta) == 0) {
             /* Same rule as uninstall: a failed removal keeps the old version
              * working. --core and --force (recovery, Android down) carry on, and so does a resumed run. */
             int stop = !core && !force && !resumed;
-            int hook = run_named_hook(&oldini, oldroot, "preuninstall");
+            int hook = run_named_hook(&oldini, oldroot, "preuninstall", 0);
             int apks = hook && stop ? 0 : pm_uninstall_apks(&oldini, oldroot);
             if ((hook || apks) && stop) {
-                log_msg("update %s: old version could not be removed", id);
-                fprintf(stderr, "update failed: %s: old version could not be removed\n", id);
+                const char *why = hook ? hook_why : "Android app still installed";
+                log_msg("update %s: old version could not be removed: %s", id, why);
                 ini_free(&oldini);
                 ini_free(&ini);
                 rm_rf(stage_top);
                 start_pkg_services(id);
+                fprintf(stderr, "update failed: %s: old version could not be removed: %s\n", id, why);
                 return 5;
             }
             svc_remove_prefix(id);
-            run_named_hook(&oldini, oldroot, "postuninstall");
+            run_named_hook(&oldini, oldroot, "postuninstall", 0);
             ini_free(&oldini);
             if (!resumed && rename(oldroot, kept) != 0)
                 log_msg("update %s: old version not kept errno=%d", id, errno);
@@ -1110,6 +1373,7 @@ int cmd_install(int argc, char **argv) {
         snprintf(left, sizeof(left), "%s/NEMESIS.data", oldroot);
         if (!is_file(left)) {
             out_hide(saved);
+            ui_fix("Putting the old version back");
             lp_discard(id);
             r = reinstall_kept(kept, id, existing.locked);
             if (is_file(left)) { /* back, though its postinstall may have failed, as on any install */
@@ -1127,9 +1391,11 @@ int cmd_install(int argc, char **argv) {
                     }
                 } else {
                     /* Gone too: do not keep listing a package with no files, nor keep its patches mounted. */
+                    ui_fix("Taking off the old version's changes");
                     off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
                     pkg_remove(id);
                     lp_finish_remove(id);
+                    settings_drop(id);
                 }
             }
             out_back(saved);
@@ -1142,6 +1408,76 @@ int cmd_install(int argc, char **argv) {
     if (have_existing && !kept_stays) kept_drop(kept);
     if (i == 0) fprintf(stdout, "ok %s %s\n", have_existing ? "updated" : "installed", id);
     return i;
+}
+
+/* A damaged package gets the version back that a stopped update set aside. No zip or connection needed. */
+int cmd_restore(const char *id) {
+    pkg_rec rec;
+    pkg_meta m;
+    char root[MAX_PATH], kept[MAX_PATH], forf[MAX_PATH], was[40] = "", reasons[1024] = "";
+    const char *why;
+    int r, again;
+    long at;
+    if (!id || pkg_find(id, &rec) != 0) {
+        fprintf(stderr, "package not installed: %s\n", id ? id : "");
+        return 1;
+    }
+    ensure_dirs();
+    job_guard("restore");
+    ui_reset();
+    snprintf(root, sizeof(root), "%s/%s", NEMESIS_APPS, id);
+    kept_dir(id, kept, sizeof(kept));
+    snprintf(forf, sizeof(forf), "%s.for", kept);
+    read_file(forf, was, sizeof(was));
+    /* a power cut stopped this, and apps/<id> may hold half of it; or its postinstall failed */
+    again = !strcmp(was, RESTORING) || !strcmp(was, RESTORED);
+    if (installed_meta(id, &m) == 0 && !again) {
+        printf("ok %s is not damaged\n", id);
+        return 0;
+    }
+    if (kept_meta(id, &m) != 0) {
+        fprintf(stderr, "restore failed: no earlier version of %s is kept\n", rec.name);
+        return 1;
+    }
+    /* Packages may have come and gone since. */
+    if (print_conflicts(&m) > 0) {
+        fprintf(stderr, "restore blocked: uninstall the packages %s is incompatible with\n", id);
+        return 23;
+    }
+    if (meta_deps_unmet(&m, installed_version, reasons, sizeof(reasons)) > 0) {
+        printf("%s", reasons);
+        fflush(stdout);
+        fprintf(stderr, "restore blocked: %s needs the dependencies above\n", id);
+        return 22;
+    }
+    if (strcmp(was, RESTORING) && (write_file(forf, RESTORING, 0644) != 0 || fsync_path(forf) != 0)) {
+        fprintf(stderr, "restore failed: %s: cannot write %s\n", id, forf);
+        return 1;
+    }
+    stop_pkg_services(id);
+    svc_remove_prefix(id);
+    lp_discard(id);
+    rm_rf(root);
+    at = out_at();
+    r = reinstall_kept(kept, id, rec.locked);
+    if (installed_meta(id, &m) != 0) { /* still kept, for another try */
+        why = out_since(at);
+        lp_discard(id);
+        rm_rf(root);
+        log_msg("restore %s failed rc=%d", id, r);
+        fprintf(stderr, "restore failed: %s could not be installed again%s\n", rec.name, why);
+        return r ? r : 1;
+    }
+    if (r != 0) { /* in, as after any install whose postinstall fails; a retry does it over */
+        write_file(forf, RESTORED, 0644);
+        log_msg("restored %s %s, postinstall rc=%d", id, m.pkg_ver, r);
+        fprintf(stderr, "%s %s is back, but its %s\n", rec.name, m.pkg_ver, hook_why);
+        return r;
+    }
+    kept_drop(kept);
+    log_msg("restored %s %s", id, m.pkg_ver);
+    printf("ok restored %s\n", id);
+    return 0;
 }
 
 int cmd_uninstall(int argc, char **argv) {
@@ -1162,7 +1498,7 @@ int cmd_uninstall(int argc, char **argv) {
         return 4;
     }
     ui_reset();
-    rc = uninstall_tree(id, 0, force);
+    rc = uninstall_now(id, force);
     if (rc == 0) {
         fprintf(stdout, "ok uninstalled %s\n", id);
         fflush(stdout);
@@ -1170,18 +1506,56 @@ int cmd_uninstall(int argc, char **argv) {
     return rc;
 }
 
-/* Clears the live-UI files so a run starts blank; hooks then populate them. */
+/* Clears the live-UI files so a run starts blank; the job and its hooks then populate them. */
 void ui_reset(void) {
     unlink(UI_STATUS);
     unlink(UI_PROGRESS);
     unlink(UI_ERROR);
 }
 
+/* By rename: the Manager polls these, and a half-written file reads as none. The temp is per process, as a hook's
+ * `nemesis ui status` can write while the job does. */
+int ui_put(const char *path, const char *line) {
+    char tmp[MAX_PATH];
+    snprintf(tmp, sizeof(tmp), "%s.%d.tmp", path, (int)getpid());
+    if (write_file(tmp, line, 0644) == 0 && rename(tmp, path) == 0) return 0;
+    unlink(tmp);
+    return 1;
+}
+
+static int ui_fixed;
+static char ui_fixed_line[160];
+
+static void ui_line(const char *line) {
+    char l[160];
+    snprintf(l, sizeof(l), "%s\n", line);
+    ui_put(UI_STATUS, l);
+}
+
+/* After a hook: its own `nemesis ui status` stands only while it runs, not over the fixed line for good. */
+static void ui_hold(void) {
+    if (ui_fixed) ui_line(ui_fixed_line);
+}
+
+/* What the job is doing now, for its row in the Manager: up to 48 characters, no full stop. Plain words, but steps and
+ * scripts by their real names: a picture of the screen has to tell a developer what ran. */
+void ui_say(const char *line) {
+    if (!ui_fixed) ui_line(line);
+}
+
+/* One line for all that follows, whatever its steps say; the bar starts over. */
+void ui_fix(const char *line) {
+    ui_fixed = 1;
+    snprintf(ui_fixed_line, sizeof(ui_fixed_line), "%s", line);
+    unlink(UI_PROGRESS);
+    ui_line(line);
+}
+
 /* Hooks report install/uninstall progress the Manager popup polls:
  *   nemesis ui status <text>                 (one line under "Installing…")
  *   nemesis ui progress <type> <max> <cur>   (type 0=percent, 1=count)
  *   nemesis ui error <text>                  (shown if the op fails)
- *   nemesis ui clear                         (wipe all three)
+ *   nemesis ui clear                         (wipe all four)
  * An empty status/error text clears that one file. */
 int cmd_ui(int argc, char **argv) {
     const char *sub = argc > 0 ? argv[0] : "";
@@ -1195,7 +1569,7 @@ int cmd_ui(int argc, char **argv) {
             return 0;
         }
         snprintf(line, sizeof(line), "%s\n", argv[1]);
-        return write_file(path, line, 0644) == 0 ? 0 : 1;
+        return ui_put(path, line);
     }
     if (!strcmp(sub, "progress")) {
         char line[64], *e1, *e2, *e3;
@@ -1212,7 +1586,7 @@ int cmd_ui(int argc, char **argv) {
             return 1;
         }
         snprintf(line, sizeof(line), "%ld %ld %ld\n", type, max, cur);
-        return write_file(UI_PROGRESS, line, 0644) == 0 ? 0 : 1;
+        return ui_put(UI_PROGRESS, line);
     }
     if (!strcmp(sub, "clear")) {
         ui_reset();
@@ -1235,12 +1609,26 @@ static void print_meta(const pkg_meta *m) {
     printf("depends=%s\nos=%s\nmodels=%s\n", m->depends, m->os, m->models);
 }
 
-/* A file the Manager can open: the installed copy, or one read out of the zip. */
+/* What pkg-list and pkg-info show of an installed package. An update moves its folder aside before the new
+ * version goes in: until that is in, the unit has the version kept from before it. */
+static int shown_meta(const char *id, pkg_meta *m) {
+    char kept[MAX_PATH];
+    if (installed_meta(id, m) == 0) return 0;
+    kept_dir(id, kept, sizeof(kept));
+    return meta_in(kept, m);
+}
+
+/* A file the Manager can open: the installed copy, the one an update kept until the new version is in, or one
+ * read out of the zip. */
 static void favicon_file(const pkg_meta *m, const char *zip, char *out, size_t cap) {
     out[0] = 0;
     if (!m->favicon[0]) return;
     if (!zip) {
+        char kept[MAX_PATH];
         snprintf(out, cap, "%s/%s/%s", NEMESIS_APPS, m->id, m->favicon);
+        if (is_file(out)) return;
+        kept_dir(m->id, kept, sizeof(kept));
+        snprintf(out, cap, "%s/%s", kept, m->favicon);
         if (!is_file(out)) out[0] = 0;
         return;
     }
@@ -1265,18 +1653,21 @@ static void favicon_file(const pkg_meta *m, const char *zip, char *out, size_t c
 /* pkg-info <zip|installed-id>: descriptor fields, one key=value per line. */
 int cmd_pkg_info(const char *arg) {
     ini_file ini;
-    pkg_meta m;
+    pkg_meta m, kept;
     pkg_rec rec;
     char reasons[1024], have[32];
-    int inst, c;
+    int inst, bad, c;
     if (!arg) return 1;
     if (is_file(arg)) {
         if (load_zip_meta(arg, &ini, &m) != 0) return 1;
         ini_free(&ini);
-    } else if (pkg_find(arg, NULL) == 0) {
-        if (installed_meta(arg, &m) != 0) {
-            fprintf(stderr, "invalid installed metadata: %s\n", arg);
-            return 1;
+    } else if (pkg_find(arg, &rec) == 0) {
+        if (shown_meta(arg, &m) != 0) {
+            /* Damaged, with no kept folder to show either: its record is all there is to say. */
+            memset(&m, 0, sizeof(m));
+            snprintf(m.id, sizeof(m.id), "%s", rec.id);
+            snprintf(m.name, sizeof(m.name), "%s", rec.name);
+            snprintf(m.types, sizeof(m.types), "%s", rec.types);
         }
     } else {
         fprintf(stderr, "missing zip or package: %s\n", arg);
@@ -1292,9 +1683,14 @@ int cmd_pkg_info(const char *arg) {
     if (is_file(arg)) printf("syswrite=%d\n", zip_syswrite(arg, m.meta_ver));
     have[0] = 0;
     if (inst) installed_version(m.id, have, sizeof(have));
-    printf("installed=%d\ninstalled-version=%s\nlocked=%d\n", inst, have, inst ? rec.locked : 0);
-    c = pkg_compat(&m, reasons, sizeof(reasons));
-    printf("compat=%s\n%s", compat_name(c), reasons);
+    bad = inst && damaged(m.id);
+    printf("installed=%d\ninstalled-version=%s\nlocked=%d\ndamaged=%d\n", inst, have, inst ? rec.locked : 0, bad);
+    if (inst && !is_file(arg) && settings_any(m.id)) printf("settings=1\n");
+    if (bad && kept_meta(m.id, &kept) == 0) printf("kept=1\nkept-version=%s\n", kept.pkg_ver); /* for restore */
+    if (m.meta_ver[0]) { /* empty: no descriptor to judge */
+        c = pkg_compat(&m, reasons, sizeof(reasons));
+        printf("compat=%s\n%s", compat_name(c), reasons);
+    }
     fflush(stdout);
     /* For a zip: what else would stop installing it right now. */
     if (is_file(arg)) {
@@ -1422,7 +1818,7 @@ int cmd_compat(const char *arg) {
 }
 
 /*
- * id|name|locked|types|package-version|short-desc|favicon. The first four fields
+ * id|name|locked|types|package-version|short-desc|favicon|damaged. The first four fields
  * are what 1.15 Managers read; name and short-desc are percent-encoded (% | CR LF).
  */
 int cmd_pkg_list(void) {
@@ -1433,14 +1829,14 @@ int cmd_pkg_list(void) {
     for (i = 0; i < n; i++) {
         pkg_meta m;
         char esc[META_SHORT_MAX * 12 + 1], name[MAX_NAME * 3];
-        if (installed_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
+        if (shown_meta(list[i].id, &m) != 0) memset(&m, 0, sizeof(m));
         char fav[MAX_PATH];
         /* The descriptor's name first: older versions cut a name at its bar when they rewrote the record. */
         meta_escape_field(m.name[0] ? m.name : list[i].name, name, sizeof(name));
         meta_escape_field(m.short_desc, esc, sizeof(esc));
         favicon_file(&m, NULL, fav, sizeof(fav));
-        printf("%s|%s|%d|%s|%s|%s|%s\n", list[i].id, name, list[i].locked, list[i].types,
-               m.pkg_ver, esc, fav);
+        printf("%s|%s|%d|%s|%s|%s|%s|%d\n", list[i].id, name, list[i].locked, list[i].types,
+               m.pkg_ver, esc, fav, damaged(list[i].id));
     }
     free(list);
     fflush(stdout);
@@ -1491,13 +1887,13 @@ int cmd_pkg_launch(const char *id) {
                 if (run_cmd(cmd) != 0) {
                     snprintf(apk, sizeof(apk), "%s/%s", root, path);
                     if (pm_install_apk(apk, apkid) != 0) {
-                        fprintf(stderr, "pm install failed: %s\n", apk);
+                        fprintf(stderr, "pm install failed: %s\n", pm_why);
                         ini_free(&ini);
                         return 1;
                     }
                 }
             }
-            /* The Manager toasts pkg-launch output: only a script's own text is meant for it. */
+            /* The Manager shows pkg-launch output: only a script's own text is meant for it. */
             if (comp && *comp) {
                 snprintf(cmd, sizeof(cmd),
                          "/system/bin/am start -n '%s' -f 0x10000000 >/dev/null", comp);
@@ -1515,7 +1911,9 @@ int cmd_pkg_launch(const char *id) {
         } else if (kind && !strcmp(kind, "sh") && path && *path) {
             if (path[0] == '/') snprintf(script, sizeof(script), "%s", path);
             else snprintf(script, sizeof(script), "%s/%s", root, path);
+            setenv("NEMESIS_PACKAGE", id, 1);
             run_script(script, root, "root");
+            unsetenv("NEMESIS_PACKAGE");
             launched = 1;
         }
     }
@@ -1783,11 +2181,16 @@ void stop_daemons(void) {
     }
 }
 
+static void wipe_say(const char *what, const pkg_rec *r) {
+    fprintf(stdout, "wipe %s %s|%s\n", what, r->id, r->name);
+    fflush(stdout);
+}
+
 /* Exit codes: 0 wiped (and rebooting), 1 core files left, 3 a package
- * uninstall failed and nothing past it was touched. */
+ * uninstall failed and it is still installed, maybe with others past it. */
 int cmd_wipe(int argc, char **argv) {
     pkg_rec *list = NULL;
-    int n = 0, i, confirm = 0, reboot = 1;
+    int n = 0, i, k, bad, confirm = 0, reboot = 1;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--confirm")) confirm = 1;
         else if (!strcmp(argv[i], "--no-reboot")) reboot = 0;
@@ -1801,17 +2204,25 @@ int cmd_wipe(int argc, char **argv) {
     log_msg("wipe begin");
     /* packages.db is in install order. */
     pkg_list_load(&list, &n);
+    for (i = 0; i < n && group_add(list[i].id, 0) == 0; i++) {}
+    if (i < n) {
+        free(list);
+        return 1;
+    }
     /* "wipe step ..." lines are the Manager's progress text. */
-    for (i = 0; i < n; i++) {
-        fprintf(stdout, "wipe step uninstall %s|%s\n", list[i].id, list[i].name);
-        fflush(stdout);
-        if (uninstall_tree(list[i].id, 1, 0) != 0) {
-            log_msg("wipe blocked by %s", list[i].id);
-            fprintf(stdout, "wipe blocked %s|%s\n", list[i].id, list[i].name);
-            fflush(stdout);
-            free(list);
-            return 3;
-        }
+    if (n) wipe_say("step uninstall", &list[0]);
+    for (i = 0; i < n && uninstall_begin(&group[i], 1, 0) == 0; i++) {}
+    group_n = bad = i; /* those up to one that refuses go */
+    if (i && group_livepatch(list[0].id) != 0) bad = i = 0;
+    for (k = 0; k < i; k++) {
+        if (k) wipe_say("step uninstall", &list[k]);
+        if (uninstall_end(&group[k], 0) != 0 && bad == i) bad = k;
+    }
+    if (bad < n) {
+        log_msg("wipe blocked by %s", list[bad].id);
+        wipe_say("blocked", &list[bad]);
+        free(list);
+        return 3;
     }
     free(list);
     fprintf(stdout, "wipe step restore\n");

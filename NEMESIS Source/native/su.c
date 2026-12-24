@@ -103,13 +103,28 @@ int su_listen(int fds[2]) {
     return n;
 }
 
-static int peer_uid(int fd, uid_t *uid) {
-    struct ucred cr;
-    socklen_t len = sizeof(cr);
-    memset(&cr, 0, sizeof(cr));
-    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0) return -1;
-    *uid = cr.uid;
-    return 0;
+/* Whose command this is, in NEMESIS_PACKAGE, for what is only a package's own to do (setting.c). Its scripts and services
+ * have that from their start, an app is known by its uid. Neither: it is the owner's, from a shell. */
+void caller_note(pid_t pid) {
+    static char b[32 << 10];
+    char p[64];
+    const char *v;
+    unsigned long uid = 0;
+    int n, i;
+    setenv("NEMESIS_PACKAGE", "?", 1); /* gone before it could be asked: nobody's */
+    snprintf(p, sizeof(p), "/proc/%d/status", (int)pid);
+    if (read_file(p, b, sizeof(b)) <= 0 || !(v = strstr(b, "\nUid:"))) return;
+    uid = strtoul(v + 5, NULL, 10);
+    unsetenv("NEMESIS_PACKAGE");
+    if (uid % 100000 >= 10000) {
+        snprintf(p, sizeof(p), "uid:%lu", uid);
+        setenv("NEMESIS_PACKAGE", p, 1);
+        return;
+    }
+    snprintf(p, sizeof(p), "/proc/%d/environ", (int)pid);
+    n = read_file(p, b, sizeof(b));
+    for (i = 0; i < n; i += (int)strlen(b + i) + 1)
+        if (!strncmp(b + i, "NEMESIS_PACKAGE=", 16)) setenv("NEMESIS_PACKAGE", b + i + 16, 1);
 }
 
 static int daemon_op_ok(const char *op) {
@@ -231,7 +246,8 @@ static void serve_client(int fd) {
     uint32_t argc, i, flags;
     char args[SU_MAX_ARGC][SU_MAX_ARG];
     char *argv[SU_MAX_ARGC];
-    uid_t uid = (uid_t)-1;
+    struct ucred peer = {0, (uid_t)-1, 0};
+    socklen_t len = sizeof(peer);
 
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) & ~O_NONBLOCK);
     if (io_all(fd, magic, 4, 0) != 4 || memcmp(magic, SU_MAGIC, 4) != 0) return;
@@ -241,7 +257,7 @@ static void serve_client(int fd) {
         if (rd_str(fd, args[i], sizeof(args[i])) != 0) return;
         argv[i] = args[i];
     }
-    peer_uid(fd, &uid);
+    getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &len);
     if (argc == 1 && !strcmp(argv[0], "ping")) {
         send_result(fd, 0, "", 0);
         return;
@@ -251,7 +267,9 @@ static void serve_client(int fd) {
         send_result(fd, 1, msg, (uint32_t)strlen(msg));
         return;
     }
-    log_msg("su uid=%d op=%s", (int)uid, argv[0]);
+    /* health only reads, and the Manager's home screen asks it on a timer: it would fill the log. */
+    if (strcmp(argv[0], "health")) log_msg("su uid=%d op=%s", (int)peer.uid, argv[0]);
+    if (peer.pid > 0) caller_note(peer.pid); /* it waits for the answer */
     /* main() forwards here when it cannot mount; this mark stops a capless daemon from looping. */
     setenv("NEMESIS_VIA_DAEMON", "1", 1);
     if ((flags & 1u) && want_interactive((int)argc, argv))
@@ -413,6 +431,10 @@ int su_client_main(int argc, char **argv) {
     int restc = argc - 1;
 
     if (restc < 1) return 1;
+    if (restc > SU_MAX_ARGC) {
+        fprintf(stderr, "nemesis: more than %d arguments\n", SU_MAX_ARGC);
+        return 1;
+    }
     fd = connect_retry();
     if (fd < 0) {
         fprintf(stderr, "nemesis: daemon not running (euid=%d)\n", (int)geteuid());

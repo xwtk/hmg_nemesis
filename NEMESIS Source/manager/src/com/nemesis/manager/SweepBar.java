@@ -9,40 +9,77 @@ import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** A thin bar: filled to pct when known, otherwise a light sweeping across the line. */
+/** A bar: filled to its percent when known, gliding there, otherwise a light sweeping across it. */
 public class SweepBar extends View {
     private static final long SWEEP_MS = 1400;
-    private final Paint track = new Paint();
-    private final Paint fill = new Paint();
-    private final Paint glow = new Paint();
-    /** 0..100, or -1 for unknown. */
-    private int pct = -1;
+    private final Paint p = new Paint();
+    private final int track, fill;
+    private Glide glide = new Glide();
+
+    /** A percent and the way there: as long as the one before it lasted, so a steady job moves steadily. */
+    static final class Glide {
+        private static final long MIN_MS = 300, MAX_MS = 3000;
+        /** 0..100, or -1 for unknown. */
+        private int pct = -1;
+        private float from;
+        private long start, ms;
+
+        /** False when nothing changed. The first percent and a lower one show at once. */
+        private boolean set(int v) {
+            if (v == pct) return false;
+            long now = SystemClock.uptimeMillis();
+            boolean on = pct >= 0 && v > pct;
+            from = on ? at(now) : v;
+            ms = on ? Math.max(MIN_MS, Math.min(MAX_MS, now - start)) : 0;
+            start = now;
+            pct = v;
+            return true;
+        }
+
+        private float at(long now) {
+            return now - start >= ms ? pct : from + (pct - from) * (now - start) / ms;
+        }
+    }
 
     public SweepBar(Context c, AttributeSet a) {
         super(c, a);
-        track.setColor(0xFF3A4347);
-        fill.setColor(0xFF2A9FD8);
+        track = getResources().getColor(R.color.track);
+        fill = getResources().getColor(R.color.accent);
     }
 
-    void setPct(int p) {
-        if (p == pct) return;
-        pct = p;
+    void setPct(int v) {
+        setPct(v, glide);
+    }
+
+    /** g: of what the bar is about, as a list hands its views from one row to another. */
+    void setPct(int v, Glide g) {
+        if (!g.set(v) && g == glide) return;
+        glide = g;
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight();
-        cv.drawRect(0, 0, w, h, track);
-        if (pct >= 0) {
-            cv.drawRect(0, 0, w * Math.min(pct, 100) / 100f, h, fill);
+        bar(cv, 0, w, h, track);
+        if (glide.pct >= 0) {
+            float at = glide.at(SystemClock.uptimeMillis());
+            if (at > 0) bar(cv, 0, w * Math.min(at, 100) / 100f, h, fill);
+            // Drawn again when it has moved by a pixel: the unit is busy with the job.
+            if (at < glide.pct) postInvalidateDelayed((long) (100 * glide.ms / (w * (glide.pct - glide.from))));
             return;
         }
         float band = w / 3f;
         float x = (SystemClock.uptimeMillis() % SWEEP_MS) / (float) SWEEP_MS * (w + band) - band;
-        glow.setShader(new LinearGradient(x, 0, x + band, 0,
-                new int[] {0x002A9FD8, 0xFF7FD0F5, 0x002A9FD8}, null, Shader.TileMode.CLAMP));
-        cv.drawRect(Math.max(0, x), 0, Math.min(w, x + band), h, glow);
+        p.setShader(new LinearGradient(x, 0, x + band, 0,
+                new int[] {fill & 0xFFFFFF, fill, fill & 0xFFFFFF}, null, Shader.TileMode.CLAMP));
+        bar(cv, Math.max(0, x), Math.min(w, x + band), h, 0xFF000000);
+        p.setShader(null);
         postInvalidateOnAnimation();
+    }
+
+    private void bar(Canvas cv, float from, float to, int h, int color) {
+        p.setColor(color);
+        cv.drawRect(from, 0, to, h, p);
     }
 }

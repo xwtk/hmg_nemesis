@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The last row of a package's page: its dates, size and id, and its source under them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:paddingTop="14dp"
+    android:paddingBottom="16dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <include
+            android:id="@+id/fact_published"
+            layout="@layout/fact"
+            android:layout_marginRight="@dimen/fact_gap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <include
+            android:id="@+id/fact_size"
+            layout="@layout/fact"
+            android:layout_marginRight="@dimen/fact_gap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <include
+            android:id="@+id/fact_installed"
+            layout="@layout/fact"
+            android:layout_marginRight="@dimen/fact_gap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <include
+            android:id="@+id/fact_id"
+            layout="@layout/fact"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+    </LinearLayout>
+    <!-- The source's address is there to read: a car has nothing to open it with. -->
+    <TextView
+        android:id="@+id/pkg_source"
+        android:singleLine="true"
+        android:ellipsize="middle"
+        android:includeFontPadding="false"
+        android:textColor="@color/sub"
+        android:textSize="@dimen/fact_text"
+        android:layout_marginTop="14dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

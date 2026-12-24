@@ -1,0 +1,417 @@
+package com.nemesis.manager;
+
+import android.content.Context;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The one list adapter of the Manager: a list of Row. */
+final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
+    /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
+    private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row};
+    private static final int TALL = LAYOUTS.length - 1;
+
+    private final Context c;
+    private final LayoutInflater inf;
+    private final int ink, dim;
+    private List<Row> rows = new ArrayList<Row>();
+    private String looks = "";
+    /** How far each row's bar has got. */
+    private final Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
+    private final Carousel.Place picks = new Carousel.Place();
+    /** Where the list goes back to, or null; see keep. */
+    private ListView place;
+    private int at, top;
+    /** A finger is on the list (RowList). late: what is to be shown after it, stale: the same rows again. */
+    private boolean held, stale;
+    private List<Row> late;
+
+    Rows(Context c) {
+        this.c = c;
+        inf = LayoutInflater.from(c);
+        ink = color(R.color.ink);
+        dim = color(R.color.dim);
+    }
+
+    /** Draws the list again, where it is scrolled, only when something in it looks different. */
+    void show(List<Row> next) {
+        if (held) {
+            late = next;
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Row r : next) sb.append(r.looks());
+        rows = next;
+        if (sb.toString().equals(looks)) return;
+        looks = sb.toString();
+        notifyDataSetChanged();
+        back();
+    }
+
+    /** The same rows, for pictures that have come in. */
+    void redraw() {
+        if (held) stale = true;
+        else notifyDataSetChanged();
+    }
+
+    void hold(boolean on) {
+        held = on;
+        if (on) return;
+        List<Row> next = late;
+        late = null;
+        if (next != null) show(next);
+        if (stale) notifyDataSetChanged();
+        stale = false;
+    }
+
+    /** What a tap does shows at once. */
+    private void run(Runnable r) {
+        hold(false);
+        r.run();
+    }
+
+    private void back() {
+        if (place != null && rows.size() > at) place.setSelectionFromTop(at, top);
+    }
+
+    /** The page was made again, for day or night: its rows come in little by little, and the list stays at
+     *  this one until the user touches something (l is null then). */
+    void keep(ListView l, int at, int top) {
+        place = l;
+        this.at = at;
+        this.top = top;
+        back();
+    }
+
+    /** The row of key, or -1. */
+    int find(String key) {
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i).key.equals(key)) return i;
+        return -1;
+    }
+
+    public int getCount() {
+        return rows.size();
+    }
+
+    public Object getItem(int pos) {
+        return rows.get(pos);
+    }
+
+    public long getItemId(int pos) {
+        return pos;
+    }
+
+    @Override
+    public int getViewTypeCount() {
+        return LAYOUTS.length;
+    }
+
+    @Override
+    public int getItemViewType(int pos) {
+        Row r = rows.get(pos);
+        return r.type == Row.ROW && r.tall ? TALL : r.type;
+    }
+
+    @Override
+    public boolean areAllItemsEnabled() {
+        return false;
+    }
+
+    @Override
+    public boolean isEnabled(int pos) {
+        return pos >= 0 && pos < rows.size() && rows.get(pos).tap != null;
+    }
+
+    public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
+        if (isEnabled(pos)) run(rows.get(pos).tap);
+    }
+
+    private int color(int res) {
+        return c.getResources().getColor(res);
+    }
+
+    public View getView(int pos, View convert, ViewGroup parent) {
+        Row r = rows.get(pos);
+        int kind = getItemViewType(pos);
+        View v = convert != null ? convert : make(kind, parent);
+        // A button finds its row when it is pressed: rows may have been replaced by equal looking ones.
+        v.setTag(pos);
+        if (kind == Row.LOAD) return v;
+        if (kind == Row.PICK) {
+            text(v, R.id.row_title).setText(r.title);
+            cards((Carousel) v.findViewById(R.id.pick_cards), v, r);
+            return v;
+        }
+        if (kind == Row.AREAS) {
+            for (int i = 0; i < r.cards.length; i++) {
+                AreaPic pic = (AreaPic) ((ViewGroup) v).getChildAt(i);
+                pic.show(r.cards[i].key, r.cards[i].radio);
+                pic.setContentDescription(r.cards[i].title);
+            }
+            return v;
+        }
+        if (kind == Row.SPACE) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++)
+                space(((ViewGroup) v).getChildAt(i), i < r.cards.length ? r.cards[i] : null);
+            return v;
+        }
+        if (kind == Row.BAR) {
+            bind((Btn) v.findViewById(R.id.btn_sort), v, r, null, 0);
+            mark(v, R.id.row_box, r.box);
+            text(v, R.id.row_value).setText(r.value);
+            return v;
+        }
+        TextView title = text(v, R.id.row_title);
+        title.setText(r.title);
+        if (kind == Row.NOTE) return v;
+        if (kind == Row.SLIDE) {
+            slide(v, r);
+            return v;
+        }
+        if (kind == Row.HEAD) {
+            // Beside a button the name stands level with it, else low, over its rows.
+            boolean has = !r.acts.isEmpty();
+            v.getLayoutParams().height = r.whole ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, has ? 66 : 52);
+            v.setMinimumHeight(Ui.dp(c, 52));
+            whole(title, r.whole);
+            title.setGravity(Gravity.LEFT | (has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
+            title.setPadding(title.getPaddingLeft(), r.whole ? Ui.dp(c, 14) : 0, r.whole ? title.getPaddingLeft() : 0, has ? 0 : Ui.dp(c, 11));
+            bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
+            return v;
+        }
+        if (kind == TALL) whole(title, r.whole);
+        ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
+        icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
+        if (r.icon != null) Icons.set(icon, r.icon);
+        TextView sum = text(v, R.id.row_summary);
+        Ui.say(sum, r.summary);
+        TextView value = text(v, R.id.row_value);
+        Ui.say(value, r.pct == -2 ? r.value : "");
+        Ui.say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
+        bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
+        bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
+        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        ((Look.Glow) v.getBackground()).banner(r.banner);
+        title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, r.icon == null ? 23 : 21);
+        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        float alpha = r.faint ? 0.55f : 1f;
+        title.setAlpha(alpha);
+        sum.setAlpha(alpha);
+        icon.setAlpha(alpha);
+        SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
+        bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
+        if (r.pct != -2) { // many rows of a page have no key, and at most one of those a bar
+            SweepBar.Glide glide = glides.get(r.key);
+            if (glide == null) glides.put(r.key, glide = new SweepBar.Glide());
+            bar.setPct(r.pct, glide);
+        }
+        v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
+        bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
+        bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
+        mark(v, R.id.row_box, r.box);
+        v.findViewById(R.id.row_box).setAlpha(alpha);
+        mark(v, R.id.row_radio, r.radio);
+        ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
+        sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
+        if (r.more || r.warn) {
+            sign.setImageDrawable(r.warn ? new Glyph(c, Glyph.WARN, 30, color(R.color.warn), 2)
+                    : new Glyph(c, Glyph.MORE, 26, dim, 2));
+        }
+        return v;
+    }
+
+    private View make(int kind, ViewGroup parent) {
+        View v = inf.inflate(LAYOUTS[kind], parent, false);
+        if (kind == Row.LOAD) return v;
+        if (kind == Row.AREAS) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) nthCard(g.getChildAt(i), v, i);
+            return v;
+        }
+        if (kind == Row.SPACE) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                g.getChildAt(i).setBackgroundDrawable(Look.card(c));
+                nthCard(g.getChildAt(i), v, i);
+            }
+            return v;
+        }
+        if (kind == Row.PICK) {
+            v.findViewById(R.id.pick_head).setBackgroundDrawable(new Look.Glow(c, R.color.line));
+            v.findViewById(R.id.row_act).setVisibility(View.GONE);
+            ((Carousel) v.findViewById(R.id.pick_cards)).dots((Carousel.Dots) v.findViewById(R.id.pick_dots));
+            return v;
+        }
+        v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
+        if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, false);
+        if (kind != Row.ROW && kind != TALL) return v;
+        TextView sum = text(v, R.id.row_summary);
+        if (kind == TALL) {
+            int pad = Ui.dp(c, 5);
+            v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
+            sum.setLineSpacing(0, 1.12f);
+        } else {
+            sum.setSingleLine(true);
+            sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        return v;
+    }
+
+    private static void whole(TextView title, boolean all) {
+        if (all == (title.getMaxLines() == 1)) title.setSingleLine(!all);
+    }
+
+    private void slide(final View v, final Row r) {
+        Ui.say(text(v, R.id.row_summary), r.summary);
+        TextView under = text(v, R.id.row_under);
+        Ui.say(under, r.under);
+        under.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        final TextView value = text(v, R.id.row_value);
+        value.setText(r.slide.says(r.slide.at));
+        // As wide as it gets, or a long name beside it would wrap anew while it is moved.
+        float most = 0;
+        for (int at : new int[] {0, 1, r.slide.places}) most = Math.max(most, value.getPaint().measureText(r.slide.says(at)));
+        value.setMinWidth((int) Math.ceil(most));
+        ((Slider) v.findViewById(R.id.slide)).show(r.slide.places, r.slide.at, !r.slide.usable ? null : new Slider.Moved() {
+            public void to(int place, boolean done) {
+                Row now = of(v);
+                value.setText(now.slide.says(place));
+                if (done) now.slide.set(place);
+            }
+        });
+        step(v, R.id.slide_less, Glyph.LESS, R.string.less, r, -1);
+        step(v, R.id.slide_more, Glyph.PLUS, R.string.more, r, 1);
+        float alpha = r.faint ? 0.55f : 1f;
+        for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide, R.id.row_under}) v.findViewById(id).setAlpha(alpha);
+    }
+
+    /** One place down or up. */
+    private void step(final View row, int id, String glyph, int says, Row r, final int by) {
+        Btn b = (Btn) row.findViewById(id);
+        b.setText(Glyph.text(c, glyph, 24, ""));
+        b.setContentDescription(c.getString(says));
+        b.usable(r.slide.usable && r.slide.at + by >= 0 && r.slide.at + by <= r.slide.places);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final Row now = of(row);
+                final int to = now.slide.at + by;
+                if (now.slide.usable && to >= 0 && to <= now.slide.places) Rows.this.run(new Runnable() {
+                    public void run() {
+                        now.slide.set(to);
+                    }
+                });
+            }
+        });
+    }
+
+    private void nthCard(View card, final View row, final int n) {
+        card.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Row r = of(row);
+                if (r != null && n < r.cards.length && r.cards[n].tap != null) Rows.this.run(r.cards[n].tap);
+            }
+        });
+    }
+
+    private void cards(Carousel v, View row, Row r) {
+        StringBuilder ids = new StringBuilder();
+        while (v.getChildCount() > r.cards.length) v.removeViewAt(v.getChildCount() - 1);
+        for (int i = 0; i < r.cards.length; i++) {
+            if (i == v.getChildCount()) {
+                View card = inf.inflate(R.layout.pick, v, false);
+                card.setBackgroundDrawable(Look.card(c));
+                nthCard(card, row, i);
+                v.addView(card);
+            }
+            card(v.getChildAt(i), r.cards[i]);
+            ids.append(r.cards[i].key).append(' ');
+        }
+        v.show(picks, ids.toString());
+    }
+
+    private void card(View v, Row r) {
+        // Each time: its picture may have come in.
+        Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
+        // All cards are here whenever the list is drawn, and one that is written again is laid out again.
+        String looks = r.looks();
+        if (looks.equals(v.getTag())) return;
+        v.setTag(looks);
+        text(v, R.id.row_title).setText(r.title);
+        Ui.say(text(v, R.id.row_summary), r.summary);
+        TextView value = text(v, R.id.row_value);
+        Ui.say(value, r.value);
+        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.good);
+        Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
+    }
+
+    /** A storage's card; null for none. */
+    private static void space(View v, Row r) {
+        v.setVisibility(r == null ? View.GONE : View.VISIBLE);
+        if (r == null) return;
+        text(v, R.id.row_title).setText(r.title);
+        text(v, R.id.row_value).setText(r.value);
+        text(v, R.id.row_summary).setText(r.summary);
+        ((SweepBar) v.findViewById(R.id.row_bar)).setPct(r.pct);
+        ((Look.Bevel) v.getBackground()).chosen(r.radio);
+    }
+
+    /** What a row's view shows now. */
+    private Row of(View v) {
+        int pos = (Integer) v.getTag();
+        return pos < rows.size() ? rows.get(pos) : null;
+    }
+
+    private static TextView text(View v, int id) {
+        return (TextView) v.findViewById(id);
+    }
+
+    private static void mark(View v, int id, Boolean on) {
+        Mark m = (Mark) v.findViewById(id);
+        m.setVisibility(on == null ? View.GONE : View.VISIBLE);
+        if (on != null) m.on(on);
+    }
+
+    /** The nth button of one sort (see nth) onto b. */
+    private void bind(Btn b, View row, Row r, String icons, int n) {
+        Row.Act a = nth(r, icons != null, n);
+        b.setVisibility(a == null ? View.GONE : View.VISIBLE);
+        if (a == null) return;
+        b.setText(a.glyph == null ? a.text : Glyph.text(c, a.glyph, 24, ""));
+        b.setContentDescription(a.text);
+        b.look(a.look);
+        b.usable(a.run != null);
+        b.setMaxWidth(r.whole ? Ui.dp(c, 200) : Integer.MAX_VALUE);
+        press(b, row, icons, n == 0);
+    }
+
+    /** The nth with an icon, or the nth with text. */
+    private static Row.Act nth(Row r, boolean icon, int n) {
+        for (Row.Act a : r.acts) if ((a.glyph != null) == icon && n-- == 0) return a;
+        return null;
+    }
+
+    private void press(View b, final View row, final String icons, final boolean first) {
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Row r = of(row);
+                Row.Act a = r == null ? null : nth(r, icons != null, first ? 0 : 1);
+                if (a != null && a.run != null) Rows.this.run(a.run);
+            }
+        });
+    }
+}

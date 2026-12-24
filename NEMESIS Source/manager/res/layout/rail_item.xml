@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 62dp: with eight sections the last shows in part, faded, so it is plain there are more -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingLeft="@dimen/rail_pad"
+    android:paddingRight="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="62dp">
+    <TextView
+        android:id="@+id/rail_name"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:textColor="@color/sub"
+        android:textSize="@dimen/rail_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+    <com.nemesis.manager.Badge
+        android:id="@+id/rail_badge"
+        android:visibility="gone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

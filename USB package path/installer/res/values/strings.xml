@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NEMESIS Installer</string>
-    <string name="title">NEMESIS</string>
     <string name="credit">By Gor Mirzoyan (xwtk.cloud)</string>
     <string name="sin_credit">Installer made by Sin</string>
-    <string name="warning">You have reached the NEMESIS Installation Interface.\n\nConfirm your intention of installing NEMESIS on this head unit, risk of rendering this device inoperable always exists and you take full responsibility for it.\n\nIf you decide not to proceed, press Decline to begin the cleanup process of the installer.\n\nLearn more about NEMESIS by scanning the QR code.</string>
-    <string name="qr_url">xwtk.cloud/services/nemesis</string>
-    <string name="proceed">Proceed</string>
-    <string name="decline">Decline</string>
-    <string name="working">Please wait…</string>
-    <string name="ok">OK</string>
-    <string name="compat_hmgapi">NEMESIS 1.17 and later are not compatible with your HMG-API version, update it or uninstall to continue installation.</string>
-    <string name="compat_hmgapi_lp">NEMESIS 1.17 and later are not compatible with your HMG-API version. Update HMG-API to 1.1.0-rc.10 or later to continue installation. Do not uninstall HMG-API before updating it: with NEMESIS 1.17 installed, uninstalling this HMG-API version will render the HU inoperable.</string>
-    <string name="compat_app_process">NEMESIS 1.17 and later utilize a critical system component (app_process binary) for additional features, which has been modified, restore it to factory state to continue installation.</string>
-    <string name="submit_error">Something went wrong triggering the install: %s\n\nCheck the USB stick is still inserted and press Proceed or Decline again.</string>
+    <!-- Status-view headings (the lines under them come from the root binary). -->
+    <string name="st_working">Installing NEMESIS</string>
+    <string name="st_waiting">Waiting for the USB stick</string>
+    <string name="st_done">NEMESIS installed</string>
+    <string name="st_already">NEMESIS already installed</string>
+    <string name="st_problem">Installation could not continue</string>
+    <string name="st_not_started">The install did not start</string>
+    <string name="st_not_started_note">Restart the head unit with the USB stick in to try again.</string>
 </resources>

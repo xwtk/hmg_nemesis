@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 test-space test-setting clean
 
 all: native porter manager packages examples
 
@@ -25,13 +25,33 @@ test-db:
 
 test-log:
 	mkdir -p out
-	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c
+	cc -Wall -Wextra -Itests/stub -o out/log_host_test tests/log_host_test.c native/util.c native/db.c
 	./out/log_host_test
 
 test-verify:
 	mkdir -p out
 	cc -Wall -Wextra -Itests/stub -o out/verify_host_test tests/verify_host_test.c native/verify.c
 	./out/verify_host_test
+
+test-update:
+	mkdir -p out
+	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/update_host_test tests/update_host_test.c native/md5.c native/util.c native/db.c native/ini.c native/meta.c
+	./out/update_host_test
+
+test-md5:
+	mkdir -p out
+	cc -Wall -Wextra -o out/md5_host_test tests/md5_host_test.c native/md5.c
+	./out/md5_host_test
+
+test-space:
+	mkdir -p out
+	cc -Wall -Wextra -o out/space_host_test tests/space_host_test.c
+	./out/space_host_test
+
+test-setting:
+	mkdir -p out
+	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/setting_host_test tests/setting_host_test.c native/util.c native/db.c native/ini.c native/meta.c
+	./out/setting_host_test
 
 # native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
 test-modem:
@@ -45,6 +65,7 @@ packages: native
 	python3 tools/make_nemesis_package.py packages/usb-handler -o out/usb-handler.zip
 	python3 tools/make_nemesis_package.py examples/package-hello -o out/hello.tool.zip
 	python3 tools/make_nemesis_package.py examples/package-hello-v2 -o out/hello.tool-v2.zip
+	python3 tools/make_nemesis_package.py examples/package-settings -o out/example.settings.zip
 	cp -f out/hello.tool.zip examples/usb-stick-install/packages/hello.tool.zip
 	# private packages (.gitignore), absent in a public clone
 	if [ -d packages/busybox ]; then python3 tools/make_nemesis_package.py packages/busybox -o out/busybox.zip; \
@@ -70,8 +91,10 @@ test-hooks:
 	python3 tests/setup_press_test.py
 	python3 tests/store_logic_test.py
 	python3 tests/drawer_logic_test.py
+	python3 tests/health_logic_test.py
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
+	bash tests/troubleshooter_test.sh
 	python3 tests/pkg_livepatch_check.py
 	python3 tests/hu_script_check.py
 	@# head-unit toolbox mv takes no options: `mv -f` fails and moves nothing

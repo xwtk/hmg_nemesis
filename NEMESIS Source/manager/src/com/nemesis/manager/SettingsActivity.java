@@ -1,231 +1,155 @@
 package com.nemesis.manager;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.AdapterView;
-import android.widget.ListView;
 
 import java.util.ArrayList;
+import java.util.List;
 
-/** Settings list, and the Quick-open button picker opened from it. */
-public class SettingsActivity extends Activity {
-    private boolean picking;
-    /** Host-state checks loaded from native in the background so the Settings list opens at once. */
-    private volatile boolean otaBlocked;
-    private volatile boolean selinuxOff;
+/** Settings: the Manager's own, the head unit's, and NEMESIS itself. */
+public class SettingsActivity extends Page {
+    /** What the unit said last, so the list opens with it; null until it has. */
+    private static Boolean otaBlocked, selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
-    private volatile boolean selinuxShow;
-    /** Refilled by bindList; one adapter for them, so a change redraws the list where it is scrolled. */
-    private final ArrayList<TwoLineAdapter.Row> rows = new ArrayList<TwoLineAdapter.Row>();
-    private final ArrayList<String> checked = new ArrayList<String>();
-    private CheckAdapter checks;
+    private static boolean selinuxShow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        picking = getIntent().getBooleanExtra("pick_trigger", false);
-        if (!Ui.setLayout(this, R.layout.activity_list)) {
-            Ui.fallbackShell(this, true, false, false);
-        }
-        Ui.bindTitle(this, picking ? R.string.trigger_button : R.string.settings);
-        View bar = findViewById(R.id.btn_bar);
-        if (bar != null) bar.setVisibility(View.GONE);
-        View empty = findViewById(R.id.empty);
-        if (empty != null) empty.setVisibility(View.GONE);
-        bindList();
+        open(SETTINGS, false, getString(R.string.settings), 0, R.layout.list);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (picking) return;
-        bindList();
+        if (rows == null) return;
+        show();
         refreshHostStatus();
     }
 
     private void refreshHostStatus() {
-        new Thread(new Runnable() {
+        final int g = ++gen;
+        background(new Runnable() {
             public void run() {
                 final boolean ota = "on".equals(Cli.run("ota-block", "status").trim());
                 String se = Cli.run("selinux", "status").trim();
-                final boolean se_off = "permissive".equals(se) || "disabled".equals(se);
-                final boolean se_show = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
-                runOnUiThread(new Runnable() {
+                final boolean off = "permissive".equals(se) || "disabled".equals(se);
+                final boolean has = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
+                post(g, new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
                         otaBlocked = ota;
-                        selinuxOff = se_off;
-                        selinuxShow = se_show;
-                        bindList();
+                        selinuxOff = off;
+                        selinuxShow = has;
+                        show();
                     }
                 });
-            }
-        }).start();
-    }
-
-    private void bindList() {
-        ListView lv = (ListView) findViewById(R.id.list);
-        if (lv == null) return;
-        rows.clear();
-        if (!picking) {
-            rows.add(new TwoLineAdapter.Row(getString(R.string.trigger_button),
-                    Trigger.label(this) + ". " + getString(R.string.trigger_hint), "trigger", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.auto_launch),
-                    getString(R.string.auto_launch_sum), "auto", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.use_telematics),
-                    getString(R.string.use_telematics_sum), "telematics", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.block_ota),
-                    getString(R.string.block_ota_sum), "ota", false));
-            if (selinuxShow) {
-                rows.add(new TwoLineAdapter.Row(getString(R.string.disable_selinux),
-                        getString(R.string.disable_selinux_sum), "selinux", false));
-            }
-            rows.add(new TwoLineAdapter.Row(getString(R.string.drawer),
-                    getString(R.string.drawer_sum), "drawer", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.storage), storageSummary(), "storage", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.check_updates),
-                    getString(R.string.title) + " " + Ui.versionName(this), "update", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.reboot),
-                    getString(R.string.reboot_sum), "reboot", false));
-            rows.add(new TwoLineAdapter.Row(getString(R.string.wipe),
-                    getString(R.string.wipe_sum), "wipe", false));
-        } else {
-            String current = Trigger.suffix(this);
-            for (int i = 0; i < Trigger.ALL.length; i++) {
-                Trigger.Item item = Trigger.ALL[i];
-                String sum = item.suffix.equals(current) ? getString(R.string.selected) : "";
-                rows.add(new TwoLineAdapter.Row(item.label, sum, item.suffix, false));
-            }
-        }
-        if (picking) {
-            lv.setAdapter(new TwoLineAdapter(this, rows));
-        } else {
-            checked.clear();
-            if (Portal.useTelematics(this)) checked.add("telematics");
-            if (otaBlocked) checked.add("ota");
-            if (selinuxOff) checked.add("selinux");
-            if (DrawerService.load(this).on) checked.add("drawer");
-            if (checks != null) {
-                checks.notifyDataSetChanged();
-                return;
-            }
-            checks = new CheckAdapter(this, rows, checked,
-                    java.util.Arrays.asList("telematics", "ota", "selinux", "drawer"));
-            checks.menus = java.util.Arrays.asList("trigger", "auto", "drawer");
-            checks.onBox = new CheckAdapter.OnBox() {
-                public void box(String key) {
-                    toggleDrawer();
-                }
-            };
-            lv.setAdapter(checks);
-        }
-        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos < 0 || pos >= rows.size()) return;
-                onRow(rows.get(pos).key);
             }
         });
     }
 
-    /* Free space as an app sees it (f_bavail), so the root-only reserve is not counted. */
-    private String storageSummary() {
-        String[] data = space("/data");
-        boolean mounted = Queue.read(new java.io.File("/proc/mounts"), 65536).contains(" /data/nemesis/storage ");
-        if (!mounted) return getString(R.string.storage_off, data[0], data[1]);
-        String[] own = space("/data/nemesis/storage");
-        return getString(R.string.storage_sum, own[0], own[1], data[0], data[1]);
-    }
-
-    private String[] space(String path) {
-        try {
-            android.os.StatFs s = new android.os.StatFs(path);
-            return new String[] {
-                android.text.format.Formatter.formatShortFileSize(this, s.getAvailableBytes()),
-                android.text.format.Formatter.formatShortFileSize(this, s.getTotalBytes()) };
-        } catch (Throwable t) {
-            return new String[] { "?", "?" };
-        }
-    }
-
-    private void onRow(String key) {
-        if (picking) {
-            try {
-                Trigger.save(this, key);
-            } catch (Throwable ignored) {
-            }
-            Ui.close(this);
-            return;
-        }
-        if ("trigger".equals(key)) {
-            Intent i = new Intent(this, SettingsActivity.class);
-            i.putExtra("pick_trigger", true);
-            startActivity(i);
-        } else if ("auto".equals(key)) {
-            startActivity(new Intent(this, AppsActivity.class));
-        } else if ("telematics".equals(key)) {
-            if (Portal.useTelematics(this)) {
-                Portal.setUseTelematics(this, false);
-                bindList();
-            } else {
-                // Turning it on risks the vehicle's modem; DialogActivity sets it on Yes.
-                Intent i = new Intent(this, DialogActivity.class);
-                i.putExtra("nemesis_mode", "confirm_modem");
-                startActivity(i);
-            }
-        } else if ("ota".equals(key)) {
-            // A choice here answers the first-start question too (DialogActivity records a yes).
-            if (otaBlocked) {
-                FirstRun.answer(this, "ota", "no");
-                runToggle("ota-block", "off");
-            } else startConfirm("confirm_ota_block");
-        } else if ("selinux".equals(key)) {
-            if (selinuxOff) {
-                FirstRun.answer(this, "selinux", "no");
-                runToggle("selinux", "on");
-            } else startConfirm("confirm_selinux_off");
-        } else if ("drawer".equals(key)) {
-            startActivity(new Intent(this, DrawerActivity.class));
-        } else if ("update".equals(key)) {
-            Intent i = new Intent(this, DialogActivity.class);
-            i.putExtra("nemesis_mode", "update_check");
-            startActivity(i);
-        } else if ("reboot".equals(key)) {
-            Intent i = new Intent(this, DialogActivity.class);
-            i.putExtra("nemesis_mode", "confirm_reboot");
-            startActivity(i);
-        } else if ("wipe".equals(key)) {
-            Intent i = new Intent(this, DialogActivity.class);
-            i.putExtra("nemesis_mode", "wipe");
-            startActivity(i);
-        }
-    }
-
-    private void toggleDrawer() {
-        DrawerConfig c = DrawerService.load(this);
-        c.on = !c.on;
-        DrawerService.save(this, c);
-        bindList();
-    }
-
-    private void startConfirm(String mode) {
-        Intent i = new Intent(this, DialogActivity.class);
-        i.putExtra("nemesis_mode", mode);
-        startActivity(i);
-    }
-
-    /** Runs `nemesis <args>` off the UI thread, then reloads status so the box reflects the change. */
-    private void runToggle(final String... args) {
-        new Thread(new Runnable() {
+    private void show() {
+        List<Row> out = new ArrayList<Row>();
+        out.add(Row.head(getString(R.string.sec_manager)));
+        out.add(Row.tall(getString(R.string.drawer), drawerSummary()).more(page(DrawerActivity.class)));
+        out.add(Row.tall(getString(R.string.trigger_button), getString(R.string.trigger_sum).replace("%s", Trigger.label(this)))
+                .more(new Runnable() {
             public void run() {
-                Cli.runRc(args);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (!isFinishing()) refreshHostStatus();
-                    }
-                });
+                ChoiceActivity.open(SettingsActivity.this, ChoiceActivity.TRIGGER);
             }
-        }).start();
+        }));
+        out.add(Row.tall(getString(R.string.auto_launch), autoSummary()).more(page(AppsActivity.class)));
+
+        out.add(Row.head(getString(R.string.sec_system)));
+        final boolean modem = Portal.useTelematics(this);
+        out.add(Row.tall(getString(R.string.use_telematics), getString(R.string.use_telematics_sum))
+                .box(modem).tap(new Runnable() {
+            public void run() {
+                // Turning it on risks the vehicle's modem; DialogActivity sets it on yes.
+                if (!modem) {
+                    ask("confirm_modem");
+                    return;
+                }
+                Portal.setUseTelematics(SettingsActivity.this, false);
+                show();
+            }
+        }));
+        Row ota = Row.tall(getString(R.string.block_ota), getString(R.string.block_ota_sum));
+        out.add(otaBlocked == null ? ota : trouble(ota, "ota").box(otaBlocked)
+                .tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
+        if (selinuxShow) {
+            out.add(trouble(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)), "selinux")
+                    .box(selinuxOff).tap(hostToggle(selinuxOff, "selinux", "confirm_selinux_off", "selinux", "on")));
+        }
+
+        out.add(Row.head(getString(R.string.title)));
+        out.add(Row.tall(getString(R.string.reboot), getString(R.string.reboot_sum))
+                .act(getString(R.string.reboot), Btn.PLAIN, popup("confirm_reboot")));
+        Row wipe = Row.tall(getString(R.string.wipe), getString(R.string.wipe_sum))
+                .act(getString(R.string.wipe_short), Btn.RISK, popup("wipe"));
+        wipe.titleColor = R.color.risk;
+        out.add(wipe);
+        rows.show(out);
+    }
+
+    private Runnable page(final Class<?> cls) {
+        return new Runnable() {
+            public void run() {
+                startActivity(new Intent(SettingsActivity.this, cls));
+            }
+        };
+    }
+
+    private Runnable popup(final String mode) {
+        return new Runnable() {
+            public void run() {
+                ask(mode);
+            }
+        };
+    }
+
+    /** Turned on through a question, off at once. Off answers the first-start question too
+     *  (DialogActivity records a yes). */
+    private Runnable hostToggle(final boolean on, final String key, final String question, final String... off) {
+        return new Runnable() {
+            public void run() {
+                if (!on) {
+                    wrong.remove(key);
+                    ask(question);
+                    return;
+                }
+                FirstRun.answer(SettingsActivity.this, key, "no");
+                cli(key, R.string.off_fail, new Runnable() {
+                    public void run() {
+                        refreshHostStatus();
+                    }
+                }, off);
+            }
+        };
+    }
+
+    private String drawerSummary() {
+        DrawerConfig c = DrawerService.load(this);
+        if (!c.on) return getString(R.string.off);
+        int n = c.shortcuts.size();
+        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", "
+                + (n == 0 ? getString(R.string.shortcuts_none) : getResources().getQuantityString(R.plurals.shortcuts, n, n));
+    }
+
+    /** "Hello Tool and Tilepad open when Android starts" */
+    private String autoSummary() {
+        List<String> names = new ArrayList<String>();
+        for (String pkg : AutoLaunch.load(this)) {
+            try {
+                names.add(getPackageName().equals(pkg) ? getString(R.string.manager_name) : String.valueOf(
+                        getPackageManager().getApplicationInfo(pkg, 0).loadLabel(getPackageManager())));
+            } catch (Throwable gone) {
+                // Uninstalled since: it opens nothing.
+            }
+        }
+        if (names.isEmpty()) return getString(R.string.auto_launch_none);
+        StringBuilder sb = new StringBuilder(names.get(0));
+        for (int i = 1; i < names.size(); i++)
+            sb.append(i < names.size() - 1 ? ", " : " " + getString(R.string.and) + " ").append(names.get(i));
+        return getString(names.size() == 1 ? R.string.auto_launch_one : R.string.auto_launch_some).replace("%s", sb);
     }
 }

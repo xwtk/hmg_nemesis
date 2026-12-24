@@ -43,6 +43,7 @@ int ini_load_mem(ini_file *ini, const char *text) {
     int lineno = 1;
     memset(ini, 0, sizeof(*ini));
     sec[0] = 0;
+    if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3; /* the mark some Windows editors begin a UTF-8 file with */
     while (*p) {
         char key[MAX_LINE];
         char val[sizeof(((ini_kv *)0)->val)];

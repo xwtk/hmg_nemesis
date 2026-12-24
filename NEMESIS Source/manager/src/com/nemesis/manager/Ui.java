@@ -3,23 +3,30 @@ package com.nemesis.manager;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.InsetDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
+import android.widget.ListPopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 final class Ui {
-    private static final int BG = 0xFF1A1D1E;
-    private static final int TITLE_FG = 0xFFB6C1C8;
-    private static final int MUTED = 0xFF62797F;
+    /** dp: a narrower screen is an 8-inch unit's (1280x720 is 853dp wide, 1920x720 is 1280dp). */
+    private static final int NARROW_DP = 1000;
     private static boolean watchdogStarted;
+
+    interface Pick {
+        void at(int i);
+    }
 
     /** HMG's finishActivity() throws SecurityException without GET_TASKS.
      *  The manifest asks for it; a build missing the grant still closes. */
@@ -41,35 +48,22 @@ final class Ui {
             a.setContentView(layoutRes);
             return a.findViewById(android.R.id.content) != null;
         } catch (Throwable t) {
+            CrashLog.record(t);
             return false;
         }
     }
 
-    static void bindTitle(final Activity a, int titleRes) {
-        TextView t = (TextView) a.findViewById(R.id.title_bar_text);
-        if (t != null) t.setText(titleRes);
-        View c = a.findViewById(R.id.btn_close);
-        if (c != null) {
-            c.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    close(a);
-                }
-            });
-        }
+    static boolean narrow(Context c) {
+        return c.getResources().getConfiguration().screenWidthDp < NARROW_DP;
     }
 
-    /** The author line next to the title. Home only; screens below it show the title alone. */
-    static void showCredit(Activity a) {
-        View v = a.findViewById(R.id.title_bar_credit);
-        if (v != null) v.setVisibility(View.VISIBLE);
-    }
-
-    /** A package's own screens: its icon before its name. */
-    static void showTitleIcon(Activity a, String path) {
-        ImageView v = (ImageView) a.findViewById(R.id.title_bar_icon);
-        if (v == null) return;
-        Icons.set(v, path);
-        v.setVisibility(View.VISIBLE);
+    /** The round close button, size dp across, in the middle of v, which takes the tap. ring: its circle always shows. */
+    static void closeButton(ImageView v, int size, boolean ring) {
+        Context c = v.getContext();
+        int x = (v.getLayoutParams().width - dp(c, size)) / 2, y = (v.getLayoutParams().height - dp(c, size)) / 2;
+        v.setBackgroundDrawable(new InsetDrawable(Look.close(c, ring), x, y, x, y));
+        v.setPadding(0, 0, 0, 0);
+        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, ring ? 22 : 26, c.getResources().getColor(R.color.ink), 2.6f));
     }
 
     static String versionName(Context c) {
@@ -92,124 +86,70 @@ final class Ui {
         }).start();
     }
 
-    static void toast(Activity a, int res) {
-        Toast.makeText(a, res, Toast.LENGTH_SHORT).show();
-    }
-
-    static void toast(Activity a, String msg) {
-        Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
-    }
-
     static int dp(Context c, int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
                 c.getResources().getDisplayMetrics());
     }
 
-    static LinearLayout fallbackShell(Activity a, boolean withList, boolean withButtons,
-                                      boolean withLog) {
-        LinearLayout root = new LinearLayout(a);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT));
+    /** A text that takes no room when it is empty. */
+    static void say(TextView t, CharSequence s) {
+        t.setText(s);
+        t.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+    }
 
-        LinearLayout title = new LinearLayout(a);
-        title.setOrientation(LinearLayout.HORIZONTAL);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setBackgroundColor(0xFF111314);
-        title.setPadding(dp(a, 22), 0, dp(a, 4), 0);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(a, 60));
-        title.setLayoutParams(tp);
-
-        TextView tv = new TextView(a);
-        tv.setId(R.id.title_bar_text);
-        tv.setText(R.string.title);
-        tv.setTextColor(TITLE_FG);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        tv.setGravity(Gravity.CENTER_VERTICAL);
-        tv.setSingleLine(true);
-        title.addView(tv, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(a, 60)));
-
-        TextView credit = new TextView(a);
-        credit.setId(R.id.title_bar_credit);
-        credit.setText(R.string.credit);
-        credit.setTextColor(MUTED);
-        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        credit.setGravity(Gravity.CENTER_VERTICAL);
-        credit.setSingleLine(true);
-        credit.setPadding(dp(a, 16), 0, 0, 0);
-        credit.setVisibility(View.GONE);
-        title.addView(credit, new LinearLayout.LayoutParams(0, dp(a, 60), 1));
-
-        ImageButton close = new ImageButton(a);
-        close.setId(R.id.btn_close);
-        close.setImageResource(R.drawable.ic_close);
-        close.setContentDescription(a.getString(R.string.close));
-        close.setBackgroundColor(Color.TRANSPARENT);
-        title.addView(close, new LinearLayout.LayoutParams(dp(a, 72), dp(a, 60)));
-        root.addView(title);
-
-        if (withLog) {
-            ScrollView sv = new ScrollView(a);
-            sv.setId(R.id.log_scroll);
-            TextView log = new TextView(a);
-            log.setId(R.id.log_text);
-            log.setTextColor(MUTED);
-            log.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            log.setPadding(dp(a, 22), dp(a, 10), dp(a, 22), dp(a, 10));
-            sv.addView(log, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            root.addView(sv, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        } else if (withList) {
-            TextView empty = new TextView(a);
-            empty.setId(R.id.empty);
-            empty.setTextColor(MUTED);
-            empty.setGravity(Gravity.CENTER);
-            empty.setVisibility(View.GONE);
-            ListView lv = new ListView(a);
-            lv.setId(R.id.list);
-            lv.setCacheColorHint(0);
-            LinearLayout frame = new LinearLayout(a);
-            frame.setOrientation(LinearLayout.VERTICAL);
-            frame.addView(empty, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            frame.addView(lv, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-            root.addView(frame, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        } else {
-            ListView lv = new ListView(a);
-            lv.setId(R.id.list);
-            lv.setCacheColorHint(0);
-            root.addView(lv, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+    /** text, with the first `part` of it in a color resource. */
+    static CharSequence tint(Context c, String text, String part, int color) {
+        SpannableString s = new SpannableString(text);
+        int at = text.indexOf(part);
+        if (at >= 0) {
+            s.setSpan(new ForegroundColorSpan(c.getResources().getColor(color)), at, at + part.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        return s;
+    }
 
-        if (withButtons) {
-            LinearLayout bar = new LinearLayout(a);
-            bar.setId(R.id.btn_bar);
-            bar.setOrientation(LinearLayout.HORIZONTAL);
-            bar.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
-            bar.setBackgroundColor(0xFF111314);
-            Button aBtn = new Button(a);
-            aBtn.setId(R.id.btn_a);
-            Button bBtn = new Button(a);
-            bBtn.setId(R.id.btn_b);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(a, 48), 1);
-            bp.rightMargin = dp(a, 8);
-            bar.addView(aBtn, bp);
-            bar.addView(bBtn, new LinearLayout.LayoutParams(0, dp(a, 48), 1));
-            root.addView(bar, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(a, 60)));
-        }
-        a.setContentView(root);
-        return root;
+    /** A list of things to pick from, under v. on: the one that holds now, -1 when they are not choices.
+     *  One too long for the screen ends short of its edge, and scrolls. */
+    static void menu(final View v, final String[] items, final int on, int width, final Pick pick) {
+        final Context c = v.getContext();
+        // Without the theme's style: that brings a background of its own for a list that opens upwards.
+        final ListPopupWindow w = new ListPopupWindow(c, null, 0);
+        w.setAnchorView(v);
+        w.setModal(true);
+        w.setBackgroundDrawable(Look.menu(c));
+        w.setContentWidth(dp(c, width));
+        // Without it Android scrolls the page under the menu, to where the menu no longer fits
+        w.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NOT_NEEDED);
+        int gap = dp(c, 6), row = c.getResources().getDimensionPixelSize(R.dimen.menu_row), all = items.length * row;
+        w.setVerticalOffset(gap);
+        // Under v, or over it by itself where only that has the room
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        int room = Math.max(v.getRootView().getHeight() - at[1] - v.getHeight(), at[1]) - gap;
+        int high = all <= room ? all : room - dp(c, 12);
+        w.setHeight(high);
+        w.setAdapter(new ArrayAdapter<String>(c, R.layout.menu_item, items) {
+            @Override
+            public View getView(int pos, View convert, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, convert, parent);
+                t.setBackgroundDrawable(
+                        new Look.Glow(c, pos == items.length - 1 ? 0 : R.color.line).in(pos == 0, pos == items.length - 1));
+                if (on >= 0) {
+                    t.setCompoundDrawablesWithIntrinsicBounds(new Glyph(c, Glyph.CHECK, 24,
+                            pos == on ? c.getResources().getColor(R.color.accent) : Color.TRANSPARENT, 2.4f), null, null, null);
+                    t.setCompoundDrawablePadding(dp(c, 12));
+                }
+                return t;
+            }
+        });
+        w.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> p, View row, int pos, long id) {
+                w.dismiss();
+                pick.at(pos);
+            }
+        });
+        w.show();
+        if (high < all && on > 0) w.getListView().setSelectionFromTop(on, (high - row) / 2);
     }
 
     static void fallbackDialog(Activity a) {
@@ -219,7 +159,7 @@ final class Ui {
         root.setPadding(dp(a, 20), dp(a, 16), dp(a, 20), dp(a, 16));
         TextView title = new TextView(a);
         title.setId(R.id.title_bar_text);
-        title.setTextColor(TITLE_FG);
+        title.setTextColor(0xFFB6C1C8);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
         TextView msg = new TextView(a);
         msg.setId(R.id.message);

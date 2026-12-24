@@ -76,6 +76,29 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ## Changelog
 
+### 1.18.0
+
+- **NEMESIS Manager has a new look.** Every section is one tap away in the left column: My Packages, Store, Services, Storage, Logs, Settings, Advanced and About. It follows the head unit's day and night modes and fits 8-inch and 10.25-inch units. Messages show in the page, where the button was pressed, and stay until they are read.
+- **Package Store:** Online is one page with available updates and **Update All**, **Featured** (the most downloaded packages), **New**, **Recently updated** and all other packages, which can be sorted. Packages show their number of downloads and whether they use LivePatch. With slow or no internet, the Store says what is wrong, tries again by itself and has a **Retry** button.
+- **My Packages** shows packages that need attention first, with the reason and what can be done, and counts them on the section's name.
+- **Packages can have settings of their own**, on their page in Manager: checkboxes, choices, sliders, numbers, text and more. A package lists them in its `NEMESIS.data`, and its scripts, services and app are told when one changes (`nemesis setting`). For developers: `NEMESIS Source/examples/package-settings`.
+- **Storage page.** It shows how full NEMESIS storage and Android's `/data` are and what each package takes up, and can clear the system cache. The same report is available as `nemesis storage`.
+- **Damaged packages can be repaired.** A package whose files were lost, for example when an update was interrupted, now says so. It can be reinstalled from the Store or a USB drive, restored offline from the copy an update keeps (`nemesis restore <id>`), or uninstalled.
+- **A NEMESIS update interrupted by a power loss is completed at the next start**, or the previous version is put back. An unfinished update can also be installed again from a USB drive.
+- **The USB installer no longer asks to proceed or decline.** The Option 2 USB update package installs by itself, shows its progress and result on its own screen, updates an older NEMESIS, leaves a newer one alone, and removes itself afterwards. Nothing is changed until every file is ready.
+- **The progress bar follows the time a job takes** instead of the size of the files that are done, and the line under it names the step under way.
+- **A failed job says why it failed.** The reason, with the last line of the package's script, is shown in Manager and written to `nemesis.log`. LivePatch also says when the porter could not start because its file is damaged or `/data` is full.
+- **Packages removed together are uninstalled faster.** LivePatch rebuilds the patched apps once for all of them.
+- **LivePatch repairs rebuild only what changed.** An `exec` step can list the files its tool reads with `input=`; a repair then keeps every result that is still correct. `nemesis livepatch repair --all` rebuilds everything.
+- **LivePatch's check at startup takes about half as long**, so Android starts sooner with many patched files.
+- **LivePatch `[prop.N]`:** `restart=` restarts every service in its list, names longer than 31 characters are refused because Android 4.4 cannot list them correctly, and a full disk no longer loses the saved values.
+- **LivePatch porter:** a change goes into the method that was renamed, not into another one with the same name, and new inner classes whose names clash keep the name they were given.
+- **`nemesis remount` from package scripts:** a command that follows a remount in the same line is no longer dropped, and quoted commands keep their quotes.
+- **Less work in the background.** The check of the modem rules starts two processes instead of eight.
+- **Shortcut drawer:** larger icons and names with more room between them, and a **Manager** button. The pull area is picked from pictures of the screen, and a shortcut stays while its package or app is updated or restored.
+- **Logs** open at once, are shown whole and add new lines as they are written.
+- **About** shows the installed version, checks for updates, and has codes to donate to the NEMESIS project by phone.
+
 ### 1.17.4
 
 - **Package Manager shows the same updates as the Package Store.** One package whose details could not be fetched used to hide every online update in Package Manager; now only that package is left out. The Store marks a package as having an update by the same rule Package Manager uses, so a locked or incompatible newer version is not shown in one and missing from the other.

@@ -5,12 +5,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
+import android.util.SparseArray;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.ProgressBar;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -19,34 +19,53 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Every question, note and progress card that shows over the Manager or over any other app. "nemesis_mode"
+ * says which one: bind() puts it on the card, label() names its buttons and onYes() is what a yes does.
+ * An answer may lead to the next one on the same card (go). With a "session_dir" it is the USB handler that
+ * asks, and it waits for the answer in a file there (writeReply).
+ */
 public class DialogActivity extends Activity {
+    /** Extra: this one comes after a popup that is open, not in its place. */
+    static final String WAITS = "nemesis_waits";
     private String mode;
     private String sessionDir;
     private String targetId;
     private boolean usb;
-    private boolean progressing;
     private boolean confirm;
+    private boolean progressing;
+    /** Nothing has been changed yet: what is in progress may be left, as a slow connection can hold it up. */
+    private boolean leave;
+    /** Goes up when another question takes this one's place. What the old one was doing goes on without the
+     *  card (ui), and shows its result after the new one (end). */
+    private volatile int turn;
     /** Set while this popup is one of FirstRun's questions, or the note that ends it. */
     private String firstKey;
-    /** Longest status line that fits on one line of the 640dp/26sp message view. */
-    private static final int STATUS_MAX = 40;
+    /** Longest status line that fits on one line of the card. */
+    private static final int STATUS_MAX = 48;
     /** While true, poll the hooks' live status/progress files written to sessionDir. */
     private boolean tracking;
     private String progressBase = "";
+    /** What was asked of the portal, stopped when the user leaves; NEMESIS's own update on its way, and
+     *  whether the card shows it now. */
+    private Portal.Fetch fetch;
+    private boolean fetching;
     private android.os.Handler uiPoll;
     private final Runnable pollTask = new Runnable() {
         public void run() {
             if (!tracking || isFinishing()) return;
-            renderJobUi();
+            if (fetching) renderDownload();
+            else renderJobUi();
             if (uiPoll != null) uiPoll.postDelayed(this, 400);
         }
     };
     /** Set when this popup runs the job itself rather than answering the USB handler. */
     private String localPath;
     private String targetName;
-    /** Steps of a Store job waiting for the user's yes. */
-    private List<StoreList.Entry> pending;
-    private boolean storeRisk;
+    /** Installs that wait for the user's yes to what else goes in, by the number in their question (PLAN). */
+    private static final SparseArray<InstallPlan> PLANS = new SparseArray<InstallPlan>();
+    private static final String PLAN = "nemesis_plan";
+    private static int plans;
     private static final int COUNTDOWN_SEC = 15;
     private int countdown;
     private final Runnable tick = new Runnable() {
@@ -58,6 +77,17 @@ public class DialogActivity extends Activity {
             }
             showCountdown();
             uiPoll.postDelayed(this, 1000);
+        }
+    };
+    /** Popups that follow the open one: those that can wait, and any that come while a restart counts down. */
+    private final List<Intent> waiting = new ArrayList<Intent>();
+    /** A restart that has not come by then was put off: nemesis installs what was queued meanwhile first. */
+    private static final int RESTART_MS = 15000;
+    private final Runnable noRestart = new Runnable() {
+        public void run() {
+            if (!"reboot_countdown".equals(mode) || !progressing) return;
+            if (Queue.busy() || !waiting.isEmpty()) close();
+            else mayLeave();
         }
     };
     /** Background checks stay quiet while this popup is on screen. */
@@ -87,7 +117,7 @@ public class DialogActivity extends Activity {
         if (!Ui.setLayout(this, R.layout.dialog_alert)) {
             Ui.fallbackDialog(this);
         }
-        Ui.bindTitle(this, R.string.title);
+        bindBand();
         sizeAsPopup();
         bind(getIntent());
     }
@@ -111,6 +141,7 @@ public class DialogActivity extends Activity {
         if (uiPoll != null) {
             uiPoll.removeCallbacks(pollTask);
             uiPoll.removeCallbacks(tick);
+            uiPoll.removeCallbacks(noRestart);
         }
     }
 
@@ -147,8 +178,24 @@ public class DialogActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (isFinishing()) {
+            // It came while this popup was closing, which would take it along.
+            show(this, intent);
+            return;
+        }
         // A popup is already up, and may be mid-job: Package Manager still shows the count.
-        if ("pkg_updates".equals(intent.getStringExtra("nemesis_mode"))) return;
+        String next = intent.getStringExtra("nemesis_mode");
+        if ("pkg_updates".equals(next)) return;
+        boolean counting = "reboot_countdown".equals(mode) && (confirm || progressing) && !"reboot_countdown".equals(next);
+        if (counting || (mode.length() > 0 && intent.getBooleanExtra(WAITS, false))) {
+            waiting.add(intent);
+            return;
+        }
+        // An install that only lacks a yes asks again after the one that takes its place.
+        if (confirm && !usb && ("confirm_syswrite".equals(mode) || "confirm_deps".equals(mode)))
+            waiting.add(0, getIntent().putExtra(WAITS, true));
+        turn++;
+        fetch = null;
         setIntent(intent);
         bind(intent);
     }
@@ -172,7 +219,10 @@ public class DialogActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (progressing) return;
+        if (progressing) {
+            leave();
+            return;
+        }
         if (confirm && firstKey != null) {
             firstRunNo();
             return;
@@ -180,6 +230,13 @@ public class DialogActivity extends Activity {
         if (confirm) writeReply("no");
         else writeReply("ok");
         closeAndContinue();
+    }
+
+    /** Closes what is in progress, when it may be left. */
+    private void leave() {
+        if (!leave) return;
+        if (fetch != null) fetch.stop = true;
+        close();
     }
 
     /** Declining a first-start question: remember it, and say where to change it later. */
@@ -194,8 +251,25 @@ public class DialogActivity extends Activity {
     /** Closes; after a first-start question's note, the next question follows. */
     private void closeAndContinue() {
         String key = confirm ? null : firstKey;
-        Ui.close(this);
+        close();
         if (key != null) FirstRun.next(this);
+    }
+
+    /** Opens a popup in front. Asked for by an activity that is no longer on top (openPm came before),
+     *  Android 4.4 leaves it behind the page: the app asks. */
+    static void show(Context c, Intent popup) {
+        popup.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.getApplicationContext().startActivity(popup);
+    }
+
+    /** Done with this question: the next one that waits, or none. Every way out of a popup comes through here. */
+    private void close() {
+        PLANS.remove(getIntent().getIntExtra(PLAN, 0));
+        mode = "";
+        confirm = progressing = false;
+        turn++;
+        if (waiting.isEmpty()) Ui.close(this);
+        else show(this, waiting.remove(0));
     }
 
     private void bind(Intent intent) {
@@ -212,31 +286,17 @@ public class DialogActivity extends Activity {
         String custom = intent.getStringExtra("nemesis_message");
         if (findViewById(R.id.message) == null || findViewById(R.id.button1) == null) {
             Ui.fallbackDialog(this);
-            Ui.bindTitle(this, R.string.title);
+            bindBand();
         }
-        final TextView msg = (TextView) findViewById(R.id.message);
-        final Button yes = (Button) findViewById(R.id.button1);
-        final Button no = (Button) findViewById(R.id.button2);
-        if (msg == null || yes == null || no == null) return;
+        final TextView yes = (TextView) findViewById(R.id.button1);
+        final TextView no = (TextView) findViewById(R.id.button2);
+        if (yes == null || no == null) return;
         progressing = false;
         confirm = false;
         stopTracking();
         showChrome(true);
-        if ("progress".equals(mode)) {
-            showProgress(custom != null ? custom : getString(R.string.working));
-            return;
-        }
-        if ("wipe_run".equals(mode)) {
-            runWipe();
-            return;
-        }
         if ("update_check".equals(mode)) {
-            showProgress(getString(R.string.checking_updates));
             runUpdateCheck();
-            return;
-        }
-        if ("store_online".equals(mode)) {
-            onStoreYes();
             return;
         }
         if ("install_blocked".equals(mode)) {
@@ -249,65 +309,48 @@ public class DialogActivity extends Activity {
         }
         if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
-            msg.setText(count == 1 ? getString(R.string.pkg_updates_one)
+            say(count == 1 ? getString(R.string.pkg_updates_one)
                     : getString(R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
-            msg.setText(R.string.confirm_modem);
+            say(R.string.confirm_modem);
             confirm = true;
-        } else if ("confirm_deps".equals(mode)) {
-            msg.setText(custom);
+        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)
+                || "confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
+            say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
-            msg.setText(R.string.update_ready);
+            say(core(R.string.update_ready, name));
             confirm = true;
         } else if ("confirm_store_install".equals(mode)) {
-            msg.setText(getString(R.string.confirm_store_install).replace("%s", name != null ? name : ""));
+            say(about(R.string.confirm_store_install, name) + note(intent));
             confirm = true;
         } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
             // confirm_reinstall is the USB handler's question: the handler does the work.
-            String q = getString(R.string.confirm_store_update);
-            msg.setText(name != null && name.length() > 0 ? q.replace("%s", name) : q.replace("\"%s\" ", ""));
+            say(about(R.string.confirm_store_update, name) + note(intent));
             confirm = true;
         } else if ("confirm_syswrite".equals(mode)) {
             // A download has no handler waiting, so the question names its package.
-            msg.setText(usb || name == null ? getString(R.string.confirm_syswrite)
-                    : name + "\n\n" + getString(R.string.confirm_syswrite));
+            say(about(R.string.confirm_store_install, usb ? null : name) + "\n\n" + getString(R.string.syswrite_note));
             confirm = true;
         } else if ("confirm_execute".equals(mode)) {
-            msg.setText(R.string.confirm_execute);
+            say(R.string.confirm_execute);
             confirm = true;
         } else if ("confirm_install".equals(mode)) {
-            if (name != null && name.length() > 0)
-                msg.setText(getString(R.string.confirm_install_named).replace("%s", name));
-            else
-                msg.setText(R.string.confirm_install);
+            say(name != null && name.length() > 0 ? getString(R.string.confirm_install_named).replace("%s", name)
+                    : getString(R.string.confirm_install));
             confirm = true;
         } else if ("confirm_risk".equals(mode) || "confirm_update_risk".equals(mode)) {
-            msg.setText(R.string.confirm_risk);
+            say(R.string.confirm_risk);
             confirm = true;
         } else if ("confirm_update".equals(mode)) {
-            String v = name != null ? name : "";
-            msg.setText(getString(R.string.confirm_update).replace("%s", v));
+            say(core(R.string.confirm_update, name));
             confirm = true;
         } else if ("up_to_date".equals(mode)) {
-            msg.setText(R.string.up_to_date);
-        } else if ("uninstall_first".equals(mode)) {
-            String n = name != null && name.length() > 0 ? name : "";
-            if (n.length() > 0)
-                msg.setText(getString(R.string.uninstall_first).replace("%s", n));
-            else
-                msg.setText(R.string.uninstall_first_noname);
-        } else if ("confirm_open".equals(mode)) {
-            msg.setText(R.string.confirm_open);
-            confirm = true;
-        } else if ("update".equals(mode)) {
-            String n = name != null ? name : "";
-            msg.setText("Package \"" + n + "\" is already installed. Do you wish to update it?");
-            confirm = true;
+            say(R.string.up_to_date);
         } else if ("confirm_reboot".equals(mode)) {
             // Downloads alone are not interrupted by a restart: they start again after it.
-            msg.setText(Queue.count(Queue.list(), true) > 0 ? R.string.reboot_busy : R.string.reboot_q);
+            say(Queue.busy() ? R.string.reboot_busy : R.string.reboot_q);
             confirm = true;
         } else if ("reboot_countdown".equals(mode)) {
             confirm = true;
@@ -318,71 +361,72 @@ public class DialogActivity extends Activity {
             uiPoll.postDelayed(tick, 1000);
         } else if ("confirm_resume".equals(mode)) {
             boolean unclean = false;
-            List<Queue.Job> jobs = Queue.list();
-            for (int k = 0; k < jobs.size(); k++) {
-                if ("interrupted".equals(jobs.get(k).state) && jobs.get(k).unclean) unclean = true;
-            }
-            msg.setText(unclean ? R.string.confirm_resume_unclean : R.string.confirm_resume);
+            for (Queue.Job j : Queue.list()) unclean |= "interrupted".equals(j.state) && j.unclean;
+            say(unclean ? R.string.confirm_resume_unclean : R.string.confirm_resume);
             confirm = true;
         } else if ("wipe".equals(mode)) {
-            msg.setText(R.string.wipe_q);
+            say(R.string.wipe_q);
             confirm = true;
         } else if ("wipe2".equals(mode)) {
-            msg.setText(R.string.wipe_q2);
+            say(R.string.wipe_q2);
             confirm = true;
         } else if ("confirm_uninstall".equals(mode)) {
-            msg.setText(custom != null ? custom : getString(R.string.confirm_uninstall).replace("%s", ""));
+            say(custom != null ? custom : about(R.string.confirm_uninstall, null));
             confirm = true;
         } else if ("confirm_stop".equals(mode)) {
-            msg.setText(custom != null ? custom : getString(R.string.confirm_stop).replace("%s", ""));
+            say(custom != null ? custom : about(R.string.confirm_stop, null));
             confirm = true;
         } else if ("confirm_clear_log".equals(mode)) {
-            msg.setText(custom != null ? custom : getString(R.string.confirm_clear_log).replace("\"%s\" ", ""));
+            say(custom != null ? custom : getString(R.string.confirm_clear_log).replace("\"%s\" ", ""));
             confirm = true;
         } else if ("confirm_ota_block".equals(mode)) {
-            msg.setText(R.string.confirm_block_ota);
+            say(R.string.confirm_block_ota);
             confirm = true;
         } else if ("confirm_selinux_off".equals(mode)) {
-            msg.setText(R.string.confirm_disable_selinux);
+            say(R.string.confirm_disable_selinux);
             confirm = true;
         } else if ("confirm_adb_usb".equals(mode)) {
-            msg.setText(R.string.confirm_adb_usb);
+            say(R.string.confirm_adb_usb);
             confirm = true;
         } else if ("confirm_adb_tcp".equals(mode)) {
-            msg.setText(R.string.confirm_adb_tcp);
+            say(R.string.confirm_adb_tcp);
             confirm = true;
         } else if ("wifi_warn".equals(mode)) {
-            msg.setText(R.string.wifi_warn);
+            say(R.string.wifi_warn);
+            confirm = true;
+        } else if ("health_safe".equals(mode) || "health_service".equals(mode)) {
+            String text = custom != null ? custom : "";
+            // As confirm_reboot: Restart here cuts off an install or uninstall that is running.
+            if ("health_safe".equals(mode) && Queue.busy())
+                text += getString(R.string.reboot_busy).substring(getString(R.string.reboot_q).length());
+            say(text);
             confirm = true;
         } else if ("first_run_note".equals(mode)) {
-            msg.setText(custom);
+            say(custom);
         } else if ("invalid".equals(mode)) {
-            msg.setText(custom != null ? custom : getString(R.string.invalid));
+            say(custom != null ? custom : getString(R.string.invalid));
         } else if ("forbidden".equals(mode)) {
-            msg.setText(R.string.forbidden);
+            say(R.string.forbidden);
         } else if ("result_ok".equals(mode)) {
-            msg.setText(custom != null ? custom : getString(R.string.result_ok));
+            say(custom != null ? custom : getString(R.string.result_ok));
             clearUiFiles();
         } else {
             String base = custom != null ? custom : getString(R.string.result_fail);
             String err = readUiFile("ui.error");
-            msg.setText(err != null && err.length() > 0 ? base + "\n" + err : base);
+            say(err != null && err.length() > 0 ? base + "\n" + err : base);
             clearUiFiles();
         }
         if (confirm) {
-            boolean updates = "pkg_updates".equals(mode);
-            boolean count = "reboot_countdown".equals(mode);
-            if (count) yes.setText(R.string.reboot_now);
-            else yes.setText(updates ? R.string.view : R.string.yes);
-            no.setText(count ? R.string.later : updates ? R.string.not_now : R.string.no);
+            label(yes, no);
             yes.setVisibility(View.VISIBLE);
             yes.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    onYes();
+                    if (confirm) onYes(); // not a second tap while it closes
                 }
             });
             no.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
+                    if (!confirm) return;
                     if (firstKey != null) {
                         firstRunNo();
                         return;
@@ -390,12 +434,13 @@ public class DialogActivity extends Activity {
                     if (!usb && "confirm_syswrite".equals(mode))
                         Downloads.drop(DialogActivity.this, getIntent().getLongExtra("nemesis_group", 0));
                     writeReply("no");
-                    Ui.close(DialogActivity.this);
+                    close();
                 }
             });
         } else {
             yes.setVisibility(View.GONE);
             no.setText(R.string.ok);
+            if (no instanceof Btn) ((Btn) no).look(Btn.MAIN);
             no.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     writeReply("ok");
@@ -403,38 +448,173 @@ public class DialogActivity extends Activity {
                 }
             });
         }
-        wireClose();
+    }
+
+    /** What the buttons do, in a word. The first-start questions are answered: those stay yes or no. */
+    private void label(TextView yes, TextView no) {
+        int text = R.string.resume, look = Btn.MAIN, other = R.string.cancel;
+        if (firstKey != null) {
+            text = R.string.yes;
+            other = R.string.no;
+        } else if ("pkg_updates".equals(mode)) {
+            text = R.string.view;
+            other = R.string.not_now;
+        } else if ("reboot_countdown".equals(mode)) {
+            text = R.string.reboot_now;
+            other = R.string.later;
+        } else if ("confirm_store_install".equals(mode) || "confirm_install".equals(mode) || "confirm_deps".equals(mode)
+                || "confirm_syswrite".equals(mode)) {
+            text = R.string.install;
+        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "confirm_update".equals(mode)
+                || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
+            text = R.string.update;
+        } else if ("confirm_execute".equals(mode)) {
+            text = R.string.run;
+        } else if ("wifi_warn".equals(mode)) {
+            text = R.string.open;
+        } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
+            text = R.string.reboot;
+        } else if ("health_service".equals(mode)) {
+            text = R.string.start;
+        } else if ("confirm_stop".equals(mode)) {
+            text = R.string.stop;
+        } else if ("confirm_adb_usb".equals(mode) || "confirm_adb_tcp".equals(mode)) {
+            text = R.string.turn_on;
+        } else if ("confirm_uninstall".equals(mode)) {
+            text = R.string.uninstall;
+            look = Btn.RISK;
+        } else if ("confirm_clear_log".equals(mode)) {
+            text = R.string.clear_log;
+            look = Btn.RISK;
+        } else if ("confirm_clear_cache".equals(mode)) {
+            text = R.string.clear_cache;
+        } else if ("wipe2".equals(mode)) {
+            text = R.string.wipe_short;
+            look = Btn.RISK;
+        } else if ("wipe".equals(mode)) {
+            look = Btn.RISK;
+        } else if ("confirm_risk".equals(mode) || "confirm_update_risk".equals(mode)) {
+            text = R.string.install_anyway;
+            look = Btn.RISK;
+        }
+        if ("confirm_settings_reset".equals(mode)) text = R.string.reset;
+        yes.setText(text);
+        if ("confirm_setting".equals(mode)) yes.setText(getIntent().getStringExtra("setting_button"));
+        no.setText(other);
+        if (yes instanceof Btn) ((Btn) yes).look(look);
+        if (no instanceof Btn) ((Btn) no).look(Btn.PLAIN);
+    }
+
+    private void bindBand() {
+        ((TextView) findViewById(R.id.title_bar_text)).setText(R.string.title);
+        View close = findViewById(R.id.btn_close);
+        if (close == null) return;
+        Ui.closeButton((ImageView) close, 42, false);
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (progressing) {
+                    leave();
+                    return;
+                }
+                writeReply(confirm ? "no" : "ok");
+                close();
+            }
+        });
+    }
+
+    private void say(int res) {
+        say(getString(res));
+    }
+
+    /** The question, and smaller under it whatever follows its first blank line. */
+    private void say(String text) {
+        TextView msg = (TextView) findViewById(R.id.message), more = (TextView) findViewById(R.id.detail);
+        if (text == null) text = "";
+        int end = more == null ? -1 : text.indexOf("\n\n");
+        if (msg != null) msg.setText(end < 0 ? text : text.substring(0, end));
+        if (more == null) return;
+        more.setText(end < 0 ? "" : text.substring(end + 2));
+        more.setVisibility(end < 0 ? View.GONE : View.VISIBLE);
+    }
+
+    /** A question about one package; a stick's may have no name. */
+    private String about(int res, String name) {
+        return name != null && name.length() > 0 ? getString(res).replace("%s", name)
+                : getString(res).replace("\"%s\"", getString(R.string.this_package));
+    }
+
+    /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
+    private String core(int res, String v) {
+        return v != null && v.length() > 0 ? getString(res).replace("%s", UpdateRule.shown(v))
+                : getString(res).replace(" to %s", "").replace(" %s", "");
+    }
+
+    /** What the page knew of the package: its size, or what is new. */
+    private static String note(Intent i) {
+        String note = i.getStringExtra("nemesis_note");
+        return note == null || note.length() == 0 ? "" : "\n\n" + note;
     }
 
     private void showCountdown() {
-        TextView msg = (TextView) findViewById(R.id.message);
-        if (msg == null) return;
-        msg.setText(getString(R.string.reboot_countdown, countdown));
+        say(getString(R.string.reboot_countdown, countdown));
     }
 
-    /** Opens Package Manager on `id`'s row; installs show their progress there. */
+    /** After a yes: asked from a page of the Manager, that page stays; else My Packages opens on id's row. */
+    private void done(String id) {
+        if (!getIntent().getBooleanExtra(Page.STAY, false)) openPm(this, id);
+        close();
+    }
+
+    /** Opens My Packages on `id`'s row; installs show their progress there. */
     static void openPm(Context c, String id) {
-        Intent i = new Intent(c, PackageManagerActivity.class);
+        Intent i = new Intent(c, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (id != null) i.putExtra("focus_id", id);
         c.startActivity(i);
     }
 
-    private void runReboot() {
-        new Thread(new Runnable() {
+    private interface After {
+        void ended(Cli.Result r);
+    }
+
+    /** `nemesis args`, then after on the main thread; with another question on the card, only a failure shows. */
+    private void run(final After after, final String... args) {
+        final int t = turn;
+        final Intent from = getIntent();
+        Page.background(new Runnable() {
             public void run() {
-                // nemesis reboot syncs, and outside a job it is a real reboot.
-                if (Cli.runRc("reboot") == 0) return;
+                final Cli.Result r = Cli.exec(args);
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", "result_fail");
-                        bind(i);
+                        if (here(t)) after.ended(r);
+                        else if (r.rc != 0) end(t, from, "result_fail", why(r));
                     }
                 });
             }
-        }).start();
+        });
+    }
+
+    /** This popup is still up, and no other question has taken its place since turn t. */
+    private boolean here(int t) {
+        return t == turn && !isFinishing() && !isDestroyed();
+    }
+
+    /** On the main thread, if this popup is still the one of turn t. */
+    private void ui(final int t, final Runnable r) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (here(t)) r.run();
+            }
+        });
+    }
+
+    private void runReboot() {
+        run(new After() {
+            public void ended(Cli.Result r) {
+                // nemesis reboot syncs, and outside a job it is a real reboot.
+                if (r.rc != 0) go("result_fail", null);
+            }
+        }, "reboot");
     }
 
     private void onYes() {
@@ -442,22 +622,52 @@ public class DialogActivity extends Activity {
             // nemesis is waiting on the reply and does the reboot.
             writeReply("yes");
             showProgress(getString(R.string.rebooting));
+            uiPoll.postDelayed(noRestart, RESTART_MS);
             return;
         }
         if ("confirm_resume".equals(mode)) {
-            new Thread(new Runnable() {
+            Page.background(new Runnable() {
                 public void run() {
                     Cli.exec("queue", "resume", "all");
                 }
-            }).start();
+            });
             Downloads.resumeAll(this);
-            openPm(this, null);
-            Ui.close(this);
+            done(null);
+            return;
+        }
+        if ("confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
+            PkgSettings s = PkgSettings.of(targetId);
+            if ("confirm_setting".equals(mode)) s.press(getIntent().getStringExtra("setting_key"));
+            else s.reset();
+            close();
             return;
         }
         if ("confirm_reboot".equals(mode)) {
             showProgress(getString(R.string.rebooting));
             runReboot();
+            return;
+        }
+        if ("health_safe".equals(mode)) {
+            // Safe mode that was turned on stays until it is turned off; the other kinds end with the boot.
+            boolean off = getIntent().getIntExtra("health_safe", 0) == 1;
+            showProgress(getString(R.string.rebooting));
+            if (!off) {
+                runReboot();
+                return;
+            }
+            run(new After() {
+                public void ended(Cli.Result r) {
+                    runReboot();
+                }
+            }, "livepatch", "safe", "off");
+            return;
+        }
+        if ("health_service".equals(mode)) {
+            if (targetId == null) {
+                close();
+                return;
+            }
+            runHostToggle("service", "start", targetId);
             return;
         }
         if ("wipe".equals(mode)) {
@@ -487,61 +697,74 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, false);
             return;
         }
         if ("confirm_update_risk".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, true);
             return;
         }
         if ("pkg_updates".equals(mode)) {
-            openPm(this, null);
-            Ui.close(this);
+            StoreActivity.openUpdates(this);
+            close();
             return;
         }
         if ("confirm_modem".equals(mode)) {
             Portal.setUseTelematics(this, true);
-            Ui.close(this);
+            close();
             return;
         }
         if ("confirm_ota_block".equals(mode)) {
             FirstRun.answer(this, "ota", "yes");
-            runHostToggle(new String[] { "ota-block", "on" }, true);
+            runHostToggle("ota-block", "on");
             return;
         }
         if ("confirm_selinux_off".equals(mode)) {
             FirstRun.answer(this, "selinux", "yes");
-            runHostToggle(new String[] { "selinux", "off" }, true);
+            runHostToggle("selinux", "off");
+            return;
+        }
+        if ("confirm_clear_cache".equals(mode)) {
+            runHostToggle("storage", "clear-cache");
             return;
         }
         if ("confirm_adb_usb".equals(mode)) {
-            runHostToggle(new String[] { "adb", "usb-on" }, false);
+            runHostToggle("adb", "usb-on");
             return;
         }
         if ("confirm_adb_tcp".equals(mode)) {
-            runHostToggle(new String[] { "adb", "tcp-on" }, false);
+            runHostToggle("adb", "tcp-on");
             return;
         }
         if ("wifi_warn".equals(mode)) {
-            new Thread(new Runnable() {
+            Page.background(new Runnable() {
                 public void run() {
                     Cli.runRc("root", "-c", "am start -a android.net.wifi.PICK_WIFI_NETWORK");
                 }
-            }).start();
-            Ui.close(this);
+            });
+            close();
             return;
         }
         if (!usb && "confirm_syswrite".equals(mode)) {
             long group = getIntent().getLongExtra("nemesis_group", 0);
             Downloads.allow(this, group);
-            openPm(this, targetId);
-            Ui.close(this);
+            done(targetId);
+            return;
+        }
+        if ("confirm_update_all".equals(mode)) {
+            plan(new Planner() {
+                public InstallPlan make(Context app) {
+                    return InstallPlan.all(app);
+                }
+            });
             return;
         }
         if ("confirm_deps".equals(mode)) {
-            runJob(pending);
+            InstallPlan p = PLANS.get(getIntent().getIntExtra(PLAN, 0));
+            if (p != null) carryOut(turn, getIntent(), p);
+            else close();
             return;
         }
         // A stick's confirm_risk is the handler's question: it does the install.
@@ -552,113 +775,124 @@ public class DialogActivity extends Activity {
         }
         writeReply("yes");
         // A stick's package goes to the queue; the handler opens Package Manager on it.
-        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode) || "update".equals(mode)) {
-            Ui.close(this);
+        if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode)) {
+            close();
             return;
         }
         // What is left from the stick is a NEMESIS update, which the handler runs.
         if ("confirm_risk".equals(mode) || "confirm_update".equals(mode)) {
-            showJobProgress(getString(R.string.updating));
+            showJobProgress(core(R.string.update_running, targetName));
             return;
         }
-        if ("confirm_open".equals(mode)) {
-            Intent i = new Intent(this, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
-        }
-        Ui.close(this);
+        close();
     }
 
     /** Show another mode in this same popup. */
     private void go(String nextMode, String message) {
-        if (isFinishing()) return;
-        Intent i = new Intent(getIntent());
+        if (!isFinishing()) end(turn, getIntent(), nextMode, message);
+    }
+
+    /** What popup `from` of turn t leads to: on the same card, or after the one that has taken its place. */
+    private void end(int t, Intent from, String nextMode, String message) {
+        Intent i = new Intent(from);
         i.putExtra("nemesis_mode", nextMode);
         if (message != null) i.putExtra("nemesis_message", message);
         else i.removeExtra("nemesis_message");
-        setIntent(i);
-        bind(i);
-    }
-
-    private void goOnUi(final String nextMode, final String message, final String path,
-                        final String name) {
-        runOnUiThread(new Runnable() {
-            public void run() {
-                if (isFinishing()) return;
-                Intent i = getIntent();
-                if (path != null) i.putExtra("nemesis_path", path);
-                if (name != null) i.putExtra("nemesis_name", name);
-                go(nextMode, message);
-            }
-        });
+        if (here(t)) {
+            setIntent(i);
+            bind(i);
+        } else {
+            show(this, i.putExtra(WAITS, true));
+        }
     }
 
     /** Settings: the stick's update first, then the portal. */
     private void runUpdateCheck() {
-        new Thread(new Runnable() {
+        waitForPortal(R.string.checking_updates);
+        final int t = turn;
+        final Intent from = getIntent();
+        final Portal.Fetch mine = fetch;
+        Page.background(new Runnable() {
+            /** path and name, when given, are the NEMESIS update it found. */
+            private void found(final String nextMode, final String message, final String path, final String name) {
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (mine.stop) return; // the user closed this popup
+                        if (path != null) from.putExtra("nemesis_path", path);
+                        if (name != null) from.putExtra("nemesis_name", name);
+                        end(t, from, nextMode, message);
+                    }
+                });
+            }
+
             public void run() {
                 String current = Ui.versionName(DialogActivity.this);
                 Cli.Result usbInfo = Cli.exec("usb-info");
-                java.util.Map<String, String> info = Cli.fields(usbInfo.out);
+                Map<String, String> info = Cli.fields(usbInfo.out);
                 String zip = info.get("path");
                 if (usbInfo.rc == 0 && "update".equals(info.get("type")) && zip != null) {
-                    java.util.Map<String, String> meta = Cli.fields(Cli.run("pkg-info", zip));
+                    Map<String, String> meta = Cli.fields(Cli.run("pkg-info", zip));
                     String v = meta.get("package-version");
+                    int newer = v == null ? 0 : UpdateRule.compare(v, current);
                     if (v == null || !"nemesis.core".equals(meta.get("id"))) {
-                        goOnUi("invalid", null, null, null);
-                    } else if (UpdateRule.compare(v, current) <= 0) {
-                        goOnUi("up_to_date", null, null, null);
+                        found("invalid", null, null, null);
+                    } else if (newer < 0 || newer == 0 && !"1".equals(info.get("unfinished"))) {
+                        found("up_to_date", null, null, null);
                     } else {
-                        goOnUi("confirm_update", null, zip, v);
+                        found("confirm_update", null, zip, v);
                     }
                     return;
                 }
                 try {
-                    java.io.File f = UpdateService.fetch(DialogActivity.this, new Runnable() {
+                    File f = UpdateService.fetch(getApplicationContext(), new Runnable() {
                         public void run() {
-                            goOnUi("progress", getString(R.string.downloading), null, null);
+                            ui(t, new Runnable() {
+                                public void run() {
+                                    showDownload();
+                                }
+                            });
                         }
-                    });
-                    if (f == null) {
-                        goOnUi("up_to_date", null, null, null);
-                        return;
-                    }
-                    goOnUi("confirm_online_update", null, f.getPath(), UpdateService.zipVersion(f));
-                } catch (Throwable t) {
-                    CrashLog.note("update.log", "check failed: " + t);
-                    goOnUi("result_fail", getString(R.string.update_offline), null, null);
+                    }, mine);
+                    if (f == null) found("up_to_date", null, null, null);
+                    else found("confirm_online_update", null, f.getPath(), UpdateService.zipVersion(f));
+                } catch (Portal.Cancelled e) {
+                    // The user closed this popup.
+                } catch (Throwable e) {
+                    CrashLog.note("update.log", "check failed: " + e);
+                    found("result_fail", getString(Portal.connected(DialogActivity.this) ? R.string.update_no_answer
+                            : R.string.update_offline), null, null);
                 }
             }
-        }).start();
+        });
     }
 
-    private void runUpdate(final String path, final boolean risk) {
-        new Thread(new Runnable() {
-            public void run() {
-                final Cli.Result r = path == null ? new Cli.Result(1, "")
-                        : risk ? Cli.exec("update", "--accept-risk", path) : Cli.exec("update", path);
+    private void runUpdate(String path, boolean risk) {
+        if (path == null) {
+            go("result_fail", null);
+            return;
+        }
+        After after = new After() {
+            public void ended(Cli.Result r) {
                 if (r.rc == 20) {
-                    goOnUi("confirm_update_risk", null, null, null);
+                    go("confirm_update_risk", null);
                 } else if (r.rc == 0) {
-                    /* nemesis reboots the unit; this text shows until then. */
-                    runOnUiThread(new Runnable() {
-                        public void run() {
-                            showProgress(getString(R.string.update_rebooting));
-                        }
-                    });
+                    // nemesis reboots the unit; this text shows until then.
+                    showProgress(getString(R.string.update_rebooting));
                 } else if (r.rc == 9) {
-                    goOnUi("up_to_date", null, null, null);
+                    go("up_to_date", null);
                 } else {
                     CrashLog.note("update.log", "update rc=" + r.rc + " " + r.out);
-                    goOnUi("result_fail", null, null, null);
+                    go("result_fail", null);
                 }
             }
-        }).start();
+        };
+        if (risk) run(after, "update", "--accept-risk", path);
+        else run(after, "update", path);
     }
 
     /** Works out what the package needs before anything is downloaded or changed. */
     private void onStoreYes() {
-        storeRisk = "confirm_risk".equals(mode) || getIntent().getBooleanExtra("nemesis_risk", false);
+        final boolean risk = "confirm_risk".equals(mode) || getIntent().getBooleanExtra("nemesis_risk", false);
         final StoreList.Entry main = new StoreList.Entry();
         main.id = targetId != null ? targetId : "";
         main.name = targetName != null ? targetName : "";
@@ -670,310 +904,225 @@ public class DialogActivity extends Activity {
         main.depends = getIntent().getStringExtra("nemesis_depends");
         String ver = getIntent().getStringExtra("nemesis_version");
         main.version = ver != null ? ver : "";
-        showProgress(getString(R.string.working));
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    planStore(main);
-                } catch (Throwable t) {
-                    // An uncaught error here left the popup on "Please wait" with nothing happening.
-                    CrashLog.note("update.log", "store plan " + main.id + ": " + t);
-                    goOnUi("result_fail", null, null, null);
-                }
-            }
-        }).start();
-    }
-
-    private void planStore(StoreList.Entry main) {
-        if (main.localZip.length() > 0) {
-            Cli.Result info = Cli.exec("pkg-info", main.localZip);
-            Map<String, String> m = Cli.fields(info.out);
-            if (m.get("id") != null) main.id = m.get("id");
-            if (main.name.length() == 0 && m.get("name") != null) main.name = m.get("name");
-            main.depends = m.get("depends");
-            main.version = m.get("package-version") != null ? m.get("package-version") : "";
-            main.isInstalled = "1".equals(m.get("installed"));
-            String clash = blockedMessage(info.out, main.name);
-            if (clash != null) {
-                goOnUi("result_fail", clash, null, null);
-                return;
-            }
-        }
-        String banned = blacklisted(main);
-        if (banned != null) {
-            goOnUi("result_fail", banned, null, null);
-            return;
-        }
-        DepPlan plan = DepPlan.of(main.id, main.depends, PkgUpdates.source(this));
-        // Already downloading or queued from an earlier request: it installs first (Downloads.flush).
-        java.util.Set<String> busy = Downloads.busy(this);
-        for (int k = plan.steps.size() - 1; k >= 0; k--) if (busy.contains(plan.steps.get(k).id)) plan.steps.remove(k);
-        for (int k = 0; k < plan.steps.size(); k++) {
-            banned = blacklisted(plan.steps.get(k));
-            if (banned != null) {
-                goOnUi("result_fail", banned, null, null);
-                return;
-            }
-        }
-        if (!plan.conflicts.isEmpty()) {
-            List<String> names = new ArrayList<String>();
-            for (int k = 0; k < plan.conflicts.size(); k++) {
-                String n = Cli.fields(Cli.run("pkg-info", plan.conflicts.get(k))).get("name");
-                names.add(n != null ? n : plan.conflicts.get(k));
-            }
-            goOnUi("result_fail", named(R.string.install_conflict, main.name, bullets(names)), null, null);
-            return;
-        }
-        if (!plan.missing.isEmpty()) {
-            goOnUi("result_fail", named(R.string.deps_unmet, main.name, bullets(plan.missing)), null, null);
-            return;
-        }
-        final List<StoreList.Entry> queue = new ArrayList<StoreList.Entry>(plan.steps);
-        queue.add(main);
-        if (plan.steps.isEmpty()) {
-            // runJob shows the progress text, which only the UI thread may do.
-            runOnUiThread(new Runnable() {
-                public void run() {
-                    runJob(queue);
-                }
-            });
-            return;
-        }
-        List<String> lines = new ArrayList<String>();
-        for (int k = 0; k < plan.steps.size(); k++) {
-            StoreList.Entry e = plan.steps.get(k);
-            String line = (e.name + " " + e.version).trim();
-            if (e.isInstalled) line += getString(R.string.deps_update_from).replace("%s", e.installed);
-            lines.add(line);
-        }
-        final String ask = named(R.string.confirm_deps, main.name, bullets(lines));
-        runOnUiThread(new Runnable() {
-            public void run() {
-                pending = queue;
-                go("confirm_deps", ask);
+        plan(new Planner() {
+            public InstallPlan make(Context app) {
+                return InstallPlan.one(app, main, risk);
             }
         });
     }
 
-    private String named(int res, String name, String list) {
-        return getString(res).replace("%n", name).replace("%s", list);
+    /** Update All's question: which packages, from and to which version. */
+    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
+        List<String> lines = new ArrayList<String>();
+        for (StoreList.Entry e : ups)
+            lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
+        Intent i = new Intent(c, DialogActivity.class);
+        i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
+                + "\n" + InstallPlan.bullets(lines));
+        return i;
     }
 
-    private static String bullets(List<String> items) {
-        StringBuilder sb = new StringBuilder();
-        for (int k = 0; k < items.size(); k++) sb.append("\n• ").append(items.get(k));
-        return sb.toString();
+    private interface Planner {
+        InstallPlan make(Context app);
     }
 
-    /** NEMESIS's message when e's version is on its blacklist (nemesis blacklist), else null.
-     *  No version known yet: the install checks the zip's own and refuses it (exit 27). */
-    private static String blacklisted(StoreList.Entry e) {
-        if (e.version == null || e.version.length() == 0) return null;
-        Cli.Result r = Cli.exec("blacklist", e.id, e.version, e.name.length() > 0 ? e.name : e.id);
-        String msg = r.out == null ? "" : r.out.trim();
-        return r.rc == 1 && msg.length() > 0 ? msg : null;
+    /** Makes the plan, which may ask the portal, then carries it out or asks about it. */
+    private void plan(final Planner planner) {
+        waitForPortal(R.string.working);
+        final int t = turn;
+        final Intent from = getIntent();
+        final Portal.Fetch mine = fetch;
+        Page.background(new Runnable() {
+            public void run() {
+                InstallPlan p;
+                try {
+                    p = planner.make(getApplicationContext());
+                } catch (Throwable e) {
+                    CrashLog.note("update.log", "install plan: " + e);
+                    p = InstallPlan.refused(null);
+                }
+                final InstallPlan made = p;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (mine.stop) return; // the user closed this popup
+                        if (made.groups.isEmpty()) {
+                            end(t, from, "result_fail", made.refused);
+                        } else if (made.ask != null) {
+                            PLANS.put(++plans, made);
+                            end(t, from.putExtra(PLAN, plans), "confirm_deps", made.ask);
+                        } else {
+                            carryOut(t, from, made);
+                        }
+                    }
+                });
+            }
+        });
     }
 
-    /** The user-facing reason in install or pkg-info output, or null if it has none. */
-    private String blockedMessage(String out, String name) {
-        String conflicts = namesAfter(out, "conflict ");
-        if (conflicts != null) return named(R.string.install_conflict, name, conflicts);
-        String dependents = namesAfter(out, "dependent ");
-        return dependents == null ? null : named(R.string.update_blocked, name, dependents);
-    }
-
-    /** Dependencies first, the package last: downloads hand each zip to the queue in that order. */
-    private void runJob(List<StoreList.Entry> queue) {
-        Downloads.start(this, queue, storeRisk);
-        openPm(this, queue.get(queue.size() - 1).id);
-        Ui.close(this);
+    /** Its downloads hand each zip to the queue, dependencies first. t, from: as in end. */
+    private void carryOut(int t, Intent from, InstallPlan p) {
+        for (List<StoreList.Entry> g : p.groups) Downloads.start(this, g, p.risk);
+        int n = p.groups.size();
+        if (p.left != null && p.ask == null) {
+            end(t, from, "result_ok", getResources().getQuantityString(R.plurals.updates_queued, n, n) + "\n\n" + p.left);
+        } else if (here(t)) {
+            List<StoreList.Entry> g = p.groups.get(0);
+            done(p.all ? null : g.get(g.size() - 1).id);
+        }
     }
 
     /** Through the queue, so it waits for any install and its reboot request is held. */
     private void runUninstall() {
-        final String id = targetId;
-        new Thread(new Runnable() {
-            public void run() {
-                final Cli.Result r = id == null ? new Cli.Result(1, "") : Cli.exec("queue", "uninstall", id);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (isFinishing()) return;
-                        if (r.rc == 0) {
-                            openPm(DialogActivity.this, id);
-                            Ui.close(DialogActivity.this);
-                            return;
-                        }
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", "result_fail");
-                        i.removeExtra("nemesis_message");
-                        bind(i);
-                    }
-                });
+        if (targetId == null) {
+            go("result_fail", null);
+            return;
+        }
+        // From a damaged package's row: dropping its repair uninstalls it, and the row goes with it.
+        String repair = getIntent().getStringExtra("nemesis_seq");
+        After after = new After() {
+            public void ended(Cli.Result r) {
+                if (r.rc == 0) done(targetId);
+                else go("result_fail", why(r));
             }
-        }).start();
+        };
+        if (repair != null) run(after, "queue", "delete", repair);
+        else run(after, "queue", "uninstall", targetId);
     }
 
     private void runStop() {
-        final String name = targetId;
-        new Thread(new Runnable() {
-            public void run() {
-                final int rc = name == null ? 1 : Cli.runRc("service", "stop", name);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (isFinishing()) return;
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
-                        i.removeExtra("nemesis_message");
-                        bind(i);
-                    }
-                });
+        if (targetId == null) {
+            go("result_fail", null);
+            return;
+        }
+        run(new After() {
+            public void ended(Cli.Result r) {
+                // The page behind shows it stopped.
+                if (r.rc == 0) close();
+                else go("result_fail", why(r));
             }
-        }).start();
+        }, "service", "stop", targetId);
     }
 
     private void runClearLog() {
         final String key = targetId;
-        new Thread(new Runnable() {
+        final int t = turn;
+        final Intent from = getIntent();
+        Page.background(new Runnable() {
             public void run() {
                 final boolean ok = LogActivity.clear(key);
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", ok ? "result_ok" : "result_fail");
-                        i.removeExtra("nemesis_message");
-                        bind(i);
+                        if (!ok) end(t, from, "result_fail", null);
+                        else if (here(t)) close();
                     }
                 });
             }
-        }).start();
+        });
     }
 
-    /** Runs one `nemesis <args>` and shows result_ok/fail (showResult=true) or just closes. */
-    private void runHostToggle(final String[] args, final boolean showResult) {
+    /** Runs one `nemesis <args>` and closes. A failure says why, and a first-start question ends on its note. */
+    private void runHostToggle(String... args) {
         showProgress(getString(R.string.working));
-        new Thread(new Runnable() {
-            public void run() {
-                final Cli.Result r = Cli.exec(args);
-                final int rc = r.rc;
-                final String why = Queue.lastLine(r.out);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        if (isFinishing()) return;
-                        if (!showResult) {
-                            Ui.close(DialogActivity.this);
-                            return;
-                        }
-                        Intent i = new Intent(getIntent());
-                        i.putExtra("nemesis_mode", rc == 0 ? "result_ok" : "result_fail");
-                        i.removeExtra("nemesis_message");
-                        // nemesis says why on its last line (e.g. the kernel cannot switch SELinux).
-                        if (rc != 0 && why.length() > 0)
-                            i.putExtra("nemesis_message", getString(R.string.result_fail) + "\n" + why);
-                        // A first-start question ends on the same note either way.
-                        if (rc == 0 && i.hasExtra(FirstRun.EXTRA))
-                            i.putExtra("nemesis_message",
-                                    getString(R.string.result_ok) + "\n\n" + getString(R.string.first_run_note));
-                        bind(i);
-                    }
-                });
+        run(new After() {
+            public void ended(Cli.Result r) {
+                if (r.rc != 0) go("result_fail", why(r));
+                else if (firstKey == null) close();
+                else go("result_ok", getString(R.string.result_ok) + "\n\n" + getString(R.string.first_run_note));
             }
-        }).start();
+        }, args);
+    }
+
+    /** nemesis says why on its last line (e.g. the kernel cannot switch SELinux). */
+    private String why(Cli.Result r) {
+        return (getString(R.string.result_fail) + "\n" + Queue.lastLine(r.out)).trim();
     }
 
     private void runWipe() {
-        showProgress(getString(R.string.wiping) + "\n" + getString(R.string.working));
-        new Thread(new Runnable() {
+        showProgress(getString(R.string.wiping) + "\n\n" + getString(R.string.working));
+        final int t = turn;
+        final Intent from = getIntent();
+        Page.background(new Runnable() {
             public void run() {
                 final Cli.Result r = Cli.exec(new Cli.Lines() {
                     public void line(String s) {
                         final String step = wipeStep(s);
-                        if (step == null) return;
-                        runOnUiThread(new Runnable() {
+                        if (step != null) ui(t, new Runnable() {
                             public void run() {
-                                if (!isFinishing()) showProgress(getString(R.string.wiping) + "\n" + step);
+                                showProgress(getString(R.string.wiping) + "\n\n" + step);
                             }
                         });
                     }
                 }, "wipe", "--confirm");
+                // All it printed: why a package would not go
+                if (r.rc != 0) CrashLog.note("update.log", "wipe rc=" + r.rc + " " + r.out);
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        if (isFinishing()) return;
-                        Intent i = new Intent(getIntent());
-                        if (r.rc == 0) {
-                            /* nemesis reboots the unit; this text shows until then. */
-                            showProgress(getString(R.string.wipe_rebooting));
-                            return;
-                        }
-                        String blocked = blockedName(r.out);
-                        i.putExtra("nemesis_mode", "result_fail");
-                        if (r.rc == 3 && blocked != null)
-                            i.putExtra("nemesis_message",
-                                    getString(R.string.wipe_blocked).replace("%s", blocked));
-                        else
-                            i.removeExtra("nemesis_message");
-                        bind(i);
+                        List<String> blocked = InstallPlan.names(r.out, "wipe blocked ");
+                        if (r.rc != 0) end(t, from, "result_fail", r.rc != 3 || blocked.isEmpty() ? null
+                                : getString(R.string.wipe_blocked).replace("%s", blocked.get(0)));
+                        // nemesis reboots the unit; this text shows until then.
+                        else if (here(t)) showProgress(getString(R.string.wipe_rebooting));
                     }
                 });
             }
-        }).start();
-    }
-
-    /** Names from the "<prefix><id>|<name>" lines of native output, one per line. */
-    static String namesAfter(String out, String prefix) {
-        if (out == null) return null;
-        StringBuilder sb = new StringBuilder();
-        String[] lines = out.split("\n");
-        for (int k = 0; k < lines.length; k++) {
-            String ln = lines[k].trim();
-            if (!ln.startsWith(prefix)) continue;
-            String rest = ln.substring(prefix.length());
-            int bar = rest.indexOf('|');
-            String name = bar < 0 ? rest : rest.substring(bar + 1);
-            if (name.length() == 0) name = rest.substring(0, bar);
-            sb.append("\n\u2022 ").append(name);
-        }
-        return sb.length() > 0 ? sb.toString() : null;
+        });
     }
 
     /** Progress text for a "wipe step ..." line of nemesis wipe, else null. */
     private String wipeStep(String ln) {
         ln = ln.trim();
         if (ln.startsWith("wipe step uninstall ")) {
-            String rest = ln.substring("wipe step uninstall ".length());
-            int bar = rest.indexOf('|');
-            String name = bar < 0 ? rest : rest.substring(bar + 1);
-            if (name.length() == 0) name = rest.substring(0, bar);
-            return getString(R.string.wipe_step_uninstall).replace("%s", name);
+            return getString(R.string.wipe_step_uninstall).replace("%s",
+                    InstallPlan.nameIn(ln.substring("wipe step uninstall ".length())));
         }
         if (ln.equals("wipe step restore")) return getString(R.string.wipe_step_restore);
         if (ln.equals("wipe step remove")) return getString(R.string.wipe_step_remove);
         return null;
     }
 
-    /** "wipe blocked <id>|<name>" from nemesis wipe. */
-    static String blockedName(String out) {
-        if (out == null) return null;
-        String[] lines = out.split("\n");
-        for (int k = 0; k < lines.length; k++) {
-            String ln = lines[k].trim();
-            if (!ln.startsWith("wipe blocked ")) continue;
-            String rest = ln.substring("wipe blocked ".length());
-            int bar = rest.indexOf('|');
-            if (bar < 0) return rest;
-            String name = rest.substring(bar + 1);
-            return name.length() > 0 ? name : rest.substring(0, bar);
-        }
-        return null;
-    }
-
     private void showProgress(String text) {
         progressing = true;
+        leave = false;
         confirm = false;
         stopTracking();
-        TextView msg = (TextView) findViewById(R.id.message);
-        if (msg != null) msg.setText(text);
+        say(text);
         showChrome(false);
+        SweepBar bar = (SweepBar) findViewById(R.id.progress_bar);
+        if (bar == null) return;
+        bar.setPct(-1);
+        bar.setVisibility(View.VISIBLE);
+    }
+
+    /** After showProgress: the X and Back may close it. */
+    private void mayLeave() {
+        leave = true;
+        View close = findViewById(R.id.btn_close);
+        if (close != null) close.setVisibility(View.VISIBLE);
+    }
+
+    /** Progress of something that asks the portal, which can take long: it may be left (fetch.stop). */
+    private void waitForPortal(int text) {
+        fetch = new Portal.Fetch();
+        showProgress(getString(text));
+        mayLeave();
+    }
+
+    /** NEMESIS's update on its way. */
+    private void showDownload() {
+        showProgress(core(R.string.update_downloading, fetch.version));
+        mayLeave();
+        fetching = true;
+        track();
+    }
+
+    private void renderDownload() {
+        long cur = fetch.got, max = fetch.size;
+        TextView count = (TextView) findViewById(R.id.progress_count);
+        if (count == null || cur == 0) return;
+        ((SweepBar) findViewById(R.id.progress_bar)).setPct(max > 0 ? (int) Math.min(100, cur * 100 / max) : -1);
+        count.setText(max > 0 ? Jobs.mb(cur) + " of " + Jobs.mb(max) : Jobs.mb(cur));
+        count.setVisibility(View.VISIBLE);
     }
 
     /** A long-running install/uninstall/update: show the base line and poll the
@@ -984,14 +1133,20 @@ public class DialogActivity extends Activity {
         // the native also clears at job start, this just wins the race.
         clearUiFiles();
         showProgress(progressBase);
+        track();
+    }
+
+    private void track() {
         tracking = true;
         if (uiPoll == null) uiPoll = new android.os.Handler();
         uiPoll.removeCallbacks(pollTask);
         uiPoll.post(pollTask);
     }
 
-    /** Delete the hooks' live UI files so no stale status/error leaks into a later popup. */
+    /** Delete the hooks' live UI files so no stale status/error leaks into a later popup.
+     *  While the queue works they are the running job's. */
     private void clearUiFiles() {
+        if (Queue.busy()) return;
         new File(sessionDir, "ui.status").delete();
         new File(sessionDir, "ui.progress").delete();
         new File(sessionDir, "ui.error").delete();
@@ -999,6 +1154,7 @@ public class DialogActivity extends Activity {
 
     private void stopTracking() {
         tracking = false;
+        fetching = false;
         if (uiPoll != null) uiPoll.removeCallbacks(pollTask);
         View count = findViewById(R.id.progress_count);
         View bar = findViewById(R.id.progress_bar);
@@ -1007,55 +1163,25 @@ public class DialogActivity extends Activity {
     }
 
     private void renderJobUi() {
-        TextView msg = (TextView) findViewById(R.id.message);
-        if (msg != null) {
-            String status = readUiFile("ui.status");
-            if (status != null && status.length() > 0) {
-                if (status.length() > STATUS_MAX) status = status.substring(0, STATUS_MAX) + "…";
-                msg.setText(progressBase + "\n" + status);
-            } else {
-                msg.setText(progressBase);
-            }
-        }
+        String status = readUiFile("ui.status");
+        if (status != null && status.length() > STATUS_MAX) status = status.substring(0, STATUS_MAX) + "…";
+        boolean step = status != null && status.length() > 0;
+        say(step ? progressBase + "\n\n" + status : progressBase);
+        // The step under way, or the line it goes under while there is none, ends in moving dots
+        TextView last = (TextView) findViewById(step ? R.id.detail : R.id.message);
+        if (last != null && last.getText().length() > 0) last.setText(Dots.after(last.getText(), Dots.now()));
         applyProgress(readUiFile("ui.progress"));
     }
 
+    /** Percent or count when the hooks give one, else the bar keeps sweeping. */
     private void applyProgress(String line) {
-        View countV = findViewById(R.id.progress_count);
-        ProgressBar bar = (ProgressBar) findViewById(R.id.progress_bar);
-        if (countV == null || bar == null) return;
-        String[] t = line == null ? null : line.split("\\s+");
-        if (t == null || t.length < 3) {
-            countV.setVisibility(View.GONE);
-            bar.setVisibility(View.GONE);
-            return;
-        }
-        int type, max, cur;
-        try {
-            type = Integer.parseInt(t[0]);
-            max = Integer.parseInt(t[1]);
-            cur = Integer.parseInt(t[2]);
-        } catch (NumberFormatException e) {
-            countV.setVisibility(View.GONE);
-            bar.setVisibility(View.GONE);
-            return;
-        }
-        int pct;
-        String label;
-        if (type == 0) {
-            pct = cur < 0 ? 0 : cur > 100 ? 100 : cur;
-            label = pct + "%";
-        } else {
-            if (max <= 0) max = 1;
-            if (cur < 0) cur = 0;
-            if (cur > max) cur = max;
-            pct = (int) (cur * 100L / max);
-            label = cur + "/" + max;
-        }
-        ((TextView) countV).setText(label);
-        bar.setProgress(pct);
-        countV.setVisibility(View.VISIBLE);
-        bar.setVisibility(View.VISIBLE);
+        TextView count = (TextView) findViewById(R.id.progress_count);
+        SweepBar bar = (SweepBar) findViewById(R.id.progress_bar);
+        if (count == null || bar == null) return;
+        int[] at = Jobs.progress(line);
+        bar.setPct(at == null ? -1 : at[0]);
+        count.setText(at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2]);
+        count.setVisibility(at == null ? View.GONE : View.VISIBLE);
     }
 
     /** First line of a hook UI file in sessionDir, or null. */
@@ -1084,19 +1210,8 @@ public class DialogActivity extends Activity {
         if (bar != null) bar.setVisibility(vis);
         View close = findViewById(R.id.btn_close);
         if (close != null) close.setVisibility(vis);
-    }
-
-    private void wireClose() {
-        View c = findViewById(R.id.btn_close);
-        if (c == null) return;
-        c.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (progressing) return;
-                if (confirm) writeReply("no");
-                else writeReply("ok");
-                Ui.close(DialogActivity.this);
-            }
-        });
+        View foot = findViewById(R.id.popup_foot);
+        if (foot != null) foot.setVisibility(show ? View.GONE : View.VISIBLE);
     }
 
     private void writeReply(String value) {

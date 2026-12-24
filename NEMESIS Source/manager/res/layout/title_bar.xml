@@ -1,59 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/title_bar"
+<!-- Every page's title bar: close and the name over the sections, then the page's title and what the page
+     puts beside it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/title_bg"
+    android:paddingRight="@dimen/page_pad"
     android:layout_width="match_parent"
-    android:layout_height="60dp">
-    <FrameLayout
-        android:background="@drawable/co_bg_title_bar"
-        android:layout_width="match_parent"
+    android:layout_height="64dp">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="@dimen/rail_w"
         android:layout_height="match_parent">
-        <!-- Left-aligned like the stock Setup title. The credit shows on home only. -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_gravity="left|center_vertical"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:paddingLeft="22dp"
-            android:layout_marginRight="80dp">
-            <!-- A package's own screens show its icon here. -->
-            <ImageView
-                android:id="@+id/title_bar_icon"
-                android:scaleType="fitCenter"
-                android:visibility="gone"
-                android:layout_marginRight="12dp"
-                android:layout_width="40dp"
-                android:layout_height="40dp" />
-            <TextView
-                android:id="@+id/title_bar_text"
-                android:gravity="center_vertical"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:text="@string/title"
-                style="@style/title_bar_text" />
-            <TextView
-                android:id="@+id/title_bar_credit"
-                android:text="@string/credit"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:paddingLeft="16dp"
-                android:singleLine="true"
-                android:textColor="#ff62797f"
-                android:textSize="20sp" />
-        </LinearLayout>
-        <ImageButton
+        <!-- At the far left: it closes the Manager, while back stands by the page's title -->
+        <ImageView
             android:id="@+id/btn_close"
-            android:src="@drawable/ic_close"
             android:contentDescription="@string/close"
-            android:background="@null"
             android:scaleType="center"
-            android:layout_gravity="right|center_vertical"
-            android:layout_width="72dp"
-            android:layout_height="60dp"
-            android:layout_marginRight="4dp" />
-    </FrameLayout>
-</FrameLayout>
+            android:layout_width="@dimen/close_w"
+            android:layout_height="64dp" />
+        <TextView
+            android:id="@+id/brand"
+            android:text="@string/title"
+            android:gravity="center_vertical"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/brand"
+            android:textSize="@dimen/brand_text"
+            android:textStyle="bold"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+    </LinearLayout>
+    <View
+        android:background="@color/line"
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="1dp" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_back"
+        style="@style/Btn.Icon"
+        android:contentDescription="@string/back"
+        android:visibility="gone"
+        android:layout_marginLeft="18dp" />
+    <com.nemesis.manager.BarTitle
+        android:id="@+id/title_bar_text"
+        android:gravity="left"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:textColor="@color/ink"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:layout_marginLeft="@dimen/page_pad"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <FrameLayout
+        android:id="@+id/title_bar_tools"
+        android:layout_marginLeft="22dp"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+    <!-- A package's settings: one that was changed waits for a restart -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_restart"
+        android:text="@string/reboot"
+        style="@style/Btn.Small"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
+    <!-- A package's page: to its log -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_log"
+        style="@style/Btn.Small"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
+</LinearLayout>

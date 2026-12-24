@@ -36,7 +36,8 @@ int log_msg(const char *fmt, ...) {
         line[len] = '\n';
         line[len + 1] = 0;
     }
-    fputs(line, stderr);
+    /* What a script behind a package's settings prints is shown to the owner. */
+    if (!getenv("NEMESIS_SETTING")) fputs(line, stderr);
     mkdir_p(NEMESIS_ROOT, 0755);
     log_append(NEMESIS_LOGFILE, line);
     chmod(NEMESIS_LOGFILE, 0666);
@@ -94,7 +95,7 @@ static void install_mount_wrap(void) {
         "  case \"$_a\" in\n"
         "  *'/system'*|*' / '*|*' /')\n"
         "    case \"$_a\" in\n"
-        "    *[,\\ ]ro[,\\ ]*) exec /system/xbin/nemesis remount ro ;;\n"
+        "    *[,\\ ]ro[,\\ ]*|*\\ -oro[,\\ ]*|*\\ -r\\ *) exec /system/xbin/nemesis remount ro ;;\n"
         "    esac\n"
         "    exec /system/xbin/nemesis remount rw\n"
         "    ;;\n"
@@ -154,19 +155,19 @@ int ensure_dirs(void) {
     mkdir_p(NEMESIS_LOGS, 0755);
     /* The Manager runs as its own uid and records crashes here. */
     mkdir_p(NEMESIS_LOGS "/manager", 0777);
-    chmod(NEMESIS_LOGS "/manager", 0777);
+    set_mode(NEMESIS_LOGS "/manager", 0777);
     mkdir_p(PIDS_DIR, 0755);
     mkdir_p(SESSION_DIR, 0755);
     mkdir_p(NEMESIS_BINDIR, 0755);
-    chmod(NEMESIS_APPS, 0755);
-    chmod(NEMESIS_TMP, 0777);
-    chmod(NEMESIS_LOGS, 0777);
-    chmod(SESSION_DIR, 0777);
-    chmod(NEMESIS_ROOT, 0755);
-    chmod(PACKAGES_DB, 0644);
-    chmod(SERVICES_DB, 0644);
-    chmod(NEMESIS_LOGFILE, 0666);
-    chmod(BIN_PATH, 04755);
+    set_mode(NEMESIS_APPS, 0755);
+    set_mode(NEMESIS_TMP, 0777);
+    set_mode(NEMESIS_LOGS, 0777);
+    set_mode(SESSION_DIR, 0777);
+    set_mode(NEMESIS_ROOT, 0755);
+    set_mode(PACKAGES_DB, 0644);
+    set_mode(SERVICES_DB, 0644);
+    set_mode(NEMESIS_LOGFILE, 0666);
+    set_mode(BIN_PATH, 04755);
     install_mount_wrap();
     install_reboot_wraps();
     return 0;
@@ -294,6 +295,26 @@ int read_file(const char *path, char *buf, size_t cap) {
     fclose(f);
     buf[n] = 0;
     return (int)n;
+}
+
+/* The last line past from that is not empty. */
+void last_line(const char *path, long from, char *out, size_t cap) {
+    char buf[2048], *e, *b;
+    FILE *f = fopen(path, "r");
+    long sz;
+    size_t n;
+    out[0] = 0;
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    if (from < sz - (long)sizeof(buf) + 1) from = sz - (long)sizeof(buf) + 1;
+    fseek(f, from, SEEK_SET);
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    for (e = buf + n; e > buf && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) e[-1] = 0;
+    b = strrchr(buf, '\n');
+    snprintf(out, cap, "%s", b ? b + 1 : buf);
 }
 
 int write_file(const char *path, const char *data, mode_t mode) {
@@ -520,12 +541,27 @@ int copy_tree(const char *src, const char *dst) {
     return copy_tree_inner(src, dst);
 }
 
+/* on: not even root can write, move or delete the file, until this takes it off again. On a filesystem that has no such
+ * mark the file stays as it is. */
+void write_protect(const char *path, int on) {
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC), was, now;
+    if (fd < 0) return;
+    if (ioctl(fd, FS_IOC_GETFLAGS, &was) == 0) {
+        now = on ? was | FS_IMMUTABLE_FL : was & ~FS_IMMUTABLE_FL;
+        if (now != was) ioctl(fd, FS_IOC_SETFLAGS, &now);
+    }
+    close(fd);
+}
+
 int rm_rf(const char *path) {
     struct stat st;
     if (!path || !*path || !strcmp(path, "/") || !strcmp(path, "/data")) return -1;
     if (lstat(path, &st) != 0) return 0;
     if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) {
-        unlink(path);
+        if (unlink(path) != 0 && errno == EPERM && S_ISREG(st.st_mode)) {
+            write_protect(path, 0);
+            unlink(path);
+        }
         return 0;
     }
     rm_contents(path);

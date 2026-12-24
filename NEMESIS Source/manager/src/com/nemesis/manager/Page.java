@@ -1,0 +1,590 @@
+package com.nemesis.manager;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * A screen of the Manager: the title bar, the sections down the left, and the page's own content. My
+ * Packages is at the bottom of the stack, with at most one other section over it and that one's pages on
+ * top. Close, at the far left, leaves the whole Manager; the button before a page's title goes back one page.
+ */
+abstract class Page extends Activity {
+    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, STORAGE = 3, LOGS = 4, SETTINGS = 5, TOOLS = 6, ABOUT = 7;
+    private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.storage,
+            R.string.logs, R.string.settings, R.string.advanced, R.string.about};
+    private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
+            StorageActivity.class, LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
+    /** How far the sections were scrolled on the last page, so the next one shows them the same. */
+    private static int railY;
+    private static final int POLL_MS = 500;
+    /** After opening a page or a popup: a quick second tap would open it twice. */
+    private static final int DEAF_MS = 400;
+    /** Given to a popup asked from a page: after a yes that page stays, its job shows on it or in My Packages. */
+    static final String STAY = "nemesis_stay";
+    /** The pages alive now, oldest first. */
+    private static final List<Page> PAGES = new ArrayList<Page>();
+    private static final long HEALTH_MS = 30000;
+    /** What `nemesis health` said last, for every page; null until it has, or when it did not answer. */
+    static volatile Health.State health;
+    private static volatile boolean healthBusy;
+    /** When it was asked last, 0 to ask again now. */
+    static long healthAt;
+    /** PkgUpdates.find is running, and was asked for again meanwhile. */
+    private static boolean finding, findAgain;
+    /** Commands of cli() that have not ended. */
+    private static final Set<String> RUNNING = new HashSet<String>();
+
+    final Handler handler = new Handler();
+    /** The page's list, when it has one. */
+    Rows rows;
+    RowList list;
+    boolean resumed;
+    /** The page on screen, or null: the same one is a new object after a change between day and night. */
+    static Page top;
+    /** There is a connection, as of the last poll. */
+    boolean online;
+    /** The install queue, as of the last poll. */
+    List<Queue.Job> jobs = new ArrayList<Queue.Job>();
+    /** What went wrong with the button of a row, by the row's key, until that is pressed again (trouble). */
+    final HashMap<String, String> wrong = new HashMap<String, String>();
+    /** Goes up with each load of the page: what an older one still brings is dropped (post). */
+    volatile int gen;
+    int section;
+    /** Opened from its section, not from the sections on the left. */
+    private boolean sub;
+    /** What was just opened is not for a second tap in the same place. */
+    long openedAt;
+    private boolean deaf;
+    /** On a download thread, for each icon that came in; a list is drawn again for several at a time. */
+    private final Runnable iconIn = new Runnable() {
+        public void run() {
+            if (drawing) return;
+            drawing = true;
+            handler.postDelayed(draw, 200);
+        }
+    };
+    private volatile boolean drawing;
+    /** The note on screen, or null. */
+    private CharSequence noted;
+    private boolean notedBad;
+    private final Runnable draw = new Runnable() {
+        public void run() {
+            drawing = false;
+            if (rows != null) icons();
+        }
+    };
+    private final Runnable poll = new Runnable() {
+        public void run() {
+            if (!resumed) return;
+            poll();
+            handler.postDelayed(this, POLL_MS);
+        }
+    };
+
+    /** Puts the page on screen: title and layouts are resources, tools goes beside the title (0: nothing).
+     *  False when the head unit cannot show it; the page is then closing. */
+    boolean open(int section, boolean sub, CharSequence title, int tools, int body) {
+        this.section = section;
+        this.sub = sub;
+        Ui.ensureWatchdog();
+        CrashLog.install(this);
+        try {
+            setContentView(R.layout.page);
+            ViewGroup beside = (ViewGroup) findViewById(R.id.title_bar_tools);
+            if (tools != 0) getLayoutInflater().inflate(tools, beside);
+            getLayoutInflater().inflate(body, (ViewGroup) findViewById(R.id.page_body));
+            PAGES.add(this);
+            jobs = Queue.list();
+            bindBar(title, tools != 0);
+            bindRail();
+            bindAlert();
+            bindNote();
+        } catch (Throwable t) {
+            CrashLog.record(t);
+            Ui.close(this);
+            return false;
+        }
+        list = (RowList) findViewById(R.id.list);
+        if (list != null) {
+            rows = new Rows(this);
+            list.fill(rows);
+            list.setEmptyView(findViewById(R.id.empty));
+        }
+        return true;
+    }
+
+    private void bindBar(CharSequence title, boolean tools) {
+        findViewById(R.id.brand).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                go(PACKAGES, null);
+            }
+        });
+        Btn back = (Btn) findViewById(R.id.btn_back);
+        back.setVisibility(sub ? View.VISIBLE : View.GONE);
+        back.setText(Glyph.text(this, Glyph.BACK, 26, ""));
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                onBackPressed();
+            }
+        });
+        TextView t = (TextView) findViewById(R.id.title_bar_text);
+        t.setText(title);
+        if (!tools) {
+            // Nothing beside it: a long name gets the whole bar.
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
+            lp.width = 0;
+            lp.weight = 1;
+            findViewById(R.id.title_bar_tools).setVisibility(View.GONE);
+        }
+        ImageView close = (ImageView) findViewById(R.id.btn_close);
+        Ui.closeButton(close, 34, true);
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                quit();
+            }
+        });
+    }
+
+    private void bindRail() {
+        final LinearLayout rail = (LinearLayout) findViewById(R.id.rail);
+        final ScrollView scroll = (ScrollView) findViewById(R.id.rail_scroll);
+        for (int i = 0; i < NAMES.length; i++) {
+            final int to = i;
+            View v = getLayoutInflater().inflate(R.layout.rail_item, rail, false);
+            TextView name = (TextView) v.findViewById(R.id.rail_name);
+            name.setText(NAMES[i]);
+            if (i == section) name.setTextColor(getResources().getColor(R.color.ink));
+            Look.Glow back = new Look.Glow(this, 0);
+            back.on(i == section);
+            v.setBackgroundDrawable(back);
+            v.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View b) {
+                    go(to, null);
+                }
+            });
+            rail.addView(v);
+        }
+        // Where the last page had them, with this page's section in full; before the first frame, so they do not jump.
+        scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                View at = rail.getChildAt(section);
+                scroll.scrollTo(0, Math.max(Math.min(railY, at.getTop()), at.getBottom() - scroll.getHeight()));
+                return true;
+            }
+        });
+    }
+
+    private void bindAlert() {
+        View bar = findViewById(R.id.alert);
+        Look.Glow back = new Look.Glow(this, R.color.line);
+        back.banner(true);
+        bar.setBackgroundDrawable(back);
+        ((TextView) findViewById(R.id.alert_text)).setText(Ui.tint(this, getString(R.string.health_safe_bar),
+                getString(R.string.health_safe), R.color.warn));
+        ((ImageView) findViewById(R.id.alert_sign)).setImageDrawable(
+                new Glyph(this, Glyph.WARN, 28, getResources().getColor(R.color.warn), 2));
+        bar.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (health != null) askHealth(health);
+            }
+        });
+        alert();
+    }
+
+    /** Safe mode shows over every page, and a tap asks about leaving it. */
+    private void alert() {
+        boolean on = health != null && health.kind == Health.SAFE;
+        View bar = findViewById(R.id.alert);
+        if (on == (bar.getVisibility() == View.VISIBLE)) return;
+        bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        alerted(on);
+    }
+
+    /** That bar came or went, and the page is lower or higher by it. */
+    void alerted(boolean on) {
+    }
+
+    private void bindNote() {
+        findViewById(R.id.note).setBackgroundDrawable(new Look.Glow(this, R.color.line));
+        ImageView close = (ImageView) findViewById(R.id.note_close);
+        Ui.closeButton(close, 42, false);
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                note(null, false, false);
+            }
+        });
+    }
+
+    /** A line over the page, for what has no button or row of its own to show on; null takes it away. passing: it is
+     *  not brought back when the page is made again. */
+    void note(CharSequence text, boolean bad, boolean passing) {
+        noted = passing ? null : text;
+        notedBad = bad;
+        View bar = findViewById(R.id.note);
+        ((Look.Glow) bar.getBackground()).banner(bad);
+        ((TextView) findViewById(R.id.note_text)).setText(text);
+        bar.setVisibility(text == null ? View.GONE : View.VISIBLE);
+    }
+
+    /** r, with what went wrong with its button in place of its summary. */
+    Row trouble(Row r, String key) {
+        String s = wrong.get(key);
+        if (s == null) return r;
+        r.summary = s;
+        r.summaryColor = R.color.warn;
+        r.tall = true;
+        return r;
+    }
+
+    /** The package's launch entry, and said when there is something to tell of it. */
+    void launch(final String id, final String name) {
+        said(name, "", false);
+        background(new Runnable() {
+            public void run() {
+                final Cli.Result r = Cli.launch(id);
+                if (r.rc != 0 || r.out.length() > 0) ui(new Runnable() {
+                    public void run() {
+                        said(name, r.out, r.rc != 0);
+                    }
+                });
+            }
+        });
+    }
+
+    /** What name's script printed, or why it did not launch; "" and no fault: nothing, as it is launched again. */
+    void said(String name, String text, boolean bad) {
+        if (bad) text = because(getString(R.string.launch_fail).replace("%s", name), text);
+        else if (text.length() > 0) text = name + ": " + text;
+        note(text.length() > 0 ? text : null, bad, false);
+    }
+
+    /** "Couldn't do it: why", or without a why only that. */
+    private static String because(String what, String why) {
+        return why.length() == 0 ? what : what.substring(0, what.length() - 1) + ": " + why;
+    }
+
+    /** The last answer stands meanwhile. */
+    private static void loadHealth() {
+        if (healthBusy) return;
+        healthBusy = true;
+        healthAt = SystemClock.elapsedRealtime();
+        background(new Runnable() {
+            public void run() {
+                try {
+                    health = Health.parse(Cli.run("health"));
+                } finally {
+                    healthBusy = false;
+                }
+            }
+        });
+    }
+
+    /** The popup for what is wrong: leave safe mode, or start the stopped service again. */
+    void askHealth(Health.State s) {
+        Intent ask = new Intent(this, DialogActivity.class);
+        if (s.kind == Health.SERVICE) {
+            String name = s.services.get(0);
+            ask.putExtra("nemesis_mode", "health_service");
+            ask.putExtra("nemesis_id", name);
+            ask.putExtra("nemesis_message", getString(R.string.health_service_q).replace("%s", name));
+        } else {
+            String text = getString(s.safe == 1 ? R.string.health_safe_manual
+                    : s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
+            if (s.safe != 1 && s.lastName.length() > 0)
+                text += "\n\n" + getString(R.string.health_safe_last).replace("%s", s.lastName);
+            ask.putExtra("nemesis_mode", "health_safe");
+            ask.putExtra("health_safe", s.safe);
+            ask.putExtra("nemesis_message", text);
+        }
+        startActivity(ask);
+    }
+
+    /** Over a section's name: what is stuck, installs and downloads under way, or updates to be had. */
+    private void badge(int section, int n, int color) {
+        ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
+        if (rail == null) return;
+        ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, color);
+    }
+
+    /** Twice a second while the page shows. */
+    void poll() {
+        boolean was = online;
+        online = Portal.connected(this);
+        if (online != was) connection();
+        if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
+        alert();
+        int had = jobs.size();
+        jobs = Queue.list();
+        if (jobs.size() < had) jobEnded();
+        int[] n = Jobs.count(this);
+        // What waits for the user goes before what is under way.
+        if (n[1] > 0) badge(PACKAGES, n[1], Badge.STUCK);
+        else badge(PACKAGES, n[0], Badge.JOB);
+        if (online && !finding && Catalog.silent()) askAgain();
+        // Nothing to be had while the Store is out of reach
+        badge(STORE, online && !Catalog.noAnswer ? PkgUpdates.lastCount : 0, Badge.UPDATE);
+    }
+
+    /** An install or uninstall is done: the updates are counted again, for the Store's badge. */
+    void jobEnded() {
+        background(new Runnable() {
+            public void run() {
+                PkgUpdates.recount(StoreList.parseInstalled(Cli.run("pkg-list")));
+            }
+        });
+    }
+
+    /** Icons from the Store came in. */
+    void icons() {
+        rows.redraw();
+    }
+
+    /** There is a connection, but the portal has not answered for a while. */
+    void askAgain() {
+        findUpdates();
+    }
+
+    /** The connection came or went. */
+    void connection() {
+        if (online) findUpdates();
+    }
+
+    /** Asks the portal, for the badge and the rows in My Packages. One at a time, and once more after it when
+     *  asked meanwhile. */
+    void findUpdates() {
+        findAgain = finding;
+        if (finding) return;
+        finding = true;
+        final Context app = getApplicationContext();
+        background(new Runnable() {
+            public void run() {
+                try {
+                    PkgUpdates.find(app);
+                } finally {
+                    handler.post(new Runnable() {
+                        public void run() {
+                            finding = false;
+                            if (findAgain) findUpdates();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    void title(CharSequence t) {
+        title(t, false);
+    }
+
+    /** whole: on two smaller lines when it is too long for one. */
+    void title(CharSequence t, boolean whole) {
+        ((BarTitle) findViewById(R.id.title_bar_text)).whole(whole);
+        text(R.id.title_bar_text, t);
+    }
+
+    /** Polls say it again and again: only a new one is drawn. */
+    void text(int id, CharSequence t) {
+        TextView v = (TextView) findViewById(id);
+        if (!TextUtils.equals(v.getText(), t)) v.setText(t);
+    }
+
+    /** What the list says while it has no rows; null: it is loading, as at first. */
+    void empty(CharSequence t) {
+        ((Wait) findViewById(R.id.empty)).say(t);
+    }
+
+    /** Another section, or this one's own list; with extra, its page is told "open". Every other page goes. */
+    void go(int to, String extra) {
+        if (to == section && !sub && extra == null) return;
+        Class<?> want = SCREENS[to];
+        Intent i = new Intent(this, want).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (extra != null) i.putExtra("open", extra);
+        startActivity(i);
+        for (Page p : new ArrayList<Page>(PAGES))
+            if (p.getClass() != want && p.getClass() != MainActivity.class && !p.isFinishing()) p.finish();
+    }
+
+    /** Back to the page this one was opened from, or to its section when that one is gone. */
+    @Override
+    public void onBackPressed() {
+        Page under = null;
+        for (Page p : PAGES) if (p != this && !p.isFinishing()) under = p;
+        if (sub && (under == null || under.section != section)) go(section, null);
+        else if (isTaskRoot()) quit();
+        else Ui.close(this);
+    }
+
+    /** Leaves the Manager, whatever page is up. */
+    private void quit() {
+        try {
+            finishAffinity();
+        } catch (SecurityException e) {
+            // As Ui.close: a build without GET_TASKS
+            CrashLog.record(e);
+            moveTaskToBack(true);
+        }
+    }
+
+    /** The title bar and the sections stay where they are from page to page: no animation between ours. */
+    @Override
+    public void startActivity(Intent i) {
+        boolean ours = i.getComponent() != null && getPackageName().equals(i.getComponent().getPackageName());
+        boolean popup = ours && DialogActivity.class.getName().equals(i.getComponent().getClassName());
+        if (popup) i.putExtra(STAY, true);
+        if (ours) openedAt = SystemClock.uptimeMillis();
+        super.startActivity(i);
+        if (ours && !popup) overridePendingTransition(0, 0);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) deaf = SystemClock.uptimeMillis() - openedAt < DEAF_MS;
+        return deaf || super.dispatchTouchEvent(e);
+    }
+
+    @Override
+    public void finish() {
+        boolean root = isTaskRoot();
+        super.finish();
+        if (!root) overridePendingTransition(0, 0);
+    }
+
+    /** A question or a job in the popup. */
+    void ask(String mode) {
+        startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", mode));
+    }
+
+    /** Off the main thread. A fault there is noted, and does not take the Manager down. */
+    static void background(final Runnable r) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    r.run();
+                } catch (Throwable t) {
+                    CrashLog.record(t);
+                }
+            }
+        }).start();
+    }
+
+    /** `nemesis args` for the button of row key, then `after` (or null) if the page is still there. When it fails the
+     *  row says so (trouble): `fail`, and why. False, and nothing is done, while the same one still runs from an
+     *  earlier tap. */
+    boolean cli(final String key, final int fail, final Runnable after, final String... args) {
+        final String cmd = Arrays.toString(args);
+        if (!RUNNING.add(cmd)) return false;
+        wrong.remove(key);
+        background(new Runnable() {
+            public void run() {
+                final Cli.Result r = Cli.exec(args);
+                if (r.rc != 0) CrashLog.note("update.log", cmd + " rc=" + r.rc + " " + r.out);
+                handler.post(new Runnable() {
+                    public void run() {
+                        RUNNING.remove(cmd);
+                        if (isFinishing() || isDestroyed()) return;
+                        if (r.rc != 0) wrong.put(key, because(getString(fail), Queue.lastLine(r.out)));
+                        if (after != null) after.run();
+                        if (resumed) poll();
+                    }
+                });
+            }
+        });
+        return true;
+    }
+
+    /** On the main thread, if the page is still there. */
+    void ui(final Runnable r) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (!isFinishing() && !isDestroyed()) r.run();
+            }
+        });
+    }
+
+    /** The same, and only while load g is the page's last one. */
+    void post(final int g, final Runnable r) {
+        ui(new Runnable() {
+            public void run() {
+                if (g == gen) r.run();
+            }
+        });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putSerializable("wrong", wrong);
+        out.putCharSequence("note", noted);
+        out.putBoolean("note_bad", notedBad);
+        if (list == null || list.getChildCount() == 0) return;
+        out.putInt("list_at", list.getFirstVisiblePosition());
+        out.putInt("list_top", list.getChildAt(0).getTop() - list.getListPaddingTop());
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    protected void onRestoreInstanceState(Bundle b) {
+        super.onRestoreInstanceState(b);
+        if (findViewById(R.id.note) != null && b.containsKey("wrong")) {
+            wrong.putAll((HashMap<String, String>) b.getSerializable("wrong"));
+            if (b.getCharSequence("note") != null) note(b.getCharSequence("note"), b.getBoolean("note_bad"), false);
+        }
+        if (list != null && b.containsKey("list_at")) rows.keep(list, b.getInt("list_at"), b.getInt("list_top"));
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        if (rows != null) rows.keep(null, 0, 0);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        top = this;
+        online = Portal.connected(this);
+        StoreIcons.changed = iconIn;
+        handler.removeCallbacks(poll);
+        if (findViewById(R.id.rail) != null) handler.post(poll);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+        if (top == this) top = null;
+        View scroll = findViewById(R.id.rail_scroll);
+        if (scroll != null) railY = scroll.getScrollY();
+        if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
+        handler.removeCallbacks(poll);
+    }
+
+    @Override
+    protected void onDestroy() {
+        gen++;
+        PAGES.remove(this);
+        super.onDestroy();
+    }
+}

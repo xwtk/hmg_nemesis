@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><solid android:color="@color/bar_edge" /></shape>
+    </item>
+    <item android:bottom="1dp">
+        <shape>
+            <gradient android:angle="270" android:startColor="@color/bar_top" android:endColor="@color/bar_bottom" />
+        </shape>
+    </item>
+</layer-list>

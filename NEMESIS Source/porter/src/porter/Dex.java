@@ -59,13 +59,11 @@ final class Dex {
     static int JOBS = Math.max(1, Runtime.getRuntime().availableProcessors());
 
     static <T> List<T> parallel(List<Callable<T>> in) throws IOException {
-        final int total = in.size();
         if (JOBS == 1) {
-            List<T> out = new ArrayList<T>(total);
+            List<T> out = new ArrayList<T>(in.size());
             for (Callable<T> t : in)
                 try {
                     out.add(t.call());
-                    Main.tick((double) out.size() / total);
                 } catch (IOException e) {
                     throw e;
                 } catch (RuntimeException e) {
@@ -76,19 +74,9 @@ final class Dex {
             return out;
         }
         ExecutorService ex = Executors.newFixedThreadPool(JOBS);
-        final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
-        List<Callable<T>> tasks = new ArrayList<Callable<T>>(total);
-        for (final Callable<T> t : in)
-            tasks.add(new Callable<T>() { // the Manager's bar moves per class
-                public T call() throws Exception {
-                    T r = t.call();
-                    Main.tick((double) done.incrementAndGet() / total);
-                    return r;
-                }
-            });
         try {
-            List<T> out = new ArrayList<T>(tasks.size());
-            for (Future<T> f : ex.invokeAll(tasks))
+            List<T> out = new ArrayList<T>(in.size());
+            for (Future<T> f : ex.invokeAll(in))
                 out.add(f.get());
             return out;
         } catch (InterruptedException e) {

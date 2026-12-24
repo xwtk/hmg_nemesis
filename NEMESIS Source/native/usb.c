@@ -9,27 +9,6 @@
 #include <sys/wait.h>
 #include <time.h>
 
-static int looks_like_sys_remount(const char *cmd, int *rw_out) {
-    size_t n;
-    int saw_root = 0;
-    if (!cmd || !strstr(cmd, "mount") || !strstr(cmd, "remount")) return 0;
-    if (strstr(cmd, "/system")) {
-        /* ok */
-    } else {
-        n = strlen(cmd);
-        while (n && cmd[n - 1] == ' ') n--;
-        if (n >= 2 && cmd[n - 2] == ' ' && cmd[n - 1] == '/') saw_root = 1;
-        else if (n == 1 && cmd[0] == '/') saw_root = 1;
-        if (!saw_root) return 0;
-    }
-    if (rw_out) {
-        if (strstr(cmd, "rw")) *rw_out = 1;
-        else if (strstr(cmd, "ro")) *rw_out = 0;
-        else *rw_out = 1;
-    }
-    return 1;
-}
-
 int cmd_remount(int argc, char **argv) {
     int rw = 1, bypass = 0, i;
     for (i = 0; i < argc; i++) {
@@ -99,10 +78,12 @@ int cmd_root(int argc, char **argv) {
     }
     if (uid == 0 && have_c && cmd[0]) {
         int rw = 1;
-        if (looks_like_sys_remount(cmd, &rw)) {
+        if (meta_sys_remount(cmd, &rw)) {
             if (rw && getenv("NEMESIS_LEGACY_HOOK")) lp_step_aside("a pre-1.2 package hook");
+            if (!rw) lp_step_back("root -c mount -o remount,ro");
             return remount_system(rw) == 0 ? 0 : 1;
         }
+        meta_own_mount(cmd);
     }
     if (setgid(gid) != 0 || setuid(uid) != 0) {
         fprintf(stderr, "nemesis: cannot switch to uid %d\n", (int)uid);
@@ -394,7 +375,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
     ini_file zini;
     memset(&zini, 0, sizeof(zini));
     if (is_file(full)) {
-        char text[8192];
+        char text[META_FILE_MAX + 2];
         if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 &&
             ini_load_mem(&zini, text) == 0) {
             const char *v = ini_get(&zini, "nemesis", "id");
@@ -468,12 +449,12 @@ static void do_install(const char *full, char *reply, size_t cap) {
 }
 
 /* type=update: a NEMESIS core update zip. Runs before any other type.
- * Same or older than the running core: report, do not prompt. */
+ * Same or older than the running core: report, do not prompt (the same is fine after an unfinished one). */
 static void do_update(const char *full, char *reply, size_t cap) {
     ini_file zi;
     pkg_meta m;
     char cmd[MAX_PATH + 64], nreply[128];
-    int rc;
+    int rc, newer;
     if (!is_file(full) || load_zip_meta(full, &zi, &m) != 0) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
@@ -484,7 +465,8 @@ static void do_update(const char *full, char *reply, size_t cap) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
     }
-    if (ver_cmp(m.pkg_ver, NEMESIS_VERSION) <= 0) {
+    newer = ver_cmp(m.pkg_ver, NEMESIS_VERSION);
+    if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
         if (!framework_up()) snprintf(reply, cap, "up-to-date");
@@ -593,6 +575,7 @@ int cmd_usb_info(int list) {
     type = ini_get(&ini, "nemesis", "type");
     rel = ini_get(&ini, "nemesis", "path");
     printf("type=%s\n", type ? type : "");
+    if (update_unfinished()) printf("unfinished=1\n");
     if (rel && rel_ok(rel)) printf("path=%s/%s\n", root, rel);
     ini_free(&ini);
     fflush(stdout);
@@ -727,7 +710,7 @@ int cmd_usb_handler(void) {
             usb_self_mount();
             mounted = usb0_mounted();
         }
-        chmod(SESSION_DIR, 0777);
+        set_mode(SESSION_DIR, 0777);
         if (!mounted) {
             if (handled) log_msg("usb-handler rearm (unmounted)");
             handled = 0;
