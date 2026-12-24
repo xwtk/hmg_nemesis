@@ -20,6 +20,7 @@
     <color name="track">#ffd0d9dc</color>
     <color name="section_line">#ff00849f</color>
     <color name="glow">#2900849f</color>
+    <color name="wave">#ff1f3d45</color>
     <color name="press">#1a000000</color>
     <color name="row_press">#0f000000</color>
     <color name="bar_top">#ffffffff</color>

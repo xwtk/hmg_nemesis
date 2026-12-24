@@ -21,4 +21,10 @@
     <dimen name="pick_icon">52dp</dimen>
     <dimen name="pick_text">20sp</dimen>
     <dimen name="pick_note">16sp</dimen>
+    <!-- About -->
+    <dimen name="about_title">22sp</dimen>
+    <dimen name="about_version">50sp</dimen>
+    <!-- How far up behind the version the waves go on: half of its line, and Waves.BELOW -->
+    <dimen name="about_rise">-39dp</dimen>
+    <dimen name="about_btn">18sp</dimen>
 </resources>

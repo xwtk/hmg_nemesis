@@ -23,6 +23,8 @@
     <!-- Selected section, bluer than the accent: its line and its light -->
     <color name="section_line">#ff0abddb</color>
     <color name="glow">#4d0abddb</color>
+    <!-- The lines behind the version in About -->
+    <color name="wave">#ff86a3aa</color>
     <!-- Pressed buttons and rows -->
     <color name="press">#24ffffff</color>
     <color name="row_press">#17ffffff</color>

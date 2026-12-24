@@ -13,12 +13,13 @@
     <string name="reboot_q">Restart the head unit now?</string>
     <string name="rebooting">Restarting the head unit…</string>
     <string name="wipe">Wipe NEMESIS</string>
+    <string name="wipe_sum">Uninstall all packages and remove NEMESIS from the head unit</string>
     <string name="settings">Settings</string>
     <string name="manager_name">NEMESIS Manager</string>
     <string name="auto_launch">Auto-launch</string>
     <string name="auto_launch_sum">Apps opened when Android starts and when the screen comes back on</string>
     <string name="use_telematics">Use built-in modem for network services</string>
-    <string name="confirm_modem">Use the built-in modem for network services?\n\nThe manufacturer monitors data usage and may ban your vehicle\'s modem.</string>
+    <string name="confirm_modem">Use the built-in modem for network services?\n\nThe manufacturer monitors data usage and may restrict or suspend network access for this vehicle\'s modem.</string>
     <string name="storage">Storage</string>
     <string name="storage_android">Android</string>
     <string name="storage_used">%1$s used, %2$s free</string>
@@ -32,24 +33,24 @@
     <string name="storage_rest">Other files</string>
     <string name="clear_cache">Clear Cache</string>
     <string name="confirm_clear_cache">Clear the system cache?\n\nThis deletes the temporary files of all apps, %s. Settings and sign-ins are kept.</string>
-    <string name="check_updates">Check for updates</string>
-    <string name="checking_updates">Checking for updates for NEMESIS</string>
+    <string name="check_updates">Check for Updates</string>
+    <string name="checking_updates">Checking for NEMESIS updates…</string>
     <string name="downloading">Downloading…</string>
-    <string name="download_bad">The download did not match its checksum and was deleted.</string>
+    <string name="download_bad">The download failed verification and was deleted. Try again.</string>
     <string name="download_cut">The download was cut off. Try again.</string>
     <string name="download_full">There is not enough free space for the download.</string>
     <string name="stick_gone">The USB drive was removed before the package was copied.</string>
-    <string name="download_fail">The download failed. Connect to Wi-Fi or a hotspot, or turn on Use built-in modem for network services in Settings.</string>
+    <string name="download_fail">The download failed. Connect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="update_ready">Update NEMESIS to %s?\n\nIt is downloaded and ready. The head unit restarts when the update is done.</string>
     <string name="update_downloading">Downloading NEMESIS %s…</string>
     <string name="update_running">Updating NEMESIS to %s…</string>
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
-    <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal doesn\'t answer.\n\nTry again later.</string>
+    <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal is not responding.\n\nTry again later.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
     <string name="store">Store</string>
-    <string name="store_offline">Can\'t reach the Store</string>
+    <string name="store_offline">Unable to reach the Store</string>
     <string name="store_offline_sum">Connect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
-    <string name="store_silent">The Store isn\'t answering. NEMESIS keeps trying.</string>
+    <string name="store_silent">The Store is not responding. NEMESIS will keep trying.</string>
     <string name="refresh">Refresh</string>
     <string name="no_connection">No Connection</string>
     <string name="tab_online">Online</string>
@@ -64,35 +65,34 @@
     <string name="install">Install</string>
     <string name="installed_tag">Installed</string>
     <string name="wifi">Wi-Fi</string>
-    <string name="version_line">Version %s</string>
-    <string name="details_failed">Couldn\'t load the details</string>
+    <string name="details_failed">Unable to load the details</string>
     <string name="retry">Retry</string>
     <string name="remove">Remove</string>
     <string name="dismiss">Dismiss</string>
     <string name="changelog_line">What\'s new: %s</string>
     <string name="legacy_short">Compatibility unconfirmed</string>
-    <string name="legacy_warning">This package doesn\'t say which head units it supports.</string>
+    <string name="legacy_warning">This package does not specify which head units it supports.</string>
     <string name="update">Update</string>
     <string name="confirm_store_install">Install \"%s\"?</string>
     <string name="confirm_store_update">Update \"%s\"?</string>
-    <string name="trigger_button">Open via button-press</string>
+    <string name="trigger_button">Open with a button press</string>
     <string name="trigger_hint">Three quick presses of this button open the Manager. The button\'s normal action still runs.</string>
     <string name="installing">Installing…</string>
     <string name="uninstalling">Uninstalling…</string>
     <string name="updating">Updating…</string>
     <string name="restoring">Restoring…</string>
-    <string name="wiping">Removal of NEMESIS in progress.</string>
+    <string name="wiping">Removal of NEMESIS is in progress.</string>
     <string name="wipe_step_uninstall">Uninstalling %s…</string>
     <string name="wipe_step_restore">Restoring system components…</string>
     <string name="wipe_step_remove">Removing NEMESIS files…</string>
     <string name="working">Please wait…</string>
     <string name="engineering">Engineering menu</string>
     <string name="dealer">Dealership menu</string>
-    <string name="open_fail">Couldn\'t open this.</string>
-    <string name="launch_fail">Couldn\'t launch \"%s\".</string>
+    <string name="open_fail">Unable to open this item.</string>
+    <string name="launch_fail">Unable to launch \"%s\".</string>
     <string name="script_said">Script output</string>
-    <string name="start_fail">Didn\'t start, or ended with an error.</string>
-    <string name="off_fail">Couldn\'t turn this off.</string>
+    <string name="start_fail">The service did not start, or ended with an error.</string>
+    <string name="off_fail">Unable to turn this off.</string>
     <string name="launch">Launch</string>
     <string name="open">Open</string>
     <string name="uninstall">Uninstall</string>
@@ -100,7 +100,7 @@
     <string name="stop">Stop</string>
     <string name="copy_usb">Copy to USB</string>
     <string name="loading">Loading…</string>
-    <string name="empty_packages">No packages yet. Find some in the Store.</string>
+    <string name="empty_packages">No packages installed. Browse the Store to add packages.</string>
     <string name="empty_services">No installed package has a service.</string>
     <string name="copying">Copying to the USB drive…</string>
     <string name="copying_short">Copying…</string>
@@ -109,23 +109,23 @@
     <string name="copy_fail">Not all logs could be copied. The USB drive may be full.</string>
     <string name="clear_log">Clear Log</string>
     <string name="scroll_end">Scroll to Bottom</string>
-    <string name="confirm_clear_log">Clear the \"%s\" log?\n\nThis can\'t be undone.</string>
+    <string name="confirm_clear_log">Clear the \"%s\" log?\n\nThis action cannot be undone.</string>
     <string name="confirm_execute">A package was found on the USB drive. Run it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install">A package was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
     <string name="confirm_install_named">A package named \"%s\" was found on the USB drive. Install it?\n\nIt is compatible with this head unit.</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
-    <string name="invalid">Invalid package descriptor on the connected USB drive.</string>
-    <string name="forbidden">This package cannot be updated or uninstalled except via Wipe NEMESIS.</string>
+    <string name="invalid">The package on the USB drive is damaged or invalid.</string>
+    <string name="forbidden">This package cannot be updated or uninstalled separately. It is removed only by Wipe NEMESIS.</string>
     <string name="result_ok">Operation completed successfully.</string>
     <string name="result_fail">Operation failed.</string>
     <string name="wipe_q">Wipe NEMESIS?\n\nAll installed packages are removed, then NEMESIS is uninstalled from the system and the head unit restarts.</string>
-    <string name="wipe_q2">Wipe NEMESIS now?\n\nIf you changed any head unit options by hand while using NEMESIS (for example USB mode), set them back to their factory state first. Otherwise some functions may not work after NEMESIS is removed.</string>
+    <string name="wipe_q2">Wipe NEMESIS now?\n\nIf you manually changed any head unit options while using NEMESIS (for example USB mode), restore them to their factory state first. Otherwise some functions may not work after NEMESIS is removed.</string>
     <string name="wipe_blocked">Uninstall of \"%s\" failed. Resolve the problem with that package first, then wipe again.</string>
     <string name="wipe_rebooting">NEMESIS was removed. The head unit is restarting.</string>
     <string name="uninstall_blocked">This package is needed by other installed packages. Uninstall these first:%s</string>
     <string name="confirm_update">Update NEMESIS to %s?\n\nThe head unit restarts when the update is done.</string>
     <string name="up_to_date">NEMESIS is up to date.</string>
-    <string name="confirm_risk">This package is not marked as compatible by its developer. Install it anyway?\n\nIt may stop the head unit from working.</string>
+    <string name="confirm_risk">This package is not marked by its developer as compatible with this head unit. Install it anyway?\n\nIt may stop the head unit from working.</string>
     <string name="confirm_uninstall">Uninstall \"%s\"?</string>
     <string name="confirm_stop">Stop \"%s\"?</string>
     <string name="title">NEMESIS</string>
@@ -142,24 +142,24 @@
     <string name="confirm_update_all">Update %d packages?</string>
     <string name="update_line" formatted="false">%n, %i to %s</string>
     <string name="update_all_deps" formatted="false">The updates need these packages. Install them too?\n%s</string>
-    <string name="update_all_skipped" formatted="false">Not updated, open each one to see why:%s</string>
-    <string name="update_all_none" formatted="false">None of these can be updated now, open each one to see why:%s</string>
+    <string name="update_all_skipped" formatted="false">Not updated. Open each package to see the reason:%s</string>
+    <string name="update_all_none" formatted="false">None of these can be updated now. Open each package to see the reason:%s</string>
     <string name="deps_unmet" formatted="false">\"%n\" needs these packages:%s\n\nInstall or update them from the Store or a USB drive, then try again.</string>
     <string name="install_conflict" formatted="false">\"%n\" is incompatible with these installed packages. Uninstall them first:%s</string>
-    <string name="update_blocked" formatted="false">This version of \"%n\" does not fit other installed packages that need it. Update or uninstall them first:%s</string>
+    <string name="update_blocked" formatted="false">This version of \"%n\" is not compatible with other installed packages that require it. Update or uninstall them first:%s</string>
     <string name="block_ota">Disable OTA system updates</string>
     <string name="block_ota_sum">The car does not look for or download online updates</string>
     <string name="confirm_block_ota">Disable OTA system updates?\n\nThe car stops checking for and downloading online updates, and any update it has already downloaded is deleted.</string>
     <string name="first_run_note">You can change this later in NEMESIS Manager › Settings.</string>
     <string name="disable_selinux">Disable SELinux</string>
-    <string name="disable_selinux_sum">Set SELinux to Permissive, so system policies do not block NEMESIS</string>
+    <string name="disable_selinux_sum">Set SELinux to permissive, so system policies do not block NEMESIS</string>
     <string name="confirm_disable_selinux">Disable SELinux?\n\nThis head unit has SELinux in enforcing mode. NEMESIS needs it set to permissive to modify system components and work properly.</string>
     <string name="drawer">Shortcut drawer</string>
     <string name="drawer_shortcuts">Shortcuts</string>
     <string name="drawer_empty">No shortcuts yet. Add some under Settings.</string>
     <string name="drawer_none">No shortcuts. Choose up to %d packages or apps.</string>
     <string name="drawer_gone">Not installed</string>
-    <string name="drawer_full">The drawer is full. Untick one to add another.</string>
+    <string name="drawer_full">The drawer is full. Deselect a shortcut to add another.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="drawer_area">Pull area</string>
@@ -182,7 +182,7 @@
     <string name="adb_tcp_sum">Run ADB via a wireless connection</string>
     <string name="adb_tcp_at">IP and port for connecting to this device is %s:5555</string>
     <string name="adb_tcp_no_ip">No Wi-Fi address. Connect to Wi-Fi first.</string>
-    <string name="confirm_adb_usb">Turn on ADB over USB?\n\nThe USB port switches to device mode and stops recognizing accessories, and only a male-to-male USB cable connects to this head unit. Turn it off to get them back.</string>
+    <string name="confirm_adb_usb">Turn on ADB over USB?\n\nWhile it is on, the USB port works only with a computer, through a male-to-male USB cable. USB drives and other accessories are not recognized until it is turned off.</string>
     <string name="confirm_adb_tcp">Turn on ADB over Wi-Fi?\n\nWireless projection, if this unit has it, may not work properly while it is on. Turn it off to get it back.</string>
     <string name="wifi_warn">Open the Wi-Fi settings?\n\nWireless projection, if this unit has it, turns off until the next restart.</string>
     <string name="sec_updates">Updates</string>
@@ -199,8 +199,8 @@
     <string name="install_anyway">Install Anyway</string>
     <string name="dep_failed">Needs \"%s\", which could not be installed.</string>
     <string name="confirm_resume">Some package installs were interrupted. Continue them now?</string>
-    <string name="confirm_resume_unclean">Some package installs were interrupted. Continue them now?\n\nAt least one stopped while its script was running, so the head unit may be in an unclean state: check it yourself before you continue.</string>
-    <string name="reboot_countdown">Restart needed. Restarting in %d s.\n\nThe packages that were installed need it to take effect.</string>
+    <string name="confirm_resume_unclean">Some package installs were interrupted. Continue them now?\n\nAt least one stopped while its script was running, so the head unit may be in an unclean state. Check it before continuing.</string>
+    <string name="reboot_countdown">Restarting in %d s.\n\nThe packages that were installed require a restart to take effect.</string>
     <string name="reboot_now">Restart Now</string>
     <string name="later">Later</string>
     <string name="lp_damaged">LivePatch output damaged. Retry rebuilds it; Remove uninstalls the package.</string>
@@ -219,20 +219,21 @@
     <string name="health_safe_boot">Safe mode is on because Android failed to start more than twice. Restart now?\n\nYour packages\' system changes are off. They are tried again at the next restart.</string>
     <string name="health_safe_restarts">Safe mode is on because Android kept restarting. Restart now?\n\nYour packages\' system changes are off. They are tried again at the next restart.</string>
     <string name="health_safe_last">Changed last: %s. If this happens again, try uninstalling it.</string>
-    <string name="health_service_q">\"%s\" kept crashing and was stopped. Start it again?</string>
+    <string name="health_service_q">\"%s\" crashed repeatedly and was stopped. Start it again?</string>
     <string name="log_nemesis">NEMESIS</string>
     <string name="log_logcat">Logcat</string>
     <!-- Sections and shared words -->
     <string name="advanced">Advanced</string>
     <!-- About -->
-    <string name="support">Support Us</string>
-    <string name="support_sum">Donate to the team that makes NEMESIS</string>
-    <string name="update_ready_sum">ready to install</string>
-    <string name="support_text">Scan the code with your phone to open NEMESIS on GitHub. Its Sponsor button lists the people who make NEMESIS, and you can support any of them there.</string>
-    <string name="support_qr">QR code to NEMESIS on GitHub</string>
-    <string name="links">Links</string>
-    <string name="website">Website</string>
+    <string name="donate">Donate to the NEMESIS project</string>
+    <string name="donate_sum">Scan a code with your phone. On GitHub, tap Sponsor.</string>
     <string name="github">GitHub</string>
+    <string name="github_url">github.com/xwtk/hmg_nemesis</string>
+    <string name="qr_github">QR code to NEMESIS on GitHub</string>
+    <string name="portal">xwtk.Portal</string>
+    <string name="portal_url">xwtk.cloud/services/nemesis</string>
+    <string name="qr_portal">QR code to donate on xwtk.Portal</string>
+    <string name="update_ready_sum">%s is ready to install</string>
     <string name="back">Back</string>
     <string name="more">More</string>
     <string name="clear">Clear</string>
@@ -262,7 +263,7 @@
     <string name="showing_all">Showing all</string>
     <string name="checked_at">checked %s</string>
     <string name="matching">Matching \"%s\"</string>
-    <string name="store_no_match">Nothing matches.</string>
+    <string name="store_no_match">No results found.</string>
     <string name="not_for_unit_short">Not for this unit</string>
     <string name="on_stick_head">On the USB drive</string>
     <string name="stick_version" formatted="false">Installed %i, on the drive %s</string>
@@ -308,7 +309,7 @@
     <string name="published">Published</string>
     <string name="size">Size</string>
     <string name="package_id">Package ID</string>
-    <string name="fits">Compatible with this car configuration</string>
+    <string name="fits">Compatible with this head unit</string>
     <string name="fit_unsure">Unconfirmed</string>
     <string name="needs">Requires</string>
     <string name="conflicts">Conflicts with</string>
@@ -328,10 +329,10 @@
     <string name="sec_system">System</string>
     <string name="trigger_sum">%s button: three quick presses open the Manager</string>
     <string name="auto_launch_note">Apps opened when Android starts and when the screen comes back on.</string>
-    <string name="auto_launch_none">Nothing opens by itself</string>
+    <string name="auto_launch_none">No apps open automatically</string>
     <string name="auto_launch_one">%s opens when Android starts</string>
     <string name="auto_launch_some">%s open when Android starts</string>
-    <string name="use_telematics_sum">By default NEMESIS and the apps its packages install do not use the built-in modem\'s internet connection, to prevent possible connectivity restrictions</string>
+    <string name="use_telematics_sum">Allows NEMESIS and the apps its packages install to use the built-in modem\'s internet connection. Off by default to prevent connectivity restrictions.</string>
     <string name="wipe_short">Wipe</string>
     <!-- Advanced -->
     <string name="wifi_none">No Wi-Fi module detected.</string>

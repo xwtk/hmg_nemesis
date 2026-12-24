@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- About (AboutActivity): where to donate on the left two thirds, the version and its update check on the right. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingLeft="@dimen/page_pad"
+        android:paddingRight="@dimen/page_pad"
+        android:paddingTop="22dp"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="2">
+        <TextView
+            android:text="@string/donate"
+            style="@style/Text"
+            android:gravity="center"
+            android:textSize="@dimen/about_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:text="@string/donate_sum"
+            style="@style/Text.Sub"
+            android:gravity="center"
+            android:textSize="@dimen/fact_text"
+            android:layout_marginTop="8dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <!-- The codes are 37 squares wide, white edge included, and shown at their own size (nodpi): no scaling
+             blurs the squares. 6 px a square, 8 px on 10.25-inch units. -->
+        <LinearLayout
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <LinearLayout
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+                <ImageView
+                    android:src="@drawable/qr_github"
+                    android:contentDescription="@string/qr_github"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:text="@string/github"
+                    style="@style/Text"
+                    android:layout_marginTop="12dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/github_url"
+                    android:text="@string/github_url"
+                    style="@style/Text.Sub"
+                    android:gravity="center"
+                    android:textSize="@dimen/fact_text"
+                    android:layout_marginTop="5dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+                <ImageView
+                    android:src="@drawable/qr_portal"
+                    android:contentDescription="@string/qr_portal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:text="@string/portal"
+                    style="@style/Text"
+                    android:layout_marginTop="12dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/portal_url"
+                    android:text="@string/portal_url"
+                    style="@style/Text.Sub"
+                    android:gravity="center"
+                    android:textSize="@dimen/fact_text"
+                    android:layout_marginTop="5dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <View
+        android:background="@color/line"
+        android:layout_width="1dp"
+        android:layout_height="match_parent" />
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+        <!-- From edge to edge, behind the version: they start at half the height of its digits -->
+        <com.nemesis.manager.Waves
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+        <!-- The margin is here and not on the waves: LinearLayout ignores a negative one on a weighted view -->
+        <LinearLayout
+            android:orientation="vertical"
+            android:layout_marginTop="@dimen/about_rise"
+            android:paddingLeft="@dimen/page_pad"
+            android:paddingRight="@dimen/page_pad"
+            android:paddingBottom="22dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/about_version"
+                android:fontFamily="sans-serif-light"
+                android:includeFontPadding="false"
+                android:textColor="@color/ink"
+                android:textSize="@dimen/about_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:text="@string/title"
+                android:layout_marginTop="6dp"
+                android:includeFontPadding="false"
+                android:textColor="@color/brand"
+                android:textSize="@dimen/brand_text"
+                android:textStyle="bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <!-- With an update downloaded -->
+            <TextView
+                android:id="@+id/about_ready"
+                style="@style/Text"
+                android:textColor="@color/accent"
+                android:visibility="gone"
+                android:layout_marginTop="10dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+            <com.nemesis.manager.Btn
+                android:id="@+id/btn_update"
+                style="@style/Btn"
+                android:textSize="@dimen/about_btn"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:layout_marginTop="14dp"
+                android:layout_width="match_parent" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
