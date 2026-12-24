@@ -350,4 +350,8 @@
         <item quantity="one">%d shortcut</item>
         <item quantity="other">%d shortcuts</item>
     </plurals>
+    <!-- The New Year greeting -->
+    <string name="new_year">Happy new year!</string>
+    <string name="new_year_from">Best wishes from the NEMESIS team</string>
+    <string name="new_year_thanks">Thank you!</string>
 </resources>

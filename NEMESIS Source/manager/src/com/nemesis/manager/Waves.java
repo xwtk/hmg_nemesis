@@ -12,8 +12,8 @@ import android.view.View;
 /** The lines behind the version in About: they start together at the left edge, at half the height of its digits, and
  *  spread out to the top right. */
 public class Waves extends View {
-    /** How far the view goes on under where the lines start, in dp; the rest of dimen about_rise is half the digits. */
-    private static final int BELOW = 10;
+    /** How far the view goes on under where the lines start, in dp (AboutActivity.place). */
+    static final int BELOW = 10;
     /** The points below lie along a level line; the whole is turned up by this. The turn takes some starts left of the
      *  others: IN, in dp, has them all in view. */
     private static final int ANGLE = 45, IN = 5;
@@ -36,9 +36,15 @@ public class Waves extends View {
     private final Path[] paths = new Path[LINES.length];
     private final Paint[] paints = new Paint[LINES.length];
     private float dp;
+    private boolean level;
 
     public Waves(Context c, AttributeSet a) {
         super(c, a);
+    }
+
+    /** Behind a whole screen: from the middle of the left edge to the right one, not turned. Before the first layout. */
+    void level() {
+        level = true;
     }
 
     @Override
@@ -46,10 +52,12 @@ public class Waves extends View {
         dp = getResources().getDisplayMetrics().density;
         // Longer than the view is wide, so the lines run out of it at the top and the right; a narrow column needs more
         // of that to show the same bends.
-        float all = Math.max(w * 1.2f, 345 * dp);
+        float all = level ? w : Math.max(w * 1.2f, 345 * dp);
+        // Drawn from a 16:9 picture: on a wider screen flatter, so that as much of them is seen
+        float tall = level ? h * 16 / 9f : all;
         int ink = getResources().getColor(R.color.wave) & 0xFFFFFF;
         for (int i = 0; i < LINES.length; i++) {
-            paths[i] = path(LINES[i], all / (LINES[i].length - 1), all / 10000);
+            paths[i] = path(LINES[i], all / (LINES[i].length - 1), tall / 10000);
             int[] colors = new int[LIGHT[i].length];
             for (int s = 0; s < colors.length; s++) colors[s] = LIGHT[i][s] * 255 / 100 << 24 | ink;
             Paint p = paints[i] = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -81,8 +89,12 @@ public class Waves extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        c.translate(IN * dp, getHeight() - BELOW * dp);
-        c.rotate(-ANGLE);
+        if (level) {
+            c.translate(0, getHeight() / 2f);
+        } else {
+            c.translate(IN * dp, getHeight() - BELOW * dp);
+            c.rotate(-ANGLE);
+        }
         for (int i = 0; i < paths.length; i++) if (paths[i] != null) c.drawPath(paths[i], paints[i]);
     }
 }

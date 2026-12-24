@@ -57,13 +57,13 @@ final class Ui {
         return c.getResources().getConfiguration().screenWidthDp < NARROW_DP;
     }
 
-    /** The round close button, size dp across, in the middle of v, which takes the tap. */
-    static void closeButton(ImageView v, int size) {
+    /** The round close button, size dp across, in the middle of v, which takes the tap. ring: its circle always shows. */
+    static void closeButton(ImageView v, int size, boolean ring) {
         Context c = v.getContext();
         int x = (v.getLayoutParams().width - dp(c, size)) / 2, y = (v.getLayoutParams().height - dp(c, size)) / 2;
-        v.setBackgroundDrawable(new InsetDrawable(Look.close(c), x, y, x, y));
+        v.setBackgroundDrawable(new InsetDrawable(Look.close(c, ring), x, y, x, y));
         v.setPadding(0, 0, 0, 0);
-        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, 26, c.getResources().getColor(R.color.ink), 2.6f));
+        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, ring ? 22 : 26, c.getResources().getColor(R.color.ink), 2.6f));
     }
 
     static String versionName(Context c) {

@@ -14,6 +14,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.shapes.OvalShape;
@@ -33,14 +34,18 @@ final class Look {
         return new Bevel(c, R.color.btn_top, R.color.btn_bottom, R.color.btn_edge, 6);
     }
 
-    /** Behind the X that closes: nothing, and a round light while it is pressed. */
-    static Drawable close(Context c) {
-        ShapeDrawable light = new ShapeDrawable(new OvalShape());
-        light.getPaint().setColor(c.getResources().getColor(R.color.press));
+    /** Behind the X that closes: nothing or, with ring, a faint circle; and a round light while it is pressed. */
+    static Drawable close(Context c, boolean ring) {
         StateListDrawable d = new StateListDrawable();
-        d.addState(new int[] {android.R.attr.state_pressed}, light);
+        d.addState(new int[] {android.R.attr.state_pressed}, disc(c, R.color.press));
         d.addState(new int[0], new ColorDrawable(0));
-        return d;
+        return ring ? new LayerDrawable(new Drawable[] {disc(c, R.color.row_press), d}) : d;
+    }
+
+    private static Drawable disc(Context c, int color) {
+        ShapeDrawable s = new ShapeDrawable(new OvalShape());
+        s.getPaint().setColor(c.getResources().getColor(color));
+        return s;
     }
 
     /** Behind an icon that has no picture of its own: corners 22% of its width. */
