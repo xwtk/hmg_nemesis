@@ -286,7 +286,9 @@ final class PkgSettings {
         for (PkgSetting s : list) {
             if (!s.get("page").equals(page) || (s.is("page") && !any(s.key))) continue;
             if (s.is("heading")) {
-                out.add(Row.head(s.title()));
+                Row head = Row.head(s.title());
+                head.whole = true;
+                out.add(head);
                 continue;
             }
             Row r = row(p, s, usable);
@@ -336,7 +338,7 @@ final class PkgSettings {
             });
             if (s.is("color")) r.value = Swatch.text(p, value);
         }
-        r.tall = true;
+        r.tall = r.whole = true;
         when(p, s, r);
         String bad = wrong.get(s.key);
         if (slow(s.key)) {

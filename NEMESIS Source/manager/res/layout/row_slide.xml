@@ -34,11 +34,9 @@
     </LinearLayout>
     <TextView
         android:id="@+id/row_summary"
+        style="@style/Text.Sub"
         android:gravity="left"
-        android:includeFontPadding="false"
         android:lineSpacingMultiplier="1.12"
-        android:textColor="@color/sub"
-        android:textSize="18sp"
         android:layout_marginTop="5dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />

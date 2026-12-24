@@ -50,6 +50,8 @@ final class Row {
     String icon;
     /** The summary may take several lines. */
     boolean tall;
+    /** Of a package's settings: its name is shown in full, where the Manager's own rows end in an ellipsis. */
+    boolean whole;
     /** Everything but the value shown faint. */
     boolean faint;
     /** Small text on the right. Colors are resources, 0 the usual one. */
@@ -151,7 +153,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
+                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at));
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);

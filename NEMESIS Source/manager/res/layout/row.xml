@@ -74,7 +74,6 @@
         android:id="@+id/row_act"
         style="@style/Btn.Small"
         android:ellipsize="end"
-        android:maxWidth="200dp"
         android:layout_marginLeft="@dimen/gap" />
     <com.nemesis.manager.Btn
         android:id="@+id/row_act2"

@@ -46,7 +46,7 @@
     <com.nemesis.manager.BarTitle
         android:id="@+id/title_bar_text"
         android:gravity="left"
-        android:maxLines="2"
+        android:singleLine="true"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:textColor="@color/ink"

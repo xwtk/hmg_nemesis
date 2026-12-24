@@ -102,7 +102,7 @@ final class SettingPane {
 
     void show() {
         final PkgSetting s = settings.find(key);
-        p.title(s.title());
+        p.title(s.title(), true);
         could = !Queue.busy(settings.id);
         String bad = settings.wrong(key);
         if (entry) {
@@ -121,6 +121,7 @@ final class SettingPane {
         if (about.length() > 0) out.add(Row.note(about));
         if (bad != null) {
             Row r = Row.tall(s.title(), bad);
+            r.whole = true;
             r.summaryColor = R.color.warn;
             r.warn = true;
             out.add(r);
@@ -157,7 +158,7 @@ final class SettingPane {
 
     private Row one(final PkgSetting s, final String word, String name, String now) {
         Row r = new Row(Row.ROW, word, name, "");
-        r.tall = true;
+        r.tall = r.whole = true;
         r.radio = word.equals(now);
         return could ? r.tap(new Runnable() {
             public void run() {
@@ -173,7 +174,7 @@ final class SettingPane {
 
     private Row tick(final PkgSetting s, final String[] c, final List<String> on) {
         Row r = new Row(Row.ROW, c[0], c[1], "").box(on.contains(c[0]));
-        r.tall = true;
+        r.tall = r.whole = true;
         return could ? r.tap(new Runnable() {
             public void run() {
                 // As they are now: this row may be older than the last tap.

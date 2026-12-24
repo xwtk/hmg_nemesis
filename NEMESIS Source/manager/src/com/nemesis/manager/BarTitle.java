@@ -7,17 +7,27 @@ import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.widget.TextView;
 
-/** A page's name in the title bar: on one line, or on two smaller ones when it is too long for that. */
+/** A page's name in the title bar, on one line. A package's setting is named in full: on two smaller ones if need be. */
 public class BarTitle extends TextView {
     private static final int BIG = 26, SMALL = 19;
+
+    private boolean whole;
 
     public BarTitle(Context c, AttributeSet a) {
         super(c, a);
     }
 
+    void whole(boolean on) {
+        if (whole == on) return;
+        whole = on;
+        setSingleLine(!on);
+        if (on) setMaxLines(2);
+        else setTextSize(BIG);
+    }
+
     @Override
     protected void onMeasure(int w, int h) {
-        if (MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED) {
+        if (whole && MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED) {
             TextPaint p = new TextPaint(getPaint());
             p.setTextSize(sp(BIG));
             float size = sp(Layout.getDesiredWidth(getText(), p) <= MeasureSpec.getSize(w) ? BIG : SMALL);

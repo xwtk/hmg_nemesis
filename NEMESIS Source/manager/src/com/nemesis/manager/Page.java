@@ -394,6 +394,12 @@ abstract class Page extends Activity {
     }
 
     void title(CharSequence t) {
+        title(t, false);
+    }
+
+    /** whole: on two smaller lines when it is too long for one. */
+    void title(CharSequence t, boolean whole) {
+        ((BarTitle) findViewById(R.id.title_bar_text)).whole(whole);
         text(R.id.title_bar_text, t);
     }
 

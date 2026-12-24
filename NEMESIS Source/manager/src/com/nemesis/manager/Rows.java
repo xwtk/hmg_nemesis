@@ -184,14 +184,15 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         if (kind == Row.HEAD) {
             // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
-            v.getLayoutParams().height = has ? Ui.dp(c, 66) : ViewGroup.LayoutParams.WRAP_CONTENT;
+            v.getLayoutParams().height = r.whole ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, has ? 66 : 52);
             v.setMinimumHeight(Ui.dp(c, 52));
-            title.setSingleLine(has);
+            whole(title, r.whole);
             title.setGravity(Gravity.LEFT | (has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
-            title.setPadding(title.getPaddingLeft(), has ? 0 : Ui.dp(c, 14), has ? 0 : title.getPaddingLeft(), has ? 0 : Ui.dp(c, 11));
+            title.setPadding(title.getPaddingLeft(), r.whole ? Ui.dp(c, 14) : 0, r.whole ? title.getPaddingLeft() : 0, has ? 0 : Ui.dp(c, 11));
             bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
+        if (kind == TALL) whole(title, r.whole);
         ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
         icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
         if (r.icon != null) Icons.set(icon, r.icon);
@@ -263,12 +264,15 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             int pad = Ui.dp(c, 5);
             v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
             sum.setLineSpacing(0, 1.12f);
-            text(v, R.id.row_title).setSingleLine(false);
         } else {
             sum.setSingleLine(true);
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         return v;
+    }
+
+    private static void whole(TextView title, boolean all) {
+        if (all == (title.getMaxLines() == 1)) title.setSingleLine(!all);
     }
 
     private void slide(final View v, final Row r) {
@@ -390,6 +394,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         b.setContentDescription(a.text);
         b.look(a.look);
         b.usable(a.run != null);
+        b.setMaxWidth(r.whole ? Ui.dp(c, 200) : Integer.MAX_VALUE);
         press(b, row, icons, n == 0);
     }
 
