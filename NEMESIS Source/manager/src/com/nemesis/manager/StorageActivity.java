@@ -13,13 +13,34 @@ import java.util.Map;
 
 /** How full NEMESIS's storage and Android's are, and what takes the room on the one that is picked. */
 public class StorageActivity extends Page {
-    /** By Space's numbers. */
-    private static final String[] AT = {"/data", "/data/nemesis/storage"};
-    /** What was found last, so the page opens with it, and the packages by id (Installed.parse). */
-    private static Space space;
-    private static Map<String, String[]> pkgs = new HashMap<String, String[]>();
-    /** What nemesis said instead, or null. */
-    private String fault;
+    private static final String OWN = "/data/nemesis/storage";
+
+    /** What the page shows, all of one moment: a size from before and the free space from after do not add up. */
+    private static final class State {
+        /** By Space's numbers: {all, free} */
+        final long[][] room = {room("/data"), room(OWN)};
+        final boolean own = Queue.read(new File("/proc/mounts"), 65536).contains(" " + OWN + " ");
+        /** null while it loads, or when nemesis said something else */
+        Space space;
+        String fault = "";
+        /** By id, as Installed.parse has them */
+        final Map<String, String[]> pkgs = new HashMap<String, String[]>();
+
+        /** Free as an app sees it: without the part that is kept for root. */
+        private static long[] room(String path) {
+            try {
+                StatFs s = new StatFs(path);
+                return new long[] {s.getTotalBytes(), s.getAvailableBytes()};
+            } catch (IllegalArgumentException e) {
+                return new long[2]; // not there
+            }
+        }
+    }
+
+    /** The last one, so the page opens with it; only the room, for the cards, until the first report is in. */
+    private static State now;
+    /** A report is being made, and was asked for again meanwhile. */
+    private static boolean busy, again;
     private int picked = Space.OWN;
 
     @Override
@@ -31,7 +52,7 @@ public class StorageActivity extends Page {
             public void onClick(View v) {
                 startActivity(new Intent(StorageActivity.this, DialogActivity.class)
                         .putExtra("nemesis_mode", "confirm_clear_cache").putExtra("nemesis_message",
-                                getString(R.string.confirm_clear_cache).replace("%s", Jobs.mb(space.cache[Space.DATA]))));
+                                getString(R.string.confirm_clear_cache).replace("%s", Jobs.mb(now.space.cache[Space.DATA]))));
             }
         });
     }
@@ -57,53 +78,75 @@ public class StorageActivity extends Page {
         reload();
     }
 
-    /** Not while something is installed: its download can be in the cache. */
     @Override
     void poll() {
         super.poll();
-        ((Btn) findViewById(R.id.btn_clear)).usable(space != null && space.cache[Space.DATA] > 0 && Jobs.count(this)[0] == 0);
+        button();
     }
 
+    /** Not while something is installed: its download can be in the cache. */
+    private void button() {
+        ((Btn) findViewById(R.id.btn_clear)).usable(now.space != null && now.space.cache[Space.DATA] > 0
+                && Jobs.count(this)[0] == 0);
+    }
+
+    /** One at a time, and once more after it when asked meanwhile. What stands stays until then, and the answer is
+     *  kept also when the page is gone by the time it comes. */
     private void reload() {
-        final int g = ++gen;
+        again = busy;
+        if (busy) return;
+        busy = true;
         background(new Runnable() {
             public void run() {
-                final String out = Cli.run("storage");
-                final Space found = Space.parse(out);
-                final Map<String, String[]> by = new HashMap<String, String[]>();
-                for (String[] p : Installed.parse(Cli.run("pkg-list"))) by.put(p[0], p);
-                post(g, new Runnable() {
-                    public void run() {
-                        fault = found == null ? (getString(R.string.result_fail) + " " + Queue.lastLine(out)).trim() : null;
-                        space = found;
-                        pkgs = by;
-                        show();
-                    }
-                });
+                State s = null;
+                try {
+                    String said = Cli.run("storage");
+                    List<String[]> have = Installed.parse(Cli.run("pkg-list"));
+                    s = new State();
+                    s.space = Space.parse(said);
+                    if (s.space == null) s.fault = (getString(R.string.result_fail) + " " + Queue.lastLine(said)).trim();
+                    for (String[] p : have) s.pkgs.put(p[0], p);
+                } finally {
+                    done(s);
+                }
+            }
+        });
+    }
+
+    private void done(final State s) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                busy = false;
+                if (s != null) now = s;
+                if (!(top instanceof StorageActivity)) return; // it asks when it is back
+                StorageActivity page = (StorageActivity) top;
+                page.show();
+                if (again) page.reload();
             }
         });
     }
 
     private void show() {
-        boolean own = Queue.read(new File("/proc/mounts"), 65536).contains(" " + AT[Space.OWN] + " ");
-        int at = own ? picked : Space.DATA;
+        if (now == null) now = new State();
+        int at = now.own ? picked : Space.DATA;
         List<Row> out = new ArrayList<Row>();
         Row both = new Row(Row.SPACE, "", "", "");
         Row data = card(Space.DATA, R.string.storage_android, "/data", at);
-        both.cards = own ? new Row[] {card(Space.OWN, R.string.app_name, "/oem_data", at), data} : new Row[] {data};
+        both.cards = now.own ? new Row[] {card(Space.OWN, R.string.app_name, "/oem_data", at), data} : new Row[] {data};
         out.add(both);
-        if (!own) out.add(Row.note(getString(R.string.storage_off)));
-        if (space == null) out.add(fault == null ? Row.load() : Row.note(fault));
-        else parts(out, at);
+        if (!now.own) out.add(Row.note(getString(R.string.storage_off)));
+        if (now.space != null) parts(out, at);
+        else out.add(now.fault.length() == 0 ? Row.load() : Row.note(now.fault));
         rows.show(out);
+        button();
     }
 
-    private Row card(final int at, int name, String path, int now) {
-        long[] room = room(at);
+    private Row card(final int at, int name, String path, int shown) {
+        long[] room = now.room[at];
         Row r = new Row(Row.SPACE, path, getString(name),
                 getString(R.string.storage_used, Jobs.mb(room[0] - room[1]), Jobs.mb(room[1]))).value(path, 0);
         r.pct = room[0] == 0 ? 0 : (int) Math.round(100.0 * (room[0] - room[1]) / room[0]);
-        r.radio = at == now;
+        r.radio = at == shown;
         return r.tap(new Runnable() {
             public void run() {
                 picked = at;
@@ -112,22 +155,13 @@ public class StorageActivity extends Page {
         });
     }
 
-    /** {all, free}, free as an app sees it: without the part that is kept for root. */
-    private static long[] room(int at) {
-        try {
-            StatFs s = new StatFs(AT[at]);
-            return new long[] {s.getTotalBytes(), s.getAvailableBytes()};
-        } catch (IllegalArgumentException e) {
-            return new long[2]; // not there
-        }
-    }
-
     private void parts(List<Row> out, int at) {
-        long[] room = room(at);
+        Space space = now.space;
+        long[] room = now.room[at];
         List<String> ids = space.largest(at);
         if (!ids.isEmpty()) out.add(Row.head(getString(R.string.storage_packages)));
         for (final String id : ids) {
-            String[] p = pkgs.get(id);
+            String[] p = now.pkgs.get(id);
             out.add(part(id, p == null ? id : p[1], "", space.packages.get(id)[at], room[0]).icon(p == null ? "" : p[3])
                     .more(new Runnable() {
                 public void run() {

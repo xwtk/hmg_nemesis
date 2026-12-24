@@ -11,9 +11,9 @@
 #define NEMESIS_TMP ANDROID_DATA "/local/tmp/nemesis"
 #define STORAGE_DIR NEMESIS_ROOT "/storage"
 /* a link here, a mount on the unit */
-#define lstat(p, st) (!strcmp(p, STORAGE_DIR) ? stat(p, st) : lstat(p, st))
+#define fstatat(at, p, st, how) fstatat(at, p, st, strcmp(p, "storage") ? how : 0)
 #include "../native/space.c"
-#undef lstat
+#undef fstatat
 
 #define SHM "/dev/shm/nemesis-space-test"
 #define KB 1024LL
@@ -30,10 +30,6 @@ static void check(int ok, const char *what) {
 }
 
 /* What space.c asks of the rest of NEMESIS */
-int is_dir(const char *p) {
-    struct stat st;
-    return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
-}
 int log_msg(const char *fmt, ...) { return fmt == NULL; }
 int framework_up(void) { return android; }
 int run_cmd(const char *cmd) {

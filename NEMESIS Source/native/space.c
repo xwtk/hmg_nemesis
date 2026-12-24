@@ -42,31 +42,32 @@ static int again(int d, ino_t ino) {
     return 0;
 }
 
-static void inside(const char *dir, const char *pre, room sum);
+static void inside(int dir, const char *pre, room sum);
 
-/* p and all that is in it. Links are not followed, and what is mounted in it from elsewhere (LivePatch's farms) is
- * left out. */
-static void tree(const char *p, room sum) {
+/* p, looked up from the open folder at, and all that is in it. Links are not followed, and what is mounted in it from
+ * elsewhere (LivePatch's farms) is left out. */
+static void item(int at, const char *p, room sum) {
     struct stat st;
     int d = 0;
-    if (lstat(p, &st) != 0) return;
+    if (fstatat(at, p, &st, AT_SYMLINK_NOFOLLOW) != 0) return;
     while (d < disks && st.st_dev != disk[d]) d++;
     if (d == disks || again(d, st.st_ino)) return;
     sum[d] += (long long)st.st_blocks * 512;
-    if (S_ISDIR(st.st_mode)) inside(p, "", sum);
+    if (S_ISDIR(st.st_mode)) inside(openat(at, p, O_RDONLY | O_DIRECTORY), "", sum);
 }
 
-/* What in dir has a name that begins with pre. */
-static void inside(const char *dir, const char *pre, room sum) {
-    char p[MAX_PATH];
+/* What in the open folder dir (or -1) has a name that begins with pre. Closes it. */
+static void inside(int dir, const char *pre, room sum) {
+    DIR *d = dir < 0 ? NULL : fdopendir(dir);
     struct dirent *e;
-    DIR *d = opendir(dir);
-    while (d && (e = readdir(d))) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strncmp(e->d_name, pre, strlen(pre))) continue;
-        if (snprintf(p, sizeof(p), "%s/%s", dir, e->d_name) < (int)sizeof(p)) tree(p, sum);
-    }
+    while (d && (e = readdir(d)))
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && !strncmp(e->d_name, pre, strlen(pre)))
+            item(dir, e->d_name, sum);
     if (d) closedir(d);
 }
+
+static void tree(const char *p, room sum) { item(AT_FDCWD, p, sum); }
+static int folder(const char *p) { return open(p, O_RDONLY | O_DIRECTORY); }
 
 /* The files in the cache folder of every app in dir: what Android deletes when it is asked to. */
 static void caches(const char *dir, room sum) {
@@ -75,7 +76,8 @@ static void caches(const char *dir, room sum) {
     DIR *d = opendir(dir);
     while (d && (e = readdir(d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        if (snprintf(p, sizeof(p), "%s/%s/cache", dir, e->d_name) < (int)sizeof(p) && is_dir(p)) inside(p, "", sum);
+        if (snprintf(p, sizeof(p), "%s/cache", e->d_name) < (int)sizeof(p))
+            inside(openat(dirfd(d), p, O_RDONLY | O_DIRECTORY), "", sum);
     }
     if (d) closedir(d);
 }
@@ -84,10 +86,10 @@ static void caches(const char *dir, room sum) {
 static void android_app(const char *name, room sum) {
     char p[MAX_PATH];
     snprintf(p, sizeof(p), "%s-", name);
-    inside(ANDROID_DATA "/app", p, sum);
-    inside(ANDROID_DATA "/app-lib", p, sum);
+    inside(folder(ANDROID_DATA "/app"), p, sum);
+    inside(folder(ANDROID_DATA "/app-lib"), p, sum);
     snprintf(p, sizeof(p), "data@app@%s-", name);
-    inside(ANDROID_DATA "/dalvik-cache", p, sum);
+    inside(folder(ANDROID_DATA "/dalvik-cache"), p, sum);
     snprintf(p, sizeof(p), ANDROID_DATA "/data/%s", name);
     tree(p, sum);
 }
