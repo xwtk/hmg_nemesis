@@ -33,4 +33,6 @@
     <dimen name="tile_text">18sp</dimen>
     <dimen name="drawer_pad">14dp</dimen>
     <dimen name="drawer_top">60dp</dimen>
+    <!-- The New Year greeting -->
+    <dimen name="new_year">56sp</dimen>
 </resources>

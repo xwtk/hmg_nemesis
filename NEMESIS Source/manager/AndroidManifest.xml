@@ -80,6 +80,12 @@
         <activity
             android:name=".DrawerActivity"
             android:theme="@style/Hkmc" />
+        <activity
+            android:name=".NewYearActivity"
+            android:theme="@style/Hkmc"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask" />
         <!-- Shortcut drawer: its own process, so a fault there never takes the Manager down. -->
         <service
             android:name=".DrawerService"

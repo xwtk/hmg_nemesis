@@ -37,7 +37,7 @@ public class AboutActivity extends Page {
         super.onCreate(savedInstanceState);
         if (!open(ABOUT, false, getString(R.string.about), 0, R.layout.about_body)) return;
         version = (TextView) findViewById(R.id.about_version);
-        version.setText(steps(Ui.versionName(this)));
+        version.setText(steps(UpdateRule.shown(Ui.versionName(this))));
         place();
         if (Ui.narrow(this)) {
             // They do not fit on one line under the codes.
@@ -47,7 +47,7 @@ public class AboutActivity extends Page {
         show();
     }
 
-    /** Each part of v is smaller than the one before it: 1. 18. 0 */
+    /** Each part of v is smaller than the one before it: 1. 18. 1 */
     private CharSequence steps(String v) {
         SpannableString s = new SpannableString(v);
         int foot = foot(version.getPaint(), "1");
@@ -160,7 +160,7 @@ public class AboutActivity extends Page {
         final String v = readyVersion;
         TextView note = (TextView) findViewById(R.id.about_ready);
         note.setVisibility(f == null ? View.GONE : View.VISIBLE);
-        if (f != null) note.setText(getString(R.string.update_ready_sum).replace("%s", v));
+        if (f != null) note.setText(getString(R.string.update_ready_sum).replace("%s", UpdateRule.shown(v)));
         Btn b = (Btn) findViewById(R.id.btn_update);
         b.setText(f == null ? R.string.check_updates : R.string.update);
         b.look(f == null ? Btn.PLAIN : Btn.MAIN).setOnClickListener(new View.OnClickListener() {
