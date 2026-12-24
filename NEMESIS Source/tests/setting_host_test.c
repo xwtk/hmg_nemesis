@@ -3,6 +3,7 @@
  * The tree is under /tmp/nemesis-setting-test. As `<this program> setting ...` it is the command itself, for the scripts. */
 #include "../native/nemesis.h"
 
+#include <stdarg.h>
 #include <sys/wait.h>
 
 #define T "/tmp/nemesis-setting-test"
@@ -26,11 +27,32 @@ static int t_framework_up(void) {
     return !is_file(T "/down");
 }
 
+#define LOG T "/log"
+static int t_log_msg(const char *fmt, ...) {
+    va_list ap;
+    FILE *f = fopen(LOG, "a");
+    if (!f) return -1;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    return fclose(f);
+}
+
+/* On the unit nemesis is root's. Here anybody may run the test. */
+static uid_t t_geteuid(void) {
+    return 0;
+}
+
 #define boot_token t_boot_token
 #define framework_up t_framework_up
+#define log_msg t_log_msg
+#define geteuid t_geteuid
 #include "../native/setting.c"
 #undef boot_token
 #undef framework_up
+#undef log_msg
+#undef geteuid
 
 #define ID "a.b"
 #define FILE_OF SETTINGS_DIR "/" ID
@@ -348,9 +370,9 @@ static void test_file(void) {
     /* What no longer fits is named in the log, but not a secret one. */
     package("[setting.0]\nkey=pin\ntype=text\ntitle=Pin\nsecret=1\n");
     CHECK(run("set " ID " pin hunter2") == 0, "%s", slurp(T "/out"));
-    unlink(NEMESIS_LOGFILE);
+    unlink(LOG);
     update("[setting.0]\nkey=pin\ntype=text\ntitle=Pin\nsecret=1\nmax=4\n");
-    CHECK(strstr(slurp(NEMESIS_LOGFILE), "pin: *** left out") && !strstr(slurp(NEMESIS_LOGFILE), "hunter2"), "log: %s", slurp(NEMESIS_LOGFILE));
+    CHECK(strstr(slurp(LOG), "pin: *** left out") && !strstr(slurp(LOG), "hunter2"), "log: %s", slurp(LOG));
 }
 
 static void test_list(void) {
