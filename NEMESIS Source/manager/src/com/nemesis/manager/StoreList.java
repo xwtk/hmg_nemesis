@@ -327,11 +327,12 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
-    /** Featured by the catalog, NEMESIS's own when it marks none, and under New: at most this many. */
+    /** Featured by the catalog, NEMESIS's own when it marks none, and under New and Recently updated each: at most
+     *  this many. */
     private static final int PICKS = 6, OWN = 4, NEW = 4;
 
-    /** What Featured and New choose from, newest first: what this unit can run, and not what shown has, the ids
-     *  above them. */
+    /** What Featured, New and Recently updated choose from, newest first: what this unit can run, and not what shown
+     *  has, the ids above them. */
     private static List<Entry> fitting(List<Entry> all, Set<String> shown) {
         List<Entry> out = new ArrayList<Entry>();
         for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !shown.contains(e.id)) out.add(e);
@@ -375,6 +376,14 @@ final class StoreList {
                 return b.added.compareTo(a.added);
             }
         });
+        return first(out, NEW);
+    }
+
+    /** What got a new version last, of what was in the Store before it. None while the catalog does not say since
+     *  when a package is there. */
+    static List<Entry> updated(List<Entry> all, Set<String> shown) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : fitting(all, shown)) if (e.published.compareTo(e.added) > 0) out.add(e);
         return first(out, NEW);
     }
 

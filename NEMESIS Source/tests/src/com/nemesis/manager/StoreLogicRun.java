@@ -238,6 +238,12 @@ public class StoreLogicRun {
         check("n3 n1 alpha Beta".equals(names(StoreList.newest(all, shown))), "new: by its first version, not by its last");
         check("n6 n4 n3 n1 alpha Beta".equals(names(StoreList.without(StoreList.view(all, "", false, StoreList.NEWEST), shown))),
                 "the rest keeps its order");
+        for (StoreList.Entry e : all) e.added = e.published;
+        check("".equals(names(StoreList.updated(all, shown))), "a catalog without first dates: nothing counts as updated");
+        for (StoreList.Entry e : all) if (!"n3".equals(e.name)) e.added = "2020-01-01";
+        check("n4 n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: the last version first, not one with only its first");
+        shown.add("n4");
+        check("n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: not again what is above");
     }
 
     private static void reasonsAndInstalled() {
