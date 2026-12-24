@@ -74,6 +74,8 @@ final class Row {
     /** What a PICK (Carousel), AREAS or SPACE is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
     Slide slide;
+    /** Under a slider's bar, in summaryColor: what comes and goes. Over it, it would move the bar away from the finger. */
+    CharSequence under = "";
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
@@ -155,7 +157,7 @@ final class Row {
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
                 .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
-        if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at));
+        if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at)).append('|').append(under);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         for (Row r : cards) sb.append('|').append(r.looks());
         return sb.append('\n').toString();

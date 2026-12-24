@@ -310,7 +310,7 @@ final class PkgSettings {
                 }
             });
         } else if (s.is("slider")) {
-            r = new Row(Row.SLIDE, s.key, s.title(), about);
+            r = new Row(Row.SLIDE, s.key, s.title(), "");
             r.slide = new Row.Slide(s.places(), s.place(value), usable) {
                 String says(int at) {
                     return s.unit(s.at(at));
@@ -347,6 +347,10 @@ final class PkgSettings {
         } else if (bad != null) {
             r.summary = bad;
             r.summaryColor = R.color.warn;
+        }
+        if (r.slide != null) {
+            r.under = r.summary;
+            r.summary = about;
         }
         return r;
     }
