@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.Spanned;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -208,9 +209,7 @@ final class SettingPane {
         field.setInputType(type);
         field.setHint(s.get("hint"));
         String most = s.get("max");
-        // One that is there may be longer here: an emoji counts as two.
-        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Math.max(settings.value(s).length(),
-                number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255))});
+        field.setFilters(new InputFilter[] {atMost(number ? 20 : most.length() > 0 ? Integer.parseInt(most) : 255)});
         TextView unit = (TextView) view.findViewById(R.id.entry_unit);
         unit.setText(s.get("unit"));
         // After the page was made anew Android puts back what had been typed.
@@ -229,6 +228,17 @@ final class SettingPane {
             }
         });
         ((TextView) view.findViewById(R.id.entry_about)).setText(about(s));
+    }
+
+    /** As many characters as nemesis counts: an emoji is one, and two for Android's own filter. */
+    private static InputFilter atMost(final int most) {
+        return new InputFilter() {
+            public CharSequence filter(CharSequence in, int start, int end, Spanned old, int from, int to) {
+                int room = most - Character.codePointCount(old, 0, from) - Character.codePointCount(old, to, old.length());
+                if (Character.codePointCount(in, start, end) <= room) return null;
+                return room <= 0 ? "" : in.subSequence(start, Character.offsetByCodePoints(in, start, room));
+            }
+        };
     }
 
     /** Under the field: what fits, or why the last one did not. */
