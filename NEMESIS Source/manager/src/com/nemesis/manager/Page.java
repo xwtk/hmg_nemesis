@@ -156,7 +156,7 @@ abstract class Page extends Activity {
             findViewById(R.id.title_bar_tools).setVisibility(View.GONE);
         }
         ImageView close = (ImageView) findViewById(R.id.btn_close);
-        Ui.closeButton(close, 40, true);
+        Ui.closeButton(close, 34, true);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 quit();

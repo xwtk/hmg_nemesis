@@ -63,7 +63,7 @@ final class Ui {
         int x = (v.getLayoutParams().width - dp(c, size)) / 2, y = (v.getLayoutParams().height - dp(c, size)) / 2;
         v.setBackgroundDrawable(new InsetDrawable(Look.close(c, ring), x, y, x, y));
         v.setPadding(0, 0, 0, 0);
-        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, 26, c.getResources().getColor(R.color.ink), 2.6f));
+        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, ring ? 22 : 26, c.getResources().getColor(R.color.ink), 2.6f));
     }
 
     static String versionName(Context c) {
