@@ -28,6 +28,10 @@ final class Prompt {
     private static final String POKE =
             "service call com.hkmc.misc 6 s16 NEMESISSVCX >/dev/null 2>&1; "
             + "service call com.hkmc.misc 6 s16 NEMESISSVC";
+    /** QuickBoot as it was before the first poke turned it off; the binary puts it back. */
+    private static final String QB_NOTE = "/storage/upgrade/NEMESISQB";
+    private static final String QB = "persist.sys.QB.use.allow";
+    private static final String TRIGGER = "persist.sys.swverify";
     /** When to look again, in ms after the start. */
     private static final long[] CHECKS = {10000, 20000, 30000, 45000, 60000, 90000, 120000};
     /** On screen this long, or touched, counts as seen. */
@@ -36,8 +40,8 @@ final class Prompt {
     private static final long SAME_START_MS = 60000;
 
     private static long startedAt = -1;
+    private static long pokedAt = -1;
     private static boolean seen;
-    private static boolean answered;
     private static boolean hooked;
 
     private Prompt() {
@@ -53,8 +57,9 @@ final class Prompt {
         }
         startedAt = now;
         seen = false;
-        answered = false;
         log(what);
+        noteQuickBoot();
+        pokedAt = now;
         poke();
         open(c, "start");
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -65,9 +70,9 @@ final class Prompt {
         }
     }
 
-    /** One of start()'s alarms: open the prompt again unless the owner has seen or answered it. */
+    /** One of start()'s alarms: open the prompt again unless the owner has seen it. */
     static void check(Context c, int n) {
-        if (!seen && !answered) open(c, "check " + n);
+        if (!seen) open(c, "check " + n);
     }
 
     /** Fire the root installer in the background: onReceive runs on the main thread. */
@@ -82,6 +87,38 @@ final class Prompt {
                 }
             }
         }, "nemesis-poke").start();
+    }
+
+    /** When this process last poked, or -1. */
+    static long pokedAt() {
+        return pokedAt;
+    }
+
+    /** Not while the trigger is set: an earlier poke has turned QuickBoot off already. */
+    private static void noteQuickBoot() {
+        File f = new File(QB_NOTE);
+        if (f.exists() || !prop(TRIGGER).isEmpty()) return;
+        try {
+            FileOutputStream out = new FileOutputStream(f);
+            try {
+                out.write(("was=" + prop(QB) + "\n").getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            f.setReadable(true, false);
+        } catch (Throwable t) {
+            log("QuickBoot note: " + t);
+        }
+    }
+
+    /** A system property, or "" when it is not set or cannot be read. */
+    private static String prop(String name) {
+        try {
+            Object v = Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, name);
+            return v == null ? "" : (String) v;
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private static void open(Context c, String why) {
@@ -99,19 +136,10 @@ final class Prompt {
         log("on screen");
     }
 
-    static void covered(long ms) {
-        if (!seen && !answered) log("covered after " + ms + " ms");
-    }
-
     static void seen(String how) {
-        if (seen || answered) return;
+        if (seen) return;
         seen = true;
         log("seen (" + how + ")");
-    }
-
-    static void answered(boolean agree) {
-        answered = true;
-        log(agree ? "Proceed" : "Decline");
     }
 
     /** A crash goes to LOG too, so a screen that closed by itself can be told from one that crashed. */

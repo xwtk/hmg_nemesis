@@ -138,6 +138,7 @@ int rm_contents(const char *path);
 int storage_up(void);
 void storage_wipe(void);
 int read_file(const char *path, char *buf, size_t cap);
+void last_line(const char *path, long from, char *out, size_t cap);
 int write_file(const char *path, const char *data, mode_t mode);
 int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
@@ -246,6 +247,7 @@ void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
 int set_mode(const char *path, mode_t mode);
+int svc_list_put(svc_rec **list, int n, const char *id, const svc_rec *add, int nadd);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
@@ -297,11 +299,13 @@ int system_server_running(void);
 int stock_app_process(const char *path);
 int lp_wrapper_remove(void);
 int lp_check(const ini_file *ini, const char *id);
+#define LP_AGAIN 2 /* lp_prepare: an uninstall came in behind this one that takes steps off it: take it along, call again */
 int lp_prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage);
 int lp_commit(const char *id);
 void lp_swap_flush(void);
 void lp_finish_remove(const char *id);
-void lp_discard(const char *id);
+int lp_is_off(const char *id);
+int lp_discard(const char *id);
 int lp_damaged_take(char *buf, size_t cap);
 void lp_damaged_clear(void);
 void lp_hook_watch(const char *hook, int after);
@@ -337,6 +341,17 @@ void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
 int queue_running(const char *id);
+int queue_uninstalling(const char *id);
+int queue_behind(int seq, char *id, size_t cap);
+int queue_take(int seq, const char *id);
+void queue_give_back(int seq);
+void queue_taken_done(int seq, int with);
+int queue_installed(const char *action, const char *id);
+
+/* The uninstall job at work (pkg.c), for lp_prepare. */
+const char *uninstall_with(int i);
+int uninstall_joined(void);
+int uninstall_waits(const char *id);
 
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);
