@@ -2053,6 +2053,43 @@ static void porter_stop(int *status) {
     por_pid = -1;
 }
 
+/* What can keep dalvikvm from starting the porter and can be looked up: a damaged jar, or no room on /data for its
+ * dex, which Dalvik unpacks and optimizes there first. Dalvik's own words are the same for both. 0 with the reason in
+ * why, -1 when it is neither. */
+static int porter_fault(char *why, size_t cap) {
+    static const char CACHE[] = LP_DIR "/porter/dalvik-cache/data@nemesis@livepatch@engine@porter.jar@classes.dex";
+    unsigned char *dex = malloc(16 * MB);
+    struct statfs fs;
+    struct stat st;
+    long long need, room;
+    size_t len = 0;
+    int r, bad;
+    if (!dex) return -1;
+    errno = 0;
+    r = zip_extract_bin(LP_ENGINE "/porter.jar", "classes.dex", dex, 16 * MB, &len);
+    if (r == -2 || (r == -1 && errno && errno != EINVAL)) { /* no memory or a failed read (EINVAL: a damaged offset) */
+        free(dex);
+        return -1;
+    }
+    /* the checksum starts after itself; Dalvik takes versions 035 and 036 */
+    bad = r != 0 || len < 112 || (memcmp(dex, "dex\n035", 8) && memcmp(dex, "dex\n036", 8)) || get32(dex + 32) != len ||
+          adler32(adler32(0, Z_NULL, 0), dex + 12, (uInt)len - 12) != get32(dex + 8);
+    free(dex);
+    if (bad) {
+        snprintf(why, cap, "LivePatch's porter.jar is damaged: reinstall NEMESIS from the USB package");
+    } else {
+        /* a whole optimized dex is there: room was not it */
+        if (dex_whole(CACHE, 0) || statfs(LP_DIR, &fs) != 0) return -1;
+        need = len + len / 6; /* optimized, 1.18.0's is 13% larger than its dex */
+        room = (long long)fs.f_bavail * fs.f_bsize + (stat(CACHE, &st) == 0 ? st.st_blocks * 512LL : 0);
+        if (room >= need) return -1;
+        snprintf(why, cap, "/data is too full for LivePatch's porter (%.1f MB free, it needs %.1f): free up space, then retry",
+                 (double)room / MB, (double)need / MB);
+    }
+    log_msg("livepatch: %s", why);
+    return 0;
+}
+
 /* Sends one request; handles P (a part begins), H (cache hit), C (new cache file), N (rename) until R. */
 static int porter_port(const char *req, char *res, size_t rcap, char *detail, size_t dcap) {
     char line[2048];
@@ -2081,20 +2118,24 @@ static int porter_port(const char *req, char *res, size_t rcap, char *detail, si
 dead:
     /* The JVM is the only thing that knows why it stopped answering. Report what it
      * did, not why - a non-zero exit can also be a heap reservation or an uncaught Java
-     * exception, and only 127 is attributable, to the two _exit(127) sites above. The
-     * word after "fail" is read by dex_step(): "jvm" has it name the app and the job's
-     * log, and "other" keeps its generic message, which is right for a clean stop. */
+     * exception, and only 127 is attributable, to the two _exit(127) sites above - unless
+     * porter_fault() looks and finds the reason. The word after "fail" is read by dex_step():
+     * "jvm" has it name the app and the job's log, "engine" shows the reason alone, and
+     * "other" keeps its generic message, which is right for a clean stop. */
     {
+        char why[200];
         int st = 0;
         porter_stop(&st);
         if (WIFSIGNALED(st))
             snprintf(res, rcap, "fail jvm stopped unexpectedly (signal %d)", WTERMSIG(st));
         else if (WEXITSTATUS(st) == 127)
             snprintf(res, rcap, "fail jvm could not start");
-        else if (WEXITSTATUS(st))
-            snprintf(res, rcap, "fail jvm exited %d without answering", WEXITSTATUS(st));
-        else
+        else if (!WEXITSTATUS(st))
             snprintf(res, rcap, "fail other porter stopped");
+        else if (porter_fault(why, sizeof(why)) == 0)
+            snprintf(res, rcap, "fail engine %s", why);
+        else
+            snprintf(res, rcap, "fail jvm exited %d without answering", WEXITSTATUS(st));
     }
     return -1;
 }
