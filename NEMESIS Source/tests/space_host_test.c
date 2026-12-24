@@ -52,10 +52,11 @@ size_t pkg_apks(const char *id, char *out, size_t cap) {
     return (size_t)snprintf(out, cap, "%s", !strcmp(id, "a") ? "com.x\n" : "");
 }
 void lp_outputs(void (*each)(const char *path, const char *const *ids, int n)) {
-    static const char *const both[] = {"a", "a.b"}, *const gone[] = {"a", "gone"};
+    static const char *const both[] = {"a", "a.b"}, *const gone[] = {"a", "gone"}, *const core[] = {"core", "a"};
     each(NEMESIS_ROOT "/livepatch/out/one", both, 1);
     each(NEMESIS_ROOT "/livepatch/out/two", both, 2);
     each(NEMESIS_ROOT "/livepatch/out/half", gone, 2);
+    each(NEMESIS_ROOT "/livepatch/out/core", core, 2);
     each("-", both, 1);
 }
 
@@ -120,6 +121,7 @@ int main(void) {
     put(NEMESIS_ROOT "/livepatch/out/one", 4000);
     put(NEMESIS_ROOT "/livepatch/out/two", 6000);
     put(NEMESIS_ROOT "/livepatch/out/half", 800);
+    put(NEMESIS_ROOT "/livepatch/out/core", 2400);
     put(NEMESIS_ROOT "/livepatch/cache/names", 700);
     /* the same files under other names */
     sh("mkdir -p " SHM "/livepatch/pkg/a " SHM "/livepatch/cache/out");
@@ -138,12 +140,12 @@ int main(void) {
     put(ANDROID_DATA "/data/" MANAGER_PKG "/files/f", 80);
 
     check(run(NULL) == 0, "the report ends well");
-    check(about("package|a", OWN, 1000 + 500 + 100 + 4000 + 3000 + 400), "a package: folder, kept version, log, its outputs, half of a shared one");
+    check(about("package|a", OWN, 1000 + 500 + 100 + 4000 + 3000 + 400 + 1200), "a package: folder, kept version, log, its outputs, half of a shared one");
     check(about("package|a.b", OWN, 2000 + 3000), "the other half");
     check(about("package|a", DATA, 3000 + 400 + 600 + 50), "its Android app, without its cache and without a similar name");
     check(got("package|a.b", DATA) == 0, "nothing on /data");
     check(got("package|core", OWN) == -1, "NEMESIS's own packages are not listed");
-    check(about("nemesis", OWN, 300 + 400 + 700), "NEMESIS: its packages, the part of a package that is gone, the cache; no link twice");
+    check(about("nemesis", OWN, 300 + 400 + 1200 + 700), "NEMESIS: its packages and what they patch, the part of a package that is gone, the cache; no link twice");
     check(about("nemesis", DATA, 200 + 80), "NEMESIS on /data: its log and the Manager's data");
     check(about("cache", DATA, 5000 + 1500 + 250), "every app's cached files");
 

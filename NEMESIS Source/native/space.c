@@ -111,7 +111,7 @@ static pkg_rec *pkgs;
 static int npkgs;
 static room *used, nemesis;
 
-/* One file LivePatch made, in equal parts for the packages that patch it. */
+/* One file LivePatch made, in equal parts for the packages that patch it; a locked one is NEMESIS's own. */
 static void output(const char *path, const char *const *ids, int n) {
     room all = {0, 0};
     int i, k, d;
@@ -121,7 +121,7 @@ static void output(const char *path, const char *const *ids, int n) {
         nemesis[d] += all[d];
         for (k = 0; k < n; k++)
             for (i = 0; i < npkgs; i++)
-                if (!strcmp(pkgs[i].id, ids[k])) {
+                if (!pkgs[i].locked && !strcmp(pkgs[i].id, ids[k])) {
                     used[i][d] += part;
                     nemesis[d] -= part;
                 }
