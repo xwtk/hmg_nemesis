@@ -6,7 +6,6 @@ public class DrawerLogicRun {
 
     public static void main(String[] args) throws java.io.IOException {
         defaults();
-        aNewInstallStartsWithTheManager();
         roundTrip();
         badValuesKeepDefaults();
         sixAtMostNoTwiceValidIds();
@@ -29,16 +28,6 @@ public class DrawerLogicRun {
         check(!DrawerConfig.parse("on=0\n").on, "off once turned off");
         check(c.shortcuts.isEmpty(), "no shortcuts");
         check("top".equals(c.edge) && "center".equals(c.area) && !c.handle && c.close == 8, "top, middle, no bar, 8 s");
-    }
-
-    private static void aNewInstallStartsWithTheManager() {
-        String m = "com.nemesis.manager";
-        DrawerConfig c = DrawerConfig.load(null, m);
-        check(m.equals(ids(c)), "nothing saved: the Manager only: " + ids(c));
-        // unticked in one version: the next keeps the empty list
-        c.shortcuts.remove(m);
-        check(ids(DrawerConfig.load(c.format(), m)).isEmpty(), "an emptied list stays empty");
-        check("a,b".equals(ids(DrawerConfig.load("shortcuts=a,b\n", m))), "a saved list is kept");
     }
 
     private static void roundTrip() {
@@ -104,17 +93,16 @@ public class DrawerLogicRun {
         java.io.File apps = java.nio.file.Files.createTempDirectory("apps").toFile();
         new java.io.File(apps, "misread").mkdir();
         java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("kept", "core"));
-        String m = "com.nemesis.manager";
         java.util.Set<String> known = new java.util.HashSet<String>(java.util.Arrays.asList("app:com.example.maps"));
-        DrawerConfig c = DrawerConfig.parse("shortcuts=" + m + ",kept,gone,app:com.example.maps,misread,also.gone\n");
-        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, known, m, apps);
+        DrawerConfig c = DrawerConfig.parse("shortcuts=kept,gone,app:com.example.maps,misread,also.gone\n");
+        java.util.Set<String> gone = DrawerConfig.gone(c.shortcuts, listed, known, apps);
         check("[gone, also.gone]".equals(gone.toString()),
-                "only the unlisted with no folder; not the Manager, a known Android app or a listed one: " + gone);
-        check(c.shortcuts.removeAll(gone) && (m + ",kept,app:com.example.maps,misread").equals(ids(c)),
+                "only the unlisted with no folder; not a known Android app or a listed one: " + gone);
+        check(c.shortcuts.removeAll(gone) && "kept,app:com.example.maps,misread".equals(ids(c)),
                 "the rest keep their order: " + ids(c));
-        check(DrawerConfig.gone(c.shortcuts, listed, known, m, apps).isEmpty(), "nothing more the second time");
+        check(DrawerConfig.gone(c.shortcuts, listed, known, apps).isEmpty(), "nothing more the second time");
         listed.add("gone");
-        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, known, m, apps).toString()),
+        check("[also.gone]".equals(DrawerConfig.gone(java.util.Arrays.asList("gone", "also.gone"), listed, known, apps).toString()),
                 "listed again on the second read: it stays");
         check(c.add("p1") && c.add("p2"), "the freed places take new shortcuts");
         new java.io.File(apps, "misread").delete();
@@ -125,18 +113,17 @@ public class DrawerLogicRun {
         java.io.File apps = new java.io.File("/nonexistent-nemesis-apps");
         java.util.Set<String> listed = new java.util.HashSet<String>(java.util.Arrays.asList("tilepad"));
         java.util.Set<String> known = new java.util.HashSet<String>(java.util.Arrays.asList("app:com.tilepad"));
-        String m = "com.nemesis.manager";
-        java.util.List<String> ticked = java.util.Arrays.asList(m, "tilepad", "app:com.tilepad", "app:com.example.maps");
-        check("[app:com.example.maps]".equals(DrawerConfig.gone(ticked, listed, known, m, apps).toString()),
+        java.util.List<String> ticked = java.util.Arrays.asList("tilepad", "app:com.tilepad", "app:com.example.maps");
+        check("[app:com.example.maps]".equals(DrawerConfig.gone(ticked, listed, known, apps).toString()),
                 "an Android app Android does not know goes; a known one and the package of the same name stay: "
-                        + DrawerConfig.gone(ticked, listed, known, m, apps));
-        check(DrawerConfig.gone(ticked, listed, null, m, apps).isEmpty(),
+                        + DrawerConfig.gone(ticked, listed, known, apps));
+        check(DrawerConfig.gone(ticked, listed, null, apps).isEmpty(),
                 "no verdict on apps (package work running): every Android app stays");
         listed.remove("tilepad");
-        check("[tilepad]".equals(DrawerConfig.gone(ticked, listed, null, m, apps).toString()),
+        check("[tilepad]".equals(DrawerConfig.gone(ticked, listed, null, apps).toString()),
                 "no verdict on apps still lets an uninstalled package go");
-        java.util.Set<String> first = DrawerConfig.gone(ticked, listed, java.util.Collections.<String>emptySet(), m, apps);
-        first.retainAll(DrawerConfig.gone(ticked, listed, null, m, apps));
+        java.util.Set<String> first = DrawerConfig.gone(ticked, listed, java.util.Collections.<String>emptySet(), apps);
+        first.retainAll(DrawerConfig.gone(ticked, listed, null, apps));
         check("[tilepad]".equals(first.toString()), "an app missed on the first read but not judged on the second stays: "
                 + first);
     }

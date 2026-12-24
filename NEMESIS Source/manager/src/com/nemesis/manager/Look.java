@@ -17,12 +17,15 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.shapes.OvalShape;
+import android.widget.TextView;
 
 import java.nio.ByteBuffer;
 
 /** The Manager's surfaces, drawn instead of shipped as images: the colours come from the day or night
  *  resources, and nothing with an edge is stretched. */
 final class Look {
+    private static final int MENU_ROUND = 8;
+
     private Look() {
     }
 
@@ -45,13 +48,21 @@ final class Look {
         return new Bevel(c, R.color.plate_top, R.color.plate_bottom, R.color.plate_edge, -22);
     }
 
-    /** The Store's big pick: square corners. */
+    /** A Featured package or a pull area of the drawer: square corners. */
     static Bevel card(Context c) {
         return new Bevel(c, R.color.card_top, R.color.card_bottom, R.color.card_edge, 0);
     }
 
+    /** A word or two on a ground of its own colour; "" for none. */
+    static void pill(TextView t, CharSequence text, int color) {
+        int c = t.getResources().getColor(color);
+        t.setBackgroundColor(c & 0xFFFFFF | 0x26000000);
+        t.setTextColor(c);
+        Ui.say(t, text);
+    }
+
     static Bevel menu(Context c) {
-        return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, 8);
+        return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, MENU_ROUND);
     }
 
     /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or the same
@@ -179,16 +190,18 @@ final class Look {
         }
     }
 
-    /** Behind a row or a section's name: a soft light from its foot while it is pressed or selected, and the
-     *  line that ends it, which fades out at both ends under the selected one. */
+    /** Behind a row or a section's name: a plain highlight while it is pressed, a soft light from its foot while
+     *  it is selected, and the line that ends it, which fades out at both ends under the selected one. */
     static final class Glow extends Drawable {
         /** The light's shape, the same for all: stretched to each one's size and drawn in its colour. */
         private static Bitmap light;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final int line, accent, warn;
+        private final RectF r = new RectF();
+        private final int line, accent, warn, press;
         private final float dp;
-        private boolean on, pressed, banner;
+        private float round;
+        private boolean on, pressed, banner, first, last;
 
         /** line: a colour resource, 0 for none. */
         Glow(Context c, int line) {
@@ -196,6 +209,7 @@ final class Look {
             glow.setColor(res.getColor(R.color.glow));
             accent = res.getColor(R.color.accent);
             warn = res.getColor(R.color.warn_ground);
+            press = res.getColor(R.color.row_press);
             this.line = line == 0 ? 0 : res.getColor(line);
             dp = res.getDisplayMetrics().density;
         }
@@ -204,6 +218,14 @@ final class Look {
             if (on == v) return;
             on = v;
             invalidateSelf();
+        }
+
+        /** Of a menu: the highlight of its first and last keeps to the menu's round corners. */
+        Glow in(boolean first, boolean last) {
+            this.first = first;
+            this.last = last;
+            round = MENU_ROUND * dp;
+            return this;
         }
 
         void banner(boolean v) {
@@ -244,7 +266,15 @@ final class Look {
                 p.setColor(warn);
                 c.drawRect(b, p);
             }
-            if (on || pressed) c.drawBitmap(light(), null, b, glow);
+            if (on) c.drawBitmap(light(), null, b, glow);
+            if (pressed) {
+                p.setColor(press);
+                c.save();
+                c.clipRect(b);
+                r.set(b.left, first ? b.top : b.top - round, b.right, last ? b.bottom : b.bottom + round);
+                c.drawRoundRect(r, round, round, p);
+                c.restore();
+            }
             if (on) {
                 c.drawRect(b.left + 8 * dp, b.bottom - 2 * dp, b.right - 8 * dp, b.bottom, foot);
             } else if (line != 0) {

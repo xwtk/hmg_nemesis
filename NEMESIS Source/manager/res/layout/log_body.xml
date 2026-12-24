@@ -17,6 +17,15 @@
         android:layout_gravity="right"
         android:layout_width="44dp"
         android:layout_height="match_parent" />
+    <!-- Clear of the handle -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_end"
+        android:contentDescription="@string/scroll_end"
+        style="@style/Btn.Icon"
+        android:visibility="invisible"
+        android:layout_gravity="right|bottom"
+        android:layout_marginRight="48dp"
+        android:layout_marginBottom="16dp" />
     <com.nemesis.manager.Wait
         android:id="@+id/log_wait"
         android:textColor="@color/log_ink"

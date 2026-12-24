@@ -8,6 +8,7 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="@drawable/field_bg"
+        android:layout_marginRight="10dp"
         android:layout_width="0dp"
         android:layout_height="46dp"
         android:layout_weight="1">
@@ -19,6 +20,7 @@
             android:layout_height="match_parent" />
         <EditText
             android:id="@+id/search"
+            android:hint="@string/search_hint"
             android:background="@null"
             android:singleLine="true"
             android:inputType="text"
@@ -40,15 +42,10 @@
             android:layout_height="match_parent" />
     </LinearLayout>
     <com.nemesis.manager.Btn
-        android:id="@+id/tab_featured"
-        android:text="@string/tab_featured"
+        android:id="@+id/tab_online"
+        android:text="@string/tab_online"
         style="@style/Btn.Tab"
-        android:visibility="gone"
         android:layout_marginLeft="12dp" />
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_all"
-        android:text="@string/tab_all"
-        style="@style/Btn.Tab" />
     <com.nemesis.manager.Btn
         android:id="@+id/tab_usb"
         android:text="@string/tab_usb"

@@ -14,11 +14,6 @@
         android:layout_marginRight="@dimen/gap"
         android:layout_width="30dp"
         android:layout_height="30dp" />
-    <com.nemesis.manager.AreaPic
-        android:id="@+id/row_area"
-        android:layout_marginRight="@dimen/gap"
-        android:layout_width="wrap_content"
-        android:layout_height="48dp" />
     <ImageView
         android:id="@+id/row_icon"
         android:scaleType="fitCenter"

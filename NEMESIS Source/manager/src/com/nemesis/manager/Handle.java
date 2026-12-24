@@ -8,6 +8,7 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.AbsListView;
+import android.widget.ListAdapter;
 import android.widget.ListView;
 
 /** At the right edge of a very long list, in place of its scroll bar: a finger pulls it through the whole list.
@@ -17,6 +18,8 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
     private final RectF r = new RectF();
     private final int wide, high, edge;
     private ListView list;
+    /** Shown while the end of the list is not. */
+    private View toEnd;
     /** 0: the start of the list, 1: its end. */
     private float at;
     /** How far below the top of the handle the finger holds it. */
@@ -33,8 +36,16 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
         edge = Ui.dp(c, 4);
     }
 
-    void fill(ListView l) {
+    void fill(ListView l, View end) {
         list = l;
+        toEnd = end;
+        end.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                // Ends a fling
+                list.smoothScrollBy(0, 0);
+                list.setSelection(list.getCount() - 1);
+            }
+        });
         l.setOnScrollListener(this);
         l.setOnTouchListener(this);
     }
@@ -42,6 +53,12 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
     /** Nobody is moving the list, with the handle or without. */
     boolean still() {
         return !held && !touched && scroll == SCROLL_STATE_IDLE;
+    }
+
+    /** Other rows, null for none yet: onScroll says whether they go on below. */
+    void rows(ListAdapter a) {
+        toEnd.setVisibility(INVISIBLE);
+        list.setAdapter(a);
     }
 
     void show(boolean on) {
@@ -75,6 +92,7 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
 
     @Override
     public void onScroll(AbsListView l, int first, int shown, int all) {
+        toEnd.setVisibility(first + shown < all ? VISIBLE : INVISIBLE);
         if (held || all <= shown) return;
         at = first / (float) (all - shown);
         invalidate();

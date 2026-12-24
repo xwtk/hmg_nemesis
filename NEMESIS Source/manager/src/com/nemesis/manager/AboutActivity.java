@@ -3,8 +3,6 @@ package com.nemesis.manager;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -71,9 +69,7 @@ public class AboutActivity extends Page {
                 ask("update_check");
             }
         });
-        SpannableStringBuilder s = ArrowSpan.join(have, readyVersion);
-        s.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.accent)), have.length() + 1, s.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        SpannableStringBuilder s = ArrowSpan.join(this, have, readyVersion);
         s.append(", ").append(getString(R.string.update_ready_sum));
         final File f = ready;
         final String v = readyVersion;

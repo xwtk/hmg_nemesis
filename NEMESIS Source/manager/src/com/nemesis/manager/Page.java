@@ -26,12 +26,12 @@ import java.util.Set;
 /**
  * A screen of the Manager: the title bar, the sections down the left, and the page's own content. My
  * Packages is at the bottom of the stack, with at most one other section over it and that one's pages on
- * top. Close leaves the whole Manager; the button before a page's title goes back one page.
+ * top. Close, at the far left, leaves the whole Manager; the button before a page's title goes back one page.
  */
 abstract class Page extends Activity {
     static final int PACKAGES = 0, STORE = 1, SERVICES = 2, LOGS = 3, SETTINGS = 4, TOOLS = 5, ABOUT = 6;
     private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.logs,
-            R.string.settings, R.string.tools, R.string.about};
+            R.string.settings, R.string.advanced, R.string.about};
     private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
             LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
     /** How far the sections were scrolled on the last page, so the next one shows them the same. */
@@ -133,9 +133,7 @@ abstract class Page extends Activity {
     }
 
     private void bindBar(CharSequence title, boolean tools) {
-        TextView brand = (TextView) findViewById(R.id.brand);
-        brand.setText(SmallSpan.after(this, getString(R.string.title), Ui.narrow(this) ? "" : Ui.versionName(this), 15));
-        brand.setOnClickListener(new View.OnClickListener() {
+        findViewById(R.id.brand).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 go(PACKAGES, null);
             }
@@ -150,10 +148,9 @@ abstract class Page extends Activity {
         });
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         t.setText(title);
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
-        lp.leftMargin = sub ? Ui.dp(this, 12) : getResources().getDimensionPixelSize(R.dimen.page_pad);
         if (!tools) {
-            // Nothing beside it: a long name gets the whole bar, and ends in "…" before close.
+            // Nothing beside it: a long name gets the whole bar.
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
             lp.width = 0;
             lp.weight = 1;
             findViewById(R.id.title_bar_tools).setVisibility(View.GONE);
@@ -395,9 +392,13 @@ abstract class Page extends Activity {
         });
     }
 
-    /** Polls say it again and again: only a new one is drawn. */
     void title(CharSequence t) {
-        TextView v = (TextView) findViewById(R.id.title_bar_text);
+        text(R.id.title_bar_text, t);
+    }
+
+    /** Polls say it again and again: only a new one is drawn. */
+    void text(int id, CharSequence t) {
+        TextView v = (TextView) findViewById(id);
         if (!TextUtils.equals(v.getText(), t)) v.setText(t);
     }
 
@@ -417,7 +418,7 @@ abstract class Page extends Activity {
             if (p.getClass() != want && p.getClass() != MainActivity.class && !p.isFinishing()) p.finish();
     }
 
-    /** Back to the page this one was opened from, or to its section when it came from elsewhere (the drawer). */
+    /** Back to the page this one was opened from, or to its section when that one is gone. */
     @Override
     public void onBackPressed() {
         Page under = null;

@@ -3,6 +3,7 @@
 <resources>
     <dimen name="rail_w">199dp</dimen>
     <dimen name="rail_pad">20dp</dimen>
+    <dimen name="close_w">54dp</dimen>
     <dimen name="rail_text">20sp</dimen>
     <dimen name="brand_text">25sp</dimen>
     <dimen name="page_pad">18dp</dimen>
@@ -14,9 +15,10 @@
     <dimen name="card_icon_low">64dp</dimen>
     <dimen name="fact_gap">16dp</dimen>
     <dimen name="fact_text">16sp</dimen>
-    <!-- The first Featured package's card -->
+    <!-- A Featured package's card -->
     <dimen name="pick_pad">12dp</dimen>
     <dimen name="pick_margin">14dp</dimen>
     <dimen name="pick_icon">52dp</dimen>
     <dimen name="pick_text">20sp</dimen>
+    <dimen name="pick_note">16sp</dimen>
 </resources>

@@ -12,7 +12,7 @@ import android.widget.TextView;
 
 /** How many wait behind a name: a number in a coloured disc, wider for a longer number. */
 public class Badge extends View {
-    static final int UPDATE = 0xFFE2463A, JOB = 0xFF0A8FA8, STUCK = 0xFFE9A23B;
+    static final int UPDATE = 0xFFE2463A, JOB = 0xFF368494, STUCK = 0xFFE9A23B;
     private static final int SIZE = 26;
     private String text = "";
     private int color = UPDATE;

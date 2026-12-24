@@ -1,7 +1,6 @@
 package com.nemesis.manager;
 
 import android.content.Intent;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.widget.TextView;
@@ -48,10 +47,7 @@ public class MainActivity extends Page {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!open(PACKAGES, false, SmallSpan.after(this, getString(R.string.my_packages), "", 14), 0, R.layout.list)) return;
-        // Only the name is bold here (its span), in the theme's own font: the car's on the head unit
-        TextView t = (TextView) findViewById(R.id.title_bar_text);
-        t.setTypeface(Typeface.create(t.getTypeface(), Typeface.NORMAL));
+        if (!open(PACKAGES, false, getString(R.string.my_packages), R.layout.home_tools, R.layout.list)) return;
         if (!take(getIntent())) FirstRun.next(this);
     }
 
@@ -168,32 +164,22 @@ public class MainActivity extends Page {
         });
     }
 
-    /** "My Packages" and how many are loaded: installed, and not cut off or damaged. In safe mode none is. */
-    private void showCount(int loaded) {
-        boolean safe = health != null && health.kind == Health.SAFE;
-        title(SmallSpan.after(this, getString(R.string.my_packages), loaded == 0 || safe ? ""
-                : getResources().getQuantityString(R.plurals.loaded, loaded, loaded), 18));
-    }
-
     private void rebuild() {
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
         Jobs.rows(this, versions.keySet(), progress, stopped);
-        Set<String> busy = new HashSet<String>(), halted = new HashSet<String>();
-        // A refused or failed update leaves the old version loaded.
-        for (Queue.Job j : jobs)
-            if (!j.active() && ("repair".equals(j.action) || "interrupted".equals(j.state))) halted.add(j.id);
+        Set<String> busy = new HashSet<String>();
         for (List<Row> some : Arrays.asList(progress, stopped))
             for (Row r : some) {
                 busy.add(r.key);
                 if (versions.containsKey(r.key) || Catalog.known(r.key) != null) r.tap(page(r.key));
             }
         wrong.keySet().removeAll(busy);
-        int loaded = 0;
+        int n = installed.size();
+        text(R.id.count, n == 0 ? "" : getResources().getQuantityString(R.plurals.packages, n, n));
         List<Row> ups = new ArrayList<Row>();
         List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
         for (String[] p : installed) {
             boolean damaged = p[4].length() > 0;
-            if (!halted.contains(p[0]) && !damaged) loaded++;
             // Without a connection no update is offered.
             StoreList.Entry up = !online || Catalog.noAnswer || damaged || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
@@ -201,7 +187,6 @@ public class MainActivity extends Page {
             newer.add(up);
             ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
         }
-        showCount(loaded);
         Row attention = stoppedRow();
         if (attention != null) next.add(attention);
         if (!stopped.isEmpty()) next.add(Row.head(getString(R.string.sec_attention) + " (" + stopped.size() + ")"));

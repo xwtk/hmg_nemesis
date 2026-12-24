@@ -62,9 +62,11 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
     };
 
-    /** A new install starts with the Manager's shortcut: it is always there, as NEMESIS is. */
     static DrawerConfig load(Context c) {
-        return DrawerConfig.load(prefs(c).getString(KEY, null), AppList.manager(c)[0]);
+        DrawerConfig cfg = DrawerConfig.parse(prefs(c).getString(KEY, null));
+        // The gear opens the Manager: its own shortcut, there from the start before, is no more.
+        cfg.shortcuts.remove(c.getPackageName());
+        return cfg;
     }
 
     static void save(Context c, DrawerConfig cfg) {
@@ -209,13 +211,12 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
      *  later misses them too: until NEMESIS writes packages.db whole, a read that overlaps a rewrite can come
      *  back short, and an update has the package's folder away meanwhile. Off the main thread. */
     static Set<String> uninstalled(Context c, List<String> ticked, Set<String> installed) {
-        String keep = manager(c)[0];
-        Set<String> gone = DrawerConfig.gone(ticked, installed, apps(c, ticked), keep, DrawerConfig.APPS);
+        Set<String> gone = DrawerConfig.gone(ticked, installed, apps(c, ticked), DrawerConfig.APPS);
         if (gone.isEmpty()) return gone;
         android.os.SystemClock.sleep(1000);
         Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
         if (again == null) return new HashSet<String>();
-        gone.retainAll(DrawerConfig.gone(ticked, again, apps(c, ticked), keep, DrawerConfig.APPS));
+        gone.retainAll(DrawerConfig.gone(ticked, again, apps(c, ticked), DrawerConfig.APPS));
         return gone;
     }
 
@@ -257,11 +258,8 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
             return;
         }
         List<String[]> shown = new ArrayList<String[]>();
-        // The Manager's tile needs no pkg-list, so it shows before the list has answered.
-        String[] m = manager(this);
         for (String id : config.shortcuts) {
-            String[] p = m[0].equals(id) ? m : id.startsWith(DrawerConfig.APP) ? app(this, id)
-                    : pkgs == null ? null : pkgs.get(id);
+            String[] p = id.startsWith(DrawerConfig.APP) ? app(this, id) : pkgs == null ? null : pkgs.get(id);
             if (p != null) shown.add(p);
         }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
@@ -408,13 +406,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown) shade.release(vy);
     }
 
-    /** AppList's Manager row as Installed.withApp gives a package, with the app's own icon. */
-    static String[] manager(Context c) {
-        String[] m = AppList.manager(c);
-        return new String[] {m[0], m[1], Icons.APP + m[0]};
-    }
-
-    /** An Android app's tile, as manager(); null once it is uninstalled. Its key is also its icon (Icons.APP). */
+    /** An Android app's tile, as Installed.withApp gives a package's; null once it is uninstalled. Its key is also its icon (Icons.APP). */
     static String[] app(Context c, String key) {
         try {
             android.content.pm.PackageManager pm = c.getPackageManager();
@@ -425,10 +417,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
     }
 
+    /** A tile's; for the gear, the Manager's own app. */
     public void open(String id) {
         shade.closeNow();
-        if (manager(this)[0].equals(id)) openApp(id);
-        else if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
+        if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
         else launch(getApplicationContext(), id);
     }
 
@@ -455,16 +447,6 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 });
             }
         }).start();
-    }
-
-    public void settings() {
-        shade.closeNow();
-        try {
-            startActivity(new Intent(this, DrawerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        } catch (Throwable t) {
-            CrashLog.note("drawer.log", "settings: " + t);
-        }
     }
 
     public void opened() {

@@ -8,11 +8,12 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | --- | --- |
 | A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
 | A package's page | `PackageActivity` |
-| A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
+| A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml` |
+| The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |
 | Reading a log, and what is added to it while its page shows | `LogFeed` |
 | Buttons, plates and the glow of the selected section | `Btn`, `Look` |
@@ -84,9 +85,10 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
 - **Long text:** a `TextView` lays out all of its text before it shows any, on the main thread, and the Manager stands
   still meanwhile. Text of any length goes in a list, a row for each line, as in `LogLines`.
 - **Logs are live:** `LogFeed` reads on until the page is left, and `LogActivity.follow` takes the new rows twice a
-  second. At the end the page goes along with them; scrolled up, or with a finger on it, it stays still. Logcat runs
-  in the root shell of `nemesis root`, since `nemesis log logcat` only answers when logcat has ended. Nothing may run
-  a nemesis command on a timer there: each one adds a line to NEMESIS's log.
+  second. At the end the page goes along with them; scrolled up, or with a finger on it, it stays still, and
+  `Handle` shows the button that goes back to the end. Logcat runs in the root shell of `nemesis root`, since
+  `nemesis log logcat` only answers when logcat has ended. Nothing may run a nemesis command on a timer there: each
+  one adds a line to NEMESIS's log.
 - **Lists side by side with something:** the horizontal `LinearLayout` around them needs `baselineAligned="false"`.
   Without it Android 4.4 measures the list once without a width, and text in rows it uses again may not wrap.
 - **Popups:** `DialogActivity` is a task of its own and there is only one. A new popup takes the place of the open
