@@ -98,7 +98,7 @@ static void package(const char *id, room sum) {
     static const char *const at[] = {
         NEMESIS_ROOT "/apps/%s", NEMESIS_ROOT "/apps/.%s.old", NEMESIS_ROOT "/apps/.%s.old.del",
         NEMESIS_ROOT "/livepatch/pkg/%s", NEMESIS_ROOT "/livepatch/work/%s",
-        NEMESIS_LOGS "/%s", NEMESIS_LOGS "/livepatch-%s.log", NEMESIS_LOGS "/livepatch-%s.log.1"};
+        NEMESIS_LOGS "/%s", NEMESIS_LOGS "/livepatch-%s.log", NEMESIS_LOGS "/livepatch-%s.log.1", SETTINGS_DIR "/%s"};
     char p[MAX_PATH], apps[4096], *a;
     size_t i;
     for (i = 0; i < sizeof(at) / sizeof(at[0]); i++) {

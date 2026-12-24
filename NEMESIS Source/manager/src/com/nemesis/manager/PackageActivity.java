@@ -4,8 +4,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -41,6 +43,8 @@ public class PackageActivity extends Page {
     /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
     private boolean wasInstalled, loading, failed;
+    /** Android made this page anew, for day or night say: what it said still counts. */
+    private boolean remade;
     /** entry has its details: they stay on screen while they are read again. */
     private boolean known;
     /** How its job's row looked last; empty without one. */
@@ -49,6 +53,11 @@ public class PackageActivity extends Page {
     private String said = "";
     private boolean saidBad;
     private boolean hadJob;
+    private String name = "";
+    /** Its settings, when it has any. */
+    private PkgSettings settings;
+    /** Those opened, the last one from the one before it: that one shows in place of the rows. */
+    private final List<SettingPane> panes = new ArrayList<SettingPane>();
 
     /** The page of a Store row or a stick's: one with its zip set. */
     static Intent intent(Page from, StoreList.Entry e, String root) {
@@ -83,9 +92,15 @@ public class PackageActivity extends Page {
             Ui.close(this);
             return;
         }
-        if (savedInstanceState != null) {
+        remade = savedInstanceState != null;
+        if (remade) {
             said = savedInstanceState.getString("said", "");
             saidBad = savedInstanceState.getBoolean("said_bad");
+            for (String key : savedInstanceState.getStringArrayList("panes")) {
+                settings = PkgSettings.of(id);
+                PkgSetting s = settings.find(key);
+                if (s != null) open(s);
+            }
         }
         entry = fresh();
         if (entry != null) show();
@@ -117,7 +132,9 @@ public class PackageActivity extends Page {
     @Override
     protected void onResume() {
         super.onResume();
-        if (rows != null) reload();
+        if (rows == null) return;
+        if (settings != null && have != null) show(); // what was just answered in a popup
+        reload();
     }
 
     private void reload() {
@@ -140,6 +157,8 @@ public class PackageActivity extends Page {
                 final File dir = new File("/data/nemesis/apps", id);
                 final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0;
                 final String android = in ? AppList.of(PackageActivity.this, id) : null;
+                final PkgSettings had = settings, its = whole && "1".equals(m.get("settings")) ? PkgSettings.of(id) : null;
+                final Cli.Result list = its != null && had == null ? Cli.exec("setting", "list", id) : null;
                 final StoreList.Entry usb = in && !whole && root == null ? PkgUpdates.onStick(id) : null;
                 post(g, new Runnable() {
                     public void run() {
@@ -156,6 +175,7 @@ public class PackageActivity extends Page {
                         log = newest;
                         app = android;
                         since = at;
+                        settings(its, list);
                         boolean moved = !zip(usb).equals(zip(stick));
                         stick = usb;
                         if (entry == null || moved) {
@@ -187,6 +207,28 @@ public class PackageActivity extends Page {
                 });
             }
         });
+    }
+
+    /** first: they were just read, for the page's first look. */
+    private void settings(PkgSettings its, Cli.Result first) {
+        settings = its;
+        if (its == null) return;
+        if (first != null) {
+            if (!remade) its.opened();
+            its.take(first);
+        }
+        if (resumed) its.resume(new Runnable() {
+            public void run() {
+                if (settings != null && settings.gone) reload();
+                else show();
+            }
+        });
+    }
+
+    @Override
+    protected void onPause() {
+        if (settings != null) settings.pause();
+        super.onPause();
     }
 
     private static String zip(StoreList.Entry e) {
@@ -263,6 +305,7 @@ public class PackageActivity extends Page {
     void poll() {
         super.poll();
         if (rows == null) return;
+        if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
         // Every other second: did a stick come or go, with a copy of it?
@@ -281,6 +324,7 @@ public class PackageActivity extends Page {
     void icons() {
         super.icons();
         icon();
+        for (SettingPane s : panes) s.redraw();
     }
 
     /** The installed one's own icon, else the Store's or the stick's. */
@@ -324,11 +368,11 @@ public class PackageActivity extends Page {
         StoreList.Entry e = entry;
         // A damaged one shows as what the Store or the stick has to repair it with.
         boolean in = have != null && !damaged();
-        String name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
+        name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
         Row job = job();
         boolean damaged = damaged() && job == null;
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
-        title(name);
+        if (panes.isEmpty()) title(name);
         icon();
         int newer = e == null || !in || loading || failed ? 0 : StoreList.against(e, ver);
         Ui.say((TextView) findViewById(R.id.pkg_version), damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
@@ -353,6 +397,24 @@ public class PackageActivity extends Page {
                 }
             }));
         }
+        if (settings != null) settings.restart(this);
+        Row launch = autoLaunch();
+        boolean usable = !Queue.busy(id);
+        List<Row> its = new ArrayList<Row>();
+        if (in && settings != null) settings.rows(this, "", usable, its);
+        if (!its.isEmpty()) {
+            // Faint, not gone, while there is nothing to reset: with a button the head is higher.
+            out.add(Row.head(getString(R.string.settings)).act(getString(R.string.reset), Btn.PLAIN,
+                    !usable || !settings.changed() ? null : new Runnable() {
+                public void run() {
+                    settings.askReset(PackageActivity.this, or(have.get("name"), id));
+                }
+            }));
+            out.addAll(its);
+            if (launch != null) out.add(launch);
+            launch = null;
+            out.add(Row.head(getString(R.string.details)));
+        }
         String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
                 : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
         if (in) about = StoreList.unescape(about);
@@ -361,18 +423,79 @@ public class PackageActivity extends Page {
         // An update tells its own.
         if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
         depends(in ? have.get("depends") : e == null ? null : e.depends, out);
-        if (app != null) {
-            out.add(Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
-                    .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
-                public void run() {
-                    AutoLaunch.toggle(PackageActivity.this, app);
-                    show();
-                }
-            }));
-        }
+        if (launch != null) out.add(launch);
         if (loading && e != null) out.add(Row.load());
         rows.show(out);
         buttons(e, in, job, newer);
+        while (!panes.isEmpty() && (settings == null || !last().there())) pop();
+        if (!panes.isEmpty()) last().show();
+    }
+
+    // ---- a setting in place of the rows ----
+
+    private SettingPane last() {
+        return panes.get(panes.size() - 1);
+    }
+
+    /** What is in the right column under the pane at i: another one, or the rows. */
+    private View under(int i) {
+        return i == 0 ? (View) list.getParent() : panes.get(i - 1).view;
+    }
+
+    void open(PkgSetting s) {
+        ViewGroup body = (ViewGroup) under(0).getParent();
+        under(panes.size()).setVisibility(View.GONE);
+        panes.add(new SettingPane(this, settings, s, body, remade && have == null));
+        body.addView(last().view);
+        openedAt = SystemClock.uptimeMillis();
+        last().show();
+        last().opened();
+    }
+
+    private void pop() {
+        SettingPane s = last();
+        s.closed();
+        ((ViewGroup) s.view.getParent()).removeView(s.view);
+        panes.remove(s);
+        under(panes.size()).setVisibility(View.VISIBLE);
+        if (panes.isEmpty()) title(name);
+    }
+
+    /** The rows again: they tell what becomes of what was just pressed. */
+    private void home() {
+        while (!panes.isEmpty()) pop();
+    }
+
+    boolean shows(SettingPane s) {
+        return !isFinishing() && !isDestroyed() && !panes.isEmpty() && last() == s;
+    }
+
+    /** s is done with. */
+    void close(SettingPane s) {
+        if (shows(s)) onBackPressed();
+    }
+
+    /** From a setting to where it was opened. */
+    @Override
+    public void onBackPressed() {
+        if (panes.isEmpty()) {
+            super.onBackPressed();
+            return;
+        }
+        pop();
+        show();
+    }
+
+    /** Whether its app opens by itself, or null when it has none. */
+    private Row autoLaunch() {
+        if (app == null) return null;
+        return Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
+                .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
+            public void run() {
+                AutoLaunch.toggle(PackageActivity.this, app);
+                show();
+            }
+        });
     }
 
     private void pill(int res, CharSequence text, int color) {
@@ -572,6 +695,7 @@ public class PackageActivity extends Page {
     }
 
     private void install(StoreList.Entry e) {
+        home();
         startActivity(installIntent(this, e));
     }
 
@@ -596,6 +720,7 @@ public class PackageActivity extends Page {
     }
 
     private void uninstall() {
+        home();
         Intent i = new Intent(this, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_uninstall");
         i.putExtra("nemesis_id", id);
@@ -610,6 +735,7 @@ public class PackageActivity extends Page {
         boolean had = said.length() > 0 || saidBad;
         said = text;
         saidBad = bad;
+        if (bad || text.length() > 0) home();
         if (had || bad || text.length() > 0) show();
         if (bad || text.length() > 0) list.setSelection(0);
     }
@@ -630,6 +756,9 @@ public class PackageActivity extends Page {
         super.onSaveInstanceState(out);
         out.putString("said", said);
         out.putBoolean("said_bad", saidBad);
+        ArrayList<String> open = new ArrayList<String>();
+        for (SettingPane s : panes) open.add(s.key);
+        out.putStringArrayList("panes", open);
     }
 
     private static String or(String v, String d) {

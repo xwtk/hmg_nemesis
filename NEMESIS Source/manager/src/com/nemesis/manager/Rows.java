@@ -21,7 +21,7 @@ import java.util.Map;
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
     private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
-            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row};
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row};
     private static final int TALL = LAYOUTS.length - 1;
 
     private final Context c;
@@ -177,15 +177,22 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         TextView title = text(v, R.id.row_title);
         title.setText(r.title);
         if (kind == Row.NOTE) return v;
+        if (kind == Row.SLIDE) {
+            slide(v, r);
+            return v;
+        }
         if (kind == Row.HEAD) {
             // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
-            v.getLayoutParams().height = Ui.dp(c, has ? 66 : 52);
-            title.setGravity(has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM);
-            title.setPadding(title.getPaddingLeft(), 0, 0, has ? 0 : Ui.dp(c, 11));
+            v.getLayoutParams().height = r.whole ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, has ? 66 : 52);
+            v.setMinimumHeight(Ui.dp(c, 52));
+            whole(title, r.whole);
+            title.setGravity(Gravity.LEFT | (has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
+            title.setPadding(title.getPaddingLeft(), r.whole ? Ui.dp(c, 14) : 0, r.whole ? title.getPaddingLeft() : 0, has ? 0 : Ui.dp(c, 11));
             bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
+        if (kind == TALL) whole(title, r.whole);
         ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
         icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
         if (r.icon != null) Icons.set(icon, r.icon);
@@ -262,6 +269,52 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         return v;
+    }
+
+    private static void whole(TextView title, boolean all) {
+        if (all == (title.getMaxLines() == 1)) title.setSingleLine(!all);
+    }
+
+    private void slide(final View v, final Row r) {
+        TextView sum = text(v, R.id.row_summary);
+        Ui.say(sum, r.summary);
+        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        final TextView value = text(v, R.id.row_value);
+        value.setText(r.slide.says(r.slide.at));
+        // As wide as it gets, or a long name beside it would wrap anew while it is moved.
+        float most = 0;
+        for (int at : new int[] {0, 1, r.slide.places}) most = Math.max(most, value.getPaint().measureText(r.slide.says(at)));
+        value.setMinWidth((int) Math.ceil(most));
+        ((Slider) v.findViewById(R.id.slide)).show(r.slide.places, r.slide.at, !r.slide.usable ? null : new Slider.Moved() {
+            public void to(int place, boolean done) {
+                Row now = of(v);
+                value.setText(now.slide.says(place));
+                if (done) now.slide.set(place);
+            }
+        });
+        step(v, R.id.slide_less, Glyph.LESS, R.string.less, r, -1);
+        step(v, R.id.slide_more, Glyph.PLUS, R.string.more, r, 1);
+        float alpha = r.faint ? 0.55f : 1f;
+        for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide}) v.findViewById(id).setAlpha(alpha);
+    }
+
+    /** One place down or up. */
+    private void step(final View row, int id, String glyph, int says, Row r, final int by) {
+        Btn b = (Btn) row.findViewById(id);
+        b.setText(Glyph.text(c, glyph, 24, ""));
+        b.setContentDescription(c.getString(says));
+        b.usable(r.slide.usable && r.slide.at + by >= 0 && r.slide.at + by <= r.slide.places);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final Row now = of(row);
+                final int to = now.slide.at + by;
+                if (now.slide.usable && to >= 0 && to <= now.slide.places) Rows.this.run(new Runnable() {
+                    public void run() {
+                        now.slide.set(to);
+                    }
+                });
+            }
+        });
     }
 
     private void nthCard(View card, final View row, final int n) {
@@ -341,6 +394,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         b.setContentDescription(a.text);
         b.look(a.look);
         b.usable(a.run != null);
+        b.setMaxWidth(r.whole ? Ui.dp(c, 200) : Integer.MAX_VALUE);
         press(b, row, icons, n == 0);
     }
 

@@ -315,7 +315,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
             confirm = true;
-        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)) {
+        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)
+                || "confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
@@ -496,7 +497,9 @@ public class DialogActivity extends Activity {
             text = R.string.install_anyway;
             look = Btn.RISK;
         }
+        if ("confirm_settings_reset".equals(mode)) text = R.string.reset;
         yes.setText(text);
+        if ("confirm_setting".equals(mode)) yes.setText(getIntent().getStringExtra("setting_button"));
         no.setText(other);
         if (yes instanceof Btn) ((Btn) yes).look(look);
         if (no instanceof Btn) ((Btn) no).look(Btn.PLAIN);
@@ -630,6 +633,13 @@ public class DialogActivity extends Activity {
             });
             Downloads.resumeAll(this);
             done(null);
+            return;
+        }
+        if ("confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
+            PkgSettings s = PkgSettings.of(targetId);
+            if ("confirm_setting".equals(mode)) s.press(getIntent().getStringExtra("setting_key"));
+            else s.reset();
+            close();
             return;
         }
         if ("confirm_reboot".equals(mode)) {

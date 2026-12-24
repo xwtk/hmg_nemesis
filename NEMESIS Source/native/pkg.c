@@ -254,10 +254,14 @@ static int manifest_paths_ok(const ini_file *ini) {
 }
 
 int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
-    char text[16384], err[128];
+    char text[META_FILE_MAX + 2], err[256];
     memset(ini, 0, sizeof(*ini));
     if (zip_extract_file(zip, "NEMESIS.data", text, sizeof(text)) != 0) {
         fprintf(stderr, "invalid package metadata: no NEMESIS.data\n");
+        return -1;
+    }
+    if (strlen(text) > META_FILE_MAX) {
+        fprintf(stderr, "invalid package metadata: NEMESIS.data is over %d KB\n", META_FILE_MAX / 1024);
         return -1;
     }
     if (ini_load_mem(ini, text) != 0) {
@@ -276,6 +280,11 @@ int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
     }
     if (!manifest_paths_ok(ini)) {
         fprintf(stderr, "invalid package metadata: a path contains ..\n");
+        ini_free(ini);
+        return -1;
+    }
+    if (settings_check(ini, err, sizeof(err)) != 0) {
+        fprintf(stderr, "invalid package metadata: %s\n", err);
         ini_free(ini);
         return -1;
     }
@@ -503,6 +512,26 @@ void pkg_android_apps(char *out, size_t cap) {
     free(list);
 }
 
+/* 0: an app with this uid came with another package, and not with id. */
+int pkg_app_is(unsigned long uid, const char *id) {
+    pkg_rec *list = NULL;
+    int n = 0, i, ours = 0, any = 0;
+    pkg_list_load(&list, &n);
+    for (i = 0; i < n && !ours; i++) {
+        char apps[2048], p[MAX_PATH], *a, *sv = NULL;
+        struct stat st;
+        pkg_apks(list[i].id, apps, sizeof(apps));
+        for (a = strtok_r(apps, "\n", &sv); a; a = strtok_r(NULL, "\n", &sv)) {
+            snprintf(p, sizeof(p), "/data/data/%s", a);
+            if (stat(p, &st) != 0 || st.st_uid % 100000 != uid % 100000) continue;
+            any = 1;
+            ours |= !strcmp(list[i].id, id);
+        }
+    }
+    free(list);
+    return ours || !any;
+}
+
 static int shell_quoted_ok(const char *s) {
     if (!s || !*s) return 0;
     if (strchr(s, '\'') || strchr(s, '\n') || strchr(s, '\r')) return 0;
@@ -723,13 +752,19 @@ static char hook_why[480]; /* how the last script ended: "preuninstall exited 1:
 static void ui_hold(void);
 
 static int run_hook_script(const ini_file *ini, const char *script, const char *root, const char *key) {
-    const char *v = ini_get(ini, "nemesis", "version");
+    const char *v = ini_get(ini, "nemesis", "version"), *id = ini_get(ini, "nemesis", "id");
     int legacy = ver_cmp(v && *v ? v : "1.0", "1.2") < 0, rc;
+    char me[16];
     long at;
+    snprintf(me, sizeof(me), "%d", (int)getpid());
     if (legacy) setenv("NEMESIS_LEGACY_HOOK", "1", 1);
+    setenv("NEMESIS_PACKAGE", id ? id : "", 1);
+    setenv("NEMESIS_SETTING", me, 1); /* the settings it sets are only saved (setting.c inside) */
     lp_hook_watch(key, 0);
     at = out_at();
     rc = run_script(script, root, "root");
+    unsetenv("NEMESIS_PACKAGE");
+    unsetenv("NEMESIS_SETTING");
     snprintf(hook_why, sizeof(hook_why), "%s exited %d%s", key, rc, out_since(at));
     ui_hold();
     if (!legacy) {
@@ -884,6 +919,7 @@ static int uninstall_end(const going *g, int force) {
     kept_drop(root); /* an update a power cut stopped kept it */
     pkg_remove(g->id);
     lp_finish_remove(g->id);
+    settings_drop(g->id);
     remove_pkg_logs(g->id);
     log_msg("uninstalled %s", g->id);
     return 0;
@@ -1004,7 +1040,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
                             const char *version, const char *types, int locked, int again) {
     char dest[MAX_PATH];
     pkg_rec rec;
-    int rc;
+    int rc, first;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
     rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
@@ -1039,8 +1075,11 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(rec.name, sizeof(rec.name), "%s", name);
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
+    if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
     pkg_upsert(&rec);
+    first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
     rc = run_named_hook(ini, dest, "postinstall", 1);
+    if (first) settings_begin(id);
     if (rc != 0) log_msg("install %s: %s", id, hook_why);
     lp_swap_flush();
     start_pkg_services(id);
@@ -1356,6 +1395,7 @@ int cmd_install(int argc, char **argv) {
                     off = lp_prepare(id, NULL, NULL, NULL, NULL) == 0 && lp_commit(id) == 0;
                     pkg_remove(id);
                     lp_finish_remove(id);
+                    settings_drop(id);
                 }
             }
             out_back(saved);
@@ -1645,6 +1685,7 @@ int cmd_pkg_info(const char *arg) {
     if (inst) installed_version(m.id, have, sizeof(have));
     bad = inst && damaged(m.id);
     printf("installed=%d\ninstalled-version=%s\nlocked=%d\ndamaged=%d\n", inst, have, inst ? rec.locked : 0, bad);
+    if (inst && !is_file(arg) && settings_any(m.id)) printf("settings=1\n");
     if (bad && kept_meta(m.id, &kept) == 0) printf("kept=1\nkept-version=%s\n", kept.pkg_ver); /* for restore */
     if (m.meta_ver[0]) { /* empty: no descriptor to judge */
         c = pkg_compat(&m, reasons, sizeof(reasons));
@@ -1870,7 +1911,9 @@ int cmd_pkg_launch(const char *id) {
         } else if (kind && !strcmp(kind, "sh") && path && *path) {
             if (path[0] == '/') snprintf(script, sizeof(script), "%s", path);
             else snprintf(script, sizeof(script), "%s/%s", root, path);
+            setenv("NEMESIS_PACKAGE", id, 1);
             run_script(script, root, "root");
+            unsetenv("NEMESIS_PACKAGE");
             launched = 1;
         }
     }

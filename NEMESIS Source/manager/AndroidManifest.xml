@@ -61,7 +61,8 @@
             android:windowSoftInputMode="stateHidden" />
         <activity
             android:name=".PackageActivity"
-            android:theme="@style/Hkmc" />
+            android:theme="@style/Hkmc"
+            android:windowSoftInputMode="adjustNothing" />
         <activity
             android:name=".ServiceActivity"
             android:theme="@style/Hkmc" />

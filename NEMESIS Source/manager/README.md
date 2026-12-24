@@ -8,11 +8,12 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | --- | --- |
 | A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
 | A package's page | `PackageActivity` |
+| A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
-| How a row looks | `Rows`, `layout/row*.xml` |
+| How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
 | The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
 | The cards on the Storage page | `layout/row_space.xml`, `layout/space.xml`; the frame of the one picked `Look.Bevel.chosen`, as for the pull areas |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |
@@ -31,6 +32,7 @@ What the pages show comes from classes without a screen:
 | `Cli` | Runs `nemesis <args>` |
 | `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
 | `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a stick; the requests; the rows and their order |
+| `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
 | `PkgUpdates`, `UpdateRule` | Which updates there are |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
@@ -70,6 +72,8 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
 - **A row:** `out.add(Row.tall(title, summary).more(tap))` in the page's `show()`. `act(...)` adds a button,
   `box(...)` a checkbox, `value(...)` text at the right, `icon(...)` a picture.
 - **A setting:** a row like the ones in `SettingsActivity`. No checkbox until the unit has said what is on.
+- **A type of setting for packages:** `native/setting.c` (what is allowed, what fits), `PkgSetting` (its text in a
+  row), `PkgSettings.row` and, if it opens something, `SettingPane`; then `tools/make_nemesis_package.py` and the example.
 - **A page:** extend `Page`, call `open(...)`, add it to the manifest.
 - **A question:** a mode in `DialogActivity`: its text in `bind()`, its buttons in `label()`, its yes in
   `onYes()`. What waits for the network uses `waitForPortal(...)`.
@@ -83,6 +87,8 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
   asked for again every half minute.
 - **A step under way:** the running job's line ends in dots that move every half second (`Dots`), so a long
   step does not look stuck. Its row's `dots` holds how many show, or the list would not be drawn again.
+- **Restart, for a setting that needs one:** a button in the title bar (`PkgSettings.restart`). A row above the list
+  would push away what was just tapped.
 - **Taps:** Android 4.4 drops a press when its list is drawn again. `RowList` holds new rows back until the
   finger is up.
 - **Long text:** a `TextView` lays out all of its text before it shows any, on the main thread, and the Manager stands

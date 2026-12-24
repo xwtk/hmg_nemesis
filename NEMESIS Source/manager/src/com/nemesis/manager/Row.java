@@ -6,8 +6,8 @@ import java.util.List;
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
     /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading,
-     *  the Store's order and filter, pull areas of the drawer, or how full the storages are. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7;
+     *  the Store's order and filter, pull areas of the drawer, how full the storages are, or a slider. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7, SLIDE = 8;
 
     static final class Act {
         final CharSequence text;
@@ -25,6 +25,23 @@ final class Row {
         }
     }
 
+    /** What a SLIDE moves: places 0 to `places`, `at` now. */
+    abstract static class Slide {
+        final int places, at;
+        final boolean usable;
+
+        Slide(int places, int at, boolean usable) {
+            this.places = places;
+            this.at = at;
+            this.usable = usable;
+        }
+
+        /** The value of a place, as text. */
+        abstract String says(int at);
+
+        abstract void set(int at);
+    }
+
     final int type;
     /** An id, for whoever made the row. */
     final String key;
@@ -33,6 +50,8 @@ final class Row {
     String icon;
     /** The summary may take several lines. */
     boolean tall;
+    /** Of a package's settings: its name is shown in full, where the Manager's own rows end in an ellipsis. */
+    boolean whole;
     /** Everything but the value shown faint. */
     boolean faint;
     /** Small text on the right. Colors are resources, 0 the usual one. */
@@ -54,6 +73,7 @@ final class Row {
     Runnable tap;
     /** What a PICK (Carousel), AREAS or SPACE is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
+    Slide slide;
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
@@ -133,8 +153,9 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
+                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
+        if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at));
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         for (Row r : cards) sb.append('|').append(r.looks());
         return sb.append('\n').toString();

@@ -165,6 +165,8 @@ int svc_start_ex(const char *qname, int manual) {
     int logfd;
     uid_t uid = 0;
     gid_t gid = 0;
+    char owner[MAX_ID] = "", local[MAX_ID];
+    qname_split(qname, owner, sizeof(owner), local, sizeof(local));
     if (find_svc(qname, &s) != 0) {
         fprintf(stderr, "unknown service %s\n", qname);
         return 1;
@@ -208,8 +210,10 @@ int svc_start_ex(const char *qname, int manual) {
         }
         setenv("PATH", NEMESIS_PATH, 1);
         setenv("LD_LIBRARY_PATH", "/vendor/lib:/system/lib", 1);
-        /* A service started by an install is not part of that job. */
+        /* A service started by an install is not part of that job, nor of a setting's script. */
         unsetenv("NEMESIS_JOB");
+        unsetenv("NEMESIS_SETTING");
+        setenv("NEMESIS_PACKAGE", owner, 1);
         if (uid && (setgid(gid) != 0 || setuid(uid) != 0)) {
             fprintf(stderr, "cannot switch to uid %d\n", (int)uid);
             _exit(126);
@@ -238,6 +242,24 @@ int svc_start_ex(const char *qname, int manual) {
 
 int svc_start(const char *qname) {
     return svc_start_ex(qname, 0);
+}
+
+/* A setting of the package changed that its services read at their start. One that is stopped stays so. */
+void svc_restart_running(const char *id) {
+    svc_rec *list = NULL;
+    int n = 0, i;
+    char prefix[MAX_ID + 2];
+    snprintf(prefix, sizeof(prefix), "%s/", id);
+    svc_list_load(&list, &n);
+    for (i = 0; i < n; i++) {
+        if (strncmp(list[i].qname, prefix, strlen(prefix)) || !strcmp(list[i].kind, "instance") ||
+            !svc_proc_ok(&list[i]))
+            continue;
+        log_msg("restart %s for a changed setting", list[i].qname);
+        svc_stop(list[i].qname);
+        svc_start(list[i].qname);
+    }
+    free(list);
 }
 
 int svc_status(const char *qname) {

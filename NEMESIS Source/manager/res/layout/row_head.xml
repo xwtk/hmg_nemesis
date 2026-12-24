@@ -8,7 +8,7 @@
     <TextView
         android:id="@+id/row_title"
         style="@style/Text.Sub"
-        android:gravity="bottom"
+        android:gravity="bottom|left"
         android:singleLine="true"
         android:ellipsize="end"
         android:textColor="@color/section"

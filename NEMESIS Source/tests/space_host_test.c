@@ -114,6 +114,7 @@ int main(void) {
     put(NEMESIS_ROOT "/apps/a.b/file", 2000);
     put(NEMESIS_ROOT "/apps/core/file", 300);
     put(NEMESIS_LOGS "/a/s.log", 100);
+    put(SETTINGS_DIR "/a", 150);
     put(NEMESIS_ROOT "/livepatch/out/one", 4000);
     put(NEMESIS_ROOT "/livepatch/out/two", 6000);
     put(NEMESIS_ROOT "/livepatch/out/half", 800);
@@ -138,7 +139,7 @@ int main(void) {
     check(run(NULL) == 0, "the report ends well");
     check(about("package|a", OWN, 1000 + 500 + 100 + 4000 + 3000 + 400 + 1200), "a package: folder, kept version, log, its outputs, half of a shared one");
     check(about("package|a.b", OWN, 2000 + 3000), "the other half");
-    check(about("package|a", DATA, 3000 + 400 + 600 + 50), "its Android app, without its cache and without a similar name");
+    check(about("package|a", DATA, 3000 + 400 + 600 + 50 + 150), "its Android app, without its cache and without a similar name, and its settings");
     check(got("package|a.b", DATA) == 0, "nothing on /data");
     check(got("package|core", OWN) == -1, "NEMESIS's own packages are not listed");
     check(about("nemesis", OWN, 300 + 400 + 1200 + 700), "NEMESIS: its packages and what they patch, the part of a package that is gone, the cache; no link twice");

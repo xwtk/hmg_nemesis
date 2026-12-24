@@ -30,6 +30,8 @@ final class Glyph extends Drawable {
     static final String DOWN = "M 6 9.5 L 12 15.5 18 9.5";
     static final String END = "M 12 4.5 L 12 19 M 5.5 12.5 L 12 19 18.5 12.5";
     static final String CLOSE = "M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5";
+    static final String LESS = "M 5.5 12 L 18.5 12";
+    static final String PLUS = LESS + " M 12 5.5 L 12 18.5";
     static final String CHECK = "M 5 12.5 L 9.5 17 19 7.5";
     static final String SEARCH = "O 10.5 10.5 6 M 15 15 L 20 20";
     static final String GET = "M 12 4 L 12 15 M 7.5 10.5 L 12 15 16.5 10.5 M 5 20 L 19 20";

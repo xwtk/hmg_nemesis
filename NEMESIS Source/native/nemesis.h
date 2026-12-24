@@ -57,6 +57,8 @@
 #define SM_PIDFILE "/data/nemesis/svcmgr.pid"
 #define SU_SOCK_DEV "/dev/nemesis.sock"
 #define SU_SOCK_DATA "/data/nemesis/root.sock"
+/* The values of each package's settings, a file per package (setting.c). */
+#define SETTINGS_DIR NEMESIS_ROOT "/settings"
 /* Install queue: <seq>.job/.zip/.out/.hook, read directly by the Manager. */
 #define QUEUE_DIR "/data/nemesis/queue"
 #define REBOOT_REQ QUEUE_DIR "/reboot.req"
@@ -93,6 +95,8 @@
 #define NEMESIS_BLACKLIST "hmgapi@<=1.0.99.9"
 #define BLACKLIST_MSG "Package \"%s\" (%s) is blocked from installing as it is known to cause issues with " \
     "current version of NEMESIS which may render the HU inoperable. Install a newer version of this package to continue."
+/* A package's NEMESIS.data; 256 settings take about 40 KB. */
+#define META_FILE_MAX 65536
 #define FAVICON_MAX (256 * 1024)
 #define COMPAT_FULL 0
 #define COMPAT_PARTIAL 1
@@ -134,6 +138,7 @@ int path_exists(const char *path);
 int copy_file(const char *src, const char *dst, mode_t mode);
 int copy_tree(const char *src, const char *dst);
 int rm_rf(const char *path);
+void write_protect(const char *path, int on);
 int rm_contents(const char *path);
 int storage_up(void);
 void storage_wipe(void);
@@ -237,6 +242,7 @@ int pkg_upsert(const pkg_rec *p);
 int pkg_remove(const char *id);
 size_t pkg_apks(const char *id, char *out, size_t cap);
 void pkg_android_apps(char *out, size_t cap);
+int pkg_app_is(unsigned long uid, const char *id);
 void modem_tick(void);
 int svc_list_load(svc_rec **out, int *n);
 int svc_save_all(svc_rec *list, int n);
@@ -327,6 +333,15 @@ int svc_start_ex(const char *qname, int manual);
 void svc_forget(const char *qname);
 int svc_stop(const char *qname);
 int svc_status(const char *qname);
+void svc_restart_running(const char *id);
+
+int settings_check(const ini_file *ini, char *err, size_t ecap);
+int settings_sync(const char *id, const ini_file *ini);
+void settings_begin(const char *id);
+void settings_drop(const char *id);
+int settings_any(const char *id);
+int settings_watch(const char *id);
+int cmd_setting(int argc, char **argv);
 
 int cmd_root(int argc, char **argv);
 int cmd_remount(int argc, char **argv);
@@ -367,6 +382,7 @@ int become_root(void);
 int su_listen(int fds[2]);
 int su_poll(int fds[2], int nfds, int timeout_ms);
 int su_client_main(int argc, char **argv);
+void caller_note(pid_t pid);
 int su_ping(void);
 int su_ping_tries(int tries);
 

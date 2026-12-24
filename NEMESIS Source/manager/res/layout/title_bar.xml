@@ -43,8 +43,9 @@
         android:contentDescription="@string/back"
         android:visibility="gone"
         android:layout_marginLeft="18dp" />
-    <TextView
+    <com.nemesis.manager.BarTitle
         android:id="@+id/title_bar_text"
+        android:gravity="left"
         android:singleLine="true"
         android:ellipsize="end"
         android:includeFontPadding="false"
@@ -60,6 +61,13 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1" />
+    <!-- A package's settings: one that was changed waits for a restart -->
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_restart"
+        android:text="@string/reboot"
+        style="@style/Btn.Small"
+        android:visibility="gone"
+        android:layout_marginLeft="12dp" />
     <!-- A package's page: to its log -->
     <com.nemesis.manager.Btn
         android:id="@+id/btn_log"

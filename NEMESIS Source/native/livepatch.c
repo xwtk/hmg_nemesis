@@ -2478,8 +2478,8 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             return -1;
         } else if (s->kind == 1) {
             chmod(s->path, 0755);
-            snprintf(cmd, sizeof(cmd), "cd '%s/tools' && export PATH=/data/nemesis/bin:/sbin:/system/sbin:/system/bin:/system/xbin; '%s' %s '%s' '%s' >> '%s' 2>&1",
-                     s->dir, s->path, s->args, cur, nxt, logf);
+            snprintf(cmd, sizeof(cmd), "cd '%s/tools' && export NEMESIS_PACKAGE='%s' PATH=/data/nemesis/bin:/sbin:/system/sbin:/system/bin:/system/xbin; '%s' %s '%s' '%s' >> '%s' 2>&1",
+                     s->dir, s->id, s->path, s->args, cur, nxt, logf);
             if (stat(logf, &st) != 0) st.st_size = 0;
             off = (long)st.st_size;
             part_begin("patching");
