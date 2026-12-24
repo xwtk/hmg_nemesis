@@ -6,10 +6,10 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 
 | You want to change | Look at |
 | --- | --- |
-| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
 | A package's page | `PackageActivity` |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
-| A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
+| About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml` |

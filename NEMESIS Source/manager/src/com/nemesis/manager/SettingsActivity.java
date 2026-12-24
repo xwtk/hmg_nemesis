@@ -84,7 +84,7 @@ public class SettingsActivity extends Page {
         out.add(Row.head(getString(R.string.title)));
         out.add(Row.tall(getString(R.string.reboot), getString(R.string.reboot_sum))
                 .act(getString(R.string.reboot), Btn.PLAIN, popup("confirm_reboot")));
-        Row wipe = Row.tall(getString(R.string.wipe), "")
+        Row wipe = Row.tall(getString(R.string.wipe), getString(R.string.wipe_sum))
                 .act(getString(R.string.wipe_short), Btn.RISK, popup("wipe"));
         wipe.titleColor = R.color.risk;
         out.add(wipe);

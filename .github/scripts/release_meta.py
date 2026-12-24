@@ -50,7 +50,7 @@ def notes(ver: str) -> str:
         f"{changelog(ver)}\n\n"
         "## Files\n\n"
         f"- `nemesis-update-{ver}.zip` + `NEMESIS.data`: update an installed NEMESIS from a USB stick, "
-        "or from Manager › Check for updates.\n"
+        "or from Manager › About › Check for Updates.\n"
         "- `nemesis-usb-update-package.7z`: first install through the USB update path "
         "(extract onto the stick root).\n"
         "- `ota_package.tar`: DSP OTA troubleshooter.\n"
