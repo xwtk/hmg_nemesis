@@ -64,7 +64,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
 
     static DrawerConfig load(Context c) {
         DrawerConfig cfg = DrawerConfig.parse(prefs(c).getString(KEY, null));
-        // The gear opens the Manager: its own shortcut, there from the start before, is no more.
+        // The Manager button opens it: its own shortcut, there from the start before, is no more.
         cfg.shortcuts.remove(c.getPackageName());
         return cfg;
     }
@@ -417,7 +417,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
     }
 
-    /** A tile's; for the gear, the Manager's own app. */
+    /** A tile's; for the Manager button, the Manager's own app. */
     public void open(String id) {
         shade.closeNow();
         if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));

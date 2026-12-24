@@ -31,7 +31,7 @@ public class UpdateService extends IntentService {
             if (ACTION_ANDROID_UP.equals(intent.getAction())) {
                 AutoLaunch.run(this);
                 // Interrupted work comes first; the questions then wait for this version's next boot.
-                if (!askResume() && openFirstRun()) {
+                if (!askResume() && (openFirstRun() || NewYearActivity.greet(this))) {
                     // The update popup would take the question's place; the next tick checks.
                     sweep(this);
                     return;
@@ -40,6 +40,7 @@ public class UpdateService extends IntentService {
             if (ACTION_WOKE.equals(intent.getAction())) {
                 SystemClock.sleep(WOKE_DELAY_MS);
                 AutoLaunch.run(this);
+                if (NewYearActivity.greet(this)) return;
             }
             sweep(this);
             if (!backgroundCheck()) packageCheck();

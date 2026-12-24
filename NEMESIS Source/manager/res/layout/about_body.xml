@@ -108,10 +108,10 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
-        <!-- The margin is here and not on the waves: LinearLayout ignores a negative one on a weighted view -->
+        <!-- AboutActivity moves it up over the waves -->
         <LinearLayout
+            android:id="@+id/about_block"
             android:orientation="vertical"
-            android:layout_marginTop="@dimen/about_rise"
             android:paddingLeft="@dimen/page_pad"
             android:paddingRight="@dimen/page_pad"
             android:paddingBottom="22dp"
@@ -119,15 +119,14 @@
             android:layout_height="wrap_content">
             <TextView
                 android:id="@+id/about_version"
-                android:fontFamily="sans-serif-light"
                 android:includeFontPadding="false"
                 android:textColor="@color/ink"
                 android:textSize="@dimen/about_version"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
             <TextView
+                android:id="@+id/about_name"
                 android:text="@string/title"
-                android:layout_marginTop="6dp"
                 android:includeFontPadding="false"
                 android:textColor="@color/brand"
                 android:textSize="@dimen/brand_text"

@@ -1,10 +1,15 @@
 package com.nemesis.manager;
 
 import android.content.Intent;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.TextPaint;
+import android.text.style.MetricAffectingSpan;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import java.io.File;
@@ -32,13 +37,72 @@ public class AboutActivity extends Page {
         super.onCreate(savedInstanceState);
         if (!open(ABOUT, false, getString(R.string.about), 0, R.layout.about_body)) return;
         version = (TextView) findViewById(R.id.about_version);
-        version.setText(Ui.versionName(this));
+        version.setText(steps(UpdateRule.shown(Ui.versionName(this))));
+        place();
         if (Ui.narrow(this)) {
             // They do not fit on one line under the codes.
             findViewById(R.id.github_url).setVisibility(View.GONE);
             findViewById(R.id.portal_url).setVisibility(View.GONE);
         }
         show();
+    }
+
+    /** Each part of v is smaller than the one before it: 1. 18. 1 */
+    private CharSequence steps(String v) {
+        SpannableString s = new SpannableString(v);
+        int foot = foot(version.getPaint(), "1");
+        float size = 1;
+        for (int i = 0; i < v.length(); i++) {
+            boolean dot = v.charAt(i) == '.';
+            s.setSpan(new Step(size, dot ? "." : "1", foot), i, i + 1, 0);
+            if (dot) size *= 0.75f;
+        }
+        return s;
+    }
+
+    /** How far below the text's line c ends, in px. */
+    private static int foot(Paint p, String c) {
+        Rect r = new Rect();
+        p.getTextBounds(c, 0, 1, r);
+        return r.bottom;
+    }
+
+    /** A digit or dot of the version at its size, standing on the same foot as the first digit: the clock's font has
+     *  its dot lower than its digits, and both below the line that text of different sizes shares. */
+    private static final class Step extends MetricAffectingSpan {
+        private final float size;
+        private final String like;
+        private final int foot;
+
+        Step(float size, String like, int foot) {
+            this.size = size;
+            this.like = like;
+            this.foot = foot;
+        }
+
+        @Override
+        public void updateMeasureState(TextPaint p) {
+            p.setTextSize(p.getTextSize() * size);
+        }
+
+        @Override
+        public void updateDrawState(TextPaint p) {
+            updateMeasureState(p);
+            p.baselineShift += foot - foot(p, like);
+        }
+    }
+
+    /** The version is in the font of the unit's clock, which differs by make, as does the room around its digits. By
+     *  the digits themselves: the waves start at half their height, and NEMESIS is as far under them everywhere. */
+    private void place() {
+        Rect digit = new Rect();
+        version.getPaint().getTextBounds("0", 0, 1, digit);
+        Paint.FontMetricsInt line = version.getPaint().getFontMetricsInt();
+        // On this block and not on the waves: LinearLayout ignores a negative margin on a weighted view.
+        ((ViewGroup.MarginLayoutParams) findViewById(R.id.about_block).getLayoutParams()).topMargin =
+                line.ascent - digit.centerY() - Ui.dp(this, Waves.BELOW);
+        ((ViewGroup.MarginLayoutParams) findViewById(R.id.about_name).getLayoutParams()).topMargin =
+                getResources().getDimensionPixelSize(R.dimen.about_gap) - (line.descent - digit.bottom);
     }
 
     /** Again each time: an update popup may have been answered "not now" meanwhile. */
@@ -96,7 +160,7 @@ public class AboutActivity extends Page {
         final String v = readyVersion;
         TextView note = (TextView) findViewById(R.id.about_ready);
         note.setVisibility(f == null ? View.GONE : View.VISIBLE);
-        if (f != null) note.setText(getString(R.string.update_ready_sum).replace("%s", v));
+        if (f != null) note.setText(getString(R.string.update_ready_sum).replace("%s", UpdateRule.shown(v)));
         Btn b = (Btn) findViewById(R.id.btn_update);
         b.setText(f == null ? R.string.check_updates : R.string.update);
         b.look(f == null ? Btn.PLAIN : Btn.MAIN).setOnClickListener(new View.OnClickListener() {

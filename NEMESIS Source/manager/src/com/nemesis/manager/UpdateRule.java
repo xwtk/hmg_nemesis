@@ -1,6 +1,6 @@
 package com.nemesis.manager;
 
-/** When the 24 h update check is due, and how versions compare. No Android. */
+/** When the 24 h update check and the New Year greeting are due, and how versions compare. No Android. */
 final class UpdateRule {
     static final long PERIOD_MS = 24L * 60 * 60 * 1000;
     /** 2016-01-01. The unit reads 2015 until it has real time. */
@@ -21,6 +21,17 @@ final class UpdateRule {
                     || nowElapsed - lastElapsed >= PERIOD_MS;
         }
         return lastWall == 0 || nowWall < lastWall || nowWall - lastWall >= PERIOD_MS;
+    }
+
+    /** The greeting: on January 1 (month from 0, as Calendar's), until it was answered in that year. Never before
+     *  2027: until the unit has real time, every start is on January 1, 2015. */
+    static boolean newYear(int year, int month, int day, int answered) {
+        return year >= 2027 && month == 0 && day == 1 && year != answered;
+    }
+
+    /** A NEMESIS version as people read it: 1.18 for 1.18.0. */
+    static String shown(String v) {
+        return v == null ? null : v.replaceFirst("^(\\d+\\.\\d+)\\.0$", "$1");
     }
 
     /**

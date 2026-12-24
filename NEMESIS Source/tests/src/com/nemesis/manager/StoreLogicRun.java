@@ -11,6 +11,7 @@ public class StoreLogicRun {
 
     public static void main(String[] args) {
         versions();
+        newYear();
         dueWithGoodClock();
         dueWithBadClock();
         listParsing();
@@ -33,6 +34,18 @@ public class StoreLogicRun {
             System.exit(1);
         }
         System.out.println("ALL STORE LOGIC TESTS PASSED");
+    }
+
+    private static void newYear() {
+        check(UpdateRule.newYear(2027, 0, 1, 0), "due on January 1");
+        check(!UpdateRule.newYear(2027, 0, 1, 2027), "not again once answered");
+        check(UpdateRule.newYear(2028, 0, 1, 2027), "due again the next year");
+        check(!UpdateRule.newYear(2027, 0, 2, 0) && !UpdateRule.newYear(2027, 1, 1, 0)
+                && !UpdateRule.newYear(2026, 11, 31, 0), "on that day only");
+        check(!UpdateRule.newYear(2015, 0, 1, 0), "not by the unit's clock without real time");
+        check("1.18".equals(UpdateRule.shown("1.18.0")) && "1.18".equals(UpdateRule.shown("1.18")), "1.18.0 reads 1.18");
+        check("1.18.1".equals(UpdateRule.shown("1.18.1")) && "1.18.10".equals(UpdateRule.shown("1.18.10"))
+                && "2.0".equals(UpdateRule.shown("2.0")) && UpdateRule.shown(null) == null, "other versions as they are");
     }
 
     private static void versions() {

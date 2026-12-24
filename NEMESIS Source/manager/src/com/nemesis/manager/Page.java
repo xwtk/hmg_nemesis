@@ -157,7 +157,7 @@ abstract class Page extends Activity {
             findViewById(R.id.title_bar_tools).setVisibility(View.GONE);
         }
         ImageView close = (ImageView) findViewById(R.id.btn_close);
-        Ui.closeButton(close, 46);
+        Ui.closeButton(close, 34, true);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 quit();
@@ -228,7 +228,7 @@ abstract class Page extends Activity {
     private void bindNote() {
         findViewById(R.id.note).setBackgroundDrawable(new Look.Glow(this, R.color.line));
         ImageView close = (ImageView) findViewById(R.id.note_close);
-        Ui.closeButton(close, 42);
+        Ui.closeButton(close, 42, false);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 note(null, false, false);

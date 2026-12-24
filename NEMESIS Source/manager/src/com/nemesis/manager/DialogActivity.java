@@ -509,7 +509,7 @@ public class DialogActivity extends Activity {
         ((TextView) findViewById(R.id.title_bar_text)).setText(R.string.title);
         View close = findViewById(R.id.btn_close);
         if (close == null) return;
-        Ui.closeButton((ImageView) close, 42);
+        Ui.closeButton((ImageView) close, 42, false);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (progressing) {
@@ -545,7 +545,7 @@ public class DialogActivity extends Activity {
 
     /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
     private String core(int res, String v) {
-        return v != null && v.length() > 0 ? getString(res).replace("%s", v)
+        return v != null && v.length() > 0 ? getString(res).replace("%s", UpdateRule.shown(v))
                 : getString(res).replace(" to %s", "").replace(" %s", "");
     }
 

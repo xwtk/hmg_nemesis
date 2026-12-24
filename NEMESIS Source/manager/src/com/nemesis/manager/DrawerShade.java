@@ -7,6 +7,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -36,9 +37,8 @@ final class DrawerShade extends FrameLayout {
         void pulled(float px);
     }
 
-    /** dp: a tile's column, with a 52dp icon and one or two label lines; CARD_DP the narrowest card. Six tiles fit
-     *  the 8-inch unit's 853dp too. */
-    private static final int TILE_W = 116, ICON = 52, CARD_DP = 580, PAD = 10;
+    /** dp: the narrowest card. The tiles' sizes are dimens, as the 8-inch units have less room. */
+    private static final int CARD_DP = 580;
     /** dp a card keeps from the screen's side in the left or right area. */
     private static final int SIDE = 24;
     private static final float FLING_DP = 500;
@@ -54,6 +54,8 @@ final class DrawerShade extends FrameLayout {
     private final GradientDrawable bg;
     private final int slop;
     private final float density;
+    /** px: a tile's column, and what the card keeps free at its sides. */
+    private final int tileW, pad;
     private boolean bottom;
     private float pull;
     private ValueAnimator anim;
@@ -65,6 +67,8 @@ final class DrawerShade extends FrameLayout {
         super(c);
         host = h;
         density = c.getResources().getDisplayMetrics().density;
+        tileW = px(R.dimen.tile_w);
+        pad = px(R.dimen.drawer_pad);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         // Without an offscreen layer per frame for its alpha: it is the whole screen.
         scrim = new View(c) {
@@ -90,30 +94,34 @@ final class DrawerShade extends FrameLayout {
         TextView title = new TextView(c);
         title.setText(R.string.title);
         title.setTextColor(brand);
-        title.setTextSize(17);
+        title.setTextSize(20);
         // bold in the theme's own font, as the Manager's title bar (textStyle bold)
         title.setTypeface(android.graphics.Typeface.create(title.getTypeface(), android.graphics.Typeface.BOLD));
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        title.setPadding(Ui.dp(c, PAD), 0, 0, 0);
+        title.setPadding(Ui.dp(c, 10), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        // The button is 56x40 dp; all of the bar's height takes its tap.
+        // All of the bar's height takes the button's tap, and some room before it.
         FrameLayout touch = new FrameLayout(c);
         touch.setClickable(true);
         touch.setContentDescription(c.getString(R.string.manager_name));
         Btn gear = new Btn(c, null);
-        gear.setText(Glyph.text(c, Glyph.GEAR, 24, ""));
+        gear.setText(Glyph.text(c, Glyph.GEAR, 24, c.getString(R.string.sec_manager)));
         // Quieter than the shortcuts
         gear.setTextColor(c.getResources().getColor(R.color.sub));
+        gear.setTextSize(18);
+        gear.setSingleLine();
         gear.setGravity(Gravity.CENTER);
+        gear.setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 16), 0);
         gear.setIncludeFontPadding(false);
         gear.setDuplicateParentStateEnabled(true);
-        touch.addView(gear, new LayoutParams(Ui.dp(c, 56), Ui.dp(c, 40), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        touch.setPadding(Ui.dp(c, 20), 0, 0, 0);
+        touch.addView(gear, new LayoutParams(LayoutParams.WRAP_CONTENT, Ui.dp(c, 46), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         touch.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 host.open(DrawerConfig.APP + getContext().getPackageName());
             }
         });
-        top.addView(touch, new LayoutParams(Ui.dp(c, 76), LayoutParams.MATCH_PARENT, Gravity.RIGHT));
+        top.addView(touch, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.RIGHT));
 
         row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -134,6 +142,10 @@ final class DrawerShade extends FrameLayout {
         setPull(0);
     }
 
+    private int px(int dimen) {
+        return getResources().getDimensionPixelSize(dimen);
+    }
+
     /** The handle on the side away from the edge, and the corners rounded there. */
     private void arrange() {
         Context c = getContext();
@@ -141,19 +153,19 @@ final class DrawerShade extends FrameLayout {
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 5));
         hl.gravity = Gravity.CENTER_HORIZONTAL;
         if (bottom) card.addView(handle, hl);
-        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 46)));
+        card.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(R.dimen.drawer_top)));
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(Ui.dp(getContext(), 16), Ui.dp(getContext(), 14), Ui.dp(getContext(), 16), Ui.dp(getContext(), 18));
         card.addView(empty, lp);
         if (!bottom) {
-            hl.topMargin = Ui.dp(c, 8);
+            hl.topMargin = Ui.dp(c, 10);
             card.addView(handle, hl);
         }
         float r = Ui.dp(c, 10);
         bg.setCornerRadii(bottom ? new float[] {r, r, r, r, 0, 0, 0, 0} : new float[] {0, 0, 0, 0, r, r, r, r});
-        int side = Ui.dp(c, PAD), end = Ui.dp(c, 3);
-        card.setPadding(side, bottom ? end : 0, side, bottom ? Ui.dp(c, 8) : end);
+        int end = Ui.dp(c, 5);
+        card.setPadding(pad, bottom ? end : 0, pad, bottom ? Ui.dp(c, 10) : end);
     }
 
     boolean bottom() {
@@ -169,13 +181,12 @@ final class DrawerShade extends FrameLayout {
         }
         row.removeAllViews();
         // As high as the longest name needs
-        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(Ui.dp(c, TILE_W), LinearLayout.LayoutParams.MATCH_PARENT));
+        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(tileW, LinearLayout.LayoutParams.MATCH_PARENT));
         empty.say(loading ? null : c.getString(R.string.drawer_empty));
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
-        int w = Math.max(CARD_DP, pkgs.size() * TILE_W + 2 * PAD);
         LayoutParams lp = (LayoutParams) card.getLayoutParams();
-        lp.width = Ui.dp(c, w);
+        lp.width = Math.max(Ui.dp(c, CARD_DP), pkgs.size() * tileW + 2 * pad);
         lp.gravity = (bottom ? Gravity.BOTTOM : Gravity.TOP)
                 | ("left".equals(area) ? Gravity.LEFT : "right".equals(area) ? Gravity.RIGHT : Gravity.CENTER_HORIZONTAL);
         lp.leftMargin = "left".equals(area) ? Ui.dp(c, SIDE) : 0;
@@ -190,17 +201,17 @@ final class DrawerShade extends FrameLayout {
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setBackgroundDrawable(new Look.Glow(c, 0));
-        t.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 7));
+        t.setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 12));
         t.setClickable(true);
         t.setContentDescription(p[1]);
         ImageView icon = new ImageView(c);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, ICON), Ui.dp(c, ICON)));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(px(R.dimen.tile_icon), px(R.dimen.tile_icon)));
         Icons.set(icon, p[2]);
         t.addView(icon);
         TextView label = new TextView(c);
         label.setText(p[1]);
-        label.setTextSize(17);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.tile_text));
         label.setTextColor(c.getResources().getColor(R.color.ink));
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setMaxLines(2);
@@ -208,7 +219,7 @@ final class DrawerShade extends FrameLayout {
         label.setIncludeFontPadding(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(c, 7);
+        lp.topMargin = Ui.dp(c, 10);
         t.addView(label, lp);
         t.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
