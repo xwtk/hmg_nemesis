@@ -198,7 +198,7 @@ final class Look {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF r = new RectF();
-        private final int line, accent, warn, press;
+        private final int line, under, warn, press;
         private final float dp;
         private float round;
         private boolean on, pressed, banner, first, last;
@@ -207,7 +207,7 @@ final class Look {
         Glow(Context c, int line) {
             Resources res = c.getResources();
             glow.setColor(res.getColor(R.color.glow));
-            accent = res.getColor(R.color.accent);
+            under = res.getColor(R.color.section_line);
             warn = res.getColor(R.color.warn_ground);
             press = res.getColor(R.color.row_press);
             this.line = line == 0 ? 0 : res.getColor(line);
@@ -254,8 +254,8 @@ final class Look {
         @Override
         protected void onBoundsChange(Rect b) {
             if (b.isEmpty()) return;
-            int none = accent & 0xFFFFFF;
-            foot.setShader(new LinearGradient(b.left + 8 * dp, 0, b.right - 8 * dp, 0, new int[] {none, accent, accent, none},
+            int none = under & 0xFFFFFF;
+            foot.setShader(new LinearGradient(b.left + 8 * dp, 0, b.right - 8 * dp, 0, new int[] {none, under, under, none},
                     new float[] {0, 0.2f, 0.8f, 1}, Shader.TileMode.CLAMP));
         }
 

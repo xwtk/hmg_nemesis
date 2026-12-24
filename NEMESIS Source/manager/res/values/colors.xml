@@ -18,8 +18,10 @@
     <color name="livepatch">#ff7db4ff</color>
     <color name="mark">#ffb6c1c8</color>
     <color name="track">#ff2a3438</color>
-    <!-- Selected section; pressed buttons and rows -->
-    <color name="glow">#3885deed</color>
+    <!-- Selected section, bluer than the accent: its line and its light -->
+    <color name="section_line">#ff0abddb</color>
+    <color name="glow">#4d0abddb</color>
+    <!-- Pressed buttons and rows -->
     <color name="press">#24ffffff</color>
     <color name="row_press">#17ffffff</color>
     <!-- Title bar -->
