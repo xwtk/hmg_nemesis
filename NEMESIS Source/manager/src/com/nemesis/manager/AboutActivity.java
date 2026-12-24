@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,7 +36,7 @@ public class AboutActivity extends Page {
         super.onCreate(savedInstanceState);
         if (!open(ABOUT, false, getString(R.string.about), 0, R.layout.about_body)) return;
         version = (TextView) findViewById(R.id.about_version);
-        version.setText(Ui.versionName(this));
+        version.setText(steps(Ui.versionName(this)));
         place();
         if (Ui.narrow(this)) {
             // They do not fit on one line under the codes.
@@ -42,6 +44,14 @@ public class AboutActivity extends Page {
             findViewById(R.id.portal_url).setVisibility(View.GONE);
         }
         show();
+    }
+
+    /** Each part of v is smaller than the one before it: 1. 18. 0 */
+    private static CharSequence steps(String v) {
+        SpannableString s = new SpannableString(v);
+        for (int i = v.indexOf('.') + 1; i > 0; i = v.indexOf('.', i) + 1)
+            s.setSpan(new RelativeSizeSpan(0.75f), i, v.length(), 0);
+        return s;
     }
 
     /** The version is in the font of the unit's clock, which differs by make, as does the room around its digits. By

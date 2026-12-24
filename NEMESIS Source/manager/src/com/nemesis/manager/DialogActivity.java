@@ -506,7 +506,7 @@ public class DialogActivity extends Activity {
         ((TextView) findViewById(R.id.title_bar_text)).setText(R.string.title);
         View close = findViewById(R.id.btn_close);
         if (close == null) return;
-        Ui.closeButton((ImageView) close, 42);
+        Ui.closeButton((ImageView) close, 42, false);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (progressing) {
