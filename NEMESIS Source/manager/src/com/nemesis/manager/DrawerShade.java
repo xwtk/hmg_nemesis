@@ -26,8 +26,6 @@ final class DrawerShade extends FrameLayout {
     interface Host {
         void open(String id);
 
-        void settings();
-
         void closed();
 
         void opened();
@@ -101,7 +99,7 @@ final class DrawerShade extends FrameLayout {
         // The button is 56x40 dp; all of the bar's height takes its tap.
         FrameLayout touch = new FrameLayout(c);
         touch.setClickable(true);
-        touch.setContentDescription(c.getString(R.string.settings));
+        touch.setContentDescription(c.getString(R.string.manager_name));
         Btn gear = new Btn(c, null);
         gear.setText(Glyph.text(c, Glyph.GEAR, 24, ""));
         // Quieter than the shortcuts
@@ -112,7 +110,7 @@ final class DrawerShade extends FrameLayout {
         touch.addView(gear, new LayoutParams(Ui.dp(c, 56), Ui.dp(c, 40), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         touch.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
-                host.settings();
+                host.open(DrawerConfig.APP + getContext().getPackageName());
             }
         });
         top.addView(touch, new LayoutParams(Ui.dp(c, 76), LayoutParams.MATCH_PARENT, Gravity.RIGHT));

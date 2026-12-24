@@ -106,7 +106,7 @@ def main() -> None:
     if "DrawerActivity" not in dump:
         fail("AndroidManifest missing DrawerActivity")
     for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "ToolsActivity", "AboutActivity",
-                 "SupportActivity", "ChoiceActivity", "UpdateService", "EventReceiver"):
+                 "ChoiceActivity", "UpdateService", "EventReceiver"):
         if comp not in dump:
             fail(f"AndroidManifest missing {comp}")
     if "OptionsActivity" in dump:
@@ -131,7 +131,7 @@ def main() -> None:
                    "string/confirm_uninstall", "string/confirm_stop"):
         if needle not in strings:
             fail(f"missing string {needle}")
-    for name in ("log_tools", "log_body", "store_tools", "store_body", "package_body", "list"):
+    for name in ("log_tools", "log_body", "store_tools", "row_sort", "package_body", "list"):
         if "@string/close" in (ROOT / "manager" / "res" / "layout" / f"{name}.xml").read_text():
             fail(f"{name} has a second Close; Close belongs on the title bar only")
     # Day and night are the same names twice: one missing from day would show night's colour.

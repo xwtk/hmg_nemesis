@@ -79,7 +79,7 @@ final class Jobs {
         r.pct = pct;
         if (pct >= 0) r.value = pct + "%";
         if (stopped) {
-            r.act(p.getString(it.state == Downloads.ASK ? R.string.resume : R.string.retry), Btn.MAIN, new Runnable() {
+            r.act(p.getString(it.state == Downloads.ASK ? R.string.resume : R.string.retry), Btn.PLAIN, new Runnable() {
                 public void run() {
                     if (it.state == Downloads.ASK) Downloads.ask(p, it);
                     else Downloads.resume(p, it.group);
@@ -101,7 +101,8 @@ final class Jobs {
 
     static String mb(long bytes) {
         if (bytes > 0 && bytes < 104858) return (bytes + 1023) / 1024 + " KB"; // not "0.0 MB"
-        return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
+        boolean gb = bytes >= 1L << 30;
+        return String.format(java.util.Locale.US, gb ? "%.1f GB" : "%.1f MB", bytes / (gb ? 1073741824.0 : 1048576.0));
     }
 
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
@@ -145,7 +146,7 @@ final class Jobs {
         }
         if (!j.active()) {
             final boolean risk = j.rc == 20;
-            r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.MAIN, new Runnable() {
+            r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.PLAIN, new Runnable() {
                 public void run() {
                     if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
                     else p.cli(key, R.string.result_fail, null, "queue", "resume", seq);

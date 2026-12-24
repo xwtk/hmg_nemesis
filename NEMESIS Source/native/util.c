@@ -297,6 +297,26 @@ int read_file(const char *path, char *buf, size_t cap) {
     return (int)n;
 }
 
+/* The last line past from that is not empty. */
+void last_line(const char *path, long from, char *out, size_t cap) {
+    char buf[2048], *e, *b;
+    FILE *f = fopen(path, "r");
+    long sz;
+    size_t n;
+    out[0] = 0;
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    if (from < sz - (long)sizeof(buf) + 1) from = sz - (long)sizeof(buf) + 1;
+    fseek(f, from, SEEK_SET);
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    for (e = buf + n; e > buf && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) e[-1] = 0;
+    b = strrchr(buf, '\n');
+    snprintf(out, cap, "%s", b ? b + 1 : buf);
+}
+
 int write_file(const char *path, const char *data, mode_t mode) {
     int fd;
     size_t len = data ? strlen(data) : 0;

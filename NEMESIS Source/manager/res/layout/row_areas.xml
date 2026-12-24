@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawer's pull areas along one edge of the screen, to pick one -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:paddingTop="12dp"
+    android:paddingLeft="@dimen/pick_margin"
+    android:paddingRight="@dimen/pick_margin"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <com.nemesis.manager.AreaPic
+        style="@style/Area"
+        android:layout_marginLeft="0dp" />
+    <com.nemesis.manager.AreaPic style="@style/Area" />
+    <com.nemesis.manager.AreaPic style="@style/Area" />
+    <com.nemesis.manager.AreaPic style="@style/Area" />
+</LinearLayout>

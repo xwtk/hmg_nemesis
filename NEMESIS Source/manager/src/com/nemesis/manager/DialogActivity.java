@@ -315,8 +315,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
             confirm = true;
-        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_setting".equals(mode)
-                || "confirm_settings_reset".equals(mode)) {
+        } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)
+                || "confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
             say(custom);
             confirm = true;
         } else if ("confirm_online_update".equals(mode)) {
@@ -486,6 +486,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_clear_log".equals(mode)) {
             text = R.string.clear_log;
             look = Btn.RISK;
+        } else if ("confirm_clear_cache".equals(mode)) {
+            text = R.string.clear_cache;
         } else if ("wipe2".equals(mode)) {
             text = R.string.wipe_short;
             look = Btn.RISK;
@@ -705,7 +707,7 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("pkg_updates".equals(mode)) {
-            StoreActivity.openAll(this);
+            StoreActivity.openUpdates(this);
             close();
             return;
         }
@@ -722,6 +724,10 @@ public class DialogActivity extends Activity {
         if ("confirm_selinux_off".equals(mode)) {
             FirstRun.answer(this, "selinux", "yes");
             runHostToggle("selinux", "off");
+            return;
+        }
+        if ("confirm_clear_cache".equals(mode)) {
+            runHostToggle("storage", "clear-cache");
             return;
         }
         if ("confirm_adb_usb".equals(mode)) {
@@ -1048,6 +1054,8 @@ public class DialogActivity extends Activity {
                         });
                     }
                 }, "wipe", "--confirm");
+                // All it printed: why a package would not go
+                if (r.rc != 0) CrashLog.note("update.log", "wipe rc=" + r.rc + " " + r.out);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         List<String> blocked = InstallPlan.names(r.out, "wipe blocked ");

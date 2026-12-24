@@ -3,7 +3,6 @@ package com.nemesis.manager;
 import android.content.Intent;
 import android.os.Bundle;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -62,7 +61,7 @@ public class SettingsActivity extends Page {
 
         out.add(Row.head(getString(R.string.sec_system)));
         final boolean modem = Portal.useTelematics(this);
-        out.add(Row.tall(getString(R.string.use_telematics), getString(modem ? R.string.use_telematics_on : R.string.use_telematics_off))
+        out.add(Row.tall(getString(R.string.use_telematics), getString(R.string.use_telematics_sum))
                 .box(modem).tap(new Runnable() {
             public void run() {
                 // Turning it on risks the vehicle's modem; DialogActivity sets it on yes.
@@ -81,7 +80,6 @@ public class SettingsActivity extends Page {
             out.add(trouble(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)), "selinux")
                     .box(selinuxOff).tap(hostToggle(selinuxOff, "selinux", "confirm_selinux_off", "selinux", "on")));
         }
-        out.add(Row.tall(getString(R.string.storage), storageSummary()));
 
         out.add(Row.head(getString(R.string.title)));
         out.add(Row.tall(getString(R.string.reboot), getString(R.string.reboot_sum))
@@ -133,7 +131,8 @@ public class SettingsActivity extends Page {
         DrawerConfig c = DrawerService.load(this);
         if (!c.on) return getString(R.string.off);
         int n = c.shortcuts.size();
-        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", " + getResources().getQuantityString(R.plurals.shortcuts, n, n);
+        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", "
+                + (n == 0 ? getString(R.string.shortcuts_none) : getResources().getQuantityString(R.plurals.shortcuts, n, n));
     }
 
     /** "Hello Tool and Tilepad open when Android starts" */
@@ -152,25 +151,5 @@ public class SettingsActivity extends Page {
         for (int i = 1; i < names.size(); i++)
             sb.append(i < names.size() - 1 ? ", " : " " + getString(R.string.and) + " ").append(names.get(i));
         return getString(names.size() == 1 ? R.string.auto_launch_one : R.string.auto_launch_some).replace("%s", sb);
-    }
-
-    /* Free space as an app sees it (f_bavail), so the root-only reserve is not counted. */
-    private String storageSummary() {
-        String[] data = space("/data");
-        boolean mounted = Queue.read(new File("/proc/mounts"), 65536).contains(" /data/nemesis/storage ");
-        if (!mounted) return getString(R.string.storage_off, data[0], data[1]);
-        String[] own = space("/data/nemesis/storage");
-        return getString(R.string.storage_sum, own[0], own[1], data[0], data[1]);
-    }
-
-    private String[] space(String path) {
-        try {
-            android.os.StatFs s = new android.os.StatFs(path);
-            return new String[] {
-                android.text.format.Formatter.formatShortFileSize(this, s.getAvailableBytes()),
-                android.text.format.Formatter.formatShortFileSize(this, s.getTotalBytes()) };
-        } catch (Throwable t) {
-            return new String[] { "?", "?" };
-        }
     }
 }

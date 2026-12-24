@@ -2,7 +2,6 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -375,9 +374,9 @@ public class PackageActivity extends Page {
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
         if (panes.isEmpty()) title(name);
         icon();
-        if (damaged) pill(R.id.pkg_version, getString(R.string.damaged), R.color.warn);
-        else pill(R.id.pkg_version, ver.length() == 0 ? "" : getString(in ? R.string.version_in : R.string.version_line).replace("%s", ver),
-                in ? R.color.accent : R.color.sub);
+        int newer = e == null || !in || loading || failed ? 0 : StoreList.against(e, ver);
+        Ui.say((TextView) findViewById(R.id.pkg_version), damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
+        pill(R.id.pkg_damaged, damaged ? getString(R.string.damaged) : "", R.color.warn);
         fit(e, in);
         facts(e, in);
 
@@ -385,8 +384,7 @@ public class PackageActivity extends Page {
         if (job != null) out.add(jobRow(job));
         if (damaged) out.add(trouble(warning(R.string.damaged_title, damagedText(e)), "restore"));
         if (said.length() > 0 || saidBad) out.add(saidRow());
-        int newer = e == null || !in || loading || failed || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, ver);
-        boolean other = job == null && newer != 0 && e.compat != StoreList.UNKNOWN && !e.locked;
+        boolean other = job == null && newer != 0;
         if (other && (newer < 0 || e.localZip.length() > 0 || e.changelog.length() > 0)) out.add(otherVersion(e, newer > 0));
         if (in && !other) warnings(StoreList.compatOf(have.get("compat")), StoreList.isLegacy(have.get("version")), why, out);
         else if (e != null && !loading) warnings(e.compat, e.legacy, e.reasons, out);
@@ -428,7 +426,7 @@ public class PackageActivity extends Page {
         if (launch != null) out.add(launch);
         if (loading && e != null) out.add(Row.load());
         rows.show(out);
-        buttons(e, in, job, other ? newer : 0);
+        buttons(e, in, job, newer);
         while (!panes.isEmpty() && (settings == null || !last().there())) pop();
         if (!panes.isEmpty()) last().show();
     }
@@ -500,25 +498,16 @@ public class PackageActivity extends Page {
         });
     }
 
-    /** A word or two on a ground of its own colour. */
     private void pill(int res, CharSequence text, int color) {
-        TextView t = (TextView) findViewById(res);
-        t.setVisibility(text.length() > 0 ? View.VISIBLE : View.GONE);
-        int c = getResources().getColor(color);
-        GradientDrawable ground = new GradientDrawable();
-        ground.setCornerRadius(Ui.dp(this, 14));
-        ground.setColor(c & 0xFFFFFF | 0x26000000);
-        t.setBackgroundDrawable(ground);
-        t.setTextColor(c);
-        t.setText(text);
+        Look.pill((TextView) findViewById(res), text, color);
     }
 
     /** How the package fits this unit: the installed one's own word, else the Store's or the stick's. */
     private void fit(StoreList.Entry e, boolean in) {
         int c = in ? StoreList.compatOf(have.get("compat")) : e == null || loading ? StoreList.UNKNOWN : e.compat;
         if (c == StoreList.FULL && (in ? StoreList.isLegacy(have.get("version")) : e.legacy)) c = StoreList.PARTIAL;
-        pill(R.id.pkg_fit, c == StoreList.UNKNOWN ? "" : getString(c == StoreList.FULL ? R.string.fits
-                : c == StoreList.NONE ? R.string.not_for_unit_short : Ui.narrow(this) ? R.string.fit_unsure : R.string.legacy_short),
+        pill(R.id.pkg_fit, c == StoreList.UNKNOWN ? "" : c == StoreList.FULL ? Glyph.text(this, Glyph.CHECK, 18, getString(R.string.fits))
+                : getString(c == StoreList.NONE ? R.string.not_for_unit_short : Ui.narrow(this) ? R.string.fit_unsure : R.string.legacy_short),
                 c == StoreList.FULL ? R.color.good : c == StoreList.NONE ? R.color.risk : R.color.warn);
     }
 
@@ -544,9 +533,7 @@ public class PackageActivity extends Page {
         fact(R.id.fact_id, R.string.package_id, id.replace(".", ".\u200b"));
         String from = e == null ? "" : Uri.decode(e.repository).replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
         if (e != null && e.community) from = from.length() > 0 ? from + ", community package" : getString(R.string.community);
-        TextView source = (TextView) findViewById(R.id.pkg_source);
-        source.setText(from);
-        source.setVisibility(from.length() > 0 ? View.VISIBLE : View.GONE);
+        Ui.say((TextView) findViewById(R.id.pkg_source), from);
     }
 
     private void fact(int res, int name, String value) {
@@ -621,7 +608,7 @@ public class PackageActivity extends Page {
     /** newer: e is an update of the installed one (1), an older version (-1), or no other at all (0). */
     private void buttons(final StoreList.Entry e, boolean in, Row job, int newer) {
         CharSequence tn = null, ta = null, tb = null;
-        int ln = newer > 0 ? Btn.MAIN : Btn.PLAIN, la = Btn.MAIN;
+        int ln = Btn.PLAIN, la = Btn.MAIN;
         Runnable a = null, b = null, get = new Runnable() {
             public void run() {
                 install(e);
@@ -636,9 +623,9 @@ public class PackageActivity extends Page {
             }
         } else if (in) {
             if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.install) + " " + e.version;
-            if (newer > 0) la = Btn.PLAIN;
             if (Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
-                ta = Glyph.text(this, Glyph.PLAY, 22, getString(R.string.launch));
+                ta = getString(R.string.launch);
+                la = Btn.PLAIN;
                 a = new Runnable() {
                     public void run() {
                         launch(id, or(have.get("name"), id));

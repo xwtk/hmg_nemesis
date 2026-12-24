@@ -1,0 +1,329 @@
+#include "nemesis.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <signal.h>
+#include <sys/system_properties.h>
+#include <sys/wait.h>
+
+/*
+ * nemesis usb-install: first-install bootstrap for the USB Option 2 flow.
+ *
+ * The stock system-package extractor stages only this binary (as the init
+ * swverify service /data/local/tmp/nemesis/nemesis) and the Installer app;
+ * it does NOT carry a copy of NEMESIS. The real payload is an ordinary
+ * type=update zip (tools/make_update_zip.py) left on the stick as a plain
+ * file. The Installer app pokes com.hkmc.misc on boot, init runs this binary
+ * as root, and it:
+ *   1. moves the stock new_system_package_*.tar on the stick, then their list,
+ *      into NEMESIS-used/ so the stock SW-upgrade scan stops re-applying them
+ *      (each re-apply rewrites /data/app/NEMESIS-Installer.apk, which makes PM
+ *      kill the status app); a stick that is in at the start gets this first,
+ *   2. brings up the Installer's status screen,
+ *   3. waits (bounded) for the stick to mount and the package to appear,
+ *   4. copies the zip to /data so the stick is no longer needed,
+ *   5. installs it through the shared `nemesis update` path (verify MD5SUMS,
+ *      ELF+run check, backup, atomic apply, QB hook, cacerts),
+ *   6. clears the swverify trigger, puts QuickBoot back, removes the Installer
+ *      and this staged binary, and reboots.
+ *
+ * Reading the heavy payload in this stage (not during extraction) is deliberate:
+ * it is the only stage where NEMESIS owns the screen, so the user is told
+ * "do not remove the USB" with live status instead of guessing.
+ */
+
+#define INSTALLER_PKG "com.nemesis.installer"
+#define INSTALLER_ACT INSTALLER_PKG "/.InstallerActivity"
+#define INSTALLER_APK "/data/app/NEMESIS-Installer.apk"
+#define STAGE_SELF    "/data/local/tmp/nemesis/nemesis" /* init runs the staged binary here */
+#define RUNTIME_DIR   "/storage/upgrade"                /* 0777, so the app can read what root writes */
+#define STATUS_FILE   RUNTIME_DIR "/NEMESIS-status"     /* <state>\n<detail>\n<boot id>\n<note>\n — the app polls this */
+#define FRONT_FILE    RUNTIME_DIR "/NEMESIS-front"      /* the Installer's pid while its screen is in front */
+#define USB_PKG_LOCAL UPDATE_DIR "/usb-package.zip"
+#define USB_PKG_NAME  "NEMESIS-core.zip"                /* what make_nemesis_installer.py writes on the stick */
+#define USED_DIR      "NEMESIS-used"                    /* where the stock tars go on the stick */
+#define TAR_LIST      "NEW_TarList.txt_encrypted"       /* the stock list of tars (and its .rsa) */
+#define TRIGGER_PROP  "persist.sys.swverify"
+#define MISC_OFF      "NEMESISSVCX"                     /* 11-char arg -> misc clears swverify + engineer mode */
+#define QB_PROP       "persist.sys.QB.use.allow"        /* the ON poke turns QuickBoot off */
+#define QB_NOTE       RUNTIME_DIR "/NEMESISQB"          /* was=<value>, by the Installer before its first poke */
+#define NOSTICK_NOTE  NEMESIS_TMP "/usb-nostick"        /* the last start found no stick either */
+#define MOVED_NOTE    NEMESIS_TMP "/usb-moved"          /* a start moved the stick's files and did not finish */
+#define WAIT_USB_SECS 180                               /* bounded wait for the stick (mounts are fast normally) */
+#define SHOW_SECS     15                                /* a result stays on screen this long before the Installer goes */
+
+static const char *const USB_ROOTS[] = {USB0, USB0_MNT};
+
+static int g_act_up = 0;
+
+/* boot_id: lets the app tell this start's status from one an earlier start left behind. */
+static void boot_id(char *out, size_t cap) {
+    char *nl;
+    if (read_file("/proc/sys/kernel/random/boot_id", out, cap) < 0) return;
+    nl = strchr(out, '\n');
+    if (nl) *nl = '\0';
+}
+
+/* on_screen: the Installer says its screen is in front, and that process is still there. */
+static int on_screen(void) {
+    char pid[16], path[40], name[sizeof(INSTALLER_PKG) + 1];
+    if (read_file(FRONT_FILE, pid, sizeof(pid)) <= 0 || atoi(pid) <= 0) return 0;
+    snprintf(path, sizeof(path), "/proc/%d/cmdline", atoi(pid));
+    return read_file(path, name, sizeof(name)) > 0 && !strcmp(name, INSTALLER_PKG);
+}
+
+/* status: record the current state for the log and the Installer's screen. The screen shows
+ * detail as its main line and note, if any, smaller under it. Raise the screen the first time,
+ * and again whenever it is not in front (closed by the stock re-scan, or covered): `am` starts
+ * a whole VM, so not while it is. */
+static void status(const char *state, const char *detail, const char *note) {
+    static char boot[64];
+    char buf[512];
+    if (!boot[0]) boot_id(boot, sizeof(boot));
+    snprintf(buf, sizeof(buf), "%s\n%s\n%s\n%s\n", state, detail ? detail : "", boot, note ? note : "");
+    write_file(STATUS_FILE, buf, 0644);
+    log_msg("usb-install: %s%s%s", state, detail ? " - " : "", detail ? detail : "");
+    if (!g_act_up || !on_screen()) {
+        char *av[] = {"am", "start", "-n", INSTALLER_ACT, "-f", "0x10000000", NULL};
+        spawn_am(av);
+        g_act_up = 1;
+    }
+}
+
+/* run_sh: a short root shell command (service call, pm). These return quickly. */
+static int run_sh(const char *cmd) {
+    pid_t pid = fork();
+    int st;
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+/* find_pkg: the NEMESIS package on a mounted stick, by its known name. */
+static int find_pkg(char *out, size_t cap) {
+    size_t i;
+    for (i = 0; i < sizeof(USB_ROOTS) / sizeof(USB_ROOTS[0]); i++) {
+        char p[MAX_PATH];
+        snprintf(p, sizeof(p), "%s/%s", USB_ROOTS[i], USB_PKG_NAME);
+        if (is_file(p)) {
+            snprintf(out, cap, "%s", p);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int move_aside(const char *dir, const char *name) {
+    char from[MAX_PATH], to[MAX_PATH];
+    snprintf(from, sizeof(from), "%s/%s", dir, name);
+    snprintf(to, sizeof(to), "%s/" USED_DIR "/%s", dir, name);
+    return rename(from, to);
+}
+
+/* stash_stock_tars: the stock SW-upgrade scan re-applies every new_system_package_*.tar at the top
+ * of the stick, and each re-apply rewrites /data/app/NEMESIS-Installer.apk, so PM kills the status
+ * app mid-install. Move them into USED_DIR, then the list that names them, so the stick looks like
+ * any other to the scan; the list goes last, so a scan reading it then finds no tars. Best-effort:
+ * the vfat stick may be read-only to us (we only rely on being able to read it), so a failure is
+ * logged, not fatal; the persisted swverify trigger still drives the install either way. */
+static void stash_stock_tars(const char *zip) {
+    static const char *const lists[] = {TAR_LIST, TAR_LIST ".rsa"};
+    char dir[MAX_PATH], p[MAX_PATH];
+    char *slash;
+    DIR *d;
+    struct dirent *e;
+    int done = 0, failed = 0;
+    size_t i;
+
+    snprintf(dir, sizeof(dir), "%s", zip);
+    slash = strrchr(dir, '/');
+    if (!slash) return;
+    *slash = '\0';
+    snprintf(p, sizeof(p), "%s/" USED_DIR, dir);
+    mkdir_p(p, 0755);
+    d = opendir(dir);
+    if (!d) return;
+    while ((e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, "new_system_package_", 19) != 0) continue; /* also .tar.bak from 1.18.0 */
+        if (move_aside(dir, e->d_name) == 0)
+            done++;
+        else
+            failed++;
+    }
+    closedir(d);
+    for (i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
+        snprintf(p, sizeof(p), "%s/%s", dir, lists[i]);
+        if (!is_file(p)) continue;
+        if (move_aside(dir, lists[i]) == 0)
+            done++;
+        else
+            failed++;
+    }
+    log_msg("usb-install: moved %d stock file(s) on the stick into %s%s", done, USED_DIR,
+            failed ? " (some could not be moved)" : "");
+    if (done) write_file(MOVED_NOTE, "1\n", 0644);
+}
+
+/* wait_pkg: the stick may not be mounted when init starts this. Poll for it, bounded. */
+static int wait_pkg(char *out, size_t cap) {
+    int i;
+    for (i = 0; i < WAIT_USB_SECS; i++) {
+        if (find_pkg(out, cap) == 0) return 0;
+        if (i == 0)
+            status("waiting", "Waiting for a USB stick with the NEMESIS package", "Keep it inserted.");
+        sleep(1);
+    }
+    return -1;
+}
+
+/* clear_trigger: the ON poke set swverify=nemesis (persists and would re-fire this service) and
+ * turned QuickBoot off. The 11-char misc arg clears the trigger; then make sure the property is
+ * really gone, and put QuickBoot back as the Installer noted it (on without a note). */
+static void clear_trigger(void) {
+    char note[64];
+    const char *qb = "true";
+    run_sh("service call com.hkmc.misc 6 s16 " MISC_OFF " >/dev/null 2>&1");
+    __system_property_set(TRIGGER_PROP, "");
+    if (read_file(QB_NOTE, note, sizeof(note)) > 0 && !strncmp(note, "was=", 4)) {
+        char *v = note + 4, *nl = strchr(v, '\n');
+        if (nl) *nl = '\0';
+        if (!strcmp(v, "false"))
+            qb = "false";
+        else if (!*v)
+            qb = "";
+    }
+    __system_property_set(QB_PROP, qb);
+    unlink(QB_NOTE);
+}
+
+/* remove_installer: done, or nothing to do. A stick with the tars put back brings it back. */
+static void remove_installer(void) {
+    run_sh("pm uninstall " INSTALLER_PKG " >/dev/null 2>&1");
+    unlink(INSTALLER_APK);
+    unlink(STAGE_SELF); /* running from it is fine */
+    unlink(NOSTICK_NOTE);
+    unlink(MOVED_NOTE);
+}
+
+/* installed_version: what the installed binary says it is, or "" when it does not answer. */
+static void installed_version(char *out, size_t cap) {
+    char *end;
+    if (run_cmd_capture(BIN_PATH " version 2>/dev/null", out, cap) != 0) out[0] = '\0';
+    for (end = out; *end && *end != '\n' && *end != '\r'; end++) {}
+    *end = '\0';
+    if (!ver_valid(out)) out[0] = '\0';
+}
+
+int cmd_usb_install(int argc, char **argv) {
+    char zip[MAX_PATH], local[MAX_PATH], have[64] = "", detail[192];
+    ini_file ini;
+    pkg_meta m;
+    int stashed, force, rc, n;
+    char *uav[3];
+    (void)argc;
+    (void)argv;
+
+    /* Outlive the caller: init's oneshot service and any stock re-scan must not cut this short. */
+    setsid();
+    signal(SIGHUP, SIG_IGN);
+    signal(SIGTERM, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
+
+    log_msg("usb-install: start (staged binary %s)", NEMESIS_VERSION);
+    unlink(FRONT_FILE); /* an earlier start's; the screen writes it again when it comes up */
+    /* The stock scan looks at the stick a few seconds after the start: beat it when we can. */
+    stashed = find_pkg(zip, sizeof(zip)) == 0;
+    if (stashed) stash_stock_tars(zip);
+    status("starting", "Preparing to install NEMESIS", NULL);
+
+    if (wait_pkg(zip, sizeof(zip)) != 0) {
+        clear_trigger(); /* nothing to retry now: do not re-fire every boot */
+        if (is_file(NOSTICK_NOTE)) {
+            /* Twice in a row: the owner may have given up, so stop coming back at every start. A stick
+             * an earlier start moved the files of can no longer bring the installer back as it is. */
+            status("nostick", "No NEMESIS package found on the USB stick again",
+                   is_file(MOVED_NOTE)
+                       ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on "
+                         "the stick back to its top, insert it, wait a minute, then restart."
+                       : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, "
+                         "then restart.");
+            sleep(SHOW_SECS);
+            remove_installer();
+        } else {
+            write_file(NOSTICK_NOTE, "1\n", 0644);
+            status("nostick", "No NEMESIS package found on the USB stick", "Insert it and restart.");
+        }
+        return 1;
+    }
+    unlink(NOSTICK_NOTE);
+    if (!stashed) stash_stock_tars(zip); /* a stick that came in late */
+
+    status("copying", "Copying the NEMESIS package from the USB stick", NULL);
+    mkdir_p(UPDATE_DIR, 0755);
+    if (copy_file(zip, USB_PKG_LOCAL, 0644) != 0) {
+        /* A short copy means the stick was pulled: leave the trigger so a retry re-pokes. */
+        status("failed", "Could not read the package from the USB stick", "Re-insert it and restart.");
+        return 1;
+    }
+    snprintf(local, sizeof(local), "%s", USB_PKG_LOCAL);
+
+    if (load_zip_meta(local, &ini, &m) != 0) {
+        status("failed", "The USB package could not be read", NULL);
+        return 1;
+    }
+    ini_free(&ini);
+    if (strcmp(m.id, CORE_ID) != 0 || !m.pkg_ver[0]) {
+        status("failed", "The file on the USB stick is not a NEMESIS package", NULL);
+        return 1;
+    }
+
+    /* The staged binary carries the package's own version, so `nemesis update` alone would call any
+     * install up to date: compare with the installed binary here. A fresh unit (no binary or no boot
+     * hook), an older NEMESIS, or one that does not answer installs with --force; the same version
+     * goes through the normal gate (rc 9, or finishing a cut-off update); a newer one is left alone. */
+    if (is_file(BIN_PATH) && is_file(INSTALL_RECOVERY)) installed_version(have, sizeof(have));
+    if (have[0] && ver_cmp(have, m.pkg_ver) > 0) {
+        snprintf(detail, sizeof(detail), "The newer NEMESIS %s is already installed", have);
+        rc = 7;
+    } else {
+        force = !have[0] || ver_cmp(have, m.pkg_ver) < 0;
+        if (!have[0])
+            snprintf(detail, sizeof(detail), "Installing NEMESIS %s", m.pkg_ver);
+        else if (force)
+            snprintf(detail, sizeof(detail), "Updating NEMESIS %s to %s", have, m.pkg_ver);
+        else
+            snprintf(detail, sizeof(detail), "Checking NEMESIS %s", m.pkg_ver);
+        status("installing", detail, "Do not remove the USB stick.");
+        n = 0;
+        uav[n++] = local;
+        if (force) uav[n++] = "--force";
+        uav[n++] = "--no-reboot";
+        rc = cmd_update(n, uav);
+        snprintf(detail, sizeof(detail), "NEMESIS %s is already installed", m.pkg_ver);
+    }
+
+    if (rc == 0) {
+        clear_trigger();
+        status("installed", "Restarting the head unit", NULL);
+        sleep(3); /* let the screen show the result before the reboot */
+        remove_installer();
+        real_reboot("reboot");
+        return 0;
+    }
+    if (rc == 9 || rc == 7) {
+        /* 9 already up to date, 7 package older than installed: nothing to do. */
+        status("already", detail, "Nothing was changed. You can take out the USB stick.");
+        clear_trigger();
+        sleep(SHOW_SECS);
+        remove_installer();
+        return 0;
+    }
+    /* Any real failure (bad verify, remount, apply) leaves the unit as it was; the trigger stays so
+     * a retry (stick still in, next boot) re-pokes. */
+    status("failed", "Installation failed", "Re-insert the USB stick and restart to try again.");
+    return rc ? rc : 1;
+}

@@ -1,5 +1,6 @@
 package com.nemesis.manager;
 
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -13,11 +14,11 @@ final class ArrowSpan extends ReplacementSpan {
     private final Rect digit = new Rect();
     private final Path head = new Path();
 
-    /** "old → new": the arrow drawn, not typed. */
-    static SpannableStringBuilder join(String from, String to) {
+    /** "old → new": the arrow drawn, not typed, and the new one in the accent colour. */
+    static SpannableStringBuilder join(Context c, String from, String to) {
         SpannableStringBuilder b = new SpannableStringBuilder(from).append('￼');
         b.setSpan(new ArrowSpan(), from.length(), from.length() + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return b.append(to);
+        return b.append(Ui.tint(c, to, to, R.color.accent));
     }
 
     @Override

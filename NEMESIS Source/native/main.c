@@ -66,6 +66,7 @@ static void usage(void) {
             "nemesis prop get|set|del <key> [value]\n"
             "nemesis livepatch status|safe on|off|wrapper|unwrap|repair <id> [--all]|discard <id>|stock <target> <dest>|selftest\n"
             "nemesis health\n"
+            "nemesis storage [clear-cache]\n"
             "nemesis adb usb-on|usb-off|tcp-on|tcp-off|status\n"
             "nemesis watchdog | svcmgr | usb-handler | ping\n");
 }
@@ -73,6 +74,9 @@ static void usage(void) {
 int main(int argc, char **argv) {
     const char *op;
     if (argc < 2) {
+        /* init runs the staged binary as the swverify oneshot service, at its path and with no
+         * args; that invocation means "bootstrap NEMESIS from the USB". */
+        if (argv[0] && strstr(argv[0], "/data/local/tmp/nemesis")) return cmd_usb_install(0, NULL);
         usage();
         return 1;
     }
@@ -104,6 +108,7 @@ int main(int argc, char **argv) {
     if (become_root() != 0) return 1;
     ensure_dirs();
     if (!strcmp(op, "install")) return cmd_install(argc - 2, argv + 2);
+    if (!strcmp(op, "usb-install")) return cmd_usb_install(argc - 2, argv + 2);
     if (!strcmp(op, "uninstall")) return cmd_uninstall(argc - 2, argv + 2);
     if (!strcmp(op, "restore")) return cmd_restore(argc > 2 ? argv[2] : NULL);
     if (!strcmp(op, "ui")) return cmd_ui(argc - 2, argv + 2);
@@ -129,6 +134,7 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "prop")) return cmd_prop(argc - 2, argv + 2);
     if (!strcmp(op, "livepatch")) return cmd_livepatch(argc - 2, argv + 2);
     if (!strcmp(op, "health")) return cmd_health();
+    if (!strcmp(op, "storage")) return cmd_storage(argc - 2, argv + 2);
     if (!strcmp(op, "adb")) return cmd_adb(argc - 2, argv + 2);
     /* A daemon restarted from inside a job must not defer everyone's reboots. */
     if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler")) {

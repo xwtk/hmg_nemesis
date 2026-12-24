@@ -67,6 +67,9 @@
             android:name=".ServiceActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".StorageActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".LogActivity"
             android:theme="@style/Hkmc" />
         <activity
@@ -74,9 +77,6 @@
             android:theme="@style/Hkmc" />
         <activity
             android:name=".AboutActivity"
-            android:theme="@style/Hkmc" />
-        <activity
-            android:name=".SupportActivity"
             android:theme="@style/Hkmc" />
         <activity
             android:name=".DrawerActivity"

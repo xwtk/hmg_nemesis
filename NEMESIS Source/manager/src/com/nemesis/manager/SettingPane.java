@@ -88,7 +88,8 @@ final class SettingPane {
     private void loadApps() {
         Page.background(new Runnable() {
             public void run() {
-                final List<String[]> found = AppList.load(p, false, false);
+                final List<String[]> found = AppList.load(p, true);
+                found.remove(0); // the Manager itself
                 p.ui(new Runnable() {
                     public void run() {
                         apps = found;

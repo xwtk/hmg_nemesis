@@ -6,19 +6,22 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 
 | You want to change | Look at |
 | --- | --- |
-| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
 | A package's page | `PackageActivity` |
 | A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
-| A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of a list) |
-| A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
+| A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
+| About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
+| The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
+| The cards on the Storage page | `layout/row_space.xml`, `layout/space.xml`; the frame of the one picked `Look.Bevel.chosen`, as for the pull areas |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |
 | Reading a log, and what is added to it while its page shows | `LogFeed` |
 | Buttons, plates and the glow of the selected section | `Btn`, `Look` |
 | A line icon | `Glyph` |
-| Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens) |
+| Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens). A colour that is the same by day and night is in `colors_fixed.xml`. Only `Ui.fallbackDialog`, the popup for when the resources fail, has colours of its own |
+| How buttons, tags and the two common kinds of text look | `res/values/styles.xml` |
 | The shortcut drawer | `DrawerService` (its own process), `DrawerStrip` (the edge), `DrawerShade` (the panel), `DrawerConfig` |
 | The USB package's Installer, one page before NEMESIS is there | `USB package path/installer/` (root of the repository): an app of its own, with copies of the colours, shapes and popup it uses |
 
@@ -34,6 +37,7 @@ What the pages show comes from classes without a screen:
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
+| `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
 | `Health` | Safe mode and broken packages, for the banner |
 | `UpdateService` | NEMESIS's own update: the check and the download |
 
@@ -90,9 +94,10 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
 - **Long text:** a `TextView` lays out all of its text before it shows any, on the main thread, and the Manager stands
   still meanwhile. Text of any length goes in a list, a row for each line, as in `LogLines`.
 - **Logs are live:** `LogFeed` reads on until the page is left, and `LogActivity.follow` takes the new rows twice a
-  second. At the end the page goes along with them; scrolled up, or with a finger on it, it stays still. Logcat runs
-  in the root shell of `nemesis root`, since `nemesis log logcat` only answers when logcat has ended. Nothing may run
-  a nemesis command on a timer there: each one adds a line to NEMESIS's log.
+  second. At the end the page goes along with them; scrolled up, or with a finger on it, it stays still, and
+  `Handle` shows the button that goes back to the end. Logcat runs in the root shell of `nemesis root`, since
+  `nemesis log logcat` only answers when logcat has ended. Nothing may run a nemesis command on a timer there: each
+  one adds a line to NEMESIS's log.
 - **Lists side by side with something:** the horizontal `LinearLayout` around them needs `baselineAligned="false"`.
   Without it Android 4.4 measures the list once without a width, and text in rows it uses again may not wrap.
 - **Popups:** `DialogActivity` is a task of its own and there is only one. A new popup takes the place of the open

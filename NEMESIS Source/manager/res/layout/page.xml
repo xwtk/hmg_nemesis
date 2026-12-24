@@ -51,12 +51,10 @@
                 android:layout_height="48dp">
                 <TextView
                     android:id="@+id/alert_text"
+                    style="@style/Text"
                     android:gravity="left"
                     android:singleLine="true"
                     android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:textColor="@color/ink"
-                    android:textSize="19sp"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1" />
@@ -79,13 +77,11 @@
                 android:layout_height="wrap_content">
                 <TextView
                     android:id="@+id/note_text"
+                    style="@style/Text"
                     android:gravity="left"
                     android:maxLines="4"
                     android:ellipsize="end"
-                    android:includeFontPadding="false"
                     android:lineSpacingMultiplier="1.12"
-                    android:textColor="@color/ink"
-                    android:textSize="19sp"
                     android:paddingTop="12dp"
                     android:paddingBottom="12dp"
                     android:layout_width="0dp"

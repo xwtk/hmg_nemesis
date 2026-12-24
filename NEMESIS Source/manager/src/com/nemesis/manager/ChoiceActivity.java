@@ -7,7 +7,7 @@ import android.os.Bundle;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A setting with one of several values: the trigger button, and the drawer's pull area and auto-close.
+/** A setting with one of several values: the trigger button, and the drawer's pull area (cards) and auto-close.
  *  A tap saves it and goes back. */
 public class ChoiceActivity extends Page {
     static final String TRIGGER = "trigger", AREA = "area", CLOSE = "close";
@@ -30,12 +30,15 @@ public class ChoiceActivity extends Page {
         final DrawerConfig c = DrawerService.load(this);
         if (AREA.equals(what)) {
             out.add(Row.note(getString(R.string.drawer_area_note)));
-            for (String e : DrawerConfig.EDGES)
-                for (String a : DrawerConfig.AREAS) {
-                    Row r = choice(DrawerActivity.areaLabel(this, e, a), e + "/" + a, c.edge + "/" + c.area);
-                    r.area = r.key;
-                    out.add(r);
+            for (String e : DrawerConfig.EDGES) {
+                Row r = new Row(Row.AREAS, e, "", "");
+                r.cards = new Row[DrawerConfig.AREAS.length];
+                for (int i = 0; i < r.cards.length; i++) {
+                    String a = DrawerConfig.AREAS[i];
+                    r.cards[i] = choice(DrawerActivity.areaLabel(this, e, a), e + "/" + a, c.edge + "/" + c.area);
                 }
+                out.add(r);
+            }
         } else if (CLOSE.equals(what)) {
             out.add(Row.note(getString(R.string.drawer_close_note)));
             for (int s : DrawerConfig.CLOSES)

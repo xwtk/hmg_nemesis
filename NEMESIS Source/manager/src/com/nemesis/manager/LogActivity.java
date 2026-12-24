@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /** One log at a time: NEMESIS's, logcat, or a package service's ("open" names it). It opens at its end and follows what
- *  is added there; scrolled away from the end it stays where it is. */
+ *  is added there; scrolled away from the end it stays where it is, and a button goes back there. */
 public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
@@ -63,7 +63,9 @@ public class LogActivity extends Page {
         log = (ListView) findViewById(R.id.log_lines);
         log.setEmptyView(findViewById(R.id.log_wait));
         handle = (Handle) findViewById(R.id.log_handle);
-        handle.fill(log);
+        Btn end = (Btn) findViewById(R.id.btn_end);
+        end.setText(Glyph.text(this, Glyph.END, 24, ""));
+        handle.fill(log, end);
         take(getIntent());
         if (saved != null) {
             current = saved.getString("current", NEMESIS);
@@ -249,7 +251,7 @@ public class LogActivity extends Page {
             shown = null;
             say(null);
             handle.show(false);
-            log.setAdapter(null);
+            handle.rows(null);
         }
         feed = feed(current);
         background(feed);
@@ -270,7 +272,7 @@ public class LogActivity extends Page {
         feed.into(lines, true);
         say(getText(R.string.log_is_empty));
         handle.show(lines.getCount() > MANY);
-        log.setAdapter(lines);
+        handle.rows(lines);
         lines.go(log, place);
         place = null;
         live = true;
@@ -349,6 +351,12 @@ public class LogActivity extends Page {
                 if (!name.endsWith(".log") && !name.endsWith(".log.1")) continue;
                 copyFile(flat[i], new File(dst, name), n);
             }
+        }
+        // What failed and stopped jobs printed: their rows show the last line only
+        File[] jobs = new File(Queue.DIR).listFiles();
+        if (jobs != null) for (File f : jobs) {
+            String name = f.getName();
+            if (name.endsWith(".out") || name.endsWith(".job")) copyFile(f, new File(dst, "queue/" + name), n);
         }
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
         return n[0] > 0 && n[1] == 0 ? 0 : StoreActivity.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;

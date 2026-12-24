@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 test-setting clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 test-space test-setting clean
 
 all: native porter manager packages examples
 
@@ -42,6 +42,11 @@ test-md5:
 	mkdir -p out
 	cc -Wall -Wextra -o out/md5_host_test tests/md5_host_test.c native/md5.c
 	./out/md5_host_test
+
+test-space:
+	mkdir -p out
+	cc -Wall -Wextra -o out/space_host_test tests/space_host_test.c
+	./out/space_host_test
 
 test-setting:
 	mkdir -p out
@@ -89,6 +94,7 @@ test-hooks:
 	python3 tests/health_logic_test.py
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
+	bash tests/troubleshooter_test.sh
 	python3 tests/pkg_livepatch_check.py
 	python3 tests/hu_script_check.py
 	@# head-unit toolbox mv takes no options: `mv -f` fails and moves nothing

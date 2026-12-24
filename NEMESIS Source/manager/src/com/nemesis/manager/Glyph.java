@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
@@ -27,12 +28,12 @@ final class Glyph extends Drawable {
     static final String MORE = "M 9.5 6 L 15.5 12 9.5 18";
     static final String UP = "M 6 14.5 L 12 8.5 18 14.5";
     static final String DOWN = "M 6 9.5 L 12 15.5 18 9.5";
+    static final String END = "M 12 4.5 L 12 19 M 5.5 12.5 L 12 19 18.5 12.5";
     static final String CLOSE = "M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5";
     static final String LESS = "M 5.5 12 L 18.5 12";
     static final String PLUS = LESS + " M 12 5.5 L 12 18.5";
     static final String CHECK = "M 5 12.5 L 9.5 17 19 7.5";
     static final String SEARCH = "O 10.5 10.5 6 M 15 15 L 20 20";
-    static final String PLAY = "M 8 5.5 L 8 18.5 18.5 12 Z";
     static final String GET = "M 12 4 L 12 15 M 7.5 10.5 L 12 15 16.5 10.5 M 5 20 L 19 20";
     static final String REFRESH = "A 12 12 7.5 0 315 M 19.5 4 L 19.5 8.5 15 8.5";
     static final String SORT = "M 7.5 4.5 L 7.5 19.5 M 4.5 16.5 L 7.5 19.5 10.5 16.5"
@@ -179,11 +180,13 @@ final class Glyph extends Drawable {
     private static final class Disc extends ReplacementSpan {
         private static final int SIZE = 22;
         private final String text;
+        private final Resources res;
         private final float dp;
 
         Disc(Context c, String text) {
             this.text = text;
-            dp = c.getResources().getDisplayMetrics().density;
+            res = c.getResources();
+            dp = res.getDisplayMetrics().density;
         }
 
         @Override
@@ -197,7 +200,7 @@ final class Glyph extends Drawable {
             // Level with the capitals beside it
             Rect cap = new Rect();
             p.getTextBounds("H", 0, 1, cap);
-            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, dp, Badge.UPDATE, p.getTypeface());
+            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, res, Badge.UPDATE, p.getTypeface());
         }
     }
 
