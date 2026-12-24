@@ -75,6 +75,28 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ## Changelog
 
+### 1.18.0
+
+- **NEMESIS Manager has a new look.** Every section is one tap away in the left column: My Packages, Store, Services, Storage, Logs, Settings, Advanced and About. It follows the head unit's day and night modes and fits 8-inch and 10.25-inch units. Messages show in the page, where the button was pressed, and stay until they are read.
+- **Package Store:** Online is one page with available updates and **Update All**, **Featured** (the most downloaded packages), **New**, **Recently updated** and all other packages, which can be sorted. Packages show their number of downloads and whether they use LivePatch. With slow or no internet, the Store says what is wrong, tries again by itself and has a **Retry** button.
+- **My Packages** shows packages that need attention first, with the reason and what can be done, and counts them on the section's name.
+- **Storage page.** It shows how full NEMESIS storage and Android's `/data` are and what each package takes up, and can clear the system cache. The same report is available as `nemesis storage`.
+- **Damaged packages can be repaired.** A package whose files were lost, for example when an update was interrupted, now says so. It can be reinstalled from the Store or a USB drive, restored offline from the copy an update keeps (`nemesis restore <id>`), or uninstalled.
+- **A NEMESIS update interrupted by a power loss is completed at the next start**, or the previous version is put back. An unfinished update can also be installed again from a USB drive.
+- **The USB installer no longer asks to proceed or decline.** The Option 2 USB update package installs by itself, shows its progress and result on its own screen, updates an older NEMESIS, leaves a newer one alone, and removes itself afterwards. Nothing is changed until every file is ready.
+- **The progress bar follows the time a job takes** instead of the size of the files that are done, and the line under it names the step under way.
+- **A failed job says why it failed.** The reason, with the last line of the package's script, is shown in Manager and written to `nemesis.log`. LivePatch also says when the porter could not start because its file is damaged or `/data` is full.
+- **Packages removed together are uninstalled faster.** LivePatch rebuilds the patched apps once for all of them.
+- **LivePatch repairs rebuild only what changed.** An `exec` step can list the files its tool reads with `input=`; a repair then keeps every result that is still correct. `nemesis livepatch repair --all` rebuilds everything.
+- **LivePatch's check at startup takes about half as long**, so Android starts sooner with many patched files.
+- **LivePatch `[prop.N]`:** `restart=` restarts every service in its list, names longer than 31 characters are refused because Android 4.4 cannot list them correctly, and a full disk no longer loses the saved values.
+- **LivePatch porter:** a change goes into the method that was renamed, not into another one with the same name, and new inner classes whose names clash keep the name they were given.
+- **`nemesis remount` from package scripts:** a command that follows a remount in the same line is no longer dropped, and quoted commands keep their quotes.
+- **Less work in the background.** The check of the modem rules starts two processes instead of eight.
+- **Shortcut drawer:** larger icons and names with more room between them, and a **Manager** button. The pull area is picked from pictures of the screen, and a shortcut stays while its package or app is updated or restored.
+- **Logs** open at once, are shown whole and add new lines as they are written.
+- **About** shows the installed version, checks for updates, and has codes to donate to the NEMESIS project by phone.
+
 ### 1.17.4
 
 - **Package Manager shows the same updates as the Package Store.** One package whose details could not be fetched used to hide every online update in Package Manager; now only that package is left out. The Store marks a package as having an update by the same rule Package Manager uses, so a locked or incompatible newer version is not shown in one and missing from the other.
@@ -122,7 +144,7 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 - **Porter unit tests:** `tests/porter_unit_test.sh`.
 - **Older packages can uninstall again with LivePatch packages installed.** A package with descriptor `version` below 1.2 predates LivePatch and writes `/system` from its hooks, for example to remove its APK from `/system/app` on uninstall. When a LivePatch package had added a file to the same folder, that folder stayed read-only after `nemesis remount rw`, so the hook failed and the uninstall (or update) was refused. For these hooks a plain `remount rw` now also takes LivePatch's read-only folders down, and NEMESIS puts them back when the hook ends. Packages at 1.2 or newer keep the old rule. See [LivePatch](https://github.com/xwtk/hmg_nemesis/wiki/LivePatch).
 - **`nemesis` from `adb shell`.** adbd starts its shell unable to mount, even as root, so installs, the install queue, LivePatch and `remount` failed there. `nemesis` now notices this and runs the command through its root daemon, so they work the same as from the Manager. See [Debugging Execution Interface](https://github.com/xwtk/hmg_nemesis/wiki/Debugging-Execution-Interface).
-- **Shortcut drawer** (Manager › Settings, on by default). Pull down from the top edge of any screen, CarPlay and Android Auto included, for shortcuts to up to 6 packages or Android apps installed in `/data`. Its Manager button opens the Manager, where Settings › Shortcut drawer sets which packages and in what order, the pull area, and when it closes.
+- **Shortcut drawer** (Manager › Settings, on by default). Pull down from the top edge of any screen, CarPlay and Android Auto included, for shortcuts to up to 6 packages or Android apps installed in `/data`. The gear opens its settings: which packages and in what order, the pull area, and when it closes.
 - **First-start questions** (block OTA updates, disable SELinux) are asked one after another until each is answered once, in the popup or in Settings, and each ends with a note that Settings can change it. The OTA question no longer disappears a moment after the Manager is opened with the trigger button. The first time Android comes up after NEMESIS is installed or updated, the Manager opens by itself and asks the open questions in turn, so they no longer wait until it is opened. If a reboot interrupted package work, Package Manager's resume question comes first and the questions follow on the next boot.
 - **What's new.** Packages can set `changelog`, one line on what the version changed, shown under an update in Package Manager and on the details screens. Older NEMESIS ignores it. See [Packages](https://github.com/xwtk/hmg_nemesis/wiki/Packages).
 - **Clear log** (Manager › Logs) empties the selected log (NEMESIS, logcat, or one service's) after asking.
