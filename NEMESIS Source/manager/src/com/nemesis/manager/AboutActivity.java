@@ -1,10 +1,12 @@
 package com.nemesis.manager;
 
 import android.content.Intent;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import java.io.File;
@@ -33,12 +35,26 @@ public class AboutActivity extends Page {
         if (!open(ABOUT, false, getString(R.string.about), 0, R.layout.about_body)) return;
         version = (TextView) findViewById(R.id.about_version);
         version.setText(Ui.versionName(this));
+        place();
         if (Ui.narrow(this)) {
             // They do not fit on one line under the codes.
             findViewById(R.id.github_url).setVisibility(View.GONE);
             findViewById(R.id.portal_url).setVisibility(View.GONE);
         }
         show();
+    }
+
+    /** The version is in the font of the unit's clock, which differs by make, as does the room around its digits. By
+     *  the digits themselves: the waves start at half their height, and NEMESIS is as far under them everywhere. */
+    private void place() {
+        Rect digit = new Rect();
+        version.getPaint().getTextBounds("0", 0, 1, digit);
+        Paint.FontMetricsInt line = version.getPaint().getFontMetricsInt();
+        // On this block and not on the waves: LinearLayout ignores a negative margin on a weighted view.
+        ((ViewGroup.MarginLayoutParams) findViewById(R.id.about_block).getLayoutParams()).topMargin =
+                line.ascent - digit.centerY() - Ui.dp(this, Waves.BELOW);
+        ((ViewGroup.MarginLayoutParams) findViewById(R.id.about_name).getLayoutParams()).topMargin =
+                getResources().getDimensionPixelSize(R.dimen.about_gap) - (line.descent - digit.bottom);
     }
 
     /** Again each time: an update popup may have been answered "not now" meanwhile. */

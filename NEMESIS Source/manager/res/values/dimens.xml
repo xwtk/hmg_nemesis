@@ -24,7 +24,13 @@
     <!-- About -->
     <dimen name="about_title">22sp</dimen>
     <dimen name="about_version">50sp</dimen>
-    <!-- How far up behind the version the waves go on: half of its line, and Waves.BELOW -->
-    <dimen name="about_rise">-39dp</dimen>
+    <!-- From the foot of its digits to NEMESIS -->
+    <dimen name="about_gap">18dp</dimen>
     <dimen name="about_btn">18sp</dimen>
+    <!-- The shortcut drawer: a tile, the card's sides, its top line. Six tiles have to fit 853dp -->
+    <dimen name="tile_w">130dp</dimen>
+    <dimen name="tile_icon">60dp</dimen>
+    <dimen name="tile_text">18sp</dimen>
+    <dimen name="drawer_pad">14dp</dimen>
+    <dimen name="drawer_top">60dp</dimen>
 </resources>

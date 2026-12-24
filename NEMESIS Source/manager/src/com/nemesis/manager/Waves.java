@@ -12,8 +12,8 @@ import android.view.View;
 /** The lines behind the version in About: they start together at the left edge, at half the height of its digits, and
  *  spread out to the top right. */
 public class Waves extends View {
-    /** How far the view goes on under where the lines start, in dp; the rest of dimen about_rise is half the digits. */
-    private static final int BELOW = 10;
+    /** How far the view goes on under where the lines start, in dp (AboutActivity.place). */
+    static final int BELOW = 10;
     /** The points below lie along a level line; the whole is turned up by this. The turn takes some starts left of the
      *  others: IN, in dp, has them all in view. */
     private static final int ANGLE = 45, IN = 5;
