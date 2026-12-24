@@ -38,13 +38,9 @@ def source_scripts() -> list[Path]:
 
 
 def built_scripts(tmp: Path) -> list[Path]:
+    # The USB installer no longer ships a control script (the staged binary runs `nemesis usb-install`);
+    # only the OTA troubleshooter still has a built shell script to check.
     out = []
-    usb = ROOT.parent / "USB package path"
-    sys.path.insert(0, str(usb))
-    import make_nemesis_installer  # noqa: E402
-    p = tmp / "usb-installer-control.sh"
-    p.write_bytes(make_nemesis_installer.build_control_script())
-    out.append(p)
     tar = ROOT.parent / "USB OTA troubleShooter path" / "out" / "ota_package_troubleshooter.tar"
     with tarfile.open(tar) as t:
         data = t.extractfile("troubleShooter").read()

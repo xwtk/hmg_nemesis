@@ -14,6 +14,7 @@ Host tests run on a Linux PC with `make test-meta test-db test-log test-verify t
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
 | `pkg_live_snapshot.sh` | `adb.toggle` example hooks and `adbctl.sh`, in a private namespace |
+| `troubleshooter_test.sh` | The troubleshooter stick's script, in a private namespace: a clean install, and the QuickBoot script's copy, named only once it is whole. A write that falls short is put back, and a script a run left cut short (power off) is put back from its copy before anything else. 1.17.4's `qb_runtime.bak` is never used. Runs under mksh when installed. |
 | `pkg_livepatch_check.py` | LivePatch packages: every `[patch]`/`[file]` points at a shipped file, no hook writes `/system`, head-unit scripts call only commands the unit has |
 | `hu_script_check.py` | Head-unit scripts outside LivePatch packages (`boot/`, `usb_bundle/`, the packages' `bin`/`scripts`/`svc`) parse under mksh and call only commands the unit has; `--built` also checks the generated USB-installer control script and OTA troubleShooter bootstrap |
 | `porter_fp_test.sh` | A fingerprint pack (`porter convert`) ports exactly like its smali pack (given as the argument, e.g. projection.carplay-aa's `native/porter`), in batch and serve mode, on every build in the porter corpus (`UNIVERSAL`, skipped when it is missing; needs a JDK and `d8`) |

@@ -165,6 +165,20 @@ if ! touch /system/.nemesis-probe 2>/dev/null; then
 fi
 rm -f /system/.nemesis-probe
 
+# A run cut short (power off) while it wrote the quickboot script left it neither
+# as its copy holds it nor with the hook: put the original back before anything
+# else. The copy gets its name only once it is whole; 1.17.4's qb_runtime.bak
+# could be left short, so it is never used.
+if [ -f /data/nemesis/qb_runtime.orig ] &&
+   ! cmp /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh >/dev/null 2>&1 &&
+   ! cmp /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+    cat /data/nemesis/qb_runtime.orig > /system/etc/qb_runtime.sh
+    if ! cmp /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+        fail "the quickboot script could not be restored, its copy is /data/nemesis/qb_runtime.orig"
+    fi
+fi
+rm -f /data/nemesis/qb_runtime.orig /data/nemesis/qb_runtime.orig.new /data/nemesis/qb_runtime.new
+
 kill_pidfile() {{
     _pf="$1"
     [ -f "$_pf" ] || return 0
@@ -238,24 +252,25 @@ if [ -f /system/etc/qb_runtime.sh ] && ! grep -q NEMESIS_QB_HOOK /system/etc/qb_
 {qb_hook}
 QB_EOF
     grep -q NEMESIS_QB_HOOK /data/nemesis/qb_runtime.new || fail "the quickboot hook did not build correctly"
-    # A whole backup before the live script is touched; every write is compared in
-    # full, as the marker sits on the hook's first line.
-    if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak 2>/dev/null ||
-       ! cmp /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.bak >/dev/null 2>&1; then
-        rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
+    # A whole backup before the live script is touched, named only once it compares
+    # equal; every write is compared in full, as the marker sits on the hook's first
+    # line. A put-back that falls short keeps both copies for the next run.
+    if ! cp -f /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.orig.new 2>/dev/null ||
+       ! cmp /system/etc/qb_runtime.sh /data/nemesis/qb_runtime.orig.new >/dev/null 2>&1 ||
+       ! mv /data/nemesis/qb_runtime.orig.new /data/nemesis/qb_runtime.orig; then
+        rm -f /data/nemesis/qb_runtime.orig.new /data/nemesis/qb_runtime.new
         fail "cannot back up the quickboot script, the quickboot hook was not added"
     fi
     cat /data/nemesis/qb_runtime.new > /system/etc/qb_runtime.sh
     if ! cmp /data/nemesis/qb_runtime.new /system/etc/qb_runtime.sh >/dev/null 2>&1; then
-        cat /data/nemesis/qb_runtime.bak > /system/etc/qb_runtime.sh
-        rm -f /data/nemesis/qb_runtime.new
-        if cmp /data/nemesis/qb_runtime.bak /system/etc/qb_runtime.sh >/dev/null 2>&1; then
-            rm -f /data/nemesis/qb_runtime.bak
+        cat /data/nemesis/qb_runtime.orig > /system/etc/qb_runtime.sh
+        if cmp /data/nemesis/qb_runtime.orig /system/etc/qb_runtime.sh >/dev/null 2>&1; then
+            rm -f /data/nemesis/qb_runtime.orig /data/nemesis/qb_runtime.new
             fail "the quickboot hook did not write fully, it was restored"
         fi
-        fail "the quickboot script could not be restored, its copy is /data/nemesis/qb_runtime.bak"
+        fail "the quickboot script could not be restored, its copy is /data/nemesis/qb_runtime.orig"
     fi
-    rm -f /data/nemesis/qb_runtime.new /data/nemesis/qb_runtime.bak
+    rm -f /data/nemesis/qb_runtime.orig /data/nemesis/qb_runtime.new
 fi
 
 # Root CAs for HTTPS: only the ones the unit lacks; owned-cacerts lists them.
@@ -345,6 +360,9 @@ def main() -> None:
     # built from it would then compare against that string forever.
     for _tok in ("{recovery}", "{qb_hook}", "{cacerts}", "{por_out}", "{recovery_size}"):
         assert _tok not in script, f"unreplaced placeholder {_tok!r}"
+    # a quickboot script a cut-short run left is put back before anything is staged
+    assert script.index("cat /data/nemesis/qb_runtime.orig >") < script.index("if ! extract_blob "), \
+        "the quickboot script must be put back before anything else"
 
     data = hdr + elf + apk + por
     OUT.parent.mkdir(parents=True, exist_ok=True)

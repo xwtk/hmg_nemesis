@@ -246,6 +246,7 @@ void db_unlock(int fd);
 int db_write(const char *path, const char *text);
 int write_whole(const char *path, const char *text, mode_t mode);
 int set_mode(const char *path, mode_t mode);
+int svc_list_put(svc_rec **list, int n, const char *id, const svc_rec *add, int nadd);
 
 int cmd_install(int argc, char **argv);
 int cmd_uninstall(int argc, char **argv);
@@ -268,6 +269,7 @@ int replace_keep_attrs(const char *src, const char *dst);
 int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
+int cmd_usb_install(int argc, char **argv); /* USB first-install bootstrap (install.c) */
 /* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
 int update_cut(void);
 /* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */

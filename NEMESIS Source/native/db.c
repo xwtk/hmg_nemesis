@@ -71,3 +71,33 @@ int write_whole(const char *path, const char *text, mode_t mode) {
 int db_write(const char *path, const char *text) {
     return write_whole(path, text, 0644);
 }
+
+static int svc_of(const char *qname, const char *id) {
+    size_t n = strlen(id);
+    return !strncmp(qname, id, n) && qname[n] == '/';
+}
+
+/* Puts add in list in place of id's services and returns the new count, -1 without memory. They keep their
+ * place when only NEMESIS's own services come after it, else they go last. So seeding the two core packages
+ * again, on every boot and pkg-list, gives the same list and nothing is written, and svcmgr, which starts
+ * services in this order, still starts the packages' before NEMESIS's own. */
+int svc_list_put(svc_rec **list, int n, const char *id, const svc_rec *add, int nadd) {
+    svc_rec *l = *list;
+    int i, w = 0, at = -1;
+    for (i = 0; i < n; i++) {
+        if (svc_of(l[i].qname, id)) {
+            if (at < 0) at = w;
+            continue;
+        }
+        if (!svc_of(l[i].qname, LOCKED_ID) && !svc_of(l[i].qname, MONITOR_ID)) at = -1;
+        l[w++] = l[i];
+    }
+    if (nadd < 1) return w;
+    if (at < 0) at = w;
+    l = realloc(l, (size_t)(w + nadd) * sizeof(*l));
+    if (!l) return -1;
+    memmove(l + at + nadd, l + at, (size_t)(w - at) * sizeof(*l));
+    memcpy(l + at, add, (size_t)nadd * sizeof(*l));
+    *list = l;
+    return w + nadd;
+}
