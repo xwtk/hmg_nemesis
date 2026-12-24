@@ -48,7 +48,7 @@ final class Look {
         return new Bevel(c, R.color.plate_top, R.color.plate_bottom, R.color.plate_edge, -22);
     }
 
-    /** A Featured package or a pull area of the drawer: square corners. */
+    /** A Featured package, a pull area of the drawer or a storage: square corners. */
     static Bevel card(Context c) {
         return new Bevel(c, R.color.card_top, R.color.card_bottom, R.color.card_edge, 0);
     }
@@ -72,11 +72,11 @@ final class Look {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path outer = new Path(), inner = new Path();
         private final RectF r = new RectF();
-        private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade;
+        private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade, accent;
         private final int[] keyFill;
         private final float dp, radius, edgeW;
         private Shader fill, sunkFill, keyShade;
-        private boolean left = true, right = true, sunk, key, pressed;
+        private boolean left = true, right = true, sunk, key, pressed, chosen;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -88,6 +88,7 @@ final class Look {
             sunkTop = res.getColor(R.color.sunk_top);
             sunkBottom = res.getColor(R.color.sunk_bottom);
             shade = res.getColor(R.color.sunk_shade);
+            accent = res.getColor(R.color.accent);
             keyFill = new int[] {res.getColor(R.color.key_top), res.getColor(R.color.key_mid), res.getColor(R.color.key_low),
                     res.getColor(R.color.key_foot)};
             dp = res.getDisplayMetrics().density;
@@ -108,6 +109,13 @@ final class Look {
             if (key == v && sunk == !v) return;
             key = v;
             sunk = !v;
+            invalidateSelf();
+        }
+
+        /** The one in use, of cards to pick from: framed. */
+        void chosen(boolean v) {
+            if (chosen == v) return;
+            chosen = v;
             invalidateSelf();
         }
 
@@ -149,6 +157,12 @@ final class Look {
                 band(c, b.top, b.top + edgeW + dp, light);
             }
             if (pressed) band(c, b.top, b.bottom, press);
+            if (!chosen) return;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2 * dp);
+            p.setColor(accent);
+            c.drawRect(b.left + dp, b.top + dp, b.right - dp, b.bottom - dp, p);
+            p.setStyle(Paint.Style.FILL);
         }
 
         /** Part of the button in one colour. Its corners stay smooth, which clipping to the shape would not give. */

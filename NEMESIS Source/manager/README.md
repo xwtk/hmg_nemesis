@@ -6,7 +6,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 
 | You want to change | Look at |
 | --- | --- |
-| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity`, `AboutActivity` |
 | A package's page | `PackageActivity` |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | A page under About | `SupportActivity` (the QR code to GitHub, `res/drawable-nodpi/qr_github.png`) |
@@ -14,6 +14,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml` |
 | The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
+| The cards on the Storage page | `layout/row_space.xml`, `layout/space.xml`; the frame of the one picked `Look.Bevel.chosen`, as for the pull areas |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |
 | Reading a log, and what is added to it while its page shows | `LogFeed` |
 | Buttons, plates and the glow of the selected section | `Btn`, `Look` |
@@ -34,6 +35,7 @@ What the pages show comes from classes without a screen:
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
+| `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
 | `Health` | Safe mode and broken packages, for the banner |
 | `UpdateService` | NEMESIS's own update: the check and the download |
 

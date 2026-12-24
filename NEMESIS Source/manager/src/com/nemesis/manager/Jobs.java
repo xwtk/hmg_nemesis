@@ -101,7 +101,8 @@ final class Jobs {
 
     static String mb(long bytes) {
         if (bytes > 0 && bytes < 104858) return (bytes + 1023) / 1024 + " KB"; // not "0.0 MB"
-        return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
+        boolean gb = bytes >= 1L << 30;
+        return String.format(java.util.Locale.US, gb ? "%.1f GB" : "%.1f MB", bytes / (gb ? 1073741824.0 : 1048576.0));
     }
 
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {

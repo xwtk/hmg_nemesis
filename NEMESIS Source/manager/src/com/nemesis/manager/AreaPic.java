@@ -36,6 +36,7 @@ public class AreaPic extends View {
         edge = where.substring(0, at);
         area = where.substring(at + 1);
         this.on = on;
+        ((Look.Bevel) getBackground()).chosen(on);
         invalidate();
     }
 
@@ -49,13 +50,6 @@ public class AreaPic extends View {
     @Override
     protected void onDraw(Canvas c) {
         float dp = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight(), pen = 1.5f * dp, round = 4 * dp;
-        if (on) {
-            r.set(dp, dp, w - dp, h - dp);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2 * dp);
-            p.setColor(accent);
-            c.drawRect(r, p);
-        }
         c.translate(getPaddingLeft(), getPaddingTop());
         w -= getPaddingLeft() + getPaddingRight();
         h -= getPaddingTop() + getPaddingBottom();

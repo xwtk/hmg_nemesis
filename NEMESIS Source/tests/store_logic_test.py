@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run UpdateRule and StoreList without Android. Host only."""
+"""Compile and run UpdateRule, StoreList, DepPlan and Space without Android. Host only."""
 from __future__ import annotations
 
 import shutil
@@ -14,7 +14,7 @@ RUN = ROOT / "tests" / "src" / "com" / "nemesis" / "manager" / "StoreLogicRun.ja
 
 
 def main() -> None:
-    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "DepPlan.java", RUN]
+    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "DepPlan.java", PKG / "Space.java", RUN]
     for s in srcs:
         if not s.is_file():
             print(f"FAIL: missing {s}", file=sys.stderr)

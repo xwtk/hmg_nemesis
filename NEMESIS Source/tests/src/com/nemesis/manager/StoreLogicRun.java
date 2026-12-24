@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Host driver for UpdateRule and StoreList. Not packaged into the Manager APK. */
+/** Host driver for UpdateRule, StoreList, DepPlan and Space. Not packaged into the Manager APK. */
 public class StoreLogicRun {
     private static int failed;
     private static final long DAY = UpdateRule.PERIOD_MS;
@@ -27,6 +27,7 @@ public class StoreLogicRun {
         depPlanOrder();
         wholeCatalogState();
         installedNames();
+        space();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " store logic checks");
             System.exit(1);
@@ -364,6 +365,16 @@ public class StoreLogicRun {
         check("Left|Right 100%".equals(StoreList.nameOf("pipe")), "pkg-list's name is decoded");
         check("Plain 50%".equals(StoreList.unescape("Plain 50%")) && "nobody".equals(StoreList.nameOf("nobody")),
                 "a bare % stays, an id without a name stays the id");
+    }
+
+    private static void space() {
+        Space s = Space.parse("nemesis: noise\ncache|500|0\nnemesis|10|300\npackage|b|0|40\npackage|a|70|40\npackage|c|5|900\nodd|x|1|2\n");
+        check(s != null && s.cache[Space.DATA] == 500 && s.nemesis[Space.OWN] == 300 && s.packages.size() == 3, "storage report");
+        check("[c, a, b]".equals(s.largest(Space.OWN).toString()), "largest first, the same size by id");
+        check("[a, c]".equals(s.largest(Space.DATA).toString()), "a package with nothing there is left out");
+        check(s.rest(Space.DATA, 1000) == 415 && s.rest(Space.OWN, 1000) == 0, "the rest is never below nothing");
+        check(Space.parse("nemesis: daemon not running (euid=10057)\n") == null && Space.parse("") == null, "no report");
+        check("7%".equals(Space.percent(7, 100)) && "<1%".equals(Space.percent(1, 1000)) && "0%".equals(Space.percent(0, 100)), "percent");
     }
 
     private static void check(boolean cond, String msg) {

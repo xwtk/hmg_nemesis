@@ -595,6 +595,19 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
     return n;
 }
 
+/* Each output, with the packages that change its target (space.c). */
+void lp_outputs(void (*each)(const char *path, const char *const *ids, int n)) {
+    static lp_row rows[LP_MAX];
+    static lp_step ch[CHAIN_MAX];
+    const char *ids[CHAIN_MAX];
+    int i, k, m, n = lp_load(rows, LP_MAX);
+    for (i = 0; i < n; i++) {
+        m = chain_for(rows[i].target, NULL, NULL, 1, ch, CHAIN_MAX);
+        for (k = 0; k < m; k++) ids[k] = ch[k].id;
+        each(rows[i].output, ids, m);
+    }
+}
+
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 static int cmp_ptr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
