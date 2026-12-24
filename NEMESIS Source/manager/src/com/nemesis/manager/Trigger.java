@@ -28,9 +28,9 @@ final class Trigger {
 
     /** Order is the Settings picker list. */
     static final Item[] ALL = new Item[] {
-            new Item("SHORTCUT_SETUP", "Setup",
+            new Item("SHORTCUT_SETUP", "SETUP",
                     also("SHORTCUT_SETUP", "com.hkmc.intent.action.SETUP_SHORTCUT")),
-            new Item("SHORTCUT_NAVI", "Navigation",
+            new Item("SHORTCUT_NAVI", "NAV",
                     also("SHORTCUT_NAVI", "com.hkmc.intent.action.NAVI_SHORTCUT")),
     };
 

@@ -10,8 +10,8 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.view.WindowManager;
 
-/** A small picture of this very screen, as wide for its height as it is, with a pull area of the drawer on it:
- *  the same third or whole of the edge that DrawerService gives the strip. */
+/** A card with a small picture of this very screen, as wide for its height as it is, and a pull area of the
+ *  drawer on it: the same third or whole of the edge that DrawerService gives the strip. */
 public class AreaPic extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
@@ -27,6 +27,7 @@ public class AreaPic extends View {
         ground = getResources().getColor(R.color.field);
         line = getResources().getColor(R.color.mark);
         accent = getResources().getColor(R.color.accent);
+        setBackgroundDrawable(Look.card(c));
     }
 
     /** where is edge/area; on: the one in use. */
@@ -40,13 +41,24 @@ public class AreaPic extends View {
 
     @Override
     protected void onMeasure(int w, int h) {
-        h = MeasureSpec.getSize(h);
-        setMeasuredDimension(Math.round(h * screen.x / (float) screen.y), h);
+        w = MeasureSpec.getSize(w);
+        int in = w - getPaddingLeft() - getPaddingRight();
+        setMeasuredDimension(w, Math.round(in * screen.y / (float) screen.x) + getPaddingTop() + getPaddingBottom());
     }
 
     @Override
     protected void onDraw(Canvas c) {
         float dp = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight(), pen = 1.5f * dp, round = 4 * dp;
+        if (on) {
+            r.set(dp, dp, w - dp, h - dp);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2 * dp);
+            p.setColor(accent);
+            c.drawRect(r, p);
+        }
+        c.translate(getPaddingLeft(), getPaddingTop());
+        w -= getPaddingLeft() + getPaddingRight();
+        h -= getPaddingTop() + getPaddingBottom();
         r.set(pen / 2, pen / 2, w - pen / 2, h - pen / 2);
         p.setStyle(Paint.Style.FILL);
         p.setColor(ground);
@@ -58,7 +70,7 @@ public class AreaPic extends View {
 
         boolean all = "full".equals(area), left = all || "left".equals(area), right = all || "right".equals(area);
         boolean top = !"bottom".equals(edge);
-        float wide = all ? w : w / 3, x = left ? 0 : right ? w - wide : (w - wide) / 2, high = 7 * dp;
+        float wide = all ? w : w / 3, x = left ? 0 : right ? w - wide : (w - wide) / 2, high = h / 7;
         r.set(x, top ? 0 : h - high, x + wide, top ? high : h);
         // Round where it lies in a corner of the screen
         float out = round + pen / 2, tl = top && left ? out : 0, tr = top && right ? out : 0,

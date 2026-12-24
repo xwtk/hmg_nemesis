@@ -17,8 +17,8 @@ final class AppList {
     private AppList() {
     }
 
-    /** userOnly drops apps on the system image (Tools, the drawer); Auto-launch lists them all. */
-    static List<String[]> load(Context c, boolean withManager, boolean userOnly) {
+    /** all, for Auto-launch: with those on the system image, and the Manager first. For the drawer without them. */
+    static List<String[]> load(Context c, boolean all) {
         PackageManager pm = c.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN);
         main.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -30,7 +30,7 @@ final class AppList {
             ResolveInfo ri = found.get(i);
             String pkg = ri.activityInfo.packageName;
             if (seen.contains(pkg) || c.getPackageName().equals(pkg)) continue;
-            if (userOnly && (ri.activityInfo.applicationInfo.flags & sys) != 0) continue;
+            if (!all && (ri.activityInfo.applicationInfo.flags & sys) != 0) continue;
             seen.add(pkg);
             apps.add(new String[] {pkg, String.valueOf(ri.loadLabel(pm))});
         }
@@ -39,13 +39,9 @@ final class AppList {
                 return a[1].compareToIgnoreCase(b[1]);
             }
         });
-        if (withManager) apps.add(0, manager(c));
+        // The query never finds it: MainActivity has no launcher category.
+        if (all) apps.add(0, new String[] {c.getPackageName(), c.getString(R.string.manager_name)});
         return apps;
-    }
-
-    /** The Manager itself, which the query never finds: MainActivity has no launcher category. */
-    static String[] manager(Context c) {
-        return new String[] {c.getPackageName(), c.getString(R.string.manager_name)};
     }
 
     /** The app an installed NEMESIS package brought and that can be opened by itself: its Android package

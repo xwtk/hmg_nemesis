@@ -695,7 +695,7 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("pkg_updates".equals(mode)) {
-            StoreActivity.openAll(this);
+            StoreActivity.openUpdates(this);
             close();
             return;
         }

@@ -8,18 +8,24 @@
     <color name="ink">#ffffffff</color>
     <color name="sub">#ff8d9a9f</color>
     <color name="dim">#ff5f6c71</color>
-    <color name="accent">#ff0abddb</color>
+    <color name="accent">#ff85deed</color>
+    <!-- Behind selected text: the accent, see-through -->
+    <color name="highlight">#5585deed</color>
     <color name="brand">#ff62797f</color>
     <color name="section">#ff8aa1a7</color>
     <color name="risk">#ffe2463a</color>
     <color name="warn">#ffe9a23b</color>
     <color name="warn_ground">#24e9a23b</color>
     <color name="good">#ff72d98b</color>
+    <color name="livepatch">#ff7db4ff</color>
     <color name="mark">#ffb6c1c8</color>
     <color name="track">#ff2a3438</color>
-    <!-- Selected section and pressed rows; pressed buttons -->
+    <!-- Selected section, bluer than the accent: its line and its light -->
+    <color name="section_line">#ff0abddb</color>
     <color name="glow">#4d0abddb</color>
+    <!-- Pressed buttons and rows -->
     <color name="press">#24ffffff</color>
+    <color name="row_press">#17ffffff</color>
     <!-- Title bar -->
     <color name="bar_top">#ff1d2326</color>
     <color name="bar_bottom">#ff14191b</color>

@@ -6,10 +6,8 @@ import android.content.res.Resources;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
-import android.text.style.ForegroundColorSpan;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.animation.Animation;
@@ -23,6 +21,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,19 +30,18 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** The Store: what is featured, the whole catalog with the updates first, and what a USB stick holds.
+/** The Store: online the updates, what is featured, what is new and the rest, and what a USB stick holds.
  *  Started by a type=list stick (store_mode=usb) or from the Manager. Exported through the stick flow, so
  *  extras never name a path: the list is read from the mounted stick with usb-info. A stick with one
  *  package shows that one. */
 public class StoreActivity extends Page {
-    private static final int FEATURED = 0, ALL = 1, USB = 2;
-    private static final int[] TABS = {R.id.tab_featured, R.id.tab_all, R.id.tab_usb};
-    /** For openAll, in "open". */
-    private static final String OPEN_ALL = "all";
-    /** How many of the featured ones have a big card. */
-    private static final int BIG = 2;
-    /** Newest, oldest, A to Z, Z to A. */
-    private static final int[] SORTS = {R.string.sort_new, R.string.sort_old, R.string.sort_az, R.string.sort_za};
+    private static final int ONLINE = 0, USB = 1;
+    private static final int[] TABS = {R.id.tab_online, R.id.tab_usb};
+    /** For openUpdates, in "open". */
+    private static final String OPEN_ONLINE = "online";
+    /** By StoreList's orders; the last two are there while the catalog counts downloads. */
+    private static final int[] SORTS = {R.string.sort_new, R.string.sort_old, R.string.sort_az, R.string.sort_za,
+            R.string.sort_most, R.string.sort_fewest};
 
     private int tab;
     private int sort;
@@ -77,7 +75,7 @@ public class StoreActivity extends Page {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.store_body)) return;
+        if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.list)) return;
         if (saved != null) {
             tab = saved.getInt("tab");
             sort = saved.getInt("sort");
@@ -86,29 +84,10 @@ public class StoreActivity extends Page {
             take(getIntent());
         }
         bindTools();
-        click(R.id.btn_sort, new Runnable() {
-            public void run() {
-                String[] names = new String[SORTS.length];
-                for (int i = 0; i < names.length; i++) names[i] = getString(SORTS[i]);
-                Ui.menu(findViewById(R.id.btn_sort), names, sort, 260, new Ui.Pick() {
-                    public void at(int i) {
-                        sort = i;
-                        top();
-                    }
-                });
-            }
-        });
-        click(R.id.btn_compat, new Runnable() {
-            public void run() {
-                compatible = !compatible;
-                show();
-            }
-        });
     }
 
     private void bindTools() {
         final EditText search = (EditText) findViewById(R.id.search);
-        search.setHint(Ui.narrow(this) ? R.string.search_hint_short : R.string.search_hint);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
@@ -117,8 +96,6 @@ public class StoreActivity extends Page {
             }
 
             public void afterTextChanged(Editable s) {
-                // Nothing to search among the featured ones
-                if (tab == FEATURED && s.length() > 0) tab = ALL;
                 top();
             }
         });
@@ -139,7 +116,6 @@ public class StoreActivity extends Page {
         for (int i = 0; i < TABS.length; i++) {
             final int to = i;
             Btn b = (Btn) findViewById(TABS[i]);
-            b.setVisibility(View.VISIBLE);
             b.ends(i == 0, i == TABS.length - 1);
             click(TABS[i], new Runnable() {
                 public void run() {
@@ -178,15 +154,15 @@ public class StoreActivity extends Page {
         if ("usb".equals(i.getStringExtra("store_mode"))) {
             tab = USB;
             usbLaunchCheck = true;
-        } else if (OPEN_ALL.equals(i.getStringExtra("open"))) {
-            tab = ALL;
+        } else if (OPEN_ONLINE.equals(i.getStringExtra("open"))) {
+            tab = ONLINE;
             firstLoad = true;
         }
     }
 
-    /** The All tab, its updates first, over whatever is on screen. */
-    static void openAll(Context c) {
-        c.startActivity(new Intent(c, StoreActivity.class).putExtra("open", OPEN_ALL).addFlags(
+    /** The updates, first on the Online tab, over whatever is on screen. */
+    static void openUpdates(Context c) {
+        c.startActivity(new Intent(c, StoreActivity.class).putExtra("open", OPEN_ONLINE).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
@@ -379,7 +355,7 @@ public class StoreActivity extends Page {
                 usbRoot = root;
                 usbRows = rows;
                 // Opened for a stick that has nothing after all
-                if (usbLaunchCheck && tab == USB && !usbOk) tab = FEATURED;
+                if (usbLaunchCheck && tab == USB && !usbOk) tab = ONLINE;
                 show();
             }
         });
@@ -480,7 +456,7 @@ public class StoreActivity extends Page {
         }
     }
 
-    /** Another list, or another order: from its start. */
+    /** Another list: from its start. */
     private void top() {
         show();
         list.setSelection(0);
@@ -490,15 +466,14 @@ public class StoreActivity extends Page {
         String q = ((EditText) findViewById(R.id.search)).getText().toString().trim();
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
-        // Out of reach, the catalog's two tabs say only that: no list from before.
+        // Out of reach, the Online tab says only that: no list from before.
         boolean none = offline() && (onlineLoaded || !online);
-        tabs(none ? 0 : ups.size(), none);
+        tabs(none ? 0 : ups.size());
         sayEmpty(q.length() > 0);
         List<Row> out = new ArrayList<Row>();
         if (tab == USB) stick(out, q);
         else if (none) out.add(offlineRow());
-        else if (tab == FEATURED) featured(out);
-        else all(out, ups, q);
+        else online(out, ups, q);
         rows.show(out);
         spin();
     }
@@ -520,50 +495,25 @@ public class StoreActivity extends Page {
         });
     }
 
-    private void tabs(int updates, boolean none) {
+    private void tabs(int updates) {
         for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
-        ((Btn) findViewById(R.id.tab_all)).setText(Glyph.badge(this, getString(R.string.tab_all), updates));
-        int bar = tab == ALL && onlineOk && !none ? View.VISIBLE : View.GONE;
-        findViewById(R.id.sort_bar).setVisibility(bar);
-        findViewById(R.id.sort_line).setVisibility(bar);
-        ((Btn) findViewById(R.id.btn_sort)).setText(Glyph.text(this, Glyph.SORT, 22,
-                Glyph.after(this, getString(SORTS[sort]), Glyph.DOWN, 20)));
-        ((Mark) findViewById(R.id.compat_box)).on(compatible);
-        int hidden = StoreList.hiddenCount(onlineRows);
-        String note = compatible ? hidden == 0 ? "" : getString(R.string.hidden).replace("%d", String.valueOf(hidden))
-                : getString(R.string.showing_all);
-        if (!Ui.narrow(this) && Catalog.checkedAt > 0) {
-            note += (note.length() > 0 ? ", " : "") + getString(R.string.checked_at)
-                    .replace("%s", DateFormat.getTimeFormat(this).format(new Date(Catalog.checkedAt)));
-        }
-        ((TextView) findViewById(R.id.sort_note)).setText(note);
+        ((Btn) findViewById(R.id.tab_online)).setText(Glyph.badge(this, getString(R.string.tab_online), updates));
     }
 
-    /** The first two big, the others as rows under them. */
-    private void featured(List<Row> out) {
-        List<StoreList.Entry> some = StoreList.featured(onlineRows);
-        if (some.isEmpty()) return;
-        Row big = new Row(Row.PICK, "", "", "");
-        big.cards = new Row[Math.min(BIG, some.size())];
-        out.add(big);
-        for (int i = 0; i < some.size(); i++) {
-            StoreList.Entry e = some.get(i);
-            if (i == BIG) out.add(Row.head(getString(R.string.also_featured)));
-            Row r = new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e, null));
-            if (i < BIG) big.cards[i] = act(r.value(e.version, 0), e, true);
-            else out.add(act(r, e, false));
-        }
-    }
-
-    private void all(List<Row> out, List<StoreList.Entry> ups, String q) {
+    /** The updates, then what is featured, what is new and the rest, each package once. A search leaves only the
+     *  updates and the packages that match. */
+    private void online(List<Row> out, List<StoreList.Entry> ups, String q) {
+        boolean all = q.length() == 0;
+        Set<String> shown = new HashSet<String>();
         List<StoreList.Entry> now = new ArrayList<StoreList.Entry>(), left = new ArrayList<StoreList.Entry>();
         for (StoreList.Entry e : ups) {
             if (!StoreList.matches(e, q)) continue;
             now.add(e);
+            shown.add(e.id);
             if (!work.containsKey(e.id)) left.add(e);
         }
         // Update All takes every update there is, so it is not over a search's few.
-        if (!now.isEmpty()) out.add(updateHead(this, now.size(), left, q.length() == 0));
+        if (!now.isEmpty()) out.add(updateHead(this, now.size(), left, all));
         for (StoreList.Entry e : now) {
             Row r = updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot));
             out.add(r);
@@ -572,29 +522,123 @@ public class StoreActivity extends Page {
             r.acts.clear();
             underWay(r);
         }
-        List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort < 2, sort == 1 || sort == 2);
-        if (some.isEmpty()) {
-            int held = compatible && now.isEmpty() ? StoreList.view(onlineRows, q, true, true, false).size() : 0;
-            if (held > 0) out.add(Row.tall(getString(R.string.empty_hidden),
-                    getResources().getQuantityString(R.plurals.empty_hidden_sum, held, held)).tap(new Runnable() {
-                public void run() {
-                    compatible = false;
-                    show();
-                }
-            }));
+        if (all) {
+            featured(out, shown);
+            newest(out, shown);
+        }
+        // What a search finds has the updates in it too.
+        List<StoreList.Entry> some = rest(q, !compatible, all ? shown : Collections.<String>emptySet());
+        int held = some.isEmpty() && compatible ? rest(q, true, shown).size() : 0;
+        if (some.isEmpty() && held == 0) return;
+        if (all) {
+            // Without anything above, the whole list is one and needs no name.
+            if (!out.isEmpty()) out.add(Row.head(getString(R.string.browse)));
+            out.add(bar());
+        } else {
+            out.add(0, bar());
+        }
+        if (held > 0) {
+            out.add(Row.tall(getString(R.string.empty_hidden),
+                    getResources().getQuantityString(R.plurals.empty_hidden_sum, held, held)).tap(filter(false)));
             return;
         }
-        // Without updates above, the whole list is one and needs no name.
-        if (q.length() > 0) out.add(Row.head(getString(R.string.matching).replace("%s", q) + " (" + some.size() + ")"));
-        else if (!now.isEmpty()) out.add(Row.head(getString(R.string.all_packages)));
+        if (!all) out.add(Row.head(getString(R.string.matching).replace("%s", q) + " (" + some.size() + ")"));
         for (StoreList.Entry e : some) out.add(plain(e));
+    }
+
+    private List<StoreList.Entry> rest(String q, boolean every, Set<String> shown) {
+        return StoreList.without(StoreList.view(onlineRows, q, every, sort), shown);
+    }
+
+    /** The order and the filter of the packages under it. */
+    private Row bar() {
+        int hidden = StoreList.hiddenCount(onlineRows);
+        String note = compatible ? hidden == 0 ? "" : getString(R.string.hidden).replace("%d", String.valueOf(hidden))
+                : getString(R.string.showing_all);
+        if (!Ui.narrow(this) && Catalog.checkedAt > 0) {
+            note += (note.length() > 0 ? ", " : "") + getString(R.string.checked_at)
+                    .replace("%s", DateFormat.getTimeFormat(this).format(new Date(Catalog.checkedAt)));
+        }
+        return new Row(Row.BAR, "", "", "").box(compatible).value(note, 0)
+                .act(Glyph.text(this, Glyph.SORT, 22, Glyph.after(this, getString(SORTS[sort]), Glyph.DOWN, 20)), Btn.PLAIN,
+                        new Runnable() {
+                    public void run() {
+                        String[] names = new String[StoreList.counted(onlineRows) ? SORTS.length : StoreList.MOST];
+                        for (int i = 0; i < names.length; i++) names[i] = getString(SORTS[i]);
+                        Ui.menu(findViewById(R.id.btn_sort), names, sort, 260, new Ui.Pick() {
+                            public void at(int i) {
+                                sort = i;
+                                show();
+                            }
+                        });
+                    }
+                }).act(getString(R.string.compatible_only), Btn.PLAIN, filter(!compatible));
+    }
+
+    private Runnable filter(final boolean on) {
+        return new Runnable() {
+            public void run() {
+                compatible = on;
+                show();
+            }
+        };
+    }
+
+    /** A package of the catalog. A tap opens its page: nothing is installed from here. */
+    private Row row(StoreList.Entry e) {
+        return new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e, null));
+    }
+
+    private void featured(List<Row> out, Set<String> shown) {
+        List<StoreList.Entry> some = StoreList.featured(onlineRows, shown);
+        if (some.isEmpty()) return;
+        Row r = new Row(Row.PICK, "", getString(R.string.featured), "");
+        r.cards = new Row[some.size()];
+        for (int i = 0; i < r.cards.length; i++) {
+            r.cards[i] = card(some.get(i));
+            shown.add(some.get(i).id);
+        }
+        out.add(r);
+    }
+
+    private Row card(StoreList.Entry e) {
+        Row r = row(e);
+        r.ours = !e.community;
+        r.livepatch = e.livepatch;
+        if (work.containsKey(e.id)) return underWay(r);
+        String n = e.downloads == 0 ? "" : getResources().getQuantityString(R.plurals.downloads,
+                (int) Math.min(e.downloads, Integer.MAX_VALUE), StoreList.count(e.downloads));
+        return r.value(!e.isInstalled ? n : n.length() == 0 ? getString(R.string.installed_tag)
+                : getString(R.string.downloads_installed).replace("%s", n), 0);
+    }
+
+    private void newest(List<Row> out, Set<String> shown) {
+        List<StoreList.Entry> some = StoreList.newest(onlineRows, shown);
+        if (!some.isEmpty()) out.add(Row.head(getString(R.string.sec_new)));
+        for (final StoreList.Entry e : some) {
+            shown.add(e.id);
+            Row r = row(e);
+            out.add(r);
+            if (work.containsKey(e.id)) {
+                underWay(r);
+            } else if (!e.isInstalled) {
+                r.act(getString(R.string.learn_more), Btn.PLAIN, r.tap);
+            } else {
+                // One without an app or anything else to launch opens its page.
+                r.act(getString(R.string.open), Btn.PLAIN, !e.opens ? r.tap : new Runnable() {
+                    public void run() {
+                        launch(e.id, e.name);
+                    }
+                });
+            }
+        }
     }
 
     /** Over the n updates, here and in My Packages: how many, and one button for all that are left to press when
      *  that is two or more. */
     static Row updateHead(final Page p, int n, final List<StoreList.Entry> left, boolean all) {
         Row head = Row.head(p.getString(R.string.sec_updates) + " (" + n + ")");
-        return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
+        return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.PLAIN, new Runnable() {
             public void run() {
                 p.startActivity(DialogActivity.updateAllIntent(p, left));
             }
@@ -603,21 +647,19 @@ public class StoreActivity extends Page {
 
     /** "4.0.0 -> 4.1.0, what changed", the arrow drawn, and its Update button. */
     static Row updateRow(final Page p, final StoreList.Entry e, String name, String have) {
-        SpannableStringBuilder s = ArrowSpan.join(have, e.version);
-        s.setSpan(new ForegroundColorSpan(p.getResources().getColor(R.color.accent)), have.length() + 1, s.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        SpannableStringBuilder s = ArrowSpan.join(p, have, e.version);
         if (e.changelog.length() > 0) s.append(", ").append(e.changelog);
         Row r = new Row(Row.ROW, e.id, name, s);
         boolean again = p.wrong.containsKey(e.id);
         return e.id.equals(asking) ? r.act(p.getString(R.string.loading), Btn.PLAIN, null)
-                : p.trouble(r, e.id).act(p.getString(again ? R.string.retry : R.string.update), Btn.MAIN, new Runnable() {
+                : p.trouble(r, e.id).act(p.getString(again ? R.string.retry : R.string.update), Btn.PLAIN, new Runnable() {
             public void run() {
                 install(p, e);
             }
         });
     }
 
-    /** A row of the whole list: nothing to press on it, only where the package stands. */
+    /** A row of the list: nothing to press on it, only where the package stands. */
     private Row plain(StoreList.Entry e) {
         boolean not = e.compat == StoreList.NONE, maybe = StoreList.shade(e) == StoreList.PARTIAL;
         Row r = new Row(Row.ROW, e.id, e.name, maybe ? getString(R.string.legacy_short) + ", " + e.shortDesc : e.shortDesc)
@@ -657,28 +699,18 @@ public class StoreActivity extends Page {
             }
             Row r = new Row(Row.ROW, e.id.length() > 0 ? e.id : e.path, e.name, s).icon(icon(e)).tap(page(e, usbRoot));
             if (c == 0) r.value(getString(R.string.installed_tag), 0);
-            else act(r, e, false);
+            else act(r, e);
             out.add(r);
         }
     }
 
-    /** The row's one button: what there is to do with the package now. */
-    private Row act(Row r, final StoreList.Entry e, boolean big) {
-        boolean newer = StoreList.isUpdate(e);
-        if (work.containsKey(e.id)) return big ? r.act(getString(R.string.in_queue), Btn.PLAIN, null) : underWay(r);
-        if (e.isInstalled && !newer && (e.localZip.length() == 0 || e.locked)) {
-            return !e.opens ? r.act(getString(R.string.installed_tag), Btn.PLAIN, null)
-                    : r.act(getString(R.string.launch), Btn.PLAIN, new Runnable() {
-                public void run() {
-                    launch(e.id, e.name);
-                }
-            });
-        }
+    /** The one button of a stick's row: what there is to do with the package now. */
+    private Row act(Row r, final StoreList.Entry e) {
+        if (work.containsKey(e.id)) return underWay(r);
+        if (e.isInstalled && e.locked) return r.act(getString(R.string.installed_tag), Btn.PLAIN, null);
         if (e.id.equals(asking)) return r.act(getString(R.string.loading), Btn.PLAIN, null);
-        boolean again = wrong.containsKey(e.id);
-        String t = getString(again ? R.string.retry : newer ? R.string.update : R.string.install);
-        return trouble(r, e.id).act(big && !newer && !again ? Glyph.text(this, Glyph.GET, 22, t) : t,
-                big || newer ? Btn.MAIN : Btn.PLAIN, new Runnable() {
+        return trouble(r, e.id).act(getString(wrong.containsKey(e.id) ? R.string.retry
+                : StoreList.isUpdate(e) ? R.string.update : R.string.install), Btn.PLAIN, new Runnable() {
             public void run() {
                 install(StoreActivity.this, e);
             }

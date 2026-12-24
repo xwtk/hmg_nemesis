@@ -5,8 +5,9 @@ import java.util.List;
 
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
-    /** A row, a section's name, a paragraph, the Store's big picks, or that the rest is still loading. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4;
+    /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading,
+     *  the Store's order and filter, or pull areas of the drawer. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6;
 
     static final class Act {
         final CharSequence text;
@@ -44,14 +45,14 @@ final class Row {
     int dots;
     /** A checkbox on the right, or the round mark of one choice of many on the left; null for none. */
     Boolean box, radio;
-    /** A pull area of the drawer to show in a picture of the screen, as edge/area; null for none. */
-    String area;
     /** A sign on the right: more to open, or a warning. */
     boolean more, warn;
     /** On a ground of the warning's colour. */
     boolean banner;
+    /** The two tags of a Featured card: NEMESIS's own, and patched through LivePatch. */
+    boolean ours, livepatch;
     Runnable tap;
-    /** What a PICK is made of: one or two cards side by side, each with its own tap and button. */
+    /** What a PICK (Carousel) or AREAS is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
     /** At most two with text and two with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
@@ -132,7 +133,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(area).append(more).append(warn).append(banner)
+                .append('|').append(tall).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);
         for (Row r : cards) sb.append('|').append(r.looks());

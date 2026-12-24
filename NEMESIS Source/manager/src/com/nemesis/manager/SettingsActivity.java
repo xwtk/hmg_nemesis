@@ -62,7 +62,7 @@ public class SettingsActivity extends Page {
 
         out.add(Row.head(getString(R.string.sec_system)));
         final boolean modem = Portal.useTelematics(this);
-        out.add(Row.tall(getString(R.string.use_telematics), getString(modem ? R.string.use_telematics_on : R.string.use_telematics_off))
+        out.add(Row.tall(getString(R.string.use_telematics), getString(R.string.use_telematics_sum))
                 .box(modem).tap(new Runnable() {
             public void run() {
                 // Turning it on risks the vehicle's modem; DialogActivity sets it on yes.
@@ -86,7 +86,7 @@ public class SettingsActivity extends Page {
         out.add(Row.head(getString(R.string.title)));
         out.add(Row.tall(getString(R.string.reboot), getString(R.string.reboot_sum))
                 .act(getString(R.string.reboot), Btn.PLAIN, popup("confirm_reboot")));
-        Row wipe = Row.tall(getString(R.string.wipe), getString(R.string.wipe_sum))
+        Row wipe = Row.tall(getString(R.string.wipe), "")
                 .act(getString(R.string.wipe_short), Btn.RISK, popup("wipe"));
         wipe.titleColor = R.color.risk;
         out.add(wipe);
@@ -133,7 +133,8 @@ public class SettingsActivity extends Page {
         DrawerConfig c = DrawerService.load(this);
         if (!c.on) return getString(R.string.off);
         int n = c.shortcuts.size();
-        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", " + getResources().getQuantityString(R.plurals.shortcuts, n, n);
+        return DrawerActivity.areaLabel(this, c.edge, c.area) + ", "
+                + (n == 0 ? getString(R.string.shortcuts_none) : getResources().getQuantityString(R.plurals.shortcuts, n, n));
     }
 
     /** "Hello Tool and Tilepad open when Android starts" */

@@ -87,6 +87,7 @@ final class Portal {
             StoreList.rememberName(e.id, e.name);
             e.shortDesc = text(p, "short-desc", "");
             e.published = text(p, "published", "");
+            e.added = text(p, "first-published", e.published);
             e.version = text(p, "package-version", "");
             e.os = text(p, "os", "any");
             e.models = text(p, "models", "any");
@@ -96,7 +97,9 @@ final class Portal {
             e.changelog = text(p, "changelog", "");
             e.iconUrl = text(p, "favicon", "");
             e.featured = p.optInt("featured", 0);
+            e.downloads = p.optLong("downloads", 0);
             e.community = p.optBoolean("community", false);
+            e.livepatch = p.optBoolean("livepatch", false);
             out.add(e);
         }
         KEPT.clear();

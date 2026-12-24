@@ -1,22 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Every page's title bar: the name over the sections, then the page's title, what the page puts
-     beside it, and close. -->
+<!-- Every page's title bar: close and the name over the sections, then the page's title and what the page
+     puts beside it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/title_bg"
+    android:paddingRight="@dimen/page_pad"
     android:layout_width="match_parent"
     android:layout_height="64dp">
-    <TextView
-        android:id="@+id/brand"
-        android:gravity="center_vertical"
-        android:paddingLeft="@dimen/rail_pad"
-        android:singleLine="true"
-        android:includeFontPadding="false"
-        android:textColor="@color/brand"
-        android:textSize="@dimen/brand_text"
+    <LinearLayout
+        android:orientation="horizontal"
         android:layout_width="@dimen/rail_w"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent">
+        <!-- At the far left: it closes the Manager, while back stands by the page's title -->
+        <ImageView
+            android:id="@+id/btn_close"
+            android:contentDescription="@string/close"
+            android:scaleType="center"
+            android:layout_width="@dimen/close_w"
+            android:layout_height="64dp" />
+        <TextView
+            android:id="@+id/brand"
+            android:text="@string/title"
+            android:gravity="center_vertical"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textColor="@color/brand"
+            android:textSize="@dimen/brand_text"
+            android:textStyle="bold"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+    </LinearLayout>
     <View
         android:background="@color/line"
         android:layout_width="1dp"
@@ -36,11 +51,12 @@
         android:textColor="@color/ink"
         android:textSize="26sp"
         android:textStyle="bold"
+        android:layout_marginLeft="@dimen/page_pad"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
     <FrameLayout
         android:id="@+id/title_bar_tools"
-        android:layout_marginLeft="12dp"
+        android:layout_marginLeft="22dp"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1" />
@@ -50,10 +66,4 @@
         style="@style/Btn.Small"
         android:visibility="gone"
         android:layout_marginLeft="12dp" />
-    <ImageView
-        android:id="@+id/btn_close"
-        android:contentDescription="@string/close"
-        android:scaleType="center"
-        android:layout_width="64dp"
-        android:layout_height="64dp" />
 </LinearLayout>

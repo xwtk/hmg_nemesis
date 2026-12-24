@@ -15,7 +15,7 @@ public class AppsActivity extends Page {
         if (!open(SETTINGS, true, getString(R.string.auto_launch), 0, R.layout.list)) return;
         new Thread(new Runnable() {
             public void run() {
-                final List<String[]> next = AppList.load(AppsActivity.this, true, false);
+                final List<String[]> next = AppList.load(AppsActivity.this, true);
                 ui(new Runnable() {
                     public void run() {
                         apps = next;

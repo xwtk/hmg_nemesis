@@ -19,9 +19,10 @@ import java.util.Map;
 
 /** The one list adapter of the Manager: a list of Row. */
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
-    /** A row whose summary wraps is laid out apart, so the two are not recycled into each other. */
-    private static final int TALL = 5;
-    private static final int[] CARDS = {R.id.pick_a, R.id.pick_b};
+    /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
+    private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row};
+    private static final int TALL = LAYOUTS.length - 1;
 
     private final Context c;
     private final LayoutInflater inf;
@@ -30,6 +31,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     private String looks = "";
     /** How far each row's bar has got. */
     private final Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
+    private final Carousel.Place picks = new Carousel.Place();
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
     private int at, top;
@@ -114,7 +116,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     @Override
     public int getViewTypeCount() {
-        return 6;
+        return LAYOUTS.length;
     }
 
     @Override
@@ -149,7 +151,22 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         v.setTag(pos);
         if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
-            for (int i = 0; i < CARDS.length; i++) card(v.findViewById(CARDS[i]), pos, i < r.cards.length ? r.cards[i] : null);
+            text(v, R.id.row_title).setText(r.title);
+            cards((Carousel) v.findViewById(R.id.pick_cards), v, r);
+            return v;
+        }
+        if (kind == Row.AREAS) {
+            for (int i = 0; i < r.cards.length; i++) {
+                AreaPic pic = (AreaPic) ((ViewGroup) v).getChildAt(i);
+                pic.show(r.cards[i].key, r.cards[i].radio);
+                pic.setContentDescription(r.cards[i].title);
+            }
+            return v;
+        }
+        if (kind == Row.BAR) {
+            bind((Btn) v.findViewById(R.id.btn_sort), v, r, null, 0);
+            mark(v, R.id.row_box, r.box);
+            text(v, R.id.row_value).setText(r.value);
             return v;
         }
         TextView title = text(v, R.id.row_title);
@@ -168,10 +185,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
         if (r.icon != null) Icons.set(icon, r.icon);
         TextView sum = text(v, R.id.row_summary);
-        say(sum, r.summary);
+        Ui.say(sum, r.summary);
         TextView value = text(v, R.id.row_value);
-        say(value, r.pct == -2 ? r.value : "");
-        say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
+        Ui.say(value, r.pct == -2 ? r.value : "");
+        Ui.say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
@@ -196,9 +213,6 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         mark(v, R.id.row_box, r.box);
         v.findViewById(R.id.row_box).setAlpha(alpha);
         mark(v, R.id.row_radio, r.radio);
-        AreaPic pic = (AreaPic) v.findViewById(R.id.row_area);
-        pic.setVisibility(r.area == null ? View.GONE : View.VISIBLE);
-        if (r.area != null) pic.show(r.area, r.radio != null && r.radio);
         ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
         sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
         if (r.more || r.warn) {
@@ -209,25 +223,22 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     private View make(int kind, ViewGroup parent) {
-        int layout = kind == Row.HEAD ? R.layout.row_head : kind == Row.NOTE ? R.layout.row_note
-                : kind == Row.PICK ? R.layout.row_pick : kind == Row.LOAD ? R.layout.row_load : R.layout.row;
-        View v = inf.inflate(layout, parent, false);
+        View v = inf.inflate(LAYOUTS[kind], parent, false);
         if (kind == Row.LOAD) return v;
+        if (kind == Row.AREAS) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) nthCard(g.getChildAt(i), v, i);
+            return v;
+        }
         if (kind == Row.PICK) {
-            for (int id : CARDS) {
-                final View card = v.findViewById(id);
-                card.setBackgroundDrawable(Look.card(c));
-                card.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        Row r = of(card);
-                        if (r != null && r.tap != null) Rows.this.run(r.tap);
-                    }
-                });
-            }
+            v.findViewById(R.id.pick_head).setBackgroundDrawable(new Look.Glow(c, R.color.line));
+            v.findViewById(R.id.row_act).setVisibility(View.GONE);
+            ((Carousel) v.findViewById(R.id.pick_cards)).dots((Carousel.Dots) v.findViewById(R.id.pick_dots));
             return v;
         }
         v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
-        if (kind == Row.HEAD || kind == Row.NOTE) return v;
+        if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, false);
+        if (kind != Row.ROW && kind != TALL) return v;
         TextView sum = text(v, R.id.row_summary);
         if (kind == TALL) {
             int pad = Ui.dp(c, 5);
@@ -240,36 +251,55 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         return v;
     }
 
-    private void card(View v, int pos, Row r) {
-        v.setTag(pos);
-        v.setVisibility(r == null ? View.GONE : View.VISIBLE);
-        if (r == null) return;
-        Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
-        text(v, R.id.row_title).setText(r.title);
-        TextView sum = text(v, R.id.row_summary);
-        say(sum, r.summary);
-        sum.setSingleLine(!r.tall);
-        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
-        text(v, R.id.row_value).setText(r.value);
-        bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
+    private void nthCard(View card, final View row, final int n) {
+        card.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Row r = of(row);
+                if (r != null && n < r.cards.length && r.cards[n].tap != null) Rows.this.run(r.cards[n].tap);
+            }
+        });
     }
 
-    /** What a row's view, or one card's, shows now. */
+    private void cards(Carousel v, View row, Row r) {
+        StringBuilder ids = new StringBuilder();
+        while (v.getChildCount() > r.cards.length) v.removeViewAt(v.getChildCount() - 1);
+        for (int i = 0; i < r.cards.length; i++) {
+            if (i == v.getChildCount()) {
+                View card = inf.inflate(R.layout.pick, v, false);
+                card.setBackgroundDrawable(Look.card(c));
+                nthCard(card, row, i);
+                v.addView(card);
+            }
+            card(v.getChildAt(i), r.cards[i]);
+            ids.append(r.cards[i].key).append(' ');
+        }
+        v.show(picks, ids.toString());
+    }
+
+    private void card(View v, Row r) {
+        // Each time: its picture may have come in.
+        Icons.set((ImageView) v.findViewById(R.id.row_icon), r.icon);
+        // All cards are here whenever the list is drawn, and one that is written again is laid out again.
+        String looks = r.looks();
+        if (looks.equals(v.getTag())) return;
+        v.setTag(looks);
+        text(v, R.id.row_title).setText(r.title);
+        Ui.say(text(v, R.id.row_summary), r.summary);
+        TextView value = text(v, R.id.row_value);
+        Ui.say(value, r.value);
+        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.good);
+        Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
+    }
+
+    /** What a row's view shows now. */
     private Row of(View v) {
         int pos = (Integer) v.getTag();
-        Row r = pos < rows.size() ? rows.get(pos) : null;
-        for (int i = 0; i < CARDS.length; i++)
-            if (v.getId() == CARDS[i]) return r != null && i < r.cards.length ? r.cards[i] : null;
-        return r;
+        return pos < rows.size() ? rows.get(pos) : null;
     }
 
     private static TextView text(View v, int id) {
         return (TextView) v.findViewById(id);
-    }
-
-    private static void say(TextView t, CharSequence s) {
-        t.setText(s);
-        t.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
     private static void mark(View v, int id, Boolean on) {

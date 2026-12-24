@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Store rows: the USB list file, search, filter and sort. No Android. */
 final class StoreList {
@@ -29,6 +30,8 @@ final class StoreList {
         String name = "";
         String shortDesc = "";
         String published = "";
+        /** When its first version came out; as published while the catalog does not say. */
+        String added = "";
         String version = "";
         String installed = "";
         boolean isInstalled;
@@ -55,10 +58,14 @@ final class StoreList {
         String iconUrl = "";
         /** A catalog without "depends": the verdict waits for the row's descriptor. */
         boolean needsDescriptor;
-        /** The catalog's order on the Featured tab, from 1; 0 for a package that is not on it. */
+        /** The catalog's order of what is featured, from 1; 0 for a package that is not. */
         int featured;
+        /** How often it was downloaded; 0 when the catalog does not say. */
+        long downloads;
         /** Published by someone other than NEMESIS. */
         boolean community;
+        /** The catalog says its patches go through LivePatch. */
+        boolean livepatch;
         /** The source's address; "" when the package names none. */
         String repository = "";
         /** "1 app, 2 services", from the descriptor. */
@@ -298,8 +305,13 @@ final class StoreList {
 
     /** The one rule for "this row updates an installed package": the Store's marker, its badge and Package Manager. */
     static boolean isUpdate(Entry e) {
-        return e.isInstalled && !e.locked && e.compat != NONE && e.compat != UNKNOWN
-                && UpdateRule.compare(e.version, e.installed) > 0;
+        return e.isInstalled && e.compat != NONE && against(e, e.installed) > 0;
+    }
+
+    /** Over 0 when e is newer than the installed version have, under 0 when older; 0 also while that does not count:
+     *  NEMESIS's own, or not known yet whether this unit can run it. */
+    static int against(Entry e, String have) {
+        return e.locked || e.compat == UNKNOWN || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, have);
     }
 
     /** The row a package would be updated from: newest per id, the stick's on a tie. */
@@ -315,24 +327,65 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
-    /** On the Featured tab: at most this many. */
-    private static final int PICKS = 6;
+    /** Featured by the catalog, NEMESIS's own when it marks none, and under New: at most this many. */
+    private static final int PICKS = 6, OWN = 4, NEW = 4;
 
-    /** The Featured tab: what the catalog marks, in its order. One that marks
-     *  none has NEMESIS's own packages there, newest first. Never what this unit cannot run. */
-    static List<Entry> featured(List<Entry> all) {
+    /** What Featured and New choose from, newest first: what this unit can run, and not what shown has, the ids
+     *  above them. */
+    private static List<Entry> fitting(List<Entry> all, Set<String> shown) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !shown.contains(e.id)) out.add(e);
+        return out;
+    }
+
+    /** What the catalog marks, in its order. One that marks none has NEMESIS's own packages here, newest first. */
+    static List<Entry> featured(List<Entry> all, Set<String> shown) {
         List<Entry> out = new ArrayList<Entry>();
         boolean marked = false;
         for (Entry e : all) marked |= e.featured > 0;
-        for (Entry e : all)
-            if ((marked ? e.featured > 0 : !e.community) && !e.locked && e.compat != PARTIAL && e.compat != NONE) out.add(e);
-        final boolean order = marked;
+        for (Entry e : fitting(all, shown)) if (marked ? e.featured > 0 : !e.community) out.add(e);
+        if (!marked) return first(out, OWN);
         Collections.sort(out, new Comparator<Entry>() {
             public int compare(Entry a, Entry b) {
-                return order ? a.featured - b.featured : b.published.compareTo(a.published);
+                return a.featured - b.featured;
             }
         });
-        return out.size() > PICKS ? out.subList(0, PICKS) : out;
+        return first(out, PICKS);
+    }
+
+    /** 982, 1k, 1.1k, 15.2k, 2.3M: rounded down. */
+    static String count(long n) {
+        if (n < 1000) return String.valueOf(n);
+        boolean big = n >= 1000000;
+        long tenths = n / (big ? 100000 : 100);
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + (big ? "M" : "k");
+    }
+
+    /** The catalog counts downloads: there is something to sort by. */
+    static boolean counted(List<Entry> all) {
+        for (Entry e : all) if (e.downloads > 0) return true;
+        return false;
+    }
+
+    /** What came to the Store last. By published alone, an update makes a package new again. */
+    static List<Entry> newest(List<Entry> all, Set<String> shown) {
+        List<Entry> out = fitting(all, shown);
+        Collections.sort(out, new Comparator<Entry>() {
+            public int compare(Entry a, Entry b) {
+                return b.added.compareTo(a.added);
+            }
+        });
+        return first(out, NEW);
+    }
+
+    private static List<Entry> first(List<Entry> rows, int n) {
+        return rows.size() > n ? rows.subList(0, n) : rows;
+    }
+
+    static List<Entry> without(List<Entry> rows, Set<String> ids) {
+        List<Entry> out = new ArrayList<Entry>();
+        for (Entry e : rows) if (!ids.contains(e.id)) out.add(e);
+        return out;
     }
 
     static boolean matches(Entry e, String query) {
@@ -353,8 +406,10 @@ final class StoreList {
         return n;
     }
 
-    static List<Entry> view(List<Entry> all, String query, boolean showAll,
-                            final boolean byDate, final boolean ascending) {
+    /** The orders of the list. By downloads, those with as many go by date, and by date those of one time by name. */
+    static final int NEWEST = 0, OLDEST = 1, AZ = 2, ZA = 3, MOST = 4, FEWEST = 5;
+
+    static List<Entry> view(List<Entry> all, String query, boolean showAll, final int order) {
         List<Entry> out = new ArrayList<Entry>();
         for (int i = 0; i < all.size(); i++) {
             Entry e = all.get(i);
@@ -364,12 +419,14 @@ final class StoreList {
         }
         Collections.sort(out, new Comparator<Entry>() {
             public int compare(Entry a, Entry b) {
-                int r = byDate ? a.published.compareTo(b.published) : 0;
-                if (r == 0) {
-                    r = a.name.compareToIgnoreCase(b.name);
-                    return byDate || ascending ? r : -r;
+                int r = order == MOST ? Long.compare(b.downloads, a.downloads)
+                        : order == FEWEST ? Long.compare(a.downloads, b.downloads) : 0;
+                if (r == 0 && order != AZ && order != ZA) {
+                    r = order == OLDEST ? a.published.compareTo(b.published) : b.published.compareTo(a.published);
                 }
-                return ascending ? r : -r;
+                if (r != 0) return r;
+                r = a.name.compareToIgnoreCase(b.name);
+                return order == ZA ? -r : r;
             }
         });
         return out;

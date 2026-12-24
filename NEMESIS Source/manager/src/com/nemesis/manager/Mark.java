@@ -38,7 +38,7 @@ public class Mark extends View {
         p.setColor(on ? accent : plain);
         r.set(line / 2, line / 2, w - line / 2, h - line / 2);
         if (one) c.drawOval(r, p);
-        else c.drawRoundRect(r, 4 * dp, 4 * dp, p);
+        else c.drawRect(r, p);
         if (!on) return;
         if (one) {
             p.setStyle(Paint.Style.FILL);

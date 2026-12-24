@@ -4,17 +4,15 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** A round-ended bar: filled to its percent when known, gliding there, otherwise a light sweeping across it. */
+/** A bar: filled to its percent when known, gliding there, otherwise a light sweeping across it. */
 public class SweepBar extends View {
     private static final long SWEEP_MS = 1400;
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF r = new RectF();
+    private final Paint p = new Paint();
     private final int track, fill;
     private Glide glide = new Glide();
 
@@ -66,7 +64,7 @@ public class SweepBar extends View {
         bar(cv, 0, w, h, track);
         if (glide.pct >= 0) {
             float at = glide.at(SystemClock.uptimeMillis());
-            if (at > 0) bar(cv, 0, Math.max(h, w * Math.min(at, 100) / 100f), h, fill);
+            if (at > 0) bar(cv, 0, w * Math.min(at, 100) / 100f, h, fill);
             // Drawn again when it has moved by a pixel: the unit is busy with the job.
             if (at < glide.pct) postInvalidateDelayed((long) (100 * glide.ms / (w * (glide.pct - glide.from))));
             return;
@@ -82,7 +80,6 @@ public class SweepBar extends View {
 
     private void bar(Canvas cv, float from, float to, int h, int color) {
         p.setColor(color);
-        r.set(from, 0, to, h);
-        cv.drawRoundRect(r, h / 2f, h / 2f, p);
+        cv.drawRect(from, 0, to, h, p);
     }
 }

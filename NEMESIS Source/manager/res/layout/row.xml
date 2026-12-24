@@ -14,11 +14,6 @@
         android:layout_marginRight="@dimen/gap"
         android:layout_width="30dp"
         android:layout_height="30dp" />
-    <com.nemesis.manager.AreaPic
-        android:id="@+id/row_area"
-        android:layout_marginRight="@dimen/gap"
-        android:layout_width="wrap_content"
-        android:layout_height="48dp" />
     <ImageView
         android:id="@+id/row_icon"
         android:scaleType="fitCenter"
@@ -45,9 +40,7 @@
             android:layout_height="wrap_content">
             <TextView
                 android:id="@+id/row_summary"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="18sp"
+                style="@style/Text.Sub"
                 android:layout_marginTop="5dp"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -55,10 +48,8 @@
             <!-- The value of a row with a bar: over the bar, which keeps its full width whatever this says -->
             <TextView
                 android:id="@+id/row_count"
+                style="@style/Text.Sub"
                 android:singleLine="true"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="18sp"
                 android:layout_marginTop="5dp"
                 android:layout_marginLeft="@dimen/gap"
                 android:layout_width="wrap_content"
@@ -72,9 +63,8 @@
     </LinearLayout>
     <TextView
         android:id="@+id/row_value"
+        style="@style/Text.Sub"
         android:singleLine="true"
-        android:includeFontPadding="false"
-        android:textSize="18sp"
         android:layout_marginLeft="@dimen/gap"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />

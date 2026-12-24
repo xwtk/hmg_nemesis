@@ -14,16 +14,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Settings › Shortcut drawer ›, also the drawer's gear; "drawer_page" opens its Shortcuts. Each change is
+/** Settings › Shortcut drawer ›; "drawer_page" opens its Shortcuts. Each change is
  *  saved, and the drawer follows it, at once. */
 public class DrawerActivity extends Page {
     private static final String PAGE = "drawer_page", SHORTCUTS = "shortcuts";
     private static final int[] EDGES = {R.string.drawer_edge_top, R.string.drawer_edge_bottom};
-    private static final int[] AREAS = {R.string.drawer_part_center, R.string.drawer_part_left,
+    private static final int[] AREAS = {R.string.drawer_part_left, R.string.drawer_part_center,
             R.string.drawer_part_right, R.string.drawer_part_full};
 
     private boolean picking;
-    /** id to {id, name, icon}, for what there is to open: the Manager, then packages (Installed.withApp), then the
+    /** id to {id, name, icon}, for what there is to open: packages (Installed.withApp), then the
      *  Android apps in /data (DrawerConfig.APP). */
     private Map<String, String[]> pkgs;
     /** Each one either page's pkgs has had while the Manager runs: a ticked one gone for now keeps its name. Main
@@ -31,6 +31,13 @@ public class DrawerActivity extends Page {
     private static final Map<String, String[]> KNOWN = new HashMap<String, String[]>();
     /** A read runs, and another was asked for meanwhile. */
     private boolean listing, again;
+    /** NEMESIS gave no list and there is none yet: it is asked again after a while. */
+    private static final int RETRY_MS = 5000;
+    private final Runnable retry = new Runnable() {
+        public void run() {
+            read();
+        }
+    };
     /** What a ticked one that is missing says while NEMESIS has package work queued or running, as of the page's
      *  last poll (0: none runs). An update takes a package's Android app away until it has installed the new one,
      *  so the app is Updating meanwhile, not Not installed. */
@@ -53,14 +60,6 @@ public class DrawerActivity extends Page {
     }
 
     @Override
-    protected void onNewIntent(Intent i) {
-        super.onNewIntent(i);
-        // The drawer's gear (no page) found Shortcuts left open on top (CLEAR_TOP | SINGLE_TOP): close
-        // it, so the drawer's own page under it shows, and Back still leads where it did.
-        if (picking && i.getStringExtra(PAGE) == null) finish();
-    }
-
-    @Override
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
@@ -80,6 +79,7 @@ public class DrawerActivity extends Page {
         super.onPause();
         if (listening) unregisterReceiver(apps);
         listening = false;
+        handler.removeCallbacks(retry);
     }
 
     /** Package work starting relabels a ticked app that is missing; its end reads the list again, which also unticks
@@ -119,11 +119,9 @@ public class DrawerActivity extends Page {
                 String out = Cli.run("pkg-list");
                 final Set<String> installed = DrawerConfig.installed(out);
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
-                String[] m = DrawerService.manager(DrawerActivity.this);
-                next.put(m[0], m); // always there, so first
                 for (String[] p : Installed.withApp(out)) next.put(p[0], p);
                 // Android apps installed in /data, after the packages; the key is also the icon.
-                for (String[] a : AppList.load(DrawerActivity.this, false, true)) {
+                for (String[] a : AppList.load(DrawerActivity.this, false)) {
                     String key = DrawerConfig.APP + a[0];
                     next.put(key, new String[] {key, a[1], key});
                 }
@@ -132,7 +130,10 @@ public class DrawerActivity extends Page {
                         listing = false;
                         if (again) read();
                         // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
-                        if (installed == null && pkgs != null) return;
+                        if (installed == null) {
+                            if (pkgs == null && listening) handler.postDelayed(retry, RETRY_MS);
+                            return;
+                        }
                         pkgs = next;
                         KNOWN.putAll(next);
                         show();
@@ -166,7 +167,7 @@ public class DrawerActivity extends Page {
     }
 
     private void settings(final DrawerConfig c, List<Row> out) {
-        out.add(Row.tall(getString(R.string.drawer_on), getString(R.string.drawer_sum)).box(c.on).tap(new Runnable() {
+        out.add(Row.tall(getString(R.string.drawer_on), "").box(c.on).tap(new Runnable() {
             public void run() {
                 c.on = !c.on;
                 save(c);
@@ -204,15 +205,18 @@ public class DrawerActivity extends Page {
      *  when the list was read, and one that cannot be opened now stays so it can be unticked: Updating or
      *  Uninstalling while package work runs, which can have a package's app away for a while. */
     private void shortcuts(DrawerConfig c, List<Row> out) {
-        out.add(Row.note(getString(R.string.drawer_note, DrawerConfig.MAX)));
-        int shown = 0, place = 0;
-        for (String id : c.shortcuts) if (pkgs.containsKey(id)) shown++;
+        boolean none = c.shortcuts.isEmpty();
+        if (none && pkgs.isEmpty()) {
+            empty(getString(R.string.drawer_nothing));
+            return;
+        }
+        out.add(Row.note(none ? names(c) : getString(R.string.drawer_note)));
         for (int i = 0; i < c.shortcuts.size(); i++) {
             String id = c.shortcuts.get(i);
             String[] p = pkgs.get(id), k = KNOWN.get(id);
             Row r = p == null ? new Row(Row.ROW, id, k != null ? k[1] : id,
                     getString(working != 0 ? working : R.string.drawer_gone)).icon("")
-                    : new Row(Row.ROW, id, p[1], getString(R.string.drawer_place, ++place, shown)).icon(p[2]);
+                    : new Row(Row.ROW, id, p[1], "").icon(p[2]);
             r.act(Glyph.UP, getString(R.string.move_up), i == 0 ? null : move(id, -1));
             r.act(Glyph.DOWN, getString(R.string.move_down), i == c.shortcuts.size() - 1 ? null : move(id, 1));
             out.add(r.box(true).tap(tick(id)));
@@ -220,7 +224,7 @@ public class DrawerActivity extends Page {
         boolean head = false, full = c.shortcuts.size() >= DrawerConfig.MAX;
         for (String[] p : pkgs.values()) {
             if (c.shortcuts.contains(p[0])) continue;
-            if (!head) out.add(Row.head(getString(R.string.drawer_not_in)));
+            if (!head && !none) out.add(Row.head(getString(R.string.drawer_not_in)));
             if (!head && full) out.add(Row.note(getString(R.string.drawer_full)));
             head = true;
             Row r = new Row(Row.ROW, p[0], p[1], "").icon(p[2]).box(false);
