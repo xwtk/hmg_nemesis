@@ -32,8 +32,8 @@ transaction 6 reads an int equal to the s16 arg's length, so 10 ->
 setSystem(10) sets persist.sys.swverify=nemesis. init.daudio.rc's
 `on property:persist.sys.swverify=nemesis` then starts the oneshot root
 service /data/local/tmp/nemesis/nemesis — the staged binary. `usb-install`
-clears the trigger (the 11-char OFF path) and restores QuickBoot through the
-shared update path when it finishes.
+clears the trigger (the 11-char OFF path) and puts QuickBoot back as the
+Installer noted it before its first poke (/storage/upgrade/NEMESISQB).
 
 /data/local/tmp/ is 0771 shell:shell — the stock extractor (full-cap OTA root)
 writes the staged binary there and init (full-cap) executes it. Runtime status
