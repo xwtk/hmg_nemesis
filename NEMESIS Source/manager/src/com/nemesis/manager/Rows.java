@@ -276,9 +276,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     private void slide(final View v, final Row r) {
-        TextView sum = text(v, R.id.row_summary);
-        Ui.say(sum, r.summary);
-        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        Ui.say(text(v, R.id.row_summary), r.summary);
+        TextView under = text(v, R.id.row_under);
+        Ui.say(under, r.under);
+        under.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
         final TextView value = text(v, R.id.row_value);
         value.setText(r.slide.says(r.slide.at));
         // As wide as it gets, or a long name beside it would wrap anew while it is moved.
@@ -295,7 +296,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         step(v, R.id.slide_less, Glyph.LESS, R.string.less, r, -1);
         step(v, R.id.slide_more, Glyph.PLUS, R.string.more, r, 1);
         float alpha = r.faint ? 0.55f : 1f;
-        for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide}) v.findViewById(id).setAlpha(alpha);
+        for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide, R.id.row_under}) v.findViewById(id).setAlpha(alpha);
     }
 
     /** One place down or up. */

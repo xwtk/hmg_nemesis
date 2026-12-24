@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A row with a slider: what it sets and its value, then the bar between a step down and a step up -->
+<!-- A row with a slider: what it sets and its value, then the bar between a step down and a step up, then what comes and goes -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:paddingLeft="@dimen/page_pad"
@@ -58,4 +58,13 @@
             android:id="@+id/slide_more"
             style="@style/Btn.Icon" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/row_under"
+        style="@style/Text.Sub"
+        android:gravity="left"
+        android:lineSpacingMultiplier="1.12"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="8dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
 </LinearLayout>
