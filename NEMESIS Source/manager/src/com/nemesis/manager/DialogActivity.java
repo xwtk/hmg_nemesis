@@ -1044,6 +1044,8 @@ public class DialogActivity extends Activity {
                         });
                     }
                 }, "wipe", "--confirm");
+                // All it printed: why a package would not go
+                if (r.rc != 0) CrashLog.note("update.log", "wipe rc=" + r.rc + " " + r.out);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         List<String> blocked = InstallPlan.names(r.out, "wipe blocked ");

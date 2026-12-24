@@ -6,7 +6,7 @@ Host tests run on a Linux PC with `make test-meta test-db test-log test-verify t
 |------|----------------|
 | `meta_host_test.c` | `NEMESIS.data` parser (`make test-meta`) |
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
-| `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved (`make test-log`) |
+| `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved; a failed job's last line (`make test-log`) |
 | `verify_host_test.c` | Reading from an odex which classes Android's verifier turned down and which libraries it was made with, on made-up and damaged files (`make test-verify`) |
 | `update_host_test.c` | A NEMESIS update cut off at every step, and the start after it cut off at every step as well: the unit ends up with all of the new version or all of the old one (`make test-update`) |
 | `space_host_test.c` | `nemesis storage`: what counts for which package, that no file counts twice, clearing the cache, and storage that is not mounted (`make test-space`) |
