@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -12,7 +13,7 @@ import android.widget.TextView;
 
 /** How many wait behind a name: a number in a coloured disc, wider for a longer number. */
 public class Badge extends View {
-    static final int UPDATE = 0xFFE2463A, JOB = 0xFF368494, STUCK = 0xFFE9A23B;
+    static final int UPDATE = R.color.badge_update, JOB = R.color.badge_job, STUCK = R.color.badge_stuck;
     private static final int SIZE = 26;
     private String text = "";
     private int color = UPDATE;
@@ -40,7 +41,7 @@ public class Badge extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        draw(c, text, getWidth() / 2f, getHeight() / 2f, SIZE, getResources().getDisplayMetrics().density, color, face);
+        draw(c, text, getWidth() / 2f, getHeight() / 2f, SIZE, getResources(), color, face);
     }
 
     /** In dp, for a disc size high. */
@@ -49,7 +50,8 @@ public class Badge extends View {
     }
 
     /** Around cx, cy, in face made bold. The number is centred by its own outline: a font's line sits higher or lower than its digits. */
-    static void draw(Canvas c, String n, float cx, float cy, int size, float dp, int color, Typeface face) {
+    static void draw(Canvas c, String n, float cx, float cy, int size, Resources res, int color, Typeface face) {
+        float dp = res.getDisplayMetrics().density;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTextSize(Math.round(size * 0.62f * dp));
         p.setTypeface(Typeface.create(face, Typeface.BOLD));
@@ -60,10 +62,10 @@ public class Badge extends View {
         cx = x + b.exactCenterX();
         cy = y + b.exactCenterY();
         float w = width(n, size) * dp / 2, h = size * dp / 2;
-        p.setColor(color);
+        p.setColor(res.getColor(color));
         c.drawRoundRect(new RectF(cx - w, cy - h, cx + w, cy + h), h, h, p);
         // White would be lost on the light one.
-        p.setColor(color == STUCK ? 0xFF1B1407 : 0xFFFFFFFF);
+        p.setColor(res.getColor(color == STUCK ? R.color.badge_stuck_ink : R.color.badge_ink));
         c.drawText(n, x, y, p);
     }
 }

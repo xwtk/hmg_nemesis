@@ -18,7 +18,8 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | Reading a log, and what is added to it while its page shows | `LogFeed` |
 | Buttons, plates and the glow of the selected section | `Btn`, `Look` |
 | A line icon | `Glyph` |
-| Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens) |
+| Colours, sizes, texts | `res/values/` (night), `res/values-notnight/` (day), `res/values-w1000dp/` (wide screens). A colour that is the same by day and night is in `colors_fixed.xml`. Only `Ui.fallbackDialog`, the popup for when the resources fail, has colours of its own |
+| How buttons, tags and the two common kinds of text look | `res/values/styles.xml` |
 | The shortcut drawer | `DrawerService` (its own process), `DrawerStrip` (the edge), `DrawerShade` (the panel), `DrawerConfig` |
 | The USB package's Installer, one page before NEMESIS is there | `USB package path/installer/` (root of the repository): an app of its own, with copies of the colours, shapes and popup it uses |
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same by day and by night; those that differ are in colors.xml, once for each. -->
+<resources>
+    <!-- Badges: updates, jobs under way, and what needs attention, with the number on them -->
+    <color name="badge_update">#ffe2463a</color>
+    <color name="badge_job">#ff368494</color>
+    <color name="badge_stuck">#ffe9a23b</color>
+    <color name="badge_ink">#ffffffff</color>
+    <color name="badge_stuck_ink">#ff1b1407</color>
+    <!-- Over other apps: where the shortcut drawer is pulled, and what is behind a popup -->
+    <color name="pull_bar">#6eb6c1c8</color>
+    <color name="popup_dim">#99000000</color>
+    <!-- The bar at the side of what scrolls -->
+    <color name="scroll_thumb">#997f8c91</color>
+</resources>

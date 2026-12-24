@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
@@ -177,11 +178,13 @@ final class Glyph extends Drawable {
     private static final class Disc extends ReplacementSpan {
         private static final int SIZE = 22;
         private final String text;
+        private final Resources res;
         private final float dp;
 
         Disc(Context c, String text) {
             this.text = text;
-            dp = c.getResources().getDisplayMetrics().density;
+            res = c.getResources();
+            dp = res.getDisplayMetrics().density;
         }
 
         @Override
@@ -195,7 +198,7 @@ final class Glyph extends Drawable {
             // Level with the capitals beside it
             Rect cap = new Rect();
             p.getTextBounds("H", 0, 1, cap);
-            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, dp, Badge.UPDATE, p.getTypeface());
+            Badge.draw(c, text, x + (8 + Badge.width(text, SIZE) / 2f) * dp, y + cap.exactCenterY(), SIZE, res, Badge.UPDATE, p.getTypeface());
         }
     }
 

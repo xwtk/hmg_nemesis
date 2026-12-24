@@ -27,7 +27,7 @@ final class DrawerStrip extends View {
         void end(float v);
     }
 
-    private static final int BAR = 0x6EB6C1C8;
+    private final int color;
     private final Puller puller;
     private final int slop;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -40,7 +40,8 @@ final class DrawerStrip extends View {
         super(c);
         this.puller = puller;
         slop = Ui.dp(c, 6);
-        p.setColor(BAR);
+        color = getResources().getColor(R.color.pull_bar);
+        p.setColor(color);
         setContentDescription(c.getString(R.string.drawer));
     }
 
@@ -71,7 +72,7 @@ final class DrawerStrip extends View {
         float w = Ui.dp(getContext(), 64), h = Math.min(Ui.dp(getContext(), 4), getHeight() * 0.5f);
         float y = (getHeight() - h) / 2f + (bottom ? -cover : cover);
         bar.set((getWidth() - w) / 2f, y, (getWidth() + w) / 2f, y + h);
-        p.setAlpha(Math.round((BAR >>> 24) * (1 - cover / getHeight())));
+        p.setAlpha(Math.round((color >>> 24) * (1 - cover / getHeight())));
         c.drawRoundRect(bar, h / 2, h / 2, p);
     }
 

@@ -9,6 +9,8 @@
     <color name="sub">#ff8d9a9f</color>
     <color name="dim">#ff5f6c71</color>
     <color name="accent">#ff85deed</color>
+    <!-- Behind selected text: the accent, see-through -->
+    <color name="highlight">#5585deed</color>
     <color name="brand">#ff62797f</color>
     <color name="section">#ff8aa1a7</color>
     <color name="risk">#ffe2463a</color>

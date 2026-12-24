@@ -3,7 +3,7 @@
     <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:textColorHighlight">#5585deed</item>
+        <item name="android:textColorHighlight">@color/highlight</item>
     </style>
     <!-- Full-screen translucent window. The card is centered in the layout so
          the head unit cannot turn Theme.Dialog into a panel from the bottom. -->
@@ -14,6 +14,16 @@
         <item name="android:windowCloseOnTouchOutside">false</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
+    </style>
+    <!-- What a line says, and the smaller grey beside or under it -->
+    <style name="Text">
+        <item name="android:textSize">19sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="Text.Sub">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/sub</item>
     </style>
     <!-- For Btn, which draws its own background -->
     <style name="Btn">

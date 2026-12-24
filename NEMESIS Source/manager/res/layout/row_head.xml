@@ -7,12 +7,11 @@
     android:layout_height="52dp">
     <TextView
         android:id="@+id/row_title"
+        style="@style/Text.Sub"
         android:gravity="bottom"
         android:singleLine="true"
         android:ellipsize="end"
-        android:includeFontPadding="false"
         android:textColor="@color/section"
-        android:textSize="18sp"
         android:paddingLeft="@dimen/page_pad"
         android:paddingBottom="11dp"
         android:layout_width="0dp"

@@ -23,22 +23,18 @@
             android:layout_height="32dp" />
         <TextView
             android:text="@string/compatible_only"
+            style="@style/Text"
             android:singleLine="true"
-            android:includeFontPadding="false"
-            android:textColor="@color/ink"
-            android:textSize="19sp"
             android:layout_marginLeft="10dp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
     </LinearLayout>
     <TextView
         android:id="@+id/row_value"
+        style="@style/Text.Sub"
         android:gravity="right"
         android:singleLine="true"
         android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:textColor="@color/sub"
-        android:textSize="18sp"
         android:layout_marginRight="@dimen/page_pad"
         android:layout_width="0dp"
         android:layout_height="wrap_content"

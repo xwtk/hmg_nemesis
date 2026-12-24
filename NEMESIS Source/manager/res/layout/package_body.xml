@@ -30,11 +30,10 @@
                     android:layout_height="@dimen/card_icon" />
                 <TextView
                     android:id="@+id/pkg_version"
+                    style="@style/Text.Sub"
                     android:singleLine="true"
                     android:ellipsize="end"
-                    android:includeFontPadding="false"
                     android:textColor="@color/ink"
-                    android:textSize="18sp"
                     android:layout_marginTop="12dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
