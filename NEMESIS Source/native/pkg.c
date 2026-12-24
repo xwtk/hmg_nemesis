@@ -361,10 +361,40 @@ int pkg_compat(const pkg_meta *m, char *reasons, size_t cap) {
     return meta_compat(m, os_id, model, installed_version, reasons, cap);
 }
 
+/* The packages one uninstall takes off: its own, then those whose uninstalls wait right behind it in the queue (a wipe:
+ * all of them). LivePatch works out once what is left, so it rebuilds nothing that the next one would take off again. */
+typedef struct {
+    char id[MAX_ID];
+    int seq;   /* its job; 0: none */
+    int begun; /* its preuninstall ran: it goes along */
+} going;
+static going *group;
+static int group_n;
+static int group_lp; /* how many of them LivePatch works with */
+static int group_no; /* the job that cannot come along, so nor can what is behind it */
+
+static int group_add(const char *id, int seq) {
+    going *g = realloc(group, (group_n + 1) * sizeof(*g));
+    if (!g) return -1;
+    group = g;
+    memset(&g[group_n], 0, sizeof(*g));
+    snprintf(g[group_n].id, sizeof(g[0].id), "%s", id);
+    g[group_n++].seq = seq;
+    return 0;
+}
+
+static int group_has(const char *id) {
+    int i;
+    for (i = 0; i < group_n; i++)
+        if (!strcmp(group[i].id, id)) return 1;
+    return 0;
+}
+
 /*
  * Installed packages (other than `id`) whose depends= name `id`. With `newver`
  * set, only those whose version spec `newver` would not satisfy are listed.
  * With `say`, prints "dependent <id>|<name>" per hit; returns the count.
+ * Those being uninstalled before it do not count.
  */
 static int print_dependents(const char *id, const char *newver, int say) {
     pkg_rec *list = NULL;
@@ -373,7 +403,7 @@ static int print_dependents(const char *id, const char *newver, int say) {
     for (i = 0; i < n; i++) {
         pkg_meta m;
         char spec[64];
-        if (!strcmp(list[i].id, id)) continue;
+        if (!strcmp(list[i].id, id) || group_has(list[i].id)) continue;
         if (installed_meta(list[i].id, &m) != 0) continue;
         if (!meta_dep_spec(m.depends, id, spec, sizeof(spec))) continue;
         if (newver && dep_spec_match(spec, newver)) continue;
@@ -596,18 +626,10 @@ static int install_apks(const ini_file *ini, const char *root) {
 }
 
 static int register_services(const ini_file *ini, const char *id, const char *root) {
-    svc_rec *list = NULL;
-    int n = 0, i, w;
-    char prefix[MAX_ID + 2];
+    svc_rec *list = NULL, add[32];
+    int n = 0, i, nadd = 0;
     int lk = db_hold();
-    snprintf(prefix, sizeof(prefix), "%s/", id);
     svc_list_load(&list, &n);
-    w = 0;
-    for (i = 0; i < n; i++) {
-        if (!strncmp(list[i].qname, prefix, strlen(prefix))) continue;
-        list[w++] = list[i];
-    }
-    n = w;
     for (i = 0; i < 32; i++) {
         char sec[32], qn[MAX_QNAME], resolved[MAX_PATH];
         const char *local, *kind, *path, *uid, *mode;
@@ -631,10 +653,10 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
         snprintf(s.path, sizeof(s.path), "%s", resolved);
         snprintf(s.uid, sizeof(s.uid), "%s", uid ? uid : "root");
         snprintf(s.mode, sizeof(s.mode), "%s", mode ? mode : "background");
-        list = realloc(list, (size_t)(n + 1) * sizeof(svc_rec));
-        list[n++] = s;
+        add[nadd++] = s;
     }
-    i = svc_save_all(list, n);
+    n = svc_list_put(&list, n, id, add, nadd);
+    i = n < 0 ? -1 : svc_save_all(list, n);
     free(list);
     db_unlock(lk);
     return i;
@@ -777,77 +799,196 @@ static void kept_drop(const char *kept) {
     else rm_rf(kept);
 }
 
-/* force: carry on when preuninstall or pm uninstall fails. Without it the
- * package stays registered with its files, and its services run again. */
-static int uninstall_tree(const char *id, int allow_locked, int force) {
+/* Its manifest, when it can be read. */
+static int uninstall_ini(const char *id, ini_file *ini, char *root, size_t cap) {
+    char meta[MAX_PATH];
+    snprintf(root, cap, "%s/%s", NEMESIS_APPS, id);
+    snprintf(meta, sizeof(meta), "%s/NEMESIS.data", root);
+    return is_file(meta) && ini_load(ini, meta) == 0;
+}
+
+/* A hook runs as its own package's job: cut off in it, that row says so. */
+static void job_as(int seq) {
+    char s[16];
+    snprintf(s, sizeof(s), "%d", seq);
+    if (seq) setenv("NEMESIS_JOB", s, 1);
+}
+
+/* Up to where nothing of the package has changed yet. force: carry on when preuninstall or pm uninstall fails. Without
+ * it the package stays registered with its files, and its services run again. */
+static int uninstall_begin(going *g, int allow_locked, int force) {
     pkg_rec rec;
-    char root[MAX_PATH], meta[MAX_PATH], tmpun[MAX_PATH];
+    char root[MAX_PATH];
     ini_file ini;
-    int have_ini = 0, rc;
-    long at;
-    if (pkg_find(id, &rec) != 0) {
-        fprintf(stderr, "package not installed: %s\n", id);
+    int rc = 0;
+    if (pkg_find(g->id, &rec) != 0) {
+        fprintf(stderr, "package not installed: %s\n", g->id);
         return 1;
     }
     if (rec.locked && !allow_locked) {
-        fprintf(stderr, "package is locked: %s\n", id);
+        fprintf(stderr, "package is locked: %s\n", g->id);
         return 2;
     }
-    snprintf(root, sizeof(root), "%s/%s", NEMESIS_APPS, id);
-    snprintf(meta, sizeof(meta), "%s/NEMESIS.data", root);
-    if (is_file(meta) && ini_load(&ini, meta) == 0) have_ini = 1;
-    stop_pkg_services(id);
-    if (have_ini) {
+    stop_pkg_services(g->id);
+    if (uninstall_ini(g->id, &ini, root, sizeof(root))) {
+        job_as(g->seq);
         rc = run_named_hook(&ini, root, "preuninstall", 1);
-        if (rc != 0 && !force) {
-            log_msg("uninstall %s: %s", id, hook_why);
-            ini_free(&ini);
-            start_pkg_services(id);
-            fprintf(stderr, "uninstall failed: %s: %s\n", id, hook_why);
-            return 5;
-        }
+        job_as(group[0].seq);
+        ini_free(&ini);
     }
-    /* The rest of each chain is re-ported while the old output stays mounted. */
-    at = out_at();
-    if (lp_prepare(id, NULL, NULL, NULL, NULL) != 0 || lp_commit(id) != 0) {
-        const char *why = out_since(at);
-        if (have_ini) ini_free(&ini);
-        start_pkg_services(id);
-        fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages%s\n", id, why);
+    if (rc != 0 && !force) {
+        log_msg("uninstall %s: %s", g->id, hook_why);
+        start_pkg_services(g->id);
+        fprintf(stderr, "uninstall failed: %s: %s\n", g->id, hook_why);
         return 5;
     }
+    g->begun = 1;
+    return 0;
+}
+
+/* The rest, once LivePatch has its patches off. */
+static int uninstall_end(const going *g, int force) {
+    char root[MAX_PATH], script[MAX_PATH], tmpun[MAX_PATH];
+    ini_file ini;
+    int have_ini = uninstall_ini(g->id, &ini, root, sizeof(root));
     ui_say("Removing the package");
-    if (have_ini) {
-        if (pm_uninstall_apks(&ini, root) && !force) {
-            log_msg("uninstall %s: apps still installed", id);
-            ini_free(&ini);
-            start_pkg_services(id);
-            lp_swap_flush(); /* shortcut: its patches are already off; a retried uninstall finds nothing to port */
-            fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id);
-            return 5;
-        }
+    if (have_ini && pm_uninstall_apks(&ini, root) && !force) {
+        log_msg("uninstall %s: apps still installed", g->id);
+        ini_free(&ini);
+        start_pkg_services(g->id);
+        lp_swap_flush(); /* shortcut: its patches are already off; a retried uninstall finds nothing to port */
+        return 5;
     }
-    svc_remove_prefix(id);
+    svc_remove_prefix(g->id);
     if (have_ini) {
-        const char *rel = ini_get(&ini, "nemesis", "postuninstall");
-        char script[MAX_PATH];
-        if (hook_path(script, sizeof(script), root, rel) && is_file(script)) {
-            snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, id);
+        if (hook_path(script, sizeof(script), root, ini_get(&ini, "nemesis", "postuninstall")) && is_file(script)) {
+            snprintf(tmpun, sizeof(tmpun), "%s/postun-%s.sh", NEMESIS_TMP, g->id);
             copy_file(script, tmpun, 0755);
             ui_say("Running the postuninstall script");
+            job_as(g->seq);
             run_hook_script(&ini, tmpun, root, "postuninstall");
+            job_as(group[0].seq);
             unlink(tmpun);
         }
         ini_free(&ini);
     }
     rm_rf(root);
-    kept_dir(id, root, sizeof(root));
+    kept_dir(g->id, root, sizeof(root));
     kept_drop(root); /* an update a power cut stopped kept it */
-    pkg_remove(id);
-    lp_finish_remove(id);
-    remove_pkg_logs(id);
-    log_msg("uninstalled %s", id);
+    pkg_remove(g->id);
+    lp_finish_remove(g->id);
+    remove_pkg_logs(g->id);
+    log_msg("uninstalled %s", g->id);
     return 0;
+}
+
+/* The uninstalls waiting right behind the group's last join its list, once nothing that stays needs them. One that
+ * cannot come along keeps its turn, and fails or not by itself. Returns how many are new. */
+static int group_look(void) {
+    char id[MAX_ID];
+    int n = 0, seq;
+    if (!group_n || !group[0].seq) return 0;
+    while ((seq = queue_behind(group[group_n - 1].seq, id, sizeof(id))) && seq != group_no) {
+        pkg_rec rec;
+        if (group_has(id) || pkg_find(id, &rec) != 0 || rec.locked || print_dependents(id, NULL, 0) > 0
+            || group_add(id, seq) != 0) group_no = seq;
+        else n++;
+    }
+    return n;
+}
+
+/* Those from i on stay, or get their own turn. */
+static void group_cut(int i) {
+    int k;
+    for (k = i; k < group_n; k++) {
+        if (!group[k].begun) continue;
+        start_pkg_services(group[k].id);
+        if (group[k].seq) queue_give_back(group[k].seq);
+    }
+    group_n = i;
+}
+
+/* Everything is ready: from here on they cannot be cancelled. Returns the first that was, or whose preuninstall fails;
+ * group_n: none. */
+static int group_begin(void) {
+    int i;
+    for (i = 1; i < group_n; i++) {
+        if (group[i].begun) continue;
+        if (queue_take(group[i].seq, group[i].id) != 0) break;
+        if (uninstall_begin(&group[i], 0, 0) != 0) {
+            queue_give_back(group[i].seq);
+            break;
+        }
+        log_msg("uninstall %s: goes with job %d, %s", group[i].id, group[0].seq, group[0].id);
+    }
+    return i;
+}
+
+/* For lp_prepare: the i-th package that goes along. NULL: no more. */
+const char *uninstall_with(int i) {
+    return i + 1 < group_lp ? group[i + 1].id : NULL;
+}
+
+/* Did one come in while it waits for its ports? */
+int uninstall_joined(void) {
+    static time_t last;
+    time_t now = time(NULL);
+    if (now == last) return 0;
+    last = now;
+    return group_look() > 0;
+}
+
+/* Is id one that came in? */
+int uninstall_waits(const char *id) {
+    int i;
+    for (i = group_lp; i < group_n; i++)
+        if (!strcmp(group[i].id, id)) return 1;
+    return 0;
+}
+
+/* The group's first has begun. The rest of each chain is re-ported while the old output stays mounted; the others wait
+ * in the queue until that is done. id: the first's, not the list's own copy, which moves when one comes in. */
+static int group_livepatch(const char *id) {
+    const char *why;
+    long at;
+    int i, r;
+    for (;;) {
+        group_look();
+        group_lp = group_n;
+        at = out_at();
+        if ((r = lp_prepare(id, NULL, NULL, NULL, NULL)) == LP_AGAIN) continue;
+        group_n = group_lp; /* one that came in and shares nothing: its own turn is as good */
+        if (r != 0) break;
+        if ((i = group_begin()) == group_n) {
+            if (lp_commit(id) == 0) return 0;
+            break;
+        }
+        group_no = group[i].seq;
+        group_cut(i);
+    }
+    why = out_since(at);
+    group_cut(1);
+    start_pkg_services(id);
+    fprintf(stderr, "uninstall failed: %s: LivePatch could not re-port the other packages%s\n", id, why);
+    return 5;
+}
+
+/* One package, and with it those waiting behind it in the queue. */
+static int uninstall_now(const char *id, int force) {
+    int i, rc;
+    if (group_add(id, force ? 0 : queue_uninstalling(id)) != 0) return 1;
+    if (group[0].seq && pkg_find(id, NULL) != 0) { /* a power cut came after it was gone and before its job was */
+        lp_finish_remove(id);
+        return 0;
+    }
+    if ((rc = uninstall_begin(&group[0], 0, force)) != 0 || (rc = group_livepatch(id)) != 0) return rc;
+    for (i = 0; i < group_n; i++) {
+        if ((rc = uninstall_end(&group[i], force)) != 0) break;
+        if (i) queue_taken_done(group[i].seq, group[0].seq);
+    }
+    if (rc) group_cut(i ? i : 1); /* the failed one too: its own turn says why */
+    if (rc && !i) fprintf(stderr, "uninstall failed: %s: Android app still installed\n", id); /* after what group_cut started */
+    return i ? 0 : rc;
 }
 
 /* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. again: the
@@ -1310,7 +1451,7 @@ int cmd_uninstall(int argc, char **argv) {
         return 4;
     }
     ui_reset();
-    rc = uninstall_tree(id, 0, force);
+    rc = uninstall_now(id, force);
     if (rc == 0) {
         fprintf(stdout, "ok uninstalled %s\n", id);
         fflush(stdout);
@@ -1990,11 +2131,16 @@ void stop_daemons(void) {
     }
 }
 
+static void wipe_say(const char *what, const pkg_rec *r) {
+    fprintf(stdout, "wipe %s %s|%s\n", what, r->id, r->name);
+    fflush(stdout);
+}
+
 /* Exit codes: 0 wiped (and rebooting), 1 core files left, 3 a package
- * uninstall failed and nothing past it was touched. */
+ * uninstall failed and it is still installed, maybe with others past it. */
 int cmd_wipe(int argc, char **argv) {
     pkg_rec *list = NULL;
-    int n = 0, i, confirm = 0, reboot = 1;
+    int n = 0, i, k, bad, confirm = 0, reboot = 1;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--confirm")) confirm = 1;
         else if (!strcmp(argv[i], "--no-reboot")) reboot = 0;
@@ -2008,17 +2154,25 @@ int cmd_wipe(int argc, char **argv) {
     log_msg("wipe begin");
     /* packages.db is in install order. */
     pkg_list_load(&list, &n);
+    for (i = 0; i < n && group_add(list[i].id, 0) == 0; i++) {}
+    if (i < n) {
+        free(list);
+        return 1;
+    }
     /* "wipe step ..." lines are the Manager's progress text. */
-    for (i = 0; i < n; i++) {
-        fprintf(stdout, "wipe step uninstall %s|%s\n", list[i].id, list[i].name);
-        fflush(stdout);
-        if (uninstall_tree(list[i].id, 1, 0) != 0) {
-            log_msg("wipe blocked by %s", list[i].id);
-            fprintf(stdout, "wipe blocked %s|%s\n", list[i].id, list[i].name);
-            fflush(stdout);
-            free(list);
-            return 3;
-        }
+    if (n) wipe_say("step uninstall", &list[0]);
+    for (i = 0; i < n && uninstall_begin(&group[i], 1, 0) == 0; i++) {}
+    group_n = bad = i; /* those up to one that refuses go */
+    if (i && group_livepatch(list[0].id) != 0) bad = i = 0;
+    for (k = 0; k < i; k++) {
+        if (k) wipe_say("step uninstall", &list[k]);
+        if (uninstall_end(&group[k], 0) != 0 && bad == i) bad = k;
+    }
+    if (bad < n) {
+        log_msg("wipe blocked by %s", list[bad].id);
+        wipe_say("blocked", &list[bad]);
+        free(list);
+        return 3;
     }
     free(list);
     fprintf(stdout, "wipe step restore\n");

@@ -38,7 +38,6 @@
 #define LP_SWAPJOB LP_DIR "/swap.job"
 #define LP_SWAPWAIT LP_DIR "/swap.wait"
 #define LP_WRAPPER_DONE LP_DIR "/wrapper-version"
-#define LP_SWAP QUEUE_DIR "/swap"
 #define LP_ASIDE LP_DIR "/aside"
 /* the unit's own porter overrides: <id>/<app>/<key>.smali, for builds a package's pack has none for */
 #define LP_USER_OV NEMESIS_ROOT "/overrides"
@@ -474,25 +473,6 @@ static int opt_set(const ini_file *ini, const char *sec, const char *key) {
     return v && !strcmp(v, "1");
 }
 
-static void pkg_label(const char *id, char *out, size_t cap) {
-    pkg_rec p;
-    char e[MAX_PATH];
-    ini_file ini;
-    const char *n = NULL;
-    snprintf(e, sizeof(e), "%s/%s/entries", LP_PKG, id);
-    if (ini_load(&ini, e) == 0) {
-        n = ini_get(&ini, "livepatch", "name");
-        if (n && *n) {
-            snprintf(out, cap, "%s", n);
-            ini_free(&ini);
-            return;
-        }
-        ini_free(&ini);
-    }
-    if (pkg_find(id, &p) == 0 && p.name[0]) snprintf(out, cap, "%s", p.name);
-    else snprintf(out, cap, "%s", id);
-}
-
 /* name (n bytes) is in the comma list. */
 static int list_has(const char *list, const char *name, size_t n) {
     for (;;) {
@@ -570,6 +550,15 @@ static int step_in(const char *dir, const char *target, lp_step *s) {
     return rc;
 }
 
+/* Does id go with the uninstall at work? */
+static int goes(const char *id) {
+    const char *w;
+    int i;
+    for (i = 0; (w = uninstall_with(i)); i++)
+        if (!strcmp(w, id)) return 1;
+    return 0;
+}
+
 /* Registered packages (pkg/<id>) that change target, by seq. skip leaves one out; extra (a staged
  * pkg dir) is added; all=0 also leaves out packages being uninstalled (pkg/<id>/removing). */
 static int chain_for(const char *target, const char *skip, const char *extra, int all, lp_step *ch, int cap) {
@@ -581,7 +570,7 @@ static int chain_for(const char *target, const char *skip, const char *extra, in
         if (e->d_name[0] == '.' || (skip && !strcmp(e->d_name, skip))) continue;
         snprintf(dir, sizeof(dir), "%s/%s", LP_PKG, e->d_name);
         snprintf(rm, sizeof(rm), "%s/removing", dir);
-        if (!all && path_exists(rm)) continue;
+        if (!all && (path_exists(rm) || goes(e->d_name))) continue;
         if (step_in(dir, target, &ch[n]) == 0) n++;
     }
     if (d) closedir(d);
@@ -836,59 +825,6 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
     sha1_hex(&c, hex);
     snprintf(key, cap, "%s.%s", smd5, hex);
     snprintf(over, ocap, "%s", dex ? ev : "-");
-}
-
-/* ---- pkg/<id>/status: target \t state \t detail ---- */
-
-static void status_set(const char *dir, const char *target, const char *state, const char *detail) {
-    static char buf[LP_MAX * 900], out[LP_MAX * 900];
-    char path[MAX_PATH], *p, *nl, keep[400] = "";
-    size_t o = 0, tl = strlen(target);
-    snprintf(path, sizeof(path), "%s/status", dir);
-    if (!is_dir(dir)) return;
-    out[0] = 0;
-    if (read_file(path, buf, sizeof(buf)) > 0)
-        for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
-            nl = strchr(p, '\n');
-            if (nl) *nl = 0;
-            if (!strncmp(p, target, tl) && p[tl] == '\t') {
-                char *d = strchr(p + tl + 1, '\t');
-                if (d) snprintf(keep, sizeof(keep), "%s", d + 1);
-            } else if (*p) o += snprintf(out + o, sizeof(out) - o, "%s\n", p);
-            if (!nl) break;
-        }
-    if (state) o += snprintf(out + o, sizeof(out) - o, "%s\t%s\t%s\n", target, state, detail ? detail : keep);
-    write_atomic(path, out);
-}
-
-/* Every pkg/<id>/status line in state from becomes state to (to NULL: dropped). */
-static void status_all(const char *from, const char *to) {
-    DIR *d = opendir(LP_PKG);
-    struct dirent *e;
-    static char buf[LP_MAX * 900], out[LP_MAX * 900];
-    while (d && (e = readdir(d))) {
-        char path[MAX_PATH], *p, *nl;
-        size_t o = 0;
-        int ch = 0;
-        if (e->d_name[0] == '.') continue;
-        snprintf(path, sizeof(path), "%s/%s/status", LP_PKG, e->d_name);
-        if (read_file(path, buf, sizeof(buf)) <= 0) continue;
-        out[0] = 0;
-        for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
-            char *t1, *t2;
-            nl = strchr(p, '\n');
-            if (nl) *nl = 0;
-            t1 = strchr(p, '\t');
-            t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
-            if (t1 && t2 && (size_t)(t2 - t1 - 1) == strlen(from) && !strncmp(t1 + 1, from, strlen(from))) {
-                ch = 1;
-                if (to) o += snprintf(out + o, sizeof(out) - o, "%.*s\t%s\t%s\n", (int)(t1 - p), p, to, t2 + 1);
-            } else if (*p) o += snprintf(out + o, sizeof(out) - o, "%s\n", p);
-            if (!nl) break;
-        }
-        if (ch) write_atomic(path, out);
-    }
-    if (d) closedir(d);
 }
 
 /* ---- damaged outputs ---- */
@@ -1499,7 +1435,6 @@ static void lp_swap_add(const char *target, const char *stops, const char *resta
     swap_one(target);
     swap_wait(target, -1);
     after_swap(target, stops, restart, done, sizeof(done));
-    status_all("pending restart", "ok");
 }
 
 /* After postinstall (or unregister): the swap lines of the job's commit are queued. */
@@ -1553,10 +1488,9 @@ static int row_ok(const lp_row *r) {
     md5_file_hex(r->output, md5);
     if (strcmp(md5, r->out_md5)) {
         lp_step ch[CHAIN_MAX];
-        int j, c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
+        int c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
         log_msg("livepatch: %s damaged", r->output);
         cache_drop_file(r->output);
-        for (j = 0; j < c; j++) status_set(ch[j].dir, r->target, "damaged", NULL);
         if (c) lp_damaged_add(ch[c - 1].id);
         return 0;
     }
@@ -1678,11 +1612,8 @@ static int lp_boot_apply(void) {
     }
     unlink(LP_SAFEBOOT);
     lp_props_boot();
-    /* A swap the user postponed, or a zygote restart before it ran: the table has the new outputs. */
-    unbind_lines(LP_SWAP);
+    /* A zygote restart before the job's swap ran: the table has the new outputs. */
     unbind_lines(LP_SWAPJOB);
-    unlink(LP_SWAP);
-    status_all("pending restart", "ok");
     /* Farms stepped aside last boot are rebuilt below like the rest; this boot's writer keeps its dirs. */
     if (zy == 1) unlink(LP_ASIDE);
     n = lp_load(rows, LP_MAX);
@@ -3029,7 +2960,7 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
 }
 
 /* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported. room >= 0: -1 once a
- * target of that size has room beside the running ones. */
+ * target of that size has room beside the running ones. -2 when an uninstall came in behind this one. */
 static int wk_wait(int mode, int *ok, long long room) {
     for (;;) {
         int i, st;
@@ -3049,6 +2980,7 @@ static int wk_wait(int mode, int *ok, long long room) {
             return i;
         }
         if (room >= 0 && wk_room(room, 0)) return -1;
+        if (mode == MODE_UNINSTALL && uninstall_joined()) return -2;
         wk_parts();
         wk_show(mode);
         usleep(200000);
@@ -3145,8 +3077,7 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
         snprintf(l->state, sizeof(l->state), "done");
     } else {
-        /* the rest of the chain does not build on stock: stock is mounted, the package is marked */
-        for (k = 0; k < w->n; k++) status_set(w->ch[k].dir, l->target, "failed", "rest of the chain failed on stock");
+        /* the rest of the chain does not build on stock: stock is mounted */
         fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
         snprintf(l->nkey, sizeof(l->nkey), "-");
         snprintf(l->state, sizeof(l->state), "done");
@@ -3167,6 +3098,32 @@ static void wk_kill(const char *logf) {
         }
     for (i = 0; i < LP_WORKERS; i++)
         if (wk[i].pid < 0) wk_end(&wk[i], logf, NULL, 0);
+}
+
+static int lp_again; /* ports left out for an uninstall that came in: prepare() has to run once more */
+
+/* Built for nothing: the next uninstall takes a step of this chain off again. */
+static int chain_leaves(const lp_step *ch, int n) {
+    int k;
+    for (k = 0; k < n; k++)
+        if (uninstall_waits(ch[k].id)) return 1;
+    return 0;
+}
+
+/* An uninstall came in: the ports it makes pointless stop, the others run on. */
+static void wk_drop(const char *logf) {
+    int i;
+    for (i = 0; i < LP_WORKERS; i++) {
+        if (wk[i].pid <= 0 || !chain_leaves(wk[i].ch, wk[i].n)) continue;
+        kill(-wk[i].pid, SIGKILL);
+        waitpid(wk[i].pid, NULL, 0);
+        memset(wk[i].g->need, 0, sizeof(wk[i].g->need));
+        snprintf(plan[wk[i].pi].state, sizeof(plan[0].state), "todo");
+        log_msg("livepatch: %s: port stopped, the next uninstall changes it too", plan[wk[i].pi].target);
+        wk_end(&wk[i], logf, NULL, 0);
+        if (i == wk_on) wk_on = -1;
+        lp_again = 1;
+    }
 }
 
 static int name_char(char c) { return c == '_' || c == '$' || isalnum((unsigned char)c); }
@@ -3309,17 +3266,32 @@ static int out_intact(const lp_row *r) {
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt from stock, no cache; for a
  * package that names its inputs (unless all), on files whose every tool is from such a package, only those whose key
  * changed or whose output is damaged, and a cached output only when its bytes are the ones recorded for it. */
+/* The targets of a registered package: those with an output, and those without one (they came out as stock), which this
+ * job may change. */
+static int pkg_targets(const char *dir, const lp_row *rows, int nr, lp_tgt *tg, int nt) {
+    char f[MAX_PATH];
+    ini_file e;
+    lp_step s;
+    int i, k;
+    if (!is_dir(dir)) return nt;
+    for (i = 0; i < nr; i++)
+        if (step_in(dir, rows[i].target, &s) == 0) nt = tgt_add(tg, nt, LP_MAX, rows[i].target);
+    snprintf(f, sizeof(f), "%s/entries", dir);
+    if (ini_load(&e, f) != 0) return nt;
+    if ((k = ini_targets(&e, tg, nt, LP_MAX, 1)) > nt) nt = k;
+    ini_free(&e);
+    return nt;
+}
+
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode,
                    int all) {
     static lp_row rows[LP_MAX];
     static lp_tgt tg[LP_MAX];
     static lp_step och[CHAIN_MAX], nch[CHAIN_MAX];
     char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], wo[MAX_PATH];
-    char lbl[MAX_NAME];
     int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s, keep;
-    const char *staged = has_new && mode == MODE_INSTALL ? sdir : NULL;
+    const char *staged = has_new && mode == MODE_INSTALL ? sdir : NULL, *w;
     int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
-    lp_step tmp;
     nsigs = 0; /* packages may have changed since the last job */
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
     k = mode == MODE_REPAIR && !all ? names_inputs(oldp) : 0;
@@ -3327,11 +3299,16 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     if (k < 0) log_msg("livepatch: %s has exec steps without input=, full repair", id);
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
-    if (!has_new && !is_dir(oldp)) {
+    if (!has_new && !is_dir(oldp) && !uninstall_with(0)) {
         if (is_dir(wdir)) rm_rf(wdir);
         return 0;
     }
-    ui_say("Preparing the changes");
+    if (!lp_again) { /* else the same job goes on, and so does its bar */
+        ui_say("Preparing the changes");
+        ui_pct = -1;
+        job_t0 = mono_sec();
+    }
+    lp_again = 0;
     line_was[0] = 0;
     line_t0 = mono_sec();
     lp_dirs();
@@ -3340,9 +3317,6 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     job_log(id, logf, sizeof(logf));
     log_leftovers(id, logf);
     mkdir_p(wdir, 0700);
-    ui_pct = -1;
-    job_t0 = mono_sec();
-    pkg_label(id, lbl, sizeof(lbl));
     if (mode == MODE_INSTALL && has_new) {
         if (stage_pkg(id, ini, name, version, stage, sdir) != 0) return 1;
     } else if (mode == MODE_INSTALL) {
@@ -3352,7 +3326,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         rename(LP_WORK "/drop", sv); /* the new version has no LivePatch entries: pkg/<id> goes at commit */
     } else if (mode == MODE_UNINSTALL) {
         snprintf(sv, sizeof(sv), "%s/removing", oldp);
-        write_file(sv, "", 0600);
+        if (!path_exists(sv)) write_file(sv, "", 0600);
     }
     if (lower_on() != 0) {
         fprintf(stderr, "LivePatch cannot read the stock files\n");
@@ -3377,15 +3351,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
      * one cannot stand in for another target with the same stock and steps. */
     for (i = 0; i < nr; i++)
         if (!strcmp(rows[i].out_md5, rows[i].stock)) cache_drop_file(rows[i].output);
-    for (i = 0; i < nr; i++)
-        if (is_dir(oldp) && step_in(oldp, rows[i].target, &tmp) == 0) nt = tgt_add(tg, nt, LP_MAX, rows[i].target);
-    if (is_dir(oldp)) { /* and its targets with no row (they came out as stock): this job may change them */
-        ini_file e;
-        snprintf(sv, sizeof(sv), "%s/entries", oldp);
-        if (ini_load(&e, sv) == 0) {
-            if ((k = ini_targets(&e, tg, nt, LP_MAX, 1)) > nt) nt = k;
-            ini_free(&e);
-        }
+    nt = pkg_targets(oldp, rows, nr, tg, nt);
+    for (i = 0; mode == MODE_UNINSTALL && (w = uninstall_with(i)); i++) {
+        snprintf(sv, sizeof(sv), "%s/%s", LP_PKG, w);
+        nt = pkg_targets(sv, rows, nr, tg, nt);
     }
     for (i = 0; i < nt; i++) {
         stock_view(tg[i].t, sv, sizeof(sv));
@@ -3393,6 +3362,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         if (!tg[i].size) tg[i].size = 4096;
     }
     plan_load(id);
+    for (j = 0; mode == MODE_UNINSTALL && j < pn; j++) { /* of one that was to go along, and stays now */
+        for (i = 0; i < nt && strcmp(tg[i].t, plan[j].target); i++) {}
+        if (i == nt) plan_drop(id, plan[j].target);
+    }
     /* The time each target takes: the steps that will really run, by the same tests as below and in build_target. */
     for (i = 0; i < nt; i++) {
         char nkey[80], okey[80], nver[16], over[16], hit[MAX_PATH];
@@ -3533,20 +3506,21 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 }
             }
         }
-        if (mode == MODE_UNINSTALL) {
-            char st[300];
-            for (k = 0; k < nn; k++) {
-                snprintf(st, sizeof(st), "removing %s: re-porting %s on %s", lbl, nch[k].name, t);
-                status_set(nch[k].dir, t, st, NULL);
-            }
-        }
         while (wk_busy() >= nw || (wk_busy() && !wk_room(tg[i].size, 1))) {
             if (wk_busy() < nw) eta_lanes = 1; /* no room for another: count on one at a time */
-            if ((s = wk_wait(mode, &ok, wk_busy() < nw ? tg[i].size : -1)) < 0) break; /* room now */
+            if ((s = wk_wait(mode, &ok, wk_busy() < nw ? tg[i].size : -1)) == -1) break; /* room now */
+            if (s == -2) {
+                wk_drop(logf);
+                continue;
+            }
             if (wk_done(s, ok, mode, id, logf) != 0) {
                 rc = 1;
                 goto out;
             }
+        }
+        if (chain_leaves(nch, nn)) {
+            lp_again = 1;
+            goto skip;
         }
         for (s = 0; wk[s].pid > 0; s++) {}
         if (wk_start(s, i, id, t, is_new ? "" : (stock_view(t, sv, sizeof(sv)), sv), is_new, nch, nn, tg[i].md5, mode,
@@ -3569,13 +3543,19 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         wk_show(mode);
     }
     while (wk_busy()) {
-        s = wk_wait(mode, &ok, -1);
+        if ((s = wk_wait(mode, &ok, -1)) == -2) {
+            wk_drop(logf);
+            continue;
+        }
         if (wk_done(s, ok, mode, id, logf) != 0) {
             rc = 1;
             goto out;
         }
     }
-    if (nt) ui_bar(99); /* the files still have to be put in place */
+    if (lp_again) {
+        plan_save(id);
+        rc = LP_AGAIN;
+    } else if (nt) ui_bar(99); /* the files still have to be put in place */
     pace_save();
 out:
     wk_kill(logf);
@@ -3587,14 +3567,34 @@ int lp_prepare(const char *id, const ini_file *ini, const char *name, const char
     return prepare(id, ini, name, version, stage, ini ? MODE_INSTALL : MODE_UNINSTALL, 0);
 }
 
+/* The packages on their way out get their mark; "off" in it: these outputs leave steps of it out, so one that stays
+ * after all (lp_discard) needs a repair. */
+static void mark_off(void) {
+    DIR *d = opendir(LP_PKG);
+    struct dirent *e;
+    char dir[MAX_PATH], rm[MAX_PATH];
+    lp_step s;
+    int i;
+    while (d && (e = readdir(d))) {
+        snprintf(dir, sizeof(dir), "%s/%s", LP_PKG, e->d_name);
+        snprintf(rm, sizeof(rm), "%s/removing", dir);
+        if (e->d_name[0] == '.' || (!path_exists(rm) && !goes(e->d_name))) continue;
+        for (i = 0; i < pn; i++)
+            if (!strcmp(plan[i].state, "done") && step_in(dir, plan[i].target, &s) == 0) {
+                write_atomic(rm, "off\n"); /* on the disk before the table is */
+                break;
+            }
+    }
+    if (d) closedir(d);
+}
+
 /* Outputs into out/, table, pkg/<id>, props, swap lines (queued by lp_swap_flush). Old and new
  * outputs are kept in cache/out. */
 int lp_commit(const char *id) {
     static lp_row rows[LP_MAX];
-    static lp_step ch[CHAIN_MAX];
     static char swl[LP_MAX * 900], in[LP_MAX];
     char wdir[MAX_PATH], sdir[MAX_PATH], pdir[MAX_PATH], drop[MAX_PATH], out[MAX_PATH], wo[MAX_PATH], dir[MAX_PATH];
-    int nr, i, j, k, n;
+    int nr, i, j;
     size_t so = 0;
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
@@ -3641,6 +3641,7 @@ int lp_commit(const char *id) {
             return 1;
         }
     }
+    mark_off();
     /* The outputs move in before the table is written. These rows have no key until then: after a power cut in
      * between, a later job would take the new output for the old one, and cache it as that. Its folder is synced
      * too: the outputs can be on the storage partition, whose changes may reach the disk before this one's. */
@@ -3706,6 +3707,7 @@ int lp_commit(const char *id) {
             rows[j].stock[strcspn(rows[j].stock, ".")] = 0;
             snprintf(rows[j].key, sizeof(rows[j].key), "%s", strchr(l->nkey, '.') ? strchr(l->nkey, '.') + 1 : "");
             snprintf(rows[j].out_md5, sizeof(rows[j].out_md5), "%s", md5);
+            if (l->detail[0] && strcmp(l->detail, "from cache")) log_msg("livepatch: %s: %s", l->target, l->detail);
         }
     swap:
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
@@ -3714,17 +3716,6 @@ int lp_commit(const char *id) {
     if (lp_save(rows, nr) != 0) {
         fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
         return 1;
-    }
-    for (i = 0; i < pn; i++) {
-        const char *st = strcmp(plan[i].okey, "-") || strcmp(plan[i].nkey, "-") ? "pending restart" : "ok";
-        if (strcmp(plan[i].state, "done")) continue;
-        if (swap_wait(plan[i].target, 0)) st = "pending restart"; /* an older output's swap */
-        n = chain_for(plan[i].target, NULL, NULL, 0, ch, CHAIN_MAX);
-        for (j = 0, k = n - 1; j < n; j++)
-            if (!strcmp(ch[j].id, id)) k = j; /* uninstall: id is gone, the re-ported top gets the new detail (renames dropped) */
-        for (j = 0; j < n; j++)
-            if (!strcmp(ch[j].id, id) || strncmp(plan[i].detail, "failed", 6))
-                status_set(ch[j].dir, plan[i].target, st, j == k ? plan[i].detail : NULL);
     }
     rm_rf(wdir);
     return 0;
@@ -3741,11 +3732,19 @@ void lp_finish_remove(const char *id) {
     lp_swap_flush();
 }
 
-/* queue delete of an interrupted or failed job: ported outputs are kept in cache/out. */
-void lp_discard(const char *id) {
+/* Did an uninstall take patches of id off, and end before it took the package too? */
+int lp_is_off(const char *id) {
+    char p[MAX_PATH], mark[8];
+    snprintf(p, sizeof(p), "%s/%s/removing", LP_PKG, id);
+    return read_file(p, mark, sizeof(mark)) > 0;
+}
+
+/* queue delete of an interrupted or failed job: ported outputs are kept in cache/out. 1 when the package stays and
+ * its patches have to go back on. */
+int lp_discard(const char *id) {
     pkg_rec pr;
     char p[MAX_PATH], wo[MAX_PATH];
-    int i;
+    int i, off = 0;
     plan_load(id);
     if (pn) cache_sweep();
     for (i = 0; i < pn; i++) {
@@ -3761,10 +3760,12 @@ void lp_discard(const char *id) {
     snprintf(p, sizeof(p), "%s/%s", LP_PKG, id);
     if (pkg_find(id, &pr) != 0) rm_rf(p);
     else {
+        off = lp_is_off(id);
         snprintf(p, sizeof(p), "%s/%s/removing", LP_PKG, id); /* an interrupted uninstall is cancelled */
         unlink(p);
     }
     log_msg("livepatch: discarded the job of %s", id);
+    return off;
 }
 
 /* The space check: 100 MB free plus the size of every target, and prop conflicts. */
