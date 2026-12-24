@@ -245,6 +245,7 @@
     <string name="featured">Featured</string>
     <string name="livepatch">LivePatch</string>
     <string name="sec_new">New</string>
+    <string name="sec_updated">Recently updated</string>
     <string name="learn_more">Learn More</string>
     <string name="browse">Browse</string>
     <plurals name="downloads">

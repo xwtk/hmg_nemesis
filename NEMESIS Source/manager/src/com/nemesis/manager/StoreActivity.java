@@ -30,8 +30,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** The Store: online the updates, what is featured, what is new and the rest, and what a USB stick holds.
- *  Started by a type=list stick (store_mode=usb) or from the Manager. Exported through the stick flow, so
+/** The Store: online the updates, what is featured, new and recently updated, and the rest, and what a USB stick
+ *  holds. Started by a type=list stick (store_mode=usb) or from the Manager. Exported through the stick flow, so
  *  extras never name a path: the list is read from the mounted stick with usb-info. A stick with one
  *  package shows that one. */
 public class StoreActivity extends Page {
@@ -500,8 +500,8 @@ public class StoreActivity extends Page {
         ((Btn) findViewById(R.id.tab_online)).setText(Glyph.badge(this, getString(R.string.tab_online), updates));
     }
 
-    /** The updates, then what is featured, what is new and the rest, each package once. A search leaves only the
-     *  updates and the packages that match. */
+    /** The updates, then what is featured, new and recently updated, and the rest, each package once. A search leaves
+     *  only the updates and the packages that match. */
     private void online(List<Row> out, List<StoreList.Entry> ups, String q) {
         boolean all = q.length() == 0;
         Set<String> shown = new HashSet<String>();
@@ -524,7 +524,8 @@ public class StoreActivity extends Page {
         }
         if (all) {
             featured(out, shown);
-            newest(out, shown);
+            section(out, R.string.sec_new, StoreList.newest(onlineRows, shown), shown);
+            section(out, R.string.sec_updated, StoreList.updated(onlineRows, shown), shown);
         }
         // What a search finds has the updates in it too.
         List<StoreList.Entry> some = rest(q, !compatible, all ? shown : Collections.<String>emptySet());
@@ -612,9 +613,9 @@ public class StoreActivity extends Page {
                 : getString(R.string.downloads_installed).replace("%s", n), 0);
     }
 
-    private void newest(List<Row> out, Set<String> shown) {
-        List<StoreList.Entry> some = StoreList.newest(onlineRows, shown);
-        if (!some.isEmpty()) out.add(Row.head(getString(R.string.sec_new)));
+    /** New or Recently updated: a few packages, each with a button. */
+    private void section(List<Row> out, int head, List<StoreList.Entry> some, Set<String> shown) {
+        if (!some.isEmpty()) out.add(Row.head(getString(head)));
         for (final StoreList.Entry e : some) {
             shown.add(e.id);
             Row r = row(e);
