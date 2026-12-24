@@ -4,6 +4,7 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:textColorHighlight">@color/highlight</item>
+        <item name="android:dropDownListViewStyle">@style/Menu</item>
     </style>
     <!-- Full-screen translucent window. The card is centered in the layout so
          the head unit cannot turn Theme.Dialog into a panel from the bottom. -->
@@ -105,5 +106,11 @@
         <item name="android:dividerHeight">0dp</item>
         <item name="android:listSelector">@android:color/transparent</item>
         <item name="android:cacheColorHint">#00000000</item>
+    </style>
+    <!-- Ui.menu's list -->
+    <style name="Menu" parent="List">
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:scrollbarSize">8dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/menu_thumb</item>
     </style>
 </resources>

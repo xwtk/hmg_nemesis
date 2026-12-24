@@ -108,7 +108,8 @@ final class Ui {
         return s;
     }
 
-    /** A list of things to pick from, under v. on: the one that holds now, -1 when they are not choices. */
+    /** A list of things to pick from, under v. on: the one that holds now, -1 when they are not choices.
+     *  One too long for the screen ends short of its edge, and scrolls. */
     static void menu(final View v, final String[] items, final int on, int width, final Pick pick) {
         final Context c = v.getContext();
         // Without the theme's style: that brings a background of its own for a list that opens upwards.
@@ -117,12 +118,21 @@ final class Ui {
         w.setModal(true);
         w.setBackgroundDrawable(Look.menu(c));
         w.setContentWidth(dp(c, width));
-        w.setVerticalOffset(dp(c, 6));
+        // Without it Android scrolls the page under the menu, to where the menu no longer fits
+        w.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NOT_NEEDED);
+        int gap = dp(c, 6), row = c.getResources().getDimensionPixelSize(R.dimen.menu_row), all = items.length * row;
+        w.setVerticalOffset(gap);
+        // Under v, or over it by itself where only that has the room
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        int room = Math.max(v.getRootView().getHeight() - at[1] - v.getHeight(), at[1]) - gap;
+        int high = all <= room ? all : room - dp(c, 12);
+        w.setHeight(high);
         w.setAdapter(new ArrayAdapter<String>(c, R.layout.menu_item, items) {
             @Override
             public View getView(int pos, View convert, ViewGroup parent) {
                 TextView t = (TextView) super.getView(pos, convert, parent);
-                if (convert == null) t.setBackgroundDrawable(
+                t.setBackgroundDrawable(
                         new Look.Glow(c, pos == items.length - 1 ? 0 : R.color.line).in(pos == 0, pos == items.length - 1));
                 if (on >= 0) {
                     t.setCompoundDrawablesWithIntrinsicBounds(new Glyph(c, Glyph.CHECK, 24,
@@ -139,8 +149,7 @@ final class Ui {
             }
         });
         w.show();
-        w.getListView().setDivider(null);
-        w.getListView().setSelector(android.R.color.transparent);
+        if (high < all && on > 0) w.getListView().setSelectionFromTop(on, (high - row) / 2);
     }
 
     static void fallbackDialog(Activity a) {
