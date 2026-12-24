@@ -78,7 +78,7 @@ poke, the app says the install did not start. States:
 | `installing` | the update path is running — do not remove the stick |
 | `installed` | done; Installer removed, rebooting |
 | `already` | same or newer NEMESIS installed, nothing changed; Installer removed after 15 s |
-| `nostick` | no package found within the wait; trigger cleared; the second time in a row, the Installer is removed after 15 s |
+| `nostick` | no package found within the wait; trigger cleared; the second time in a row, the Installer is removed after 15 s, and if an unfinished earlier start moved the stick's files (`usb-moved` note) the message says to move them back first |
 | `failed` | left as it was; re-insert and restart to retry (trigger kept) |
 
 ## Done on this branch

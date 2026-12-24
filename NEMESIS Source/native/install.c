@@ -48,6 +48,7 @@
 #define QB_PROP       "persist.sys.QB.use.allow"        /* the ON poke turns QuickBoot off */
 #define QB_NOTE       RUNTIME_DIR "/NEMESISQB"          /* was=<value>, by the Installer before its first poke */
 #define NOSTICK_NOTE  NEMESIS_TMP "/usb-nostick"        /* the last start found no stick either */
+#define MOVED_NOTE    NEMESIS_TMP "/usb-moved"          /* a start moved the stick's files and did not finish */
 #define WAIT_USB_SECS 180                               /* bounded wait for the stick (mounts are fast normally) */
 #define SHOW_SECS     15                                /* a result stays on screen this long before the Installer goes */
 
@@ -164,6 +165,7 @@ static void stash_stock_tars(const char *zip) {
     }
     log_msg("usb-install: moved %d stock file(s) on the stick into %s%s", done, USED_DIR,
             failed ? " (some could not be moved)" : "");
+    if (done) write_file(MOVED_NOTE, "1\n", 0644);
 }
 
 /* wait_pkg: the stick may not be mounted when init starts this. Poll for it, bounded. */
@@ -204,6 +206,7 @@ static void remove_installer(void) {
     unlink(INSTALLER_APK);
     unlink(STAGE_SELF); /* running from it is fine */
     unlink(NOSTICK_NOTE);
+    unlink(MOVED_NOTE);
 }
 
 /* installed_version: what the installed binary says it is, or "" when it does not answer. */
@@ -240,10 +243,14 @@ int cmd_usb_install(int argc, char **argv) {
     if (wait_pkg(zip, sizeof(zip)) != 0) {
         clear_trigger(); /* nothing to retry now: do not re-fire every boot */
         if (is_file(NOSTICK_NOTE)) {
-            /* Twice in a row: the owner may have given up, so stop coming back at every start. */
+            /* Twice in a row: the owner may have given up, so stop coming back at every start. A stick
+             * an earlier start moved the files of can no longer bring the installer back as it is. */
             status("nostick", "No NEMESIS package found on the USB stick again",
-                   "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, "
-                   "then restart.");
+                   is_file(MOVED_NOTE)
+                       ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on "
+                         "the stick back to its top, insert it, wait a minute, then restart."
+                       : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, "
+                         "then restart.");
             sleep(SHOW_SECS);
             remove_installer();
         } else {
