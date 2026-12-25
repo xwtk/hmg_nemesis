@@ -314,15 +314,14 @@ final class StoreList {
         return e.locked || e.compat == UNKNOWN || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, have);
     }
 
-    /** The row a package would be updated from: newest per id, the stick's on a tie. */
+    /** The row a package would be updated from: the newest of each id. */
     static List<Entry> updates(List<Entry> rows) {
         Map<String, Entry> best = new java.util.LinkedHashMap<String, Entry>();
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
             if (!isUpdate(e)) continue;
             Entry had = best.get(e.id);
-            int c = had == null ? 1 : UpdateRule.compare(e.version, had.version);
-            if (c > 0 || (c == 0 && had.localZip.length() == 0 && e.localZip.length() > 0)) best.put(e.id, e);
+            if (had == null || UpdateRule.compare(e.version, had.version) > 0) best.put(e.id, e);
         }
         return new ArrayList<Entry>(best.values());
     }

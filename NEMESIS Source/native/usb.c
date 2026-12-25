@@ -491,25 +491,21 @@ static void do_update(const char *full, char *reply, size_t cap) {
     usb_notify(rc == 0 ? "result_ok" : "result_fail", full, CORE_ID, m.pkg_ver, nreply, sizeof(nreply));
 }
 
-/* type=list: the Store on the stick's package list. Needs the Manager. */
+/* type=list: My Packages on what the stick holds, which it asks usb-info for. Needs the Manager. */
 static void do_list(const char *meta, char *reply, size_t cap) {
-    char m[MAX_PATH];
     char *argv[16];
     int n = 0;
-    snprintf(m, sizeof(m), "%s", meta);
-    sanitize_extra(m);
     argv[n++] = (char *)"am";
     argv[n++] = (char *)"start";
     argv[n++] = (char *)"-n";
-    argv[n++] = (char *)MANAGER_STORE;
+    argv[n++] = (char *)MANAGER_MAIN;
     argv[n++] = (char *)"-f";
     argv[n++] = (char *)"0x10000000";
-    add_es(argv, &n, "store_mode", "usb");
-    add_es(argv, &n, "store_list", m);
+    add_es(argv, &n, "open", "usb");
     argv[n++] = NULL;
     spawn_am(argv);
-    snprintf(reply, cap, "store");
-    log_msg("usb list: store opened on %s", meta);
+    snprintf(reply, cap, "packages");
+    log_msg("usb list: my packages opened on %s", meta);
 }
 
 static int type_has(const char *types, const char *want) {
@@ -546,7 +542,7 @@ static int usb_ident_eq(const usb_ident *a, const usb_ident *b) {
 }
 
 /* usb-info: what the Manager needs to know about the stick, key=value.
- * --list prints the descriptor itself, for the Store. */
+ * --list prints the descriptor itself. */
 int cmd_usb_info(int list) {
     char meta[MAX_PATH];
     ini_file ini;
@@ -790,7 +786,7 @@ int cmd_usb_handler(void) {
             wait_type = 0;
             is_upd = type_has(type, "update");
             is_list = !is_upd && type_has(type, "list");
-            /* The Store needs the Manager, even on an emergency stick. */
+            /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
             if (is_list && !framework_up()) {
                 ini_free(&ini);
                 if (!waiting) log_msg("usb: type=list waits for Android");

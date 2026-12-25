@@ -18,7 +18,6 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,28 +29,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** The Store: online the updates, what is featured, new and recently updated, and the rest, and what a USB stick
- *  holds. Started by a type=list stick (store_mode=usb) or from the Manager. Exported through the stick flow, so
- *  extras never name a path: the list is read from the mounted stick with usb-info. A stick with one
- *  package shows that one. */
+/** The Store: the updates in it, what is featured, new and recently updated, and the rest. What is on a USB drive is in
+ *  My Packages. */
 public class StoreActivity extends Page {
-    private static final int ONLINE = 0, USB = 1;
-    private static final int[] TABS = {R.id.tab_online, R.id.tab_usb};
-    /** For openUpdates, in "open". */
-    private static final String OPEN_ONLINE = "online";
     /** By StoreList's orders; the last two are there while the catalog counts downloads. */
     private static final int[] SORTS = {R.string.sort_new, R.string.sort_old, R.string.sort_az, R.string.sort_za,
             R.string.sort_most, R.string.sort_fewest};
 
-    private int tab;
     private int sort;
     private boolean compatible = true;
-    private boolean usbOk;
     private boolean onlineOk;
-    /** A stick is mounted, with or without packages. */
-    private boolean usbMounted;
-    private String usbRoot;
-    private List<StoreList.Entry> usbRows = new ArrayList<StoreList.Entry>();
     private List<StoreList.Entry> onlineRows = new ArrayList<StoreList.Entry>();
     /** Packages on their way in or out, by id: their rows in My Packages, or null for one that waits for an answer. */
     private Map<String, Row> work = new HashMap<String, Row>();
@@ -60,15 +47,8 @@ public class StoreActivity extends Page {
     private boolean busy;
     /** Loads asking the portal now. */
     private int fetches;
-    /** A tab shows "Loading…" only until it first has something to say. */
-    private boolean usbLoaded;
+    /** "Loading…" shows only until there is first something to say. */
     private boolean onlineLoaded;
-    /** The stick's one package update check, spent on the first load. */
-    private boolean usbLaunchCheck;
-    private boolean firstLoad = true;
-    /** The mounted sticks, from the last look. */
-    private String mounts;
-    private int polls;
     /** The package whose details are on their way for the question about it: its button says so (install). */
     private static String asking;
 
@@ -77,11 +57,8 @@ public class StoreActivity extends Page {
         super.onCreate(saved);
         if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.list)) return;
         if (saved != null) {
-            tab = saved.getInt("tab");
             sort = saved.getInt("sort");
             compatible = saved.getBoolean("compatible", true);
-        } else {
-            take(getIntent());
         }
         bindTools();
     }
@@ -113,18 +90,6 @@ public class StoreActivity extends Page {
                 search.setText("");
             }
         });
-        for (int i = 0; i < TABS.length; i++) {
-            final int to = i;
-            Btn b = (Btn) findViewById(TABS[i]);
-            b.ends(i == 0, i == TABS.length - 1);
-            click(TABS[i], new Runnable() {
-                public void run() {
-                    tab = to;
-                    hideKeyboard();
-                    top();
-                }
-            });
-        }
         refreshIcon(false);
         click(R.id.btn_refresh, new Runnable() {
             public void run() {
@@ -150,19 +115,9 @@ public class StoreActivity extends Page {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(), 0);
     }
 
-    private void take(Intent i) {
-        if ("usb".equals(i.getStringExtra("store_mode"))) {
-            tab = USB;
-            usbLaunchCheck = true;
-        } else if (OPEN_ONLINE.equals(i.getStringExtra("open"))) {
-            tab = ONLINE;
-            firstLoad = true;
-        }
-    }
-
-    /** The updates, first on the Online tab, over whatever is on screen. */
+    /** The updates, first in the Store, over whatever is on screen. */
     static void openUpdates(Context c) {
-        c.startActivity(new Intent(c, StoreActivity.class).putExtra("open", OPEN_ONLINE).addFlags(
+        c.startActivity(new Intent(c, StoreActivity.class).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
@@ -170,14 +125,12 @@ public class StoreActivity extends Page {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
-        take(i);
         top();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putInt("tab", tab);
         out.putInt("sort", sort);
         out.putBoolean("compatible", compatible);
     }
@@ -187,7 +140,6 @@ public class StoreActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
-        mounts = mounts();
         load(false);
     }
 
@@ -209,26 +161,12 @@ public class StoreActivity extends Page {
         if (rows != null && fetches == 0) load(false);
     }
 
-    /** The mounted USB drives; empty without one. */
-    static String mounts() {
-        StringBuilder sb = new StringBuilder();
-        for (String line : Queue.read(new File("/proc/mounts"), 65536).split("\n"))
-            if (line.contains("/usb")) sb.append(line).append('\n');
-        return sb.toString();
-    }
-
     /** An install that came or went changes its row; one that ended, what is installed. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
         spin();
-        // Every other second: did a stick come or go?
-        String now = ++polls % 4 == 0 ? mounts() : mounts;
-        if (!now.equals(mounts)) {
-            mounts = now;
-            load(false);
-        }
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
@@ -261,7 +199,6 @@ public class StoreActivity extends Page {
         final long hadAt = Catalog.takenAt();
         final boolean ask = force || Catalog.old();
         if (ask) fetches++;
-        final boolean firstUsb = !usbLoaded;
         if (had != null && !onlineLoaded) {
             onlineLoaded = true;
             onlineOk = true;
@@ -270,17 +207,7 @@ public class StoreActivity extends Page {
         show();
         background(new Runnable() {
             public void run() {
-                Thread stick = new Thread(new Runnable() {
-                    public void run() {
-                        try {
-                            loadStick(g, firstUsb);
-                        } catch (Throwable t) {
-                            CrashLog.note("update.log", "stick: " + t);
-                        }
-                    }
-                });
                 try {
-                    stick.start();
                     List<StoreList.Entry> rows = had == null ? null : StoreList.copy(had);
                     if (rows != null) {
                         Catalog.applyUnit(StoreActivity.this, rows);
@@ -304,7 +231,6 @@ public class StoreActivity extends Page {
                         describe(g, rows);
                         Icons.warm(StoreActivity.this, rows);
                     }
-                    stick.join();
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "store: " + t);
                 } finally {
@@ -322,41 +248,6 @@ public class StoreActivity extends Page {
                         }
                     });
                 }
-            }
-        });
-    }
-
-    /** The stick: its list first, then what each zip says. */
-    private void loadStick(int g, boolean first) {
-        Map<String, String> info = Cli.fields(Cli.run("usb-info"));
-        boolean mounted = "1".equals(info.get("mounted"));
-        String root = info.get("root");
-        List<StoreList.Entry> rows = Catalog.usbRows(info);
-        // A single-package stick has no names until its zip is read.
-        if (first && "list".equals(info.get("type"))) showStick(g, mounted, root, StoreList.copy(rows));
-        for (int i = 0; i < rows.size() && g == gen; i++) {
-            try {
-                Catalog.resolveUsb(rows.get(i), root);
-            } catch (Throwable t) {
-                // Damaged, or pulled out just now: its page says so.
-                if (rows.get(i).name.length() == 0) rows.get(i).name = rows.get(i).path;
-                CrashLog.note("update.log", "descriptor " + rows.get(i).name + ": " + t);
-            }
-        }
-        showStick(g, mounted, root, rows);
-    }
-
-    private void showStick(int g, final boolean mounted, final String root, final List<StoreList.Entry> rows) {
-        post(g, new Runnable() {
-            public void run() {
-                usbLoaded = true;
-                usbMounted = mounted;
-                usbOk = !rows.isEmpty();
-                usbRoot = root;
-                usbRows = rows;
-                // Opened for a stick that has nothing after all
-                if (usbLaunchCheck && tab == USB && !usbOk) tab = ONLINE;
-                show();
             }
         });
     }
@@ -397,22 +288,14 @@ public class StoreActivity extends Page {
 
     private void loaded() {
         busy = false;
-        // Also when something went wrong: no tab says "Loading…" for good.
-        usbLoaded = onlineLoaded = true;
-        // Out of reach of the portal, but with a stick: its packages
-        if (firstLoad && tab != USB && offline() && usbOk) tab = USB;
-        firstLoad = false;
-        List<StoreList.Entry> ups = updates();
-        PkgUpdates.saw(ups);
-        if (usbLaunchCheck && usbOk && !ups.isEmpty()) PkgUpdates.popup(this, ups.size());
-        usbLaunchCheck = false;
+        // Also when something went wrong: it does not say "Loading…" for good.
+        onlineLoaded = true;
+        PkgUpdates.saw(updates());
         show();
     }
 
     private List<StoreList.Entry> updates() {
-        List<StoreList.Entry> both = new ArrayList<StoreList.Entry>(usbRows);
-        if (!offline()) both.addAll(onlineRows);
-        return StoreList.updates(both);
+        return offline() ? new ArrayList<StoreList.Entry>() : StoreList.updates(onlineRows);
     }
 
     private void spin() {
@@ -466,23 +349,13 @@ public class StoreActivity extends Page {
         String q = ((EditText) findViewById(R.id.search)).getText().toString().trim();
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
-        // Out of reach, the Online tab says only that: no list from before.
-        boolean none = offline() && (onlineLoaded || !online);
-        tabs(none ? 0 : ups.size());
-        sayEmpty(q.length() > 0);
+        empty(!onlineLoaded ? null : getText(q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
-        if (tab == USB) stick(out, q);
-        else if (none) out.add(offlineRow());
+        // Out of reach it says only that: no list from before.
+        if (offline() && (onlineLoaded || !online)) out.add(offlineRow());
         else online(out, ups, q);
         rows.show(out);
         spin();
-    }
-
-    /** Why the tab has nothing to show. */
-    private void sayEmpty(boolean searching) {
-        if (tab == USB ? !usbLoaded : !onlineLoaded) empty(null);
-        else if (tab == USB) empty(getText(usbOk ? R.string.store_no_match : usbMounted ? R.string.usb_no_packages : R.string.no_usb));
-        else empty(getText(searching ? R.string.store_no_match : R.string.empty_store));
     }
 
     /** No connection, or one that the Store does not answer on: then it is asked again now and then (askAgain). */
@@ -493,11 +366,6 @@ public class StoreActivity extends Page {
                 load(true);
             }
         });
-    }
-
-    private void tabs(int updates) {
-        for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
-        ((Btn) findViewById(R.id.tab_online)).setText(Glyph.badge(this, getString(R.string.tab_online), updates));
     }
 
     /** The updates, then what is featured, new and recently updated, and the rest, each package once. A search leaves
@@ -515,7 +383,7 @@ public class StoreActivity extends Page {
         // Update All takes every update there is, so it is not over a search's few.
         if (!now.isEmpty()) out.add(updateHead(this, now.size(), left, all));
         for (StoreList.Entry e : now) {
-            Row r = updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e, usbRoot));
+            Row r = updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e));
             out.add(r);
             // One under way keeps its place, and shows how far it is.
             if (left.contains(e)) continue;
@@ -587,7 +455,7 @@ public class StoreActivity extends Page {
 
     /** A package of the catalog. A tap opens its page: nothing is installed from here. */
     private Row row(StoreList.Entry e) {
-        return new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e, null));
+        return new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e));
     }
 
     private void featured(List<Row> out, Set<String> shown) {
@@ -646,11 +514,15 @@ public class StoreActivity extends Page {
         });
     }
 
-    /** "4.0.0 -> 4.1.0, what changed", the arrow drawn, and its Update button. */
+    /** "4.0.0 -> 4.1.0, what changed", the arrow drawn. */
+    static CharSequence updateText(Context c, StoreList.Entry e, String have) {
+        SpannableStringBuilder s = ArrowSpan.join(c, have, e.version);
+        return e.changelog.length() > 0 ? s.append(", ").append(e.changelog) : s;
+    }
+
+    /** That, and its Update button. */
     static Row updateRow(final Page p, final StoreList.Entry e, String name, String have) {
-        SpannableStringBuilder s = ArrowSpan.join(p, have, e.version);
-        if (e.changelog.length() > 0) s.append(", ").append(e.changelog);
-        Row r = new Row(Row.ROW, e.id, name, s);
+        Row r = new Row(Row.ROW, e.id, name, updateText(p, e, have));
         boolean again = p.wrong.containsKey(e.id);
         return e.id.equals(asking) ? r.act(p.getString(R.string.loading), Btn.PLAIN, null)
                 : p.trouble(r, e.id).act(p.getString(again ? R.string.retry : R.string.update), Btn.PLAIN, new Runnable() {
@@ -664,7 +536,7 @@ public class StoreActivity extends Page {
     private Row plain(StoreList.Entry e) {
         boolean not = e.compat == StoreList.NONE, maybe = StoreList.shade(e) == StoreList.PARTIAL;
         Row r = new Row(Row.ROW, e.id, e.name, maybe ? getString(R.string.legacy_short) + ", " + e.shortDesc : e.shortDesc)
-                .icon(icon(e)).tap(page(e, null));
+                .icon(icon(e)).tap(page(e));
         if (work.containsKey(e.id)) return underWay(r);
         r.faint = not;
         if (e.isInstalled) return r.value(getString(R.string.installed_tag), 0);
@@ -673,62 +545,29 @@ public class StoreActivity extends Page {
 
     /** What is happening to the package now, in place of its summary. */
     private Row underWay(Row r) {
-        Row job = work.get(r.key);
-        if (job == null) return r.value(getString(R.string.waiting_confirm), R.color.accent);
+        return underWay(this, r, work.get(r.key));
+    }
+
+    /** job: its row in My Packages, or null for one that waits for an answer. */
+    static Row underWay(Context c, Row r, Row job) {
+        if (job == null) return r.value(c.getString(R.string.waiting_confirm), R.color.accent);
         r.summary = job.summary;
         r.dots = job.dots;
         r.pct = job.pct;
         return r.value(job.value, 0);
     }
 
-    private void stick(List<Row> out, String q) {
-        List<StoreList.Entry> some = new ArrayList<StoreList.Entry>();
-        for (StoreList.Entry e : usbRows) if (StoreList.matches(e, q)) some.add(e);
-        if (!some.isEmpty()) out.add(Row.head(getString(R.string.on_stick_head)));
-        for (StoreList.Entry e : some) {
-            // Not read yet: only its name is known.
-            if (e.compat == StoreList.UNKNOWN || e.compat == StoreList.NONE) {
-                Row r = plain(e);
-                out.add(r.tap(page(e, usbRoot)));
-                continue;
-            }
-            int c = e.isInstalled ? UpdateRule.compare(e.version, e.installed) : 1;
-            CharSequence s = e.version + (e.shortDesc.length() > 0 ? ", " + e.shortDesc : "");
-            if (e.isInstalled && c != 0) {
-                s = Ui.tint(this, getString(R.string.stick_version).replace("%i", e.installed).replace("%s", e.version),
-                        e.version, c > 0 ? R.color.accent : R.color.sub);
-            }
-            Row r = new Row(Row.ROW, e.id.length() > 0 ? e.id : e.path, e.name, s).icon(icon(e)).tap(page(e, usbRoot));
-            if (c == 0) r.value(getString(R.string.installed_tag), 0);
-            else act(r, e);
-            out.add(r);
-        }
-    }
-
-    /** The one button of a stick's row: what there is to do with the package now. */
-    private Row act(Row r, final StoreList.Entry e) {
-        if (work.containsKey(e.id)) return underWay(r);
-        if (e.isInstalled && e.locked) return r.act(getString(R.string.installed_tag), Btn.PLAIN, null);
-        if (e.id.equals(asking)) return r.act(getString(R.string.loading), Btn.PLAIN, null);
-        return trouble(r, e.id).act(getString(wrong.containsKey(e.id) ? R.string.retry
-                : StoreList.isUpdate(e) ? R.string.update : R.string.install), Btn.PLAIN, new Runnable() {
-            public void run() {
-                install(StoreActivity.this, e);
-            }
-        });
-    }
-
-    private Runnable page(final StoreList.Entry e, final String root) {
+    private Runnable page(final StoreList.Entry e) {
         return new Runnable() {
             public void run() {
                 hideKeyboard();
-                startActivity(PackageActivity.intent(StoreActivity.this, e, root));
+                startActivity(PackageActivity.intent(StoreActivity.this, e, null));
             }
         };
     }
 
-    /** A favicon from the installed package or the stick, else the catalog's. */
-    private static String icon(StoreList.Entry e) {
+    /** A favicon from the installed package or the USB drive, else the catalog's. */
+    static String icon(StoreList.Entry e) {
         String icon = e.favicon.length() > 0 || e.iconUrl.length() == 0 ? e.favicon : Icons.URL + e.iconUrl;
         if (icon.length() == 0) return Icons.forId(e.id);
         // Either source: the package's page and its install ask for it by id.

@@ -52,11 +52,10 @@
         <activity
             android:name=".ChoiceActivity"
             android:theme="@style/Hkmc" />
-        <!-- One only: a stick brings it to the front with what the stick holds, whatever page is open. -->
+        <!-- One only: the popup about updates brings it to the front, whatever page is open. -->
         <activity
             android:name=".StoreActivity"
             android:theme="@style/Hkmc"
-            android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="stateHidden" />
         <activity

@@ -75,15 +75,16 @@ final class InstallPlan {
         return p;
     }
 
-    /** Every update found now, each as one press on Update would have it. One that cannot be updated
-     *  (a conflict, a missing need, blacklisted) is left out and named. */
-    static InstallPlan all(Context c) {
+    /** Every update there is now, on a USB drive (usb) or in the Store, each as one press on Update would have it. One
+     *  that cannot be updated (a conflict, a missing need, blacklisted) is left out and named. */
+    static InstallPlan all(Context c, boolean usb) {
         InstallPlan p = new InstallPlan();
         p.all = true;
         Set<String> claimed = Downloads.busy(c);
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
-        PkgUpdates.Found found = PkgUpdates.find(c);
+        PkgUpdates.Found found = usb ? new PkgUpdates.Found() : PkgUpdates.find(c);
+        if (usb) found.updates = Stick.read().updates;
         PkgUpdates.Source source = new PkgUpdates.Source(c);
         for (StoreList.Entry main : found.updates) {
             if (claimed.contains(main.id)) {

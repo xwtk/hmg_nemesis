@@ -18,7 +18,9 @@
  * queued, does the one reboot the jobs asked for.
  *
  * Job files are key=value lines, world-readable for the Manager:
- * action id name zip risk state boot rc unclean.
+ * action id name zip from ver risk state boot rc unclean. from is the file the user picked, and ver
+ * its version, for the Manager: a stick can hold several of one package, and get another file by
+ * the same name.
  */
 
 #define JOB_LOCK QUEUE_DIR "/job.lock"
@@ -34,6 +36,8 @@ typedef struct {
     char id[MAX_ID];
     char name[MAX_NAME];
     char zip[MAX_PATH];
+    char from[MAX_PATH];
+    char ver[32];
     char state[16];
     char boot[40];
     int risk, rc, unclean;
@@ -60,6 +64,8 @@ static int job_load(int seq, qjob *j) {
         kv_copy(j->id, sizeof(j->id), line, "id");
         kv_copy(j->name, sizeof(j->name), line, "name");
         kv_copy(j->zip, sizeof(j->zip), line, "zip");
+        kv_copy(j->from, sizeof(j->from), line, "from");
+        kv_copy(j->ver, sizeof(j->ver), line, "ver");
         kv_copy(j->state, sizeof(j->state), line, "state");
         kv_copy(j->boot, sizeof(j->boot), line, "boot");
         kv_copy(num, sizeof(num), line, "risk");
@@ -80,8 +86,8 @@ static int job_save(const qjob *j) {
     job_path(p, sizeof(p), j->seq, "job");
     snprintf(tmp, sizeof(tmp), "%s.tmp", p);
     snprintf(buf, sizeof(buf),
-             "action=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
-             j->action, j->id, j->name, j->zip, j->risk, j->state, j->boot, j->rc, j->unclean);
+             "action=%s\nid=%s\nname=%s\nzip=%s\nfrom=%s\nver=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
+             j->action, j->id, j->name, j->zip, j->from, j->ver, j->risk, j->state, j->boot, j->rc, j->unclean);
     if (write_file(tmp, buf, 0644) != 0) return -1;
     chmod(tmp, 0644);
     return rename(tmp, p);
@@ -699,6 +705,9 @@ static int queue_add(int argc, char **argv) {
     snprintf(j.id, sizeof(j.id), "%s", m.id);
     snprintf(j.name, sizeof(j.name), "%s", m.name[0] ? m.name : m.id);
     snprintf(j.zip, sizeof(j.zip), "%s", dst);
+    /* Not a download, which is gone from there; nor a name that would add lines of its own. */
+    if (!move && !strchr(zip, '\n')) snprintf(j.from, sizeof(j.from), "%s", zip);
+    snprintf(j.ver, sizeof(j.ver), "%s", m.pkg_ver);
     snprintf(j.state, sizeof(j.state), "queued");
     boot_token(j.boot, sizeof(j.boot));
     j.risk = risk;

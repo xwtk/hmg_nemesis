@@ -280,10 +280,12 @@ public class StoreLogicRun {
 
     private static void updatesPicksNewest() {
         List<StoreList.Entry> all = new ArrayList<StoreList.Entry>();
-        all.add(update("a", "1.0", "1.1", ""));
+        // Several versions on one USB drive, one of them older than the installed one
         all.add(update("a", "1.0", "1.1", "/usb/a.zip"));
+        all.add(update("a", "1.0", "1.1", "/usb/copy.zip"));
+        all.add(update("a", "1.0", "0.9", "/usb/back.zip"));
         all.add(update("b", "1.0", "2.0", "/usb/b.zip"));
-        all.add(update("b", "1.0", "3.0", ""));
+        all.add(update("b", "1.0", "3.0", "/usb/b3.zip"));
         all.add(update("same", "1.0", "1.0", ""));
         all.add(update("older", "2.0", "1.0", ""));
         StoreList.Entry locked = update("locked", "1.0", "2.0", "");
@@ -297,7 +299,7 @@ public class StoreLogicRun {
         all.add(fresh);
         List<StoreList.Entry> u = StoreList.updates(all);
         check(u.size() == 2, "only real updates");
-        check("/usb/a.zip".equals(u.get(0).localZip), "the stick wins a tie");
+        check("/usb/a.zip".equals(u.get(0).localZip), "the first of two alike");
         check("3.0".equals(u.get(1).version), "newest wins");
         // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
         check(!StoreList.isUpdate(red) && !StoreList.isUpdate(locked) && StoreList.isUpdate(u.get(1)),

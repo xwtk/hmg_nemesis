@@ -359,7 +359,7 @@ public class LogActivity extends Page {
             if (name.endsWith(".out") || name.endsWith(".job")) copyFile(f, new File(dst, "queue/" + name), n);
         }
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
-        return n[0] > 0 && n[1] == 0 ? 0 : StoreActivity.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;
+        return n[0] > 0 && n[1] == 0 ? 0 : Stick.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;
     }
 
     private static void copyTree(File src, File dst, int[] n) {

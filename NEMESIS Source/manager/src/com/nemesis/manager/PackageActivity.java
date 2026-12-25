@@ -28,10 +28,8 @@ public class PackageActivity extends Page {
     private String root, path;
     /** The Store's or the stick's row; null when neither is known to have this package. */
     private StoreList.Entry entry;
-    /** A damaged one's copy on the stick, also when the page was not opened from there. */
+    /** What the USB drive has for it, when the page was not opened from there: an update, or any copy of a damaged one. */
     private StoreList.Entry stick;
-    private String mounts = "";
-    private int polls;
     /** pkg-info of the installed one; null when it is not installed. */
     private Map<String, String> have;
     /** Why the installed one does not quite fit this unit. */
@@ -124,9 +122,16 @@ public class PackageActivity extends Page {
             e = PkgUpdates.of(id, have == null ? null : have.get("installed-version"));
             if (e == null) e = Catalog.known(id);
         }
-        // As new as the Store's, it saves the download.
-        if (stick != null && (e == null || !online || Catalog.noAnswer || UpdateRule.compare(stick.version, e.version) >= 0)) e = stick;
+        if (stick != null && !storeFirst(e)) e = stick;
         return e == null ? null : e.copy();
+    }
+
+    /** Whether e, the Store's, goes before what the USB drive has. As new as that, the drive saves the download; but a
+     *  page opened from an update in the Store is about that one. */
+    private boolean storeFirst(StoreList.Entry e) {
+        if (e == null || !online || Catalog.noAnswer) return false;
+        return UpdateRule.compare(stick.version, e.version) < 0
+                || section == STORE && !damaged() && UpdateRule.compare(e.version, or(have.get("installed-version"), "")) > 0;
     }
 
     @Override
@@ -139,7 +144,6 @@ public class PackageActivity extends Page {
 
     private void reload() {
         final int g = ++gen;
-        mounts = StoreActivity.mounts();
         loading = true;
         failed = false;
         background(new Runnable() {
@@ -159,10 +163,9 @@ public class PackageActivity extends Page {
                 final String android = in ? AppList.of(PackageActivity.this, id) : null;
                 final PkgSettings had = settings, its = whole && "1".equals(m.get("settings")) ? PkgSettings.of(id) : null;
                 final Cli.Result list = its != null && had == null ? Cli.exec("setting", "list", id) : null;
-                final StoreList.Entry usb = in && !whole && root == null ? PkgUpdates.onStick(id) : null;
                 post(g, new Runnable() {
                     public void run() {
-                        if (!in && wasInstalled && section != STORE) {
+                        if (!in && wasInstalled && section != STORE && root == null) {
                             // Uninstalled from here: back to the list it was opened from
                             Ui.close(PackageActivity.this);
                             return;
@@ -176,6 +179,7 @@ public class PackageActivity extends Page {
                         app = android;
                         since = at;
                         settings(its, list);
+                        StoreList.Entry usb = onStick();
                         boolean moved = !zip(usb).equals(zip(stick));
                         stick = usb;
                         if (entry == null || moved) {
@@ -231,6 +235,16 @@ public class PackageActivity extends Page {
         super.onPause();
     }
 
+    private StoreList.Entry onStick() {
+        return have == null || root != null ? null : Stick.copy(id, damaged() ? null : or(have.get("installed-version"), ""));
+    }
+
+    /** A USB drive came or went, perhaps with a copy of it. */
+    @Override
+    void stick() {
+        if (rows != null && !zip(onStick()).equals(zip(stick))) reload();
+    }
+
     private static String zip(StoreList.Entry e) {
         return e == null ? "" : e.localZip;
     }
@@ -277,10 +291,12 @@ public class PackageActivity extends Page {
                 post(g, new Runnable() {
                     public void run() {
                         boolean named = id.length() == 0 && e.id.length() > 0;
-                        entry = e;
+                        // The Store does not answer: what the USB drive has can be had all the same.
+                        boolean drive = fail && root == null && stick != null;
+                        entry = drive ? stick.copy() : e;
                         loading = false;
-                        failed = fail;
-                        known = !fail;
+                        failed = fail && !drive;
+                        known = !failed;
                         // A stick's zip names its package only now.
                         if (named) {
                             id = e.id;
@@ -308,8 +324,6 @@ public class PackageActivity extends Page {
         if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
-        // Every other second: did a stick come or go, with a copy of it?
-        if (damaged() && root == null && ++polls % 4 == 0 && !StoreActivity.mounts().equals(mounts)) reload();
         Row job = job();
         String looks = job == null ? "" : job.looks();
         boolean ended = hadJob && job == null;
