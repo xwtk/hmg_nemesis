@@ -29,7 +29,7 @@ final class Jobs {
     static boolean stuck(Page p, StoreList.Entry e) {
         for (Queue.Job j : p.jobs) if (!j.active() && installs(e, j.id, j.from, j.version)) return true;
         for (Downloads.Item it : downloads(p))
-            if (it.state != Downloads.DL && installs(e, it.id, it.local, null)) return true;
+            if (it.state != Downloads.DL && installs(e, it.id, it.local, it.version)) return true;
         return false;
     }
 
@@ -91,6 +91,7 @@ final class Jobs {
         }
         Row r = row(it.id, it.name, it.favicon.length() > 0 ? it.favicon : Icons.forId(it.id), s, stopped);
         r.from = it.local;
+        r.version = it.version;
         r.pct = pct;
         if (pct >= 0) r.value = pct + "%";
         if (stopped) {

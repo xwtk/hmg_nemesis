@@ -38,6 +38,8 @@ final class Downloads {
         String url = "";
         String sha256 = "";
         String local = "";
+        /** What was asked for; null when the journal does not say. */
+        String version;
         String favicon = "";
         long size = -1;
         volatile int state = DL;
@@ -106,6 +108,7 @@ final class Downloads {
             it.url = e.url == null ? "" : e.url;
             it.sha256 = e.sha256 == null ? "" : e.sha256;
             it.local = e.localZip == null ? "" : e.localZip;
+            it.version = e.version;
             it.favicon = e.favicon;
             it.size = e.size;
             mine.add(it);
@@ -345,6 +348,7 @@ final class Downloads {
             it.sha256 = p[7];
             it.local = p[8];
             it.favicon = p[9];
+            if (p.length > 11 && p[11].length() > 0) it.version = p[11];
             try {
                 if (p.length > 10) it.size = Long.parseLong(p[10]);
             } catch (NumberFormatException e) {
@@ -371,7 +375,8 @@ final class Downloads {
                     .append('\t').append(it.risk ? 1 : 0).append('\t').append(clean(it.id))
                     .append('\t').append(clean(it.name)).append('\t').append(clean(it.url))
                     .append('\t').append(clean(it.sha256)).append('\t').append(clean(it.local))
-                    .append('\t').append(clean(it.favicon)).append('\t').append(it.size).append('\n');
+                    .append('\t').append(clean(it.favicon)).append('\t').append(it.size)
+                    .append('\t').append(clean(it.version)).append('\n');
         }
         File f = new File(c.getFilesDir(), JOURNAL);
         File tmp = new File(c.getFilesDir(), JOURNAL + ".tmp");

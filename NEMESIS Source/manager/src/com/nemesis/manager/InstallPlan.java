@@ -91,9 +91,13 @@ final class InstallPlan {
                 busy = true;
                 continue;
             }
+            String info = main.localZip.length() > 0 ? Cli.exec("pkg-info", main.localZip).out : "";
+            // Another install can have ended since the stick was read, also while the question was up.
+            Map<String, String> m = Cli.fields(info);
+            String have = m.get("installed-version");
+            if ("0".equals(m.get("installed")) || have != null && UpdateRule.compare(main.version, have) <= 0) continue;
             // A stick's zip: installed packages may not take this version (Update would say so).
-            boolean bad = main.localZip.length() > 0 && blocked(c, Cli.exec("pkg-info", main.localZip).out, main.name) != null
-                    || blacklisted(main) != null;
+            boolean bad = blocked(c, info, main.name) != null || blacklisted(main) != null;
             DepPlan deps = bad ? null : DepPlan.of(main.id, main.depends, source);
             if (deps != null) {
                 bad = !deps.conflicts.isEmpty() || !deps.missing.isEmpty();
