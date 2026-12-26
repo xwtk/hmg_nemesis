@@ -512,15 +512,6 @@ static void do_list(const char *meta, char *reply, size_t cap) {
     log_msg("usb list: store opened on %s", meta);
 }
 
-static int type_has(const char *types, const char *want) {
-    const char *p = types;
-    char item[64];
-    if (!types) return 0;
-    while (meta_list_next(&p, item, sizeof(item)))
-        if (!strcmp(item, want)) return 1;
-    return 0;
-}
-
 typedef struct {
     unsigned long long dev;
     unsigned long long ino;

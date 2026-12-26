@@ -176,6 +176,16 @@ int meta_list_match(const char *list, const char *value) {
     return !seen;
 }
 
+/* Returns 1 when the comma list `types` names `want`. */
+int type_has(const char *types, const char *want) {
+    const char *p = types;
+    char item[64];
+    if (!types) return 0;
+    while (meta_list_next(&p, item, sizeof(item)))
+        if (!strcmp(item, want)) return 1;
+    return 0;
+}
+
 static int set_field(char *dst, size_t cap, const char *v, const char *key, char *err, size_t ecap) {
     if (!v) {
         dst[0] = 0;
