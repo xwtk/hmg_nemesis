@@ -810,7 +810,12 @@ static int discard_install(const qjob *j) {
         log_msg("queue: %s was not registered; it is again, to be uninstalled", j->id);
     }
     lp_discard(j->id); /* once registered, pkg/<id> stays for the uninstall */
-    if (files) queue_installed("uninstall", j->id);
+    if (files && queue_installed("uninstall", j->id) != 0) { /* not registered again, so the next Delete starts over */
+        fprintf(stderr, "queue: cannot queue the uninstall of %s (disk full?)\n", j->id);
+        if (pkg_remove(j->id) != 0)
+            fprintf(stderr, "queue: %s shows as installed: uninstall it when there is space\n", j->id);
+        return -1;
+    }
     return 0;
 }
 
