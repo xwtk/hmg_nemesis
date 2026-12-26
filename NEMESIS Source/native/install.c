@@ -24,8 +24,8 @@
  *   4. copies the zip to /data so the stick is no longer needed,
  *   5. installs it through the shared `nemesis update` path (verify MD5SUMS,
  *      ELF+run check, backup, atomic apply, QB hook, cacerts),
- *   6. clears the swverify trigger, puts QuickBoot back, removes the Installer
- *      and this staged binary, and reboots.
+ *   6. deletes the copy, clears the swverify trigger, puts QuickBoot back,
+ *      removes the Installer and this staged binary, and reboots.
  *
  * Reading the heavy payload in this stage (not during extraction) is deliberate:
  * it is the only stage where NEMESIS owns the screen, so the user is told
@@ -207,6 +207,7 @@ static void remove_installer(void) {
     unlink(STAGE_SELF); /* running from it is fine */
     unlink(NOSTICK_NOTE);
     unlink(MOVED_NOTE);
+    unlink(USB_PKG_LOCAL); /* left by a start that stopped before installing */
 }
 
 /* installed_version: what the installed binary says it is, or "" when it does not answer. */
@@ -262,7 +263,7 @@ int cmd_usb_install(int argc, char **argv) {
     unlink(NOSTICK_NOTE);
     if (!stashed) stash_stock_tars(zip); /* a stick that came in late */
 
-    status("copying", "Copying the NEMESIS package from the USB stick", NULL);
+    status("copying", "Copying the NEMESIS package from the USB stick", "Do not remove the USB stick.");
     mkdir_p(UPDATE_DIR, 0755);
     if (copy_file(zip, USB_PKG_LOCAL, 0644) != 0) {
         /* A short copy means the stick was pulled: leave the trigger so a retry re-pokes. */
@@ -297,7 +298,7 @@ int cmd_usb_install(int argc, char **argv) {
             snprintf(detail, sizeof(detail), "Updating NEMESIS %s to %s", have, m.pkg_ver);
         else
             snprintf(detail, sizeof(detail), "Checking NEMESIS %s", m.pkg_ver);
-        status("installing", detail, "Do not remove the USB stick.");
+        status("installing", detail, NULL); /* from the copy: the stick is no longer read */
         n = 0;
         uav[n++] = local;
         if (force) uav[n++] = "--force";
@@ -305,6 +306,8 @@ int cmd_usb_install(int argc, char **argv) {
         rc = cmd_update(n, uav);
         snprintf(detail, sizeof(detail), "NEMESIS %s is already installed", m.pkg_ver);
     }
+    /* Whatever the result: a cut-off update finishes from its own stage, and a retry copies again. */
+    unlink(USB_PKG_LOCAL);
 
     if (rc == 0) {
         clear_trigger();
