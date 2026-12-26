@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Context;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -78,13 +79,16 @@ final class InstallPlan {
     }
 
     /** Every update there is now, on a USB drive (usb) or in the Store, each as one press on Update would have it.
-     *  named: the ids the question listed (null: all); one stuck under Needs attention is not in it. One that cannot be
-     *  updated (a conflict, a missing need, blacklisted) is left out and named. */
-    static InstallPlan all(Context c, boolean usb, String[] named) {
+     *  named: the ids the question listed (null: all); one stuck under Needs attention is not in it. drive: which of
+     *  them were the USB drive's copy of the Store's version. One that cannot be updated (a conflict, a missing need,
+     *  blacklisted) is left out and named. */
+    static InstallPlan all(Context c, boolean usb, String[] named, boolean[] drive) {
         InstallPlan p = new InstallPlan();
         p.all = true;
         Set<String> claimed = Downloads.busy(c);
-        Set<String> asked = named == null ? null : new HashSet<String>(Arrays.asList(named));
+        Set<String> asked = named == null ? null : new HashSet<String>(Arrays.asList(named)), local = new HashSet<String>();
+        for (int k = 0; asked != null && drive != null && k < Math.min(named.length, drive.length); k++)
+            if (drive[k]) local.add(named[k]);
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
         PkgUpdates.Found found = usb ? new PkgUpdates.Found() : PkgUpdates.find(c);
@@ -92,6 +96,9 @@ final class InstallPlan {
         PkgUpdates.Source source = new PkgUpdates.Source(c);
         for (StoreList.Entry main : found.updates) {
             if (asked != null && !asked.contains(main.id)) continue;
+            // While the drive still has that copy, it goes in from there.
+            StoreList.Entry here = usb || !local.contains(main.id) ? null : Stick.copyOf(main);
+            if (here != null && new File(here.localZip).isFile()) main = here;
             if (claimed.contains(main.id)) {
                 busy = true;
                 continue;

@@ -273,6 +273,13 @@ public class MainActivity extends Page {
             StoreList.Entry up = !online || Catalog.noAnswer || damaged || busy.contains(p[0]) ? null
                     : PkgUpdates.of(p[0], versions.get(p[0]));
             if (up == null) continue;
+            // The same version on a USB drive goes in from there, without a download.
+            StoreList.Entry here = Stick.copyOf(up);
+            if (here != null) {
+                here = here.copy();
+                here.changelog = up.changelog;
+                up = here;
+            }
             newer.add(up);
             ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
         }

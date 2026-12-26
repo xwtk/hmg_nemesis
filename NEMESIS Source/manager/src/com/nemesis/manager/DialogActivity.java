@@ -759,9 +759,10 @@ public class DialogActivity extends Activity {
         if ("confirm_update_all".equals(mode)) {
             final boolean usb = getIntent().getBooleanExtra("nemesis_usb", false);
             final String[] named = getIntent().getStringArrayExtra("nemesis_ids");
+            final boolean[] drive = getIntent().getBooleanArrayExtra("nemesis_drive");
             plan(new Planner() {
                 public InstallPlan make(Context app) {
-                    return InstallPlan.all(app, usb, named);
+                    return InstallPlan.all(app, usb, named, drive);
                 }
             });
             return;
@@ -916,19 +917,25 @@ public class DialogActivity extends Activity {
         });
     }
 
-    /** Update All's question: which packages, from and to which version. Only those are updated. */
+    /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
+     *  row has it: the Store, or a USB drive. */
     static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
         List<String> lines = new ArrayList<String>();
         String[] ids = new String[ups.size()];
+        boolean[] drive = new boolean[ids.length];
+        boolean usb = true;
         for (int k = 0; k < ids.length; k++) {
             StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
             ids[k] = e.id;
+            drive[k] = e.localZip.length() > 0;
+            usb &= drive[k];
         }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
         i.putExtra("nemesis_ids", ids);
-        i.putExtra("nemesis_usb", ups.get(0).localZip.length() > 0);
+        i.putExtra("nemesis_drive", drive);
+        i.putExtra("nemesis_usb", usb);
         i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
                 + "\n" + InstallPlan.bullets(lines));
         return i;
