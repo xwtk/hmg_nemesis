@@ -496,10 +496,6 @@ void queue_hold(int on) {
     for (tries = 0; flock(held, LOCK_EX | LOCK_NB) != 0; tries++) {
         DIR *d;
         struct dirent *e;
-        if (!tries) { /* one that has just let go of job.lock saves its job's result first */
-            usleep(300000);
-            continue;
-        }
         if (tries == 30 || !(d = opendir("/proc"))) {
             log_msg("queue: the runner did not stop");
             close(held);
@@ -579,7 +575,6 @@ static int run_job(qjob *j) {
         }
         rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
     }
-    tunnel_leave();
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
     /* An uninstall that died had others with it: they get their own turn. */
@@ -587,7 +582,6 @@ static int run_job(qjob *j) {
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
     log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
-    report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
@@ -595,6 +589,9 @@ static int run_job(qjob *j) {
         j->rc = rc;
         job_save(j);
     }
+    /* Its result saved first: a wipe that takes job.lock next takes a job still "running" for one that never started. */
+    tunnel_leave();
+    report_job(j->seq, j->action, j->id, rc == 0, rc);
     return rc;
 }
 
