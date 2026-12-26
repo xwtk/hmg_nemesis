@@ -19,6 +19,8 @@ public class ServiceActivity extends Page {
     /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
     private List<String[]> services = new ArrayList<String[]>();
     private Map<String, String[]> pkgs = new HashMap<String, String[]>();
+    /** The services' packages when pkgs was read: it is read again when they change, not every time. */
+    private Set<String> pkgsFor = new HashSet<String>();
     /** Those that were told to start, until the list has been read again. */
     private final Set<String> starting = new HashSet<String>();
 
@@ -32,29 +34,39 @@ public class ServiceActivity extends Page {
     @Override
     protected void onResume() {
         super.onResume();
-        if (rows != null) reload();
+        if (rows != null) reload(true);
     }
 
     @Override
     void poll() {
         super.poll();
-        if (rows != null && SystemClock.elapsedRealtime() > again) reload();
+        if (rows != null && SystemClock.elapsedRealtime() > again) reload(false);
     }
 
-    private void reload() {
+    /** names: read the packages' names again even if the same packages have services. */
+    private void reload(boolean names) {
         final int g = ++gen;
+        final Map<String, String[]> had = names ? null : pkgs;
+        final Set<String> hadFor = pkgsFor;
         again = SystemClock.elapsedRealtime() + LATE_MS;
         background(new Runnable() {
             public void run() {
                 final String out = Cli.run("service", "list");
                 final List<String[]> all = parse(out);
-                final Map<String, String[]> by = new HashMap<String, String[]>();
-                for (String[] p : Installed.parse(Cli.run("pkg-list"))) by.put(p[0], p);
+                final Set<String> ids = new HashSet<String>();
+                for (String[] s : all) ids.add(pkgOf(s[0]));
+                Map<String, String[]> by = had;
+                if (by == null || !ids.equals(hadFor)) {
+                    by = new HashMap<String, String[]>();
+                    for (String[] p : Installed.parse(Cli.run("pkg-list"))) by.put(p[0], p);
+                }
+                final Map<String, String[]> named = by;
                 post(g, new Runnable() {
                     public void run() {
                         again = SystemClock.elapsedRealtime() + AGAIN_MS;
                         services = all;
-                        pkgs = by;
+                        pkgs = named;
+                        pkgsFor = ids;
                         // Nothing that reads as a service: what the CLI said instead, if anything
                         empty(all.isEmpty() && out.trim().length() > 0 ? out.trim() : getString(R.string.empty_services));
                         show();
@@ -67,7 +79,7 @@ public class ServiceActivity extends Page {
     private void show() {
         List<Row> next = new ArrayList<Row>();
         for (final String[] s : services) {
-            final String id = s[0].substring(0, Math.max(0, s[0].indexOf('/')));
+            final String id = pkgOf(s[0]);
             String[] p = pkgs.get(id);
             final String name = p == null ? s[0] : p[1];
             if (on(s)) wrong.remove(s[0]);
@@ -96,7 +108,7 @@ public class ServiceActivity extends Page {
         boolean told = cli(service, R.string.start_fail, new Runnable() {
             public void run() {
                 starting.remove(service);
-                reload();
+                reload(false);
             }
         }, "service", "start", service);
         if (!told) return;
@@ -119,6 +131,10 @@ public class ServiceActivity extends Page {
             list.add(new String[] {p[0], p[1], p[2], p.length > 3 && !"0".equals(p[3]) ? p[3] : ""});
         }
         return list;
+    }
+
+    private static String pkgOf(String service) {
+        return service.substring(0, Math.max(0, service.indexOf('/')));
     }
 
     private static boolean on(String[] s) {
