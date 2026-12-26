@@ -17,9 +17,11 @@ static int zip_safe_name(const char *name) {
     return 1;
 }
 
+/* 0 only when it unpacks to exactly outlen bytes. */
 static int inflate_buf(const unsigned char *in, size_t inlen, unsigned char *out, size_t outlen) {
     z_stream s;
     int rc;
+    uLong n;
     memset(&s, 0, sizeof(s));
     if (inflateInit2(&s, -MAX_WBITS) != Z_OK) return -1;
     s.next_in = (Bytef *)in;
@@ -27,8 +29,17 @@ static int inflate_buf(const unsigned char *in, size_t inlen, unsigned char *out
     s.next_out = out;
     s.avail_out = (uInt)outlen;
     rc = inflate(&s, Z_FINISH);
+    n = s.total_out;
     inflateEnd(&s);
-    return rc == Z_STREAM_END ? 0 : -1;
+    return rc == Z_STREAM_END && n == outlen ? 0 : -1;
+}
+
+/* A member that does not unpack to the size and checksum the zip gives: the file was cut short or
+ * damaged on its way (download, stick, copy). */
+static int zip_damaged(const char *name) {
+    fprintf(stderr, "damaged package: %s does not match its checksum; download or copy it again\n", name);
+    errno = EINVAL;
+    return -2;
 }
 
 static int write_all(const char *path, const void *data, size_t n, mode_t mode) {
@@ -81,6 +92,7 @@ static int zip_member_skip(const char *name) {
     return 0;
 }
 
+/* -1 when it cannot be read as a zip, -2 when a member is damaged (zip_damaged). */
 static int zip_iter(const char *zip,
                     int (*cb)(const char *name, const unsigned char *data, size_t n, void *ctx),
                     void *ctx) {
@@ -100,7 +112,7 @@ static int zip_iter(const char *zip,
     }
     for (i = 0; i < nument; i++) {
         uint16_t method, namelen, extralen, commentlen, flags;
-        uint32_t csize, usize, local_off;
+        uint32_t crc, csize, usize, local_off;
         char name[MAX_PATH];
         unsigned char local[30];
         unsigned char *cdata = NULL, *udata = NULL;
@@ -110,6 +122,7 @@ static int zip_iter(const char *zip,
         }
         flags = u16(hdr + 8);
         method = u16(hdr + 10);
+        crc = u32(hdr + 16);
         csize = u32(hdr + 20);
         usize = u32(hdr + 24);
         namelen = u16(hdr + 28);
@@ -162,6 +175,11 @@ static int zip_iter(const char *zip,
                 return -1;
             }
             if (method == 0) {
+                if (csize != usize || crc32(0, cdata, csize) != crc) {
+                    free(cdata);
+                    fclose(f);
+                    return zip_damaged(name);
+                }
                 if (cb(name, cdata, csize, ctx) != 0) {
                     free(cdata);
                     fclose(f);
@@ -169,11 +187,16 @@ static int zip_iter(const char *zip,
                 }
             } else if (method == 8) {
                 udata = malloc(usize ? usize : 1);
-                if (!udata || inflate_buf(cdata, csize, udata, usize) != 0) {
-                    free(udata);
+                if (!udata) {
                     free(cdata);
                     fclose(f);
                     return -1;
+                }
+                if (inflate_buf(cdata, csize, udata, usize) != 0 || crc32(0, udata, usize) != crc) {
+                    free(udata);
+                    free(cdata);
+                    fclose(f);
+                    return zip_damaged(name);
                 }
                 if (cb(name, udata, usize, ctx) != 0) {
                     free(udata);
@@ -217,6 +240,19 @@ int zip_extract(const char *zip, const char *dest) {
     return zip_iter(zip, extract_cb, &c);
 }
 
+static int check_cb(const char *name, const unsigned char *data, size_t n, void *v) {
+    (void)name;
+    (void)data;
+    (void)n;
+    (void)v;
+    return 0;
+}
+
+/* 0 when every member unpacks to its size and checksum, -1 not a zip, -2 damaged. */
+int zip_check(const char *zip) {
+    return zip_iter(zip, check_cb, NULL);
+}
+
 struct file_ctx {
     const char *member;
     char *out;
@@ -245,14 +281,17 @@ static int file_cb(const char *name, const unsigned char *data, size_t n, void *
     return 0;
 }
 
+/* 0, -1 missing or not a zip, -2 damaged. */
 int zip_extract_file(const char *zip, const char *member, char *out, size_t cap) {
     struct file_ctx c;
+    int rc;
     c.member = member;
     c.out = out;
     c.cap = cap;
     c.found = 0;
     out[0] = 0;
-    if (zip_iter(zip, file_cb, &c) != 0) return -1;
+    rc = zip_iter(zip, file_cb, &c);
+    if (rc != 0) return rc;
     return c.found ? 0 : -1;
 }
 
@@ -307,7 +346,7 @@ static int bin_cb(const char *name, const unsigned char *data, size_t n, void *v
     return 0;
 }
 
-/* 0 and *len on success, -1 missing, -2 larger than cap. */
+/* 0 and *len on success, -1 missing or damaged (errno EINVAL), -2 larger than cap. */
 int zip_extract_bin(const char *zip, const char *member, unsigned char *out, size_t cap, size_t *len) {
     struct bin_ctx c;
     memset(&c, 0, sizeof(c));
@@ -315,7 +354,7 @@ int zip_extract_bin(const char *zip, const char *member, unsigned char *out, siz
     c.mlen = strlen(member);
     c.out = out;
     c.cap = cap;
-    if (zip_iter(zip, bin_cb, &c) != 0 || !c.found) return -1;
+    if (zip_iter(zip, bin_cb, &c) != 0 || !c.found) return -1; /* a damaged one included */
     if (c.big) return -2;
     *len = c.len;
     return 0;

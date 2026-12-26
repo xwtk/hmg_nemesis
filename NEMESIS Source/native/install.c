@@ -270,6 +270,11 @@ int cmd_usb_install(int argc, char **argv) {
         return 1;
     }
     snprintf(local, sizeof(local), "%s", USB_PKG_LOCAL);
+    if (zip_check(local) == -2) {
+        /* Damaged on the stick or read wrong from it; the trigger stays, so the next start copies it again. */
+        status("failed", "The NEMESIS package on the USB stick is damaged", "Copy it to the stick again, then restart.");
+        return 1;
+    }
 
     if (load_zip_meta(local, &ini, &m) != 0) {
         status("failed", "The USB package could not be read", NULL);

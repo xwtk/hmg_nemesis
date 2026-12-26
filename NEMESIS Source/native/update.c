@@ -675,8 +675,8 @@ int cmd_update(int argc, char **argv) {
     snprintf(bak, sizeof(bak), "%s/backup", UPDATE_DIR);
     rm_rf(stage);
     mkdir_p(stage, 0700);
-    if (zip_extract(zip, stage) != 0 || package_root(stage, root, sizeof(root)) != 0) {
-        fprintf(stderr, "update: unzip failed\n");
+    if ((rc = zip_extract(zip, stage)) != 0 || package_root(stage, root, sizeof(root)) != 0) {
+        if (rc != -2) fprintf(stderr, "update: unzip failed\n"); /* -2: zip.c said what is damaged */
         rm_rf(stage);
         return 1;
     }
