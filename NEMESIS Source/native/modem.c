@@ -79,8 +79,9 @@ static int count_lines(const char *out, const char *line) {
 }
 
 /* 1 when the chains and the OUTPUT jump hold n app rules; 0 when they hold something else;
- * -1 when NEM_MODEM does not exist. One listing of the whole table: one process every MODEM_SEC, not a
- * shell and three. A table too big for the buffer is read chain by chain, as before. */
+ * -1 when NEM_MODEM does not exist; -2 when the table could not be read. One listing of the whole
+ * table: one process every MODEM_SEC, not a shell and three. A table too big for the buffer is read
+ * chain by chain, as before. */
 static int rules_state(int v6, int n) {
     static char out[65536];
     char cmd[256];
@@ -91,6 +92,7 @@ static int rules_state(int v6, int n) {
                  ipt_bin[v6], ipt_bin[v6], ipt_bin[v6]);
         run_cmd_capture(cmd, out, sizeof(out));
     }
+    if (!count_lines(out, "-P OUTPUT ")) return -2; /* any good listing has OUTPUT's policy */
     if (!count_lines(out, "-N NEM_MODEM\n")) return -1;
     return count_lines(out, "-A OUTPUT -j NEM_MODEM\n") == 1
            && count_lines(out, "-A NEM_MODEM -o ") == N_IFACES
@@ -155,7 +157,7 @@ void modem_tick(void) {
             if (st >= 0) {
                 rules_down(v6);
                 log_msg("modem: apps may use the built-in modem (%s)", v6 ? "ipv6" : "ipv4");
-            } else {
+            } else if (st == -1) {
                 gone[v6] = 1;
             }
             applied[v6][0] = 0;
