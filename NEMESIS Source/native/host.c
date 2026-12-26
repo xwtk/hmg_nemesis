@@ -424,12 +424,17 @@ void host_state_restore(void) {
  * the flag says so and later boots run none. */
 void host_state_android_up(void) {
     char was[8];
+    int fd;
     if (!ota_block_is_on() || (read_file(OTA_FLAG, was, sizeof(was)) > 0 && !strcmp(was, OTA_ALL)) ||
         fork() != 0)
         return;
     alarm(60);
     if (ota_set_component(0) != 0) _exit(1);
-    if (ota_block_is_on()) write_file(OTA_FLAG, OTA_ALL, 0644); /* not if turned off meanwhile */
+    /* No O_CREAT: an ota-block off meanwhile removed the flag, and it stays removed. */
+    if ((fd = open(OTA_FLAG, O_WRONLY | O_TRUNC | O_CLOEXEC)) >= 0) {
+        if (write(fd, OTA_ALL, sizeof(OTA_ALL) - 1) < 0) _exit(1);
+        close(fd);
+    }
     _exit(0);
 }
 
