@@ -24,6 +24,7 @@ final class Stick {
     private static volatile int arrivals;
     /** The pkg-list its rows were last given (PkgUpdates.ask). */
     private static int told;
+    private static final Map<String, String> NONE = new HashMap<String, String>();
     static volatile boolean reading;
 
     /** One is mounted, with or without packages. */
@@ -34,13 +35,24 @@ final class Stick {
     /** The newest of each package that is newer than the installed one. */
     final List<StoreList.Entry> updates;
     private final String mounts;
+    /** What pkg-info said of each zip, by stamp(). */
+    private final Map<String, String> said;
 
-    private Stick(String mounts, boolean mounted, String root, List<StoreList.Entry> rows) {
+    private Stick(String mounts, boolean mounted, String root, List<StoreList.Entry> rows, Map<String, String> said) {
         this.mounts = mounts;
         this.mounted = mounted;
         this.root = root;
         this.rows = rows;
+        this.said = said;
         updates = StoreList.updates(rows);
+    }
+
+    /** A zip's path, size and time: while they stay the same, so does what it says. Null when it cannot be seen. */
+    private static String stamp(String root, String path) {
+        if (root == null) return null;
+        File f = new File(root + "/" + path);
+        long n = f.length(), t = f.lastModified();
+        return n <= 0 || t <= 0 ? null : f.getPath() + " " + n + " " + t;
     }
 
     /** The mounted USB drives; empty without one. */
@@ -97,7 +109,7 @@ final class Stick {
             if (mounts.length() > 0 && !info.containsKey("mounted")) {
                 // No answer: it stays due, and is asked about again at the next look.
                 if (was == null || !was.mounts.equals(mounts))
-                    now = new Stick(mounts, false, null, new ArrayList<StoreList.Entry>());
+                    now = new Stick(mounts, false, null, new ArrayList<StoreList.Entry>(), NONE);
                 return now;
             }
             boolean mounted = "1".equals(info.get("mounted"));
@@ -105,20 +117,34 @@ final class Stick {
             List<StoreList.Entry> rows = Catalog.usbRows(info);
             // A new one: its list first, then what each zip says. A single package has no name until its zip is read.
             if ("list".equals(info.get("type")) && (was == null || !was.mounts.equals(mounts)))
-                now = new Stick(mounts, mounted, root, StoreList.copy(rows));
+                now = new Stick(mounts, mounted, root, StoreList.copy(rows), NONE);
+            Map<String, String> said = new HashMap<String, String>();
+            boolean kept = false;
             for (StoreList.Entry e : rows) {
                 // Pulled out, or swapped: the next look has what is there now.
                 if (!mounts.equals(mounts())) break;
+                String key = stamp(root, e.path), before = key == null || was == null ? null : was.said.get(key);
                 try {
-                    Catalog.resolveUsb(e, root);
+                    String out = Catalog.resolveUsb(e, root, before);
+                    if (key != null) said.put(key, out);
+                    kept |= out == before; // not asked again
                 } catch (Throwable t) {
                     // Damaged, or pulled out just now: its page says so.
                     if (e.name.length() == 0) e.name = e.path;
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
                 }
             }
+            // What was said before has what was installed then: one pkg-list for all of those.
+            if (kept) {
+                int asked = PkgUpdates.ask();
+                String list = Cli.run("pkg-list");
+                if (!StoreList.parseInstalled(list).isEmpty()) {
+                    installedInto(rows, list);
+                    told = Math.max(told, asked);
+                }
+            }
             hold(rows, was);
-            now = new Stick(mounts, mounted, root, rows);
+            now = new Stick(mounts, mounted, root, rows, said);
             lookedAt = SystemClock.elapsedRealtime();
             stale = n != arrivals;
             return now;
@@ -133,11 +159,17 @@ final class Stick {
         if (n < told || s == null || s.rows.isEmpty()) return;
         told = n;
         List<StoreList.Entry> rows = StoreList.copy(s.rows);
+        installedInto(rows, pkgList);
+        hold(rows, s);
+        now = new Stick(s.mounts, s.mounted, s.root, rows, s.said);
+    }
+
+    private static void installedInto(List<StoreList.Entry> rows, String pkgList) {
+        List<String> icons = new ArrayList<String>();
+        for (StoreList.Entry e : rows) icons.add(e.favicon);
         StoreList.applyInstalled(rows, pkgList);
         // The icon stays the drive's own.
-        for (int i = 0; i < rows.size(); i++) rows.get(i).favicon = s.rows.get(i).favicon;
-        hold(rows, s);
-        now = new Stick(s.mounts, s.mounted, s.root, rows);
+        for (int i = 0; i < rows.size(); i++) rows.get(i).favicon = icons.get(i);
     }
 
     /** A package that is being installed counts as it did before: its files are in before the install is over. */

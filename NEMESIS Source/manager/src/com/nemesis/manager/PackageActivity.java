@@ -281,7 +281,7 @@ public class PackageActivity extends Page {
             public void run() {
                 boolean bad = false;
                 try {
-                    if (root != null) Catalog.resolveUsb(e, root);
+                    if (root != null) Catalog.resolveUsb(e, root, null);
                     else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e);
                 } catch (Throwable t) {
                     bad = true;
