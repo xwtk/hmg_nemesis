@@ -1,6 +1,5 @@
 # NEMESIS 1.17 and later: units NEMESIS must not be installed on (head-unit mksh, sourced).
-# Used by the USB installer's control script, the troubleshooter and the core update's migrate.sh;
-# the installer app has the same rules in Java (InstallerActivity.Compat).
+# Used by the troubleshooter and by the core update (scripts/compat.sh in its zip).
 # nemesis_compat returns 0 when the unit is fine, else 1 with NEMESIS_COMPAT_MSG for the owner:
 #  - HMG-API installed and older than 1.1.0-rc.10, or of unknown version. With NEMESIS 1.17+
 #    already on the unit (LivePatch's wrapper or app_process.real), the message also says not to

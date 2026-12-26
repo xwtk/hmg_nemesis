@@ -1,5 +1,5 @@
-/* Is a file the stock AOSP app_process? The rules of compat_stock_app_process (boot/compat.sh) and
- * the installer's InstallerActivity.Compat; tests/compat_test.sh checks that all three agree.
+/* Is a file the stock AOSP app_process? The rules of compat_stock_app_process (boot/compat.sh);
+ * tests/compat_test.sh checks that the two agree.
  * Only libc here, so the host test links this file alone. */
 #define _GNU_SOURCE
 #include "nemesis.h"
