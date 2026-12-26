@@ -108,8 +108,12 @@ final class Names {
         });
     }
 
+    /** const/high16 holds the top half of a number: an id whose other half is not zero needs a plain const */
+    static final Pattern HIGH16 = Pattern.compile("\\s*const/high16 [vp][0-9]+, 0x7f[0-9a-f]{2}(?!0000)[0-9a-f]{4}(?![0-9a-f]).*");
+
     String toTgt(String line) {
-        return tr(line, cls, mem, asup, res);
+        String t = tr(line, cls, mem, asup, res);
+        return t.indexOf("const/high16 ") >= 0 && HIGH16.matcher(t).matches() ? t.replace("const/high16 ", "const ") : t;
     }
 
     String toRef(String line) {
@@ -174,10 +178,71 @@ final class Names {
 
     /** seg_to: first line is a definition, the rest are code */
     List<String> segTo(String cdesc, List<String> lines, boolean ref) {
+        return segTo(cdesc, lines, ref, true);
+    }
+
+    /** keys false: a packed-switch keeps its other keys as they are, as a fingerprint compares it (RefCheck) */
+    List<String> segTo(String cdesc, List<String> lines, boolean ref, boolean keys) {
         List<String> out = new java.util.ArrayList<String>(lines.size());
         out.add(ref ? defToRef(cdesc, lines.get(0)) : defToTgt(cdesc, lines.get(0)));
         for (String l : lines.subList(1, lines.size()))
             out.add(ref ? toRef(l) : toTgt(l));
+        if (keys && !res.isEmpty())
+            switches(lines, out, ref ? rres : res);
         return out;
+    }
+
+    /**
+     * A packed-switch's keys are its first key, +1, +2...; tr maps only the first. When the ids it switches on are not
+     * numbered alike on the other side, it becomes a sparse-switch with every key mapped (smali sorts them). The
+     * other way round the body then differs from stock, as the switch does.
+     */
+    private void switches(List<String> in, List<String> out, Map<String, String> rs) {
+        for (int i = 1; i < in.size(); i++) {
+            String s = in.get(i).indexOf(".packed-switch 0x7f") < 0 ? "" : Py.strip(in.get(i));
+            if (!s.startsWith(".packed-switch 0x7f"))
+                continue;
+            String to0 = rs.get(s.substring(15));
+            int end = i + 1;
+            while (end < in.size() && !Py.strip(in.get(end)).equals(".end packed-switch"))
+                end++;
+            if (to0 == null || to0.isEmpty() || end == in.size())
+                continue;
+            long k0 = Long.parseLong(s.substring(17), 16), t0 = Long.parseLong(to0.substring(2), 16);
+            String[] keys = new String[end - i - 1];
+            boolean apart = false;
+            for (int k = 0; k < keys.length; k++) {
+                String id = "0x" + Long.toHexString(k0 + k), to = rs.get(id);
+                if (to == null || to.isEmpty()) {
+                    if (rs == res && resTypes.contains(id.substring(0, 6)))
+                        missingRes.add(id);
+                    to = id;
+                }
+                keys[k] = to;
+                apart |= !to.equals("0x" + Long.toHexString(t0 + k));
+            }
+            if (!apart)
+                continue;
+            out.set(i, lead(in.get(i)) + ".sparse-switch");
+            for (int k = 0; k < keys.length; k++)
+                out.set(i + 1 + k, lead(in.get(i + 1 + k)) + keys[k] + " -> " + Py.strip(in.get(i + 1 + k)));
+            out.set(end, lead(in.get(end)) + ".end sparse-switch");
+            int at = i - 1; // the payload's label, then the switches that use it
+            while (at > 0 && Py.strip(in.get(at)).isEmpty())
+                at--;
+            String label = Py.strip(in.get(at));
+            for (int j = 1; j < out.size(); j++) {
+                String o = Py.strip(out.get(j));
+                if (label.startsWith(":") && o.startsWith("packed-switch ") && o.endsWith(", " + label))
+                    out.set(j, out.get(j).replace("packed-switch ", "sparse-switch "));
+            }
+        }
+    }
+
+    private static String lead(String l) {
+        int n = 0;
+        while (n < l.length() && Character.isWhitespace(l.charAt(n)))
+            n++;
+        return l.substring(0, n);
     }
 }
