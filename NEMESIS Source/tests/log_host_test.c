@@ -3,6 +3,7 @@
 #include "../native/nemesis.h"
 
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 /* ensure_dirs (util.c) mounts NEMESIS storage; storage.c needs the unit. */
 int storage_up(void) {
@@ -72,6 +73,7 @@ int main(void) {
     /* Under the cap a line is just appended. */
     log_append(log, "one\n");
     check(size_of(log) == 4 && size_of(prev) == -1, "small log appended, no .1");
+    check(log_bound(log) == 0 && size_of(log) == 4, "log_bound leaves a small log");
 
     /* Over the cap: the newest LOG_MAX_BYTES go to .1, the live log keeps only the new line. */
     fill(log, "OLD-END\n");
@@ -84,11 +86,28 @@ int main(void) {
     /* A service's O_APPEND fd keeps writing at the start after log_bound empties the file. */
     fill(log, "SVC\n");
     other = open(log, O_WRONLY | O_APPEND);
-    log_bound(log);
+    check(log_bound(log) == 1, "log_bound says it emptied the log");
     check(size_of(log) == 0, "log_bound empties an over-cap log");
     check(write(other, "after\n", 6) == 6 && size_of(log) == 6, "service writes land at offset 0");
     close(other);
     check(ends_with(prev, "SVC\n"), "log_bound kept the old content in .1");
+
+    /* A writer faster than the copy (1 MB blocks, 64 MB in all): the copy stops at twice the cap. */
+    write_file(log, "", 0644);
+    if ((other = fork()) == 0) {
+        static char block[1 << 20];
+        int fd = open(log, O_WRONLY | O_APPEND), k;
+        memset(block, 'w', sizeof(block));
+        for (k = 0; k < 64 && write(fd, block, sizeof(block)) == (ssize_t)sizeof(block); k++) {
+        }
+        _exit(0);
+    }
+    while (size_of(log) < 8LL << 20) usleep(1000);
+    check(log_bound(log) == 1, "log_bound empties a log written fast");
+    waitpid(other, NULL, 0);
+    check(size_of(prev) >= LOG_MAX_BYTES && size_of(prev) <= 2LL * LOG_MAX_BYTES, "a fast writer's .1 is at most twice the cap");
+    fill(log, "SVC\n");
+    log_bound(log);
 
     /* A failed rotation (the temp copy cannot be created) keeps the log and the old .1, and the next
      * attempt waits LOG_RETRY_SEC even once the cause is gone. */

@@ -357,7 +357,7 @@ int cmd_svcmgr(void) {
     }
     for (;;) {
         svc_rec *list = NULL;
-        int n = 0, i;
+        int n = 0, i, cut = 0;
         reap_children();
         if (!pidfile_is(WD_PIDFILE, "watchdog")) {
             char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
@@ -369,7 +369,7 @@ int cmd_svcmgr(void) {
             {
                 char lp[MAX_PATH];
                 svc_log_path(lp, sizeof(lp), list[i].qname);
-                log_bound(lp);
+                cut |= log_bound(lp);
             }
             if (!strcmp(list[i].mode, "once")) continue;
             if (svc_proc_ok(&list[i])) {
@@ -409,7 +409,9 @@ int cmd_svcmgr(void) {
         }
         free(list);
         bound_loose_logs();
-        sleep(2);
+        /* A service log just cut is looked at again soon: one written fast grows by all of 2 s of output. */
+        if (cut) usleep(250000);
+        else sleep(2);
     }
 }
 
