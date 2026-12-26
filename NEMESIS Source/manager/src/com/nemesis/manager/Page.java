@@ -382,7 +382,7 @@ abstract class Page extends Activity {
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         Stick s = Stick.last();
         if (s == null || s.updates.isEmpty()) return out;
-        Set<String> busy = Downloads.busy(this);
+        Set<String> busy = Downloads.busy(this, jobs);
         busy.addAll(Jobs.ids(this, false));
         busy.addAll(OVER);
         for (StoreList.Entry e : s.updates) if (!busy.contains(e.id) && !Jobs.stuck(this, e)) out.add(e);

@@ -336,7 +336,7 @@ public class MainActivity extends Page {
         List<Row> out = new ArrayList<Row>();
         attention(out, stopped);
         // What is on its way in or out, or waits for a yes: until that is over nothing else is done with it.
-        Set<String> busy = Downloads.busy(this);
+        Set<String> busy = Downloads.busy(this, jobs);
         for (Row r : progress) busy.add(r.key);
         busy.addAll(OVER);
         List<StoreList.Entry> ups = new ArrayList<StoreList.Entry>(), rest = new ArrayList<StoreList.Entry>();

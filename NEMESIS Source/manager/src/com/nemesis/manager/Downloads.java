@@ -162,9 +162,14 @@ final class Downloads {
      *  shortcut: the version on its way is not compared with what the request needs; a mismatch
      *  fails the install with its "needs these packages" reason. */
     static java.util.Set<String> busy(Context c) {
+        return busy(c, Queue.list());
+    }
+
+    /** The same, with the queue as a page's last poll read it. */
+    static java.util.Set<String> busy(Context c, List<Queue.Job> jobs) {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
-        for (Queue.Job j : Queue.list())
+        for (Queue.Job j : jobs)
             if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)) ids.add(j.id);
         return ids;
     }
