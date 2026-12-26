@@ -1,11 +1,14 @@
 package com.nemesis.manager;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -57,5 +60,65 @@ final class AppList {
             if (pkg != null && c.getPackageManager().getLaunchIntentForPackage(pkg) != null) return pkg;
         }
         return null;
+    }
+
+    /** The screen Launch opens for an installed package, as pkg-launch opens it, when that screen is all Launch does
+     *  and Android has its app. null for a script, an instance service, a second screen, an app pkg-launch installs
+     *  first, or a descriptor that can't be read here. */
+    static Intent screen(Context c, String id) {
+        if (!DrawerConfig.validId(id)) return null;
+        File meta = new File(new File(DrawerConfig.APPS, id), "NEMESIS.data");
+        long size = meta.length();
+        if (size > META_CAP) return null;
+        Map<String, Map<String, String>> ini = StoreList.parseIni(Queue.read(meta, (int) size + 1));
+        PackageManager pm = c.getPackageManager();
+        Intent screen = null;
+        for (int n = 0; n < 32; n++) {
+            Map<String, String> svc = ini.get("service." + n);
+            if (svc != null && "instance".equals(svc.get("kind")) && set(svc.get("name"))) return null;
+            Map<String, String> app = ini.get("app." + n);
+            if (app == null) continue;
+            String kind = app.get("kind"), comp = app.get("component"), pkg = app.get("package");
+            if (!set(comp) && !set(pkg)) {
+                if ("sh".equals(kind) && set(app.get("path"))) return null;
+                continue;
+            }
+            if (screen != null) return null;
+            String apk = set(pkg) ? pkg : comp.indexOf('/') > 0 ? comp.substring(0, comp.indexOf('/')) : null;
+            if ("apk".equals(kind) && set(app.get("path")) && !has(pm, apk)) return null;
+            if (set(comp)) {
+                ComponentName cn = ComponentName.unflattenFromString(comp);
+                if (cn == null) return null;
+                screen = new Intent().setComponent(cn);
+                if (pm.resolveActivity(screen, 0) == null) return null;
+            } else {
+                // As monkey opens it: one of the app's launcher screens.
+                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg);
+                List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+                if (found.isEmpty()) return null;
+                ActivityInfo a = found.get(0).activityInfo;
+                screen = main.setPackage(null).setClassName(a.packageName, a.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            }
+            screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return screen;
+    }
+
+    /** A longer descriptor is left to pkg-launch. */
+    private static final int META_CAP = 64 * 1024;
+
+    private static boolean set(String s) {
+        return s != null && s.length() > 0;
+    }
+
+    private static boolean has(PackageManager pm, String pkg) {
+        if (pkg == null) return false;
+        try {
+            pm.getApplicationInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 }
