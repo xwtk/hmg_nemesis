@@ -201,7 +201,7 @@ final class Names {
     private void switches(List<String> in, List<String> out, Map<String, String> rs) {
         Set<String> sparse = new HashSet<String>(); // the labels of the payloads made sparse
         for (int i = 1; i < in.size(); i++) {
-            String s = in.get(i).indexOf(".packed-switch 0x7f") < 0 ? "" : code(in.get(i));
+            String s = in.get(i).indexOf(".packed-switch") < 0 ? "" : code(in.get(i));
             if (!s.startsWith(".packed-switch 0x7f"))
                 continue;
             String to0 = rs.get(s.substring(15));
@@ -238,19 +238,23 @@ final class Names {
             out.set(end, lead(in.get(end)) + ".end sparse-switch");
             sparse.addAll(labels);
         }
-        for (int j = 1; j < out.size() && !sparse.isEmpty(); j++) {
-            String o = code(out.get(j));
-            if (o.startsWith("packed-switch ") && sparse.contains(o.substring(o.lastIndexOf(' ') + 1)))
-                out.set(j, out.get(j).replace("packed-switch ", "sparse-switch "));
-        }
+        for (int j = 1; j < out.size() && !sparse.isEmpty(); j++)
+            if (sparse.contains(target(out.get(j))))
+                out.set(j, out.get(j).replaceFirst("packed-switch", "sparse-switch"));
+    }
+
+    /** the payload label a packed-switch instruction names, however it is spaced; null for any other line */
+    private static String target(String l) {
+        String c = code(l);
+        int k = c.lastIndexOf(',');
+        return c.startsWith("packed-switch ") && k > 0 ? Py.strip(c.substring(k + 1)) : null;
     }
 
     /** the payload's gaps: labels at the instruction after every switch that uses it (its labels given) */
     private static Set<String> gaps(List<String> in, Set<String> payload) {
         Set<String> gap = null;
         for (int j = 1; j < in.size(); j++) {
-            String c = code(in.get(j));
-            if (c.startsWith("packed-switch ") && payload.contains(c.substring(c.lastIndexOf(' ') + 1))) {
+            if (payload.contains(target(in.get(j)))) {
                 Set<String> next = labels(in, j + 1, 1);
                 if (gap != null)
                     next.retainAll(gap);
@@ -273,10 +277,10 @@ final class Names {
         return at;
     }
 
-    /** a line without its comment or outer spaces; switches, their payloads and labels hold no strings */
+    /** a line without its comment, its spaces one each; switches, their payloads and labels hold no strings */
     private static String code(String l) {
         int h = l.indexOf('#');
-        return Py.strip(h < 0 ? l : l.substring(0, h));
+        return Py.join(" ", Py.split(h < 0 ? l : l.substring(0, h)));
     }
 
     private static String lead(String l) {

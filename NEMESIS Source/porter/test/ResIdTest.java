@@ -113,17 +113,25 @@ public class ResIdTest {
                     res("0x7f0c0000", "0x7f0c0003", "0x7f0c0001", "", "0x7f0c0002", "0x7f0c0004"));
             check(r.conflicts.toString().contains("resource 0x7f0c0001 has no counterpart"),
                     "a key with no id on the unit is reported");
-            for (String name : new String[] {"inside", "around"}) {
-                String m = sw(name, "0x7f0a0010", false);
-                m = name.equals("inside") ? m.replace("        :pswitch_1\n", "\n        # two\n        :pswitch_1\n")
-                        : m.replace("    :pswitch_data_0\n", "    :pswitch_data_0\n    # the keys\n")
-                                .replace("packed-switch p1, :pswitch_data_0\n", "packed-switch p1, :pswitch_data_0    # by id\n");
+            String[][] spelt = {{"inside", "a blank line and a comment in the payload"},
+                    {"around", "a comment before the payload and after the switch"},
+                    {"tight", "no space after the switch's comma"}, {"tabs", "tabs for spaces"}};
+            for (String[] v : spelt) {
+                String name = v[0], m = sw(name, "0x7f0a0010", false), use = "packed-switch p1, :pswitch_data_0\n";
+                if (name.equals("inside"))
+                    m = m.replace("        :pswitch_1\n", "\n        # two\n        :pswitch_1\n");
+                else if (name.equals("around"))
+                    m = m.replace("    :pswitch_data_0\n", "    :pswitch_data_0\n    # the keys\n")
+                            .replace(use, "packed-switch p1, :pswitch_data_0    # by id\n");
+                else if (name.equals("tight"))
+                    m = m.replace(use, "packed-switch p1,:pswitch_data_0\n");
+                else
+                    m = m.replace(use, "packed-switch\tp1,\t:pswitch_data_0\n").replace(".packed-switch 0x", ".packed-switch\t0x");
                 r = port(fp, dir, HEAD + INIT, HEAD + INIT + m, HEAD + INIT, apart);
                 back = dex(r.files.get("x/Foo.smali"));
                 check(r.conflicts.isEmpty() && back != null && value(back, name, "0x7f0a0020") == 1
                         && value(back, name, "0x7f0a0035") == 2 && value(back, name, "0x7f0a0021") == 3,
-                        "a blank line and a comment " + (name.equals("inside") ? "in the payload" : "before it and after the switch")
-                        + ": the same keys " + r.conflicts);
+                        v[1] + ": the same keys " + r.conflicts);
             }
             for (String to12 : new String[] {"0x7f0d0022", "0x7f0d0030"}) {
                 r = port(fp, dir, HEAD + INIT, HEAD + INIT + gapped(), HEAD + INIT,
@@ -136,6 +144,11 @@ public class ResIdTest {
                         "a gap between cases needs no id on the unit, " + (to12.endsWith("22") ? "ids in a row" : "ids apart")
                         + " " + r.conflicts);
             }
+            r = port(fp, dir, HEAD + INIT, HEAD + INIT + gapped().replace("p1, :", "p1,:"), HEAD + INIT,
+                    res("0x7f0d0010", "0x7f0d0020", "0x7f0d0011", "", "0x7f0d0012", "0x7f0d0030"));
+            back = dex(r.files.get("x/Foo.smali"));
+            check(r.conflicts.isEmpty() && back != null && value(back, "skip", "0x7f0d0030") == 3,
+                    "and with no space after the switch's comma " + r.conflicts);
 
             System.out.println((fp ? "fingerprint" : "smali") + " pack, a switch in a body the patch changes:");
             String stock = HEAD + INIT + sw("pick", "0x7f0a0010", false), patched = HEAD + INIT + sw("pick", "0x7f0a0010", true);
