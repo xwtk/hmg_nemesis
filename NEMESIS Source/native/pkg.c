@@ -480,6 +480,30 @@ static int android_pkg_id(const ini_file *ini, const char *sec, char *out, size_
     return safe_pkg_name(tmp, out, cap);
 }
 
+/* packages.list, which Package Manager rewrites before pm install or uninstall returns: 1 listed,
+ * 0 not, -1 unreadable. Reading it takes no time next to a pm run. */
+static int app_listed(const char *apkid) {
+    char line[512];
+    size_t l = strlen(apkid);
+    int bol = 1, found = 0;
+    FILE *f = fopen("/data/system/packages.list", "r");
+    if (!f) return -1;
+    while (!found && fgets(line, sizeof(line), f)) {
+        found = bol && !strncmp(line, apkid, l) && line[l] == ' ';
+        bol = strchr(line, '\n') != NULL;
+    }
+    fclose(f);
+    return found;
+}
+
+/* pm exits 0 whether or not it has the app: its text decides. */
+static int pm_has_app(const char *apkid) {
+    char cmd[256], out[256];
+    snprintf(cmd, sizeof(cmd), "/system/bin/pm path %s", apkid);
+    run_cmd_capture(cmd, out, sizeof(out));
+    return strstr(out, "package:") != NULL;
+}
+
 /* The Android package name of each [app.N] kind=apk of an installed package, one per line; how much was written. */
 size_t pkg_apks(const char *id, char *out, size_t cap) {
     char meta[MAX_PATH];
@@ -539,8 +563,10 @@ static int shell_quoted_ok(const char *s) {
 }
 
 /* Returns the number of apps Package Manager still lists afterwards. pm
- * prints Failure for a package that was never installed, so the check is
- * `pm path`, not the uninstall text. With Android down nothing is checked. */
+ * prints Failure for a package that was never installed, so Failure alone
+ * proves nothing: `pm path` decides then. Success with the app gone from
+ * packages.list needs no second pm run (an updated factory app stays listed).
+ * With Android down nothing is checked. */
 static int pm_uninstall_apks(const ini_file *ini, const char *root) {
     int i, left = 0, up = framework_up();
     (void)root;
@@ -553,13 +579,10 @@ static int pm_uninstall_apks(const ini_file *ini, const char *root) {
         if (!kind || strcmp(kind, "apk")) continue;
         if (android_pkg_id(ini, sec, apkid, sizeof(apkid)) != 0) continue;
         /* The Android package name, not the apk path. */
-        snprintf(cmd, sizeof(cmd), "/system/bin/pm uninstall %s >/dev/null 2>&1 || true", apkid);
-        run_cmd(cmd);
-        if (!up) continue;
-        snprintf(cmd, sizeof(cmd), "/system/bin/pm path %s", apkid);
-        out[0] = 0;
+        snprintf(cmd, sizeof(cmd), "/system/bin/pm uninstall %s", apkid);
         run_cmd_capture(cmd, out, sizeof(out));
-        if (strstr(out, "package:")) {
+        if (!up || (strstr(out, "Success") && app_listed(apkid) == 0)) continue;
+        if (pm_has_app(apkid)) {
             log_msg("pm uninstall left %s installed", apkid);
             fprintf(stderr, "pm uninstall failed: %s\n", apkid);
             left++;
@@ -1882,15 +1905,17 @@ int cmd_pkg_launch(const char *id) {
             /* A NEMESIS install while Android is down leaves the apk on disk
              * and never registers it. Launch is the next chance to install. */
             if (framework_up() && kind && !strcmp(kind, "apk") && path && *path &&
-                android_pkg_id(&ini, sec, apkid, sizeof(apkid)) == 0) {
-                snprintf(cmd, sizeof(cmd), "/system/bin/pm path %s >/dev/null 2>&1", apkid);
-                if (run_cmd(cmd) != 0) {
-                    snprintf(apk, sizeof(apk), "%s/%s", root, path);
-                    if (pm_install_apk(apk, apkid) != 0) {
-                        fprintf(stderr, "pm install failed: %s\n", pm_why);
-                        ini_free(&ini);
-                        return 1;
-                    }
+                android_pkg_id(&ini, sec, apkid, sizeof(apkid)) == 0 && app_listed(apkid) != 1 &&
+                !pm_has_app(apkid)) {
+                int saved[2], bad;
+                snprintf(apk, sizeof(apk), "%s/%s", root, path);
+                out_hide(saved); /* its log lines stay in the log: the Manager shows what pkg-launch prints */
+                bad = pm_install_apk(apk, apkid);
+                out_back(saved);
+                if (bad) {
+                    fprintf(stderr, "pm install failed: %s\n", pm_why);
+                    ini_free(&ini);
+                    return 1;
                 }
             }
             /* The Manager shows pkg-launch output: only a script's own text is meant for it. */

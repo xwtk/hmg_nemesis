@@ -13,6 +13,7 @@
 static const char *const ota_comps[] = {"OTAClientAlarmReceiver", "mof.EventReceiver", "OTAConnection",
                                         "mof.TAppService"};
 #define OTA_FLAG NEMESIS_ROOT "/ota_blocked"
+#define OTA_ALL "4\n" /* the flag's text once all four are off; 1.18.0 and earlier always wrote 1 */
 #define SE_FLAG NEMESIS_ROOT "/selinux_prev"
 #define ADB_USB_FLAG NEMESIS_ROOT "/adb_usb_prev"
 #define ADB_TCP_FLAG NEMESIS_ROOT "/adb_tcp_prev"
@@ -123,7 +124,7 @@ int cmd_ota_block(int argc, char **argv) {
             return 1;
         }
         ota_wipe_downloads();
-        write_file(OTA_FLAG, "1\n", 0644);
+        write_file(OTA_FLAG, OTA_ALL, 0644);
         log_msg("ota-block on: disabled OTAClient check, alarm, connection and TAppService");
         printf("ok\n");
         return 0;
@@ -418,12 +419,18 @@ void host_state_restore(void) {
     adb_restore();
 }
 
-/* Once per boot with Android up (pm needs it): a block set by NEMESIS 1.17.1 or earlier covered
- * only the alarm receiver. Forked so the watchdog loop does not wait on four pm runs. */
+/* With Android up (pm needs it): a block set by NEMESIS 1.17.1 or earlier covered only the alarm
+ * receiver. Forked so the watchdog loop does not wait on four pm runs; once they all went through,
+ * the flag says so and later boots run none. */
 void host_state_android_up(void) {
-    if (!ota_block_is_on() || fork() != 0) return;
+    char was[8];
+    if (!ota_block_is_on() || (read_file(OTA_FLAG, was, sizeof(was)) > 0 && !strcmp(was, OTA_ALL)) ||
+        fork() != 0)
+        return;
     alarm(60);
-    _exit(ota_set_component(0));
+    if (ota_set_component(0) != 0) _exit(1);
+    if (ota_block_is_on()) write_file(OTA_FLAG, OTA_ALL, 0644); /* not if turned off meanwhile */
+    _exit(0);
 }
 
 /* Re-applies toggles the kernel resets each boot. Called from the watchdog so
