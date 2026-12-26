@@ -783,6 +783,20 @@ static int other_job(const char *id, int seq) {
     return 0;
 }
 
+/* No job holds the lock, and none starts until this process ends. An install from the shell holds it with no row in
+ * the queue, so what Delete would clear up may be in use. */
+static int jobs_idle(void) {
+    static int fd = -1;
+    int e;
+    if (fd >= 0 || getenv("NEMESIS_JOB")) return 1;
+    if ((fd = open(JOB_LOCK, O_CREAT | O_RDWR | O_CLOEXEC, 0644)) < 0) return 1;
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) return 1;
+    e = errno;
+    close(fd);
+    fd = -1;
+    return e != EWOULDBLOCK; /* no lock to be had: as before */
+}
+
 /* An install whose package is not registered: it stopped before that, or a power cut took the entry back. What it put
  * in place goes. Once its folder is made, its files, Android apps, services and LivePatch patches may be in place too:
  * the package is registered again and uninstalled by a job of its own, as any package is. -1: it could not be. */
@@ -841,9 +855,17 @@ static int queue_delete(const char *which) {
             hit++;
             continue;
         }
-        if (!strcmp(j.action, "install") && j.id[0]) { /* the zip it unpacked; no other job of the package needs it */
-            snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, j.id);
-            rm_rf(stage);
+        if (!strcmp(j.action, "install") && j.id[0]) {
+            int idle = jobs_idle();
+            if (!idle && (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed")) && pkg_find(j.id, NULL) != 0) {
+                fprintf(stderr, "queue: another job is running; remove job %d when it is done\n", seqs[i]);
+                if (!all) return 2;
+                continue;
+            }
+            if (idle) { /* the zip it unpacked; no other job of the package needs it */
+                snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, j.id);
+                rm_rf(stage);
+            }
         }
         if (!strcmp(j.action, "install") && (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed")) &&
             pkg_find(j.id, NULL) != 0) {
