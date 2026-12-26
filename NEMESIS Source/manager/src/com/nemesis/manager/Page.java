@@ -260,9 +260,10 @@ abstract class Page extends Activity {
     /** The package's launch entry, and said when there is something to tell of it. */
     void launch(final String id, final String name) {
         said(name, "", false);
+        final Context app = getApplicationContext();
         background(new Runnable() {
             public void run() {
-                final Cli.Result r = Cli.launch(id);
+                final Cli.Result r = Cli.launch(app, id);
                 if (r.rc != 0 || r.out.length() > 0) ui(new Runnable() {
                     public void run() {
                         said(name, r.out, r.rc != 0);
