@@ -19,7 +19,7 @@ public class ServiceActivity extends Page {
     /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
     private List<String[]> services = new ArrayList<String[]>();
     private Map<String, String[]> pkgs = new HashMap<String, String[]>();
-    /** The services' packages when pkgs was read: it is read again when they change, not every time. */
+    /** The services' packages pkg-list named when pkgs was read: it is read again when they change, not every time. */
     private Set<String> pkgsFor = new HashSet<String>();
     /** Those that were told to start, until the list has been read again. */
     private final Set<String> starting = new HashSet<String>();
@@ -56,17 +56,23 @@ public class ServiceActivity extends Page {
                 final Set<String> ids = new HashSet<String>();
                 for (String[] s : all) ids.add(pkgOf(s[0]));
                 Map<String, String[]> by = had;
+                Set<String> got = ids;
                 if (by == null || !ids.equals(hadFor)) {
+                    String list = Cli.run("pkg-list");
                     by = new HashMap<String, String[]>();
-                    for (String[] p : Installed.parse(Cli.run("pkg-list"))) by.put(p[0], p);
+                    for (String[] p : Installed.parse(list)) by.put(p[0], p);
+                    // A package pkg-list did not list (it failed, or the record comes after the services) is read next time
+                    got = new HashSet<String>(ids);
+                    got.retainAll(listed(list));
                 }
                 final Map<String, String[]> named = by;
+                final Set<String> namedFor = got;
                 post(g, new Runnable() {
                     public void run() {
                         again = SystemClock.elapsedRealtime() + AGAIN_MS;
                         services = all;
                         pkgs = named;
-                        pkgsFor = ids;
+                        pkgsFor = namedFor;
                         // Nothing that reads as a service: what the CLI said instead, if anything
                         empty(all.isEmpty() && out.trim().length() > 0 ? out.trim() : getString(R.string.empty_services));
                         show();
@@ -131,6 +137,16 @@ public class ServiceActivity extends Page {
             list.add(new String[] {p[0], p[1], p[2], p.length > 3 && !"0".equals(p[3]) ? p[3] : ""});
         }
         return list;
+    }
+
+    /** Every package pkg-list names, core ones too (Installed.parse leaves those out). */
+    private static Set<String> listed(String pkgList) {
+        Set<String> ids = new HashSet<String>();
+        for (String line : pkgList.split("\n")) {
+            String[] p = line.trim().split("\\|", -1);
+            if (p.length >= 3 && p[0].length() > 0 && !line.startsWith("nemesis:")) ids.add(p[0]);
+        }
+        return ids;
     }
 
     private static String pkgOf(String service) {
