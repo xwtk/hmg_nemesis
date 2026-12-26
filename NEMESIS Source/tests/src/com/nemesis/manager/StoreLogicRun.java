@@ -15,6 +15,7 @@ public class StoreLogicRun {
         dueWithGoodClock();
         dueWithBadClock();
         listParsing();
+        nativeParsing();
         unsafePathsDropped();
         wrongTypeGivesNothing();
         compatNames();
@@ -115,6 +116,23 @@ public class StoreLogicRun {
         check("One".equals(l.get(0).name), "quotes removed");
         check("2026-03-01".equals(l.get(1).published), "comment removed");
         check("three.zip".equals(l.get(2).name), "name falls back to the path");
+    }
+
+    private static void nativeParsing() {
+        java.util.Map<String, java.util.Map<String, String>> m = StoreList.parseNative(
+                "\uFEFF[app.0]\ncomponent=a.b/.Main\ncomponent=a.b/.Other\n[service.0]\nname=watch\n"
+                + "[nemesis]\nlong-desc=\"one\n[app.1]\nkind=sh\"\nnote=x # y\nq=\"say \\\"hi\\\" \\\\\" tail\nlone\n=v\n"
+                + "[service.0]\nkind=instance\nname=other\n[app.0]\nkind=sh\n");
+        check(m != null && "a.b/.Main".equals(m.get("app.0").get("component")), "a key's first value counts");
+        check("watch".equals(m.get("service.0").get("name")) && "instance".equals(m.get("service.0").get("kind")),
+                "a section given again adds to the first");
+        check("sh".equals(m.get("app.0").get("kind")), "a repeated app section keeps both halves");
+        check(m.get("app.1") == null && "one\n[app.1]\nkind=sh".equals(m.get("nemesis").get("long-desc")),
+                "a quoted value runs across lines");
+        check("x # y".equals(m.get("nemesis").get("note")) && "say \"hi\" \\".equals(m.get("nemesis").get("q")),
+                "\" #\" stays in a value, escapes in quotes");
+        check(m.get("nemesis").size() == 3, "a line without a key is skipped");
+        check(StoreList.parseNative("[app.0]\nkind=\"open\n") == null, "an unterminated quote is refused");
     }
 
     private static void unsafePathsDropped() {

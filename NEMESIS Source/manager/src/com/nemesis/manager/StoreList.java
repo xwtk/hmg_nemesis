@@ -105,6 +105,60 @@ final class StoreList {
         return out;
     }
 
+    /** NEMESIS.data as ini.c reads it for pkg-launch, which parseIni does not quite do: a section given again adds to
+     *  the first, a key's first value counts, a quoted value runs to its closing quote across lines (\" and \\
+     *  escaped), an unquoted one is the rest of its line, " #" included. null for an unterminated quote, which
+     *  ini.c refuses. */
+    static Map<String, Map<String, String>> parseNative(String text) {
+        if (text == null) return null;
+        Map<String, Map<String, String>> out = new HashMap<String, Map<String, String>>();
+        String sec = "";
+        int n = text.length(), p = text.startsWith("\uFEFF") ? 1 : 0;
+        while (p < n) {
+            char c = text.charAt(p);
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                p++;
+                continue;
+            }
+            int eol = p;
+            while (eol < n && text.charAt(eol) != '\n' && text.charAt(eol) != '\r') eol++;
+            int eq = text.indexOf('=', p);
+            if (c == '#' || c == ';' || c == '[' || eq < 0 || eq > eol) {
+                int end = text.indexOf(']', p);
+                if (c == '[' && end >= 0 && end < eol) sec = text.substring(p + 1, end).trim();
+                p = eol;
+                continue;
+            }
+            String key = text.substring(p, eq).trim(), val;
+            for (p = eq + 1; p < eol && (text.charAt(p) == ' ' || text.charAt(p) == '\t'); p++) {
+            }
+            if (p < eol && text.charAt(p) == '"') {
+                StringBuilder v = new StringBuilder();
+                for (p++; ; ) {
+                    if (p >= n) return null;
+                    char q = text.charAt(p++);
+                    if (q == '"') break;
+                    if (q == '\\' && p < n && (text.charAt(p) == '"' || text.charAt(p) == '\\')) q = text.charAt(p++);
+                    else if (q == '\r') {
+                        if (p < n && text.charAt(p) == '\n') p++;
+                        q = '\n';
+                    }
+                    v.append(q);
+                }
+                val = v.toString();
+                while (p < n && text.charAt(p) != '\n' && text.charAt(p) != '\r') p++;
+            } else {
+                val = text.substring(p, eol).trim();
+                p = eol;
+            }
+            if (key.length() == 0) continue;
+            Map<String, String> s = out.get(sec);
+            if (s == null) out.put(sec, s = new HashMap<String, String>());
+            if (!s.containsKey(key)) s.put(key, val);
+        }
+        return out;
+    }
+
     private static String value(String v) {
         if (v.length() > 0 && v.charAt(0) == '"') {
             int end = v.indexOf('"', 1);

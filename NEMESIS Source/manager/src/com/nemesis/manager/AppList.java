@@ -70,7 +70,8 @@ final class AppList {
         File meta = new File(new File(DrawerConfig.APPS, id), "NEMESIS.data");
         long size = meta.length();
         if (size > META_CAP) return null;
-        Map<String, Map<String, String>> ini = StoreList.parseIni(Queue.read(meta, (int) size + 1));
+        Map<String, Map<String, String>> ini = StoreList.parseNative(Queue.read(meta, (int) size + 1));
+        if (ini == null) return null;
         PackageManager pm = c.getPackageManager();
         Intent screen = null;
         for (int n = 0; n < 32; n++) {
