@@ -44,7 +44,7 @@ def built_scripts(tmp: Path) -> list[Path]:
     tar = ROOT.parent / "USB OTA troubleShooter path" / "out" / "ota_package_troubleshooter.tar"
     with tarfile.open(tar) as t:
         data = t.extractfile("troubleShooter").read()
-    # The bootstrap is shell text up to its `exit`; the ELF and APK are appended after it.
+    # The bootstrap is shell text up to its last `exec`; the ELF and APK are appended after it.
     cut = data.find(b"\x7fELF")
     p = tmp / "ota-troubleShooter.sh"
     p.write_bytes(data[:cut] if cut > 0 else data)
