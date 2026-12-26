@@ -3,6 +3,8 @@ package com.nemesis.manager;
 import android.content.Context;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,18 +77,21 @@ final class InstallPlan {
         return p;
     }
 
-    /** Every update there is now, on a USB drive (usb) or in the Store, each as one press on Update would have it. One
-     *  that cannot be updated (a conflict, a missing need, blacklisted) is left out and named. */
-    static InstallPlan all(Context c, boolean usb) {
+    /** Every update there is now, on a USB drive (usb) or in the Store, each as one press on Update would have it.
+     *  named: the ids the question listed (null: all); one stuck under Needs attention is not in it. One that cannot be
+     *  updated (a conflict, a missing need, blacklisted) is left out and named. */
+    static InstallPlan all(Context c, boolean usb, String[] named) {
         InstallPlan p = new InstallPlan();
         p.all = true;
         Set<String> claimed = Downloads.busy(c);
+        Set<String> asked = named == null ? null : new HashSet<String>(Arrays.asList(named));
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
         PkgUpdates.Found found = usb ? new PkgUpdates.Found() : PkgUpdates.find(c);
         if (usb) found.updates = Stick.read().updates;
         PkgUpdates.Source source = new PkgUpdates.Source(c);
         for (StoreList.Entry main : found.updates) {
+            if (asked != null && !asked.contains(main.id)) continue;
             if (claimed.contains(main.id)) {
                 busy = true;
                 continue;

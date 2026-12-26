@@ -758,9 +758,10 @@ public class DialogActivity extends Activity {
         }
         if ("confirm_update_all".equals(mode)) {
             final boolean usb = getIntent().getBooleanExtra("nemesis_usb", false);
+            final String[] named = getIntent().getStringArrayExtra("nemesis_ids");
             plan(new Planner() {
                 public InstallPlan make(Context app) {
-                    return InstallPlan.all(app, usb);
+                    return InstallPlan.all(app, usb, named);
                 }
             });
             return;
@@ -915,13 +916,18 @@ public class DialogActivity extends Activity {
         });
     }
 
-    /** Update All's question: which packages, from and to which version. */
+    /** Update All's question: which packages, from and to which version. Only those are updated. */
     static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
         List<String> lines = new ArrayList<String>();
-        for (StoreList.Entry e : ups)
+        String[] ids = new String[ups.size()];
+        for (int k = 0; k < ids.length; k++) {
+            StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
+            ids[k] = e.id;
+        }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_ids", ids);
         i.putExtra("nemesis_usb", ups.get(0).localZip.length() > 0);
         i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
                 + "\n" + InstallPlan.bullets(lines));
