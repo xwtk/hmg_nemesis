@@ -353,6 +353,25 @@ static int mounts_below(const char *dir) {
     return n;
 }
 
+/* LivePatch's outputs bound below dir (only in it: in), by the bind's root: a farm hides those of rows that changed
+ * or went while it was up, and they show again when it goes. */
+static void outs_off(const char *dir, int in) {
+    char line[1200], root[MAX_PATH], *s;
+    size_t l = strlen(dir);
+    int n = 0, i;
+    FILE *f = fopen("/proc/self/mountinfo", "r");
+    if (!f) return;
+    while (n < MOUNTS_MAX && fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%*s %*s %*s %511s %511s", root, mnts[n]) != 2 || !strstr(root, "/livepatch/out/") ||
+            strncmp(mnts[n], dir, l) || mnts[n][l] != '/')
+            continue;
+        if ((s = strstr(mnts[n], "\\040(deleted)")) && !s[13]) *s = 0;
+        if (!in || in_dir(mnts[n], dir)) n++;
+    }
+    fclose(f);
+    for (i = 0; i < n; i++) lp_unbind(mnts[i]);
+}
+
 /* p is a farmed folder below dir, or in one: its own farm handles it. */
 static int in_subfarm(const char *p, const char *dir) {
     char d[MAX_PATH], *sl;
@@ -374,7 +393,9 @@ static int waits(const char *p, const char *target) { return (!target || strcmp(
 /* In place, by rename: a reader finds the old link or the new one. */
 static void farm_put(const char *at, const char *name, const char *to, int inplace) {
     char p[MAX_PATH], t[MAX_PATH], cur[MAX_PATH];
+    struct stat st;
     ssize_t l;
+    int k;
     snprintf(p, sizeof(p), "%s/%s", at, name);
     if (!inplace) {
         symlink(to, p);
@@ -384,11 +405,13 @@ static void farm_put(const char *at, const char *name, const char *to, int inpla
         cur[l] = 0;
         if (!strcmp(cur, to)) return;
     }
-    snprintf(t, sizeof(t), "%s/.lp-new", at);
-    unlink(t);
-    if (symlink(to, t) != 0 || rename(t, p) != 0) {
+    for (k = 0; k < 64; k++) { /* a name no entry has: a package's new file may have any */
+        snprintf(t, sizeof(t), "%s/.lp-new%d", at, k);
+        if (lstat(t, &st) != 0) break;
+    }
+    if (k == 64 || symlink(to, t) != 0 || rename(t, p) != 0) {
         log_msg("livepatch: farm link %s errno=%d", p, errno);
-        unlink(t);
+        if (k < 64) unlink(t);
     }
 }
 
@@ -447,6 +470,10 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok, c
         errno = 0;
         if (statfs(dir, &fs) == 0 && fs.f_type == 0x01021994 /* tmpfs: the farm is on top */ &&
             mount(NULL, dir, NULL, MS_BIND | MS_REMOUNT, NULL) == 0) {
+            if (target && in_dir(target, dir)) { /* its own swap: a copy of what was on it goes from stock/ */
+                snprintf(p, sizeof(p), "%s%s", LP_STOCKB, target);
+                lp_unbind(p);
+            }
             farm_fill(dir, dir, rows, n, ok, target);
             mount(NULL, dir, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
             log_msg("livepatch: farm over %s changed", dir);
@@ -476,13 +503,14 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok, c
             int linked = 0, j;
             for (j = 0; j < n; j++)
                 if (!strcmp(rows[j].target, mnts[i]) && in_dir(mnts[i], dir) && (!ok || ok[j])) linked = 1;
-            if (linked || in_subfarm(mnts[i], dir)) continue;
+            if (linked || (target && !strcmp(mnts[i], target)) || in_subfarm(mnts[i], dir)) continue;
             snprintf(p, sizeof(p), "%s%s", LP_STOCKB, mnts[i]);
             if (mount(mnts[i], p, NULL, MS_BIND, NULL) != 0) log_msg("livepatch: mount %s errno=%d", p, errno);
             else mount(NULL, p, NULL, MS_PRIVATE, NULL);
         }
         for (i = 0; i < n; i++)
             if (in_dir(rows[i].target, dir) && (!ok || ok[i])) lp_unbind(rows[i].target);
+        if (target && in_dir(target, dir)) lp_unbind(target);
     }
     mkdir_p(LP_FARM, 0700);
     umount2(LP_FARM, MNT_DETACH);
@@ -534,6 +562,7 @@ static void lp_unmount_all(void) {
     }
     /* a bind made before a farm over its folder was hidden by it and shows again now */
     for (i = 0; i < n; i++) lp_unbind(rows[i].target);
+    outs_off("/system", 0);
 }
 
 /* Any table target bound or farmed right now: its source in livepatch/out is in use. */
@@ -1525,6 +1554,7 @@ static int swap_one(const char *target) {
     }
     if (dir_farmed(dir)) {
         unfarm(dir);
+        outs_off(dir, 1); /* nothing in dir waits: the rows are bound again */
         for (i = 0; i < n; i++)
             if (in_dir(rows[i].target, dir)) single_bind(&rows[i]);
         out_drop(target, rows, n);
