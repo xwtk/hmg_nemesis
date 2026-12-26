@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Host check of the head-unit shell scripts outside LivePatch packages: boot/, usb_bundle/, the
-packages' bin/scripts/svc, and (with --built, after `make native manager porter` and the OTA tar)
-the generated USB-installer control script and DSP OTA troubleShooter bootstrap.
+packages' and examples' bin/scripts/svc and the examples' NEMESIS.sh. With --built (after `make native
+manager porter` and the OTA tar), the generated DSP OTA troubleShooter bootstrap instead.
 
 Each script must parse under mksh (the unit's shell; bash -n when mksh is missing) and call only
 commands the unit has: the BANNED list of tests/pkg_livepatch_check.py (hu-shell rules), plus
@@ -31,8 +31,10 @@ COMMENT = re.compile(r"(^|\s)#.*$")
 
 def source_scripts() -> list[Path]:
     out = sorted(ROOT.glob("boot/*.sh")) + sorted(ROOT.glob("usb_bundle/*.sh"))
+    out += sorted(ROOT.glob("examples/*/NEMESIS.sh"))
     for sub in ("bin", "scripts", "svc"):
         out += sorted(p for p in ROOT.glob(f"packages/*/{sub}/*") if p.is_file())
+        out += sorted(p for p in ROOT.glob(f"examples/*/{sub}/*") if p.is_file())
     return [p for p in out if (p.read_bytes()[:2] == b"#!" or p.suffix == ".sh")
             and str(p.relative_to(ROOT)) not in HOST_ONLY]
 
@@ -89,9 +91,11 @@ def main() -> int:
     built = "--built" in sys.argv[1:]
     bad, n = [], 0
     with tempfile.TemporaryDirectory() as td:
-        items = [(p, str(p.relative_to(ROOT))) for p in source_scripts()]
+        # --built after a plain run (make test-hooks): the sources are not checked twice
         if built:
-            items += [(p, f"(generated) {p.name}") for p in built_scripts(Path(td))]
+            items = [(p, f"(generated) {p.name}") for p in built_scripts(Path(td))]
+        else:
+            items = [(p, str(p.relative_to(ROOT))) for p in source_scripts()]
         for p, label in items:
             n += 1
             bad += check(p, label)
