@@ -30,13 +30,12 @@
     <color name="btn_bottom">#ffe4e9eb</color>
     <color name="btn_edge">#ffb3c0c5</color>
     <color name="btn_light">#e6ffffff</color>
-    <color name="sunk_top">#ffd0d8db</color>
-    <color name="sunk_bottom">#ffdde3e6</color>
-    <color name="sunk_shade">#0d000000</color>
     <color name="key_top">#ffffffff</color>
     <color name="key_mid">#fffcfdfd</color>
     <color name="key_low">#ffe4eaec</color>
     <color name="key_foot">#ffb9c5ca</color>
+    <color name="key_tint">#3d317f8f</color>
+    <color name="key_line">#ff317f8f</color>
     <color name="plate_top">#ffffffff</color>
     <color name="plate_bottom">#ffe7ecee</color>
     <color name="plate_edge">#ffcdd6d9</color>

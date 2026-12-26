@@ -70,18 +70,17 @@ final class Look {
         return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, MENU_ROUND);
     }
 
-    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or the same
-     *  one sunk in: darker, in the shadow of its top edge, and lit along its foot. Or the one of
-     *  a switch that stands up: rounded off toward its foot, which is in shade. */
+    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or one of
+     *  a switch: rounded off toward its foot, which is in shade; the one in use is tinted and framed. */
     static final class Bevel extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path outer = new Path(), inner = new Path();
+        private final Path outer = new Path(), inner = new Path(), frame = new Path();
         private final RectF r = new RectF();
-        private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade, accent;
+        private final int top, bottom, edge, light, press, tint, line, accent;
         private final int[] keyFill;
         private final float dp, radius, edgeW;
-        private Shader fill, sunkFill, keyShade;
-        private boolean left = true, right = true, sunk, key, pressed, chosen;
+        private Shader fill, keyShade;
+        private boolean left = true, right = true, key, pressed, chosen;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -90,9 +89,8 @@ final class Look {
             this.edge = res.getColor(edge);
             light = res.getColor(R.color.btn_light);
             press = res.getColor(R.color.press);
-            sunkTop = res.getColor(R.color.sunk_top);
-            sunkBottom = res.getColor(R.color.sunk_bottom);
-            shade = res.getColor(R.color.sunk_shade);
+            tint = res.getColor(R.color.key_tint);
+            line = res.getColor(R.color.key_line);
             accent = res.getColor(R.color.accent);
             keyFill = new int[] {res.getColor(R.color.key_top), res.getColor(R.color.key_mid), res.getColor(R.color.key_low),
                     res.getColor(R.color.key_foot)};
@@ -109,11 +107,11 @@ final class Look {
             return this;
         }
 
-        /** One of a switch: the key, or the ground beside it. */
+        /** One of a switch, in use or not. */
         void key(boolean v) {
-            if (key == v && sunk == !v) return;
-            key = v;
-            sunk = !v;
+            if (key && chosen == v) return;
+            key = true;
+            chosen = v;
             invalidateSelf();
         }
 
@@ -128,14 +126,17 @@ final class Look {
         protected void onBoundsChange(Rect b) {
             shape(outer, b, 0);
             shape(inner, b, edgeW);
+            // Two outlines, filled between: a stroke of this width would come out blurred
+            shape(frame, b, 2 * dp);
+            frame.addPath(outer);
+            frame.setFillType(Path.FillType.EVEN_ODD);
             fill = new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
-            sunkFill = new LinearGradient(0, b.top, 0, b.bottom, sunkTop, sunkBottom, Shader.TileMode.CLAMP);
             keyShade = new LinearGradient(0, b.top, 0, b.bottom, keyFill, new float[] {0, 0.5f, 0.8f, 1}, Shader.TileMode.CLAMP);
         }
 
         private void shape(Path path, Rect b, float in) {
-            // Joined to its neighbour: the edge between them is drawn once, by the left one.
-            r.set(b.left + (left ? in : 0), b.top + in, b.right - in, b.bottom - in);
+            // Joined to its neighbour: the edge between them is drawn once, by the left one. A frame is whole.
+            r.set(b.left + (left || path == frame ? in : 0), b.top + in, b.right - in, b.bottom - in);
             float rad = radius < 0 ? -radius * b.width() : radius;
             rad = Math.max(0, Math.min(rad, Math.min(b.width(), b.height()) / 2f) - in);
             float l = left ? rad : 0, t = right ? rad : 0;
@@ -146,23 +147,26 @@ final class Look {
         @Override
         public void draw(Canvas c) {
             Rect b = getBounds();
+            boolean on = key && chosen;
             p.setShader(null);
-            if ((edge >>> 24) != 0) {
+            if ((edge >>> 24) != 0 && !on) {
                 p.setColor(edge);
                 c.drawPath(outer, p);
             }
             p.setColor(0xFF000000);
-            p.setShader(sunk ? sunkFill : key ? keyShade : fill);
-            c.drawPath(inner, p);
+            p.setShader(key ? keyShade : fill);
+            c.drawPath(on ? outer : inner, p);
             p.setShader(null);
-            if (sunk) {
-                for (int i = 1; i <= 3; i++) band(c, b.top, b.top + edgeW + i * dp, shade);
-                band(c, b.bottom - edgeW - dp, b.bottom, light);
+            if (on) {
+                p.setColor(tint);
+                c.drawPath(outer, p);
+                p.setColor(line);
+                c.drawPath(frame, p);
             } else {
                 band(c, b.top, b.top + edgeW + dp, light);
             }
             if (pressed) band(c, b.top, b.bottom, press);
-            if (!chosen) return;
+            if (key || !chosen) return;
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(2 * dp);
             p.setColor(accent);
