@@ -13,7 +13,8 @@ make
 make -C "../USB OTA troubleShooter path" verify   # after its `make` built the tar
 ```
 
-Copy `ota_package.tar` (same bytes as `ota_package_troubleshooter.tar`) to USB →
+Copy `ota_package.tar` (same bytes as `ota_package_troubleshooter.tar`, both in
+`USB OTA troubleShooter path/out/`) to USB →
 Engineering Mode → USB Copy → DSP → **Update OTA** → reboot.
 
 Details: [`DEVICE_TEST.md`](DEVICE_TEST.md).
@@ -25,12 +26,14 @@ Manager is ignored. Do not patch the launcher for other cars.
 
 USB Handler is the entry point. It only reads **`/storage/usb0/NEMESIS.data`**.
 Watchdog, svcmgr, USB Handler, and `kind=sh` package services do **not** depend
-on zygote or Activity Manager. If Android is down, `type=execute` and
-`type=install` run without a Manager prompt so a USB stick can recover the HU.
-`type=open` starts Manager directly (needs a working framework).
+on zygote or Activity Manager. `type=open` starts Manager directly (needs a
+working framework).
 
 When Android **is** up, USB Handler shows Yes/No Manager dialogs for execute and
-install.
+install. When it is down, only a stick with a `NEMESIS.emergency` file next to
+`NEMESIS.data` is acted on: `type=execute` and `type=install` then run without a
+prompt, so the stick can recover the HU, and after about 20 s NEMESIS mounts the
+stick itself. Any other stick waits until Android is up and is asked about then.
 
 Open Manager (see `examples/usb-stick-open/`):
 
@@ -45,8 +48,7 @@ compat=gen5w
 
 That starts `com.nemesis.manager/.MainActivity`. Execute / install descriptors
 still work (`examples/usb-stick-execute/`, `examples/usb-stick-install/`). A bare
-`NEMESIS.sh` is ignored until you use `type=execute` (or tap **Run USB NEMESIS.sh**
-inside Manager once it is open).
+`NEMESIS.sh` is ignored until you use `type=execute`.
 
 Same package `id` already installed → update confirm in Manager. The
 `usb-handler` package cannot be updated or uninstalled except via **Wipe NEMESIS**.
@@ -62,8 +64,7 @@ removes locked packages and deletes the CLI. Stock apps are not touched.
 
 | File | Purpose |
 |------|---------|
-| `ota_package.tar` | Ready-to-flash DSP OTA (identical to the troubleshooter tar) |
-| `ota_package_troubleshooter.tar` | Same payload, explicit name |
 | `uninstall_nemesis.sh` | `nemesis wipe --confirm` |
 | `open-manager/NEMESIS.data` | USB stick that opens Manager (`type=open`) |
+| `diag_nemesis.sh` | Writes NEMESIS's state to the stick or `/data/local/tmp` (run on the HU as root) |
 | `validate_system_tools.sh` | Host check (the tar check is `verify_tars.sh` in `USB OTA troubleShooter path/`) |
