@@ -6,8 +6,8 @@ import java.util.*;
 
 /**
  * Resource ids the unit numbers differently, in code the patch writes and in a body it changes: every key of a
- * packed-switch keeps its resource, a const/high16 whose id gets a low half becomes a const, for smali and
- * fingerprint packs. Exits 1 on a failure.
+ * packed-switch keeps its resource (a gap between cases needs none), a const/high16 whose id gets a low half
+ * becomes a const, for smali and fingerprint packs. Exits 1 on a failure.
  */
 public class ResIdTest {
     static int fails;
@@ -29,6 +29,14 @@ public class ResIdTest {
                 + "    :pswitch_0\n    const/4 v0, 0x1\n    return v0\n    :pswitch_1\n    const/4 v0, 0x2\n    return v0\n"
                 + "    :pswitch_2\n    const/4 v0, 0x3\n    return v0\n    :pswitch_data_0\n    .packed-switch " + first + "\n"
                 + "        :pswitch_0\n        :pswitch_1\n        :pswitch_2\n    .end packed-switch\n.end method\n";
+    }
+
+    /** skip(I)I: cases 0x7f0d0010 and 0x7f0d0012 return 1 and 3; the key between them goes on to "return 0" */
+    static String gapped() {
+        return "\n.method public skip(I)I\n    .registers 3\n    packed-switch p1, :pswitch_data_0\n"
+                + "    :pswitch_0\n    const/4 v0, 0x0\n    return v0\n    :pswitch_1\n    const/4 v0, 0x1\n    return v0\n"
+                + "    :pswitch_2\n    const/4 v0, 0x3\n    return v0\n    :pswitch_data_0\n    .packed-switch 0x7f0d0010\n"
+                + "        :pswitch_1\n        :pswitch_0\n        :pswitch_2\n    .end packed-switch\n.end method\n";
     }
 
     static String high16(String name, String value) {
@@ -105,6 +113,29 @@ public class ResIdTest {
                     res("0x7f0c0000", "0x7f0c0003", "0x7f0c0001", "", "0x7f0c0002", "0x7f0c0004"));
             check(r.conflicts.toString().contains("resource 0x7f0c0001 has no counterpart"),
                     "a key with no id on the unit is reported");
+            for (String name : new String[] {"inside", "around"}) {
+                String m = sw(name, "0x7f0a0010", false);
+                m = name.equals("inside") ? m.replace("        :pswitch_1\n", "\n        # two\n        :pswitch_1\n")
+                        : m.replace("    :pswitch_data_0\n", "    :pswitch_data_0\n    # the keys\n")
+                                .replace("packed-switch p1, :pswitch_data_0\n", "packed-switch p1, :pswitch_data_0    # by id\n");
+                r = port(fp, dir, HEAD + INIT, HEAD + INIT + m, HEAD + INIT, apart);
+                back = dex(r.files.get("x/Foo.smali"));
+                check(r.conflicts.isEmpty() && back != null && value(back, name, "0x7f0a0020") == 1
+                        && value(back, name, "0x7f0a0035") == 2 && value(back, name, "0x7f0a0021") == 3,
+                        "a blank line and a comment " + (name.equals("inside") ? "in the payload" : "before it and after the switch")
+                        + ": the same keys " + r.conflicts);
+            }
+            for (String to12 : new String[] {"0x7f0d0022", "0x7f0d0030"}) {
+                r = port(fp, dir, HEAD + INIT, HEAD + INIT + gapped(), HEAD + INIT,
+                        res("0x7f0d0010", "0x7f0d0020", "0x7f0d0011", "", "0x7f0d0012", to12));
+                out = r.files.get("x/Foo.smali");
+                back = dex(out);
+                back = back == null ? "" : back;
+                check(r.conflicts.isEmpty() && (to12.endsWith("22") ? out.contains(".packed-switch 0x7f0d0020")
+                        : value(back, "skip", "0x7f0d0020") == 1 && value(back, "skip", to12) == 3 && !back.contains("0x7f0d0011 ->")),
+                        "a gap between cases needs no id on the unit, " + (to12.endsWith("22") ? "ids in a row" : "ids apart")
+                        + " " + r.conflicts);
+            }
 
             System.out.println((fp ? "fingerprint" : "smali") + " pack, a switch in a body the patch changes:");
             String stock = HEAD + INIT + sw("pick", "0x7f0a0010", false), patched = HEAD + INIT + sw("pick", "0x7f0a0010", true);
