@@ -210,14 +210,6 @@ static void remove_installer(void) {
     unlink(MOVED_NOTE);
 }
 
-/* again_note: once the installer has removed itself, what brings it back. */
-static const char *again_note(void) {
-    return is_file(MOVED_NOTE)
-               ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on the stick back "
-                 "to its top, insert it, wait a minute, then restart."
-               : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, then restart.";
-}
-
 /* installed_version: what the installed binary says it is, or "" when it does not answer. */
 static void installed_version(char *out, size_t cap) {
     char *end;
@@ -254,7 +246,12 @@ int cmd_usb_install(int argc, char **argv) {
         if (is_file(NOSTICK_NOTE)) {
             /* Twice in a row: the owner may have given up, so stop coming back at every start. A stick
              * an earlier start moved the files of can no longer bring the installer back as it is. */
-            status("nostick", "No NEMESIS package found on the USB stick again", again_note());
+            status("nostick", "No NEMESIS package found on the USB stick again",
+                   is_file(MOVED_NOTE)
+                       ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on "
+                         "the stick back to its top, insert it, wait a minute, then restart."
+                       : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, "
+                         "then restart.");
             sleep(SHOW_SECS);
             remove_installer();
         } else {
@@ -329,9 +326,10 @@ int cmd_usb_install(int argc, char **argv) {
     if (rc == 12) {
         /* The update's own check refused this unit before anything changed: another start would only
          * refuse it again, so the reason stays up, then the installer goes. */
-        char note[300];
-        snprintf(note, sizeof(note), "Nothing was changed. %s", again_note());
-        status("failed", update_refusal(), note);
+        status("failed", update_refusal(),
+               is_file(MOVED_NOTE) ? "Nothing was changed. To try again, move the files in NEMESIS-used back to the "
+                                     "top of the stick, insert it, wait a minute and restart."
+                                   : "Nothing was changed. To try again, insert the stick, wait a minute and restart.");
         clear_trigger();
         sleep(REFUSED_SECS);
         remove_installer();
