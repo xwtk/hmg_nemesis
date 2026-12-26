@@ -326,10 +326,10 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
-    /** The row that updates up's package to the very version up has, also with a newer one beside it; null without one. */
-    static Entry sameUpdate(List<Entry> rows, Entry up) {
+    /** The row that updates id to this very version, also with a newer one beside it; null without one. */
+    static Entry sameUpdate(List<Entry> rows, String id, String version) {
         for (Entry e : rows)
-            if (e.id.equals(up.id) && isUpdate(e) && UpdateRule.compare(e.version, up.version) == 0) return e;
+            if (e.id.equals(id) && isUpdate(e) && UpdateRule.compare(e.version, version) == 0) return e;
         return null;
     }
 

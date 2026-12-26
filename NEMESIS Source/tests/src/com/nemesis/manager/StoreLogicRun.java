@@ -312,11 +312,11 @@ public class StoreLogicRun {
         StoreList.Entry not = update("c", "1.0", "2.0", "/usb/c2.zip");
         not.compat = StoreList.NONE;
         stick.add(not);
-        StoreList.Entry same = StoreList.sameUpdate(stick, update("a", "1.0", "2.0", ""));
+        StoreList.Entry same = StoreList.sameUpdate(stick, "a", "2.0");
         check(same != null && "/usb/a2.zip".equals(same.localZip), "the same version, with a newer one beside it");
-        check(StoreList.sameUpdate(stick, update("a", "1.0", "2.5", "")) == null, "only the very same version");
-        check(StoreList.sameUpdate(stick, update("b", "1.0", "2.0", "")) == null, "not one that is installed by now");
-        check(StoreList.sameUpdate(stick, update("c", "1.0", "2.0", "")) == null, "not one for another unit");
+        check(StoreList.sameUpdate(stick, "a", "2.5") == null, "only the very same version");
+        check(StoreList.sameUpdate(stick, "b", "2.0") == null, "not one that is installed by now");
+        check(StoreList.sameUpdate(stick, "c", "2.0") == null, "not one for another unit");
     }
 
     private static StoreList.Entry dep(String id, String ver, String depends) {

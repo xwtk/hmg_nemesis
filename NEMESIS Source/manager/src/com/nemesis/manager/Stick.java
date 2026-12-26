@@ -71,7 +71,7 @@ final class Stick {
     /** The drive's own zip of the version up is, which needs no download; null when it has none. */
     static StoreList.Entry copyOf(StoreList.Entry up) {
         Stick s = now;
-        return s == null ? null : StoreList.sameUpdate(s.rows, up);
+        return s == null ? null : StoreList.sameUpdate(s.rows, up.id, up.version);
     }
 
     /** Whether last() still holds. Asks nothing of the drive itself, so the main thread may. */

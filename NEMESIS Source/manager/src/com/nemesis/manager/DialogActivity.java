@@ -759,10 +759,11 @@ public class DialogActivity extends Activity {
         if ("confirm_update_all".equals(mode)) {
             final boolean usb = getIntent().getBooleanExtra("nemesis_usb", false);
             final String[] named = getIntent().getStringArrayExtra("nemesis_ids");
+            final String[] versions = getIntent().getStringArrayExtra("nemesis_versions");
             final boolean[] drive = getIntent().getBooleanArrayExtra("nemesis_drive");
             plan(new Planner() {
                 public InstallPlan make(Context app) {
-                    return InstallPlan.all(app, usb, named, drive);
+                    return InstallPlan.all(app, usb, named, versions, drive);
                 }
             });
             return;
@@ -921,17 +922,19 @@ public class DialogActivity extends Activity {
      *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
     static Intent updateAllIntent(Context c, List<StoreList.Entry> ups, boolean usb) {
         List<String> lines = new ArrayList<String>();
-        String[] ids = new String[ups.size()];
+        String[] ids = new String[ups.size()], versions = new String[ids.length];
         boolean[] drive = new boolean[ids.length];
         for (int k = 0; k < ids.length; k++) {
             StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
             ids[k] = e.id;
+            versions[k] = e.version;
             drive[k] = e.localZip.length() > 0;
         }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
         i.putExtra("nemesis_ids", ids);
+        i.putExtra("nemesis_versions", versions);
         i.putExtra("nemesis_drive", drive);
         i.putExtra("nemesis_usb", usb);
         i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))

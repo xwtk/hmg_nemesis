@@ -78,30 +78,35 @@ final class InstallPlan {
         return p;
     }
 
-    /** Every update there is now, on a USB drive (usb) or in the Store, each as one press on Update would have it.
-     *  named: the ids the question listed (null: all); one stuck under Needs attention is not in it. drive: which of
-     *  them were the USB drive's copy of the Store's version. One that cannot be updated (a conflict, a missing need,
-     *  blacklisted) is left out and named. */
-    static InstallPlan all(Context c, boolean usb, String[] named, boolean[] drive) {
+    /** Update All, each as one press on Update would have it. named, versions: what its question listed; one stuck under
+     *  Needs attention is not in it. drive: which of them a USB drive has. usb: they are the USB side's, and the Store is
+     *  not asked. One that cannot be updated (a conflict, a missing need, blacklisted, not to be had) is left out and
+     *  named. */
+    static InstallPlan all(Context c, boolean usb, String[] named, String[] versions, boolean[] drive) {
         InstallPlan p = new InstallPlan();
         p.all = true;
         Set<String> claimed = Downloads.busy(c);
-        Set<String> asked = named == null ? null : new HashSet<String>(Arrays.asList(named)), local = new HashSet<String>();
-        for (int k = 0; asked != null && drive != null && k < Math.min(named.length, drive.length); k++)
-            if (drive[k]) local.add(named[k]);
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
-        // The drive as it is now: it may be out since the question. With all of them on it the Store is not asked.
-        Stick stick = usb || !local.isEmpty() ? Stick.read() : null;
-        List<StoreList.Entry> there = usb ? stick.updates : asked != null && local.size() == asked.size() ? onDrive(local) : null;
-        PkgUpdates.Found found = there == null ? PkgUpdates.find(c) : new PkgUpdates.Found();
-        if (there != null) found.updates = there;
+        PkgUpdates.Found found = new PkgUpdates.Found();
         PkgUpdates.Source source = new PkgUpdates.Source(c);
-        for (StoreList.Entry main : found.updates) {
-            if (asked != null && !asked.contains(main.id)) continue;
-            // While the drive still has that copy, it goes in from there.
-            StoreList.Entry here = usb || !local.contains(main.id) ? null : Stick.copyOf(main);
-            if (here != null && new File(here.localZip).isFile()) main = here;
+        List<StoreList.Entry> mains = onDrive(named, versions, drive);
+        if (!usb && mains.size() < named.length) {
+            found = PkgUpdates.find(c);
+            // The drive can come out while the Store is asked.
+            mains = onDrive(named, versions, drive);
+            Set<String> got = new HashSet<String>();
+            for (StoreList.Entry e : mains) got.add(e.id);
+            for (StoreList.Entry e : found.updates)
+                if (Arrays.asList(named).contains(e.id) && got.add(e.id)) mains.add(e);
+            for (int k = 0; k < named.length && found.onlineFailed; k++) {
+                if (got.contains(named[k]) || claimed.contains(named[k])) continue;
+                // Unless it went in while the question was up
+                String have = source.installed(named[k]);
+                if (have == null || UpdateRule.compare(versions[k], have) > 0) skipped.add(StoreList.nameOf(named[k]));
+            }
+        }
+        for (StoreList.Entry main : mains) {
             if (claimed.contains(main.id)) {
                 busy = true;
                 continue;
@@ -129,7 +134,6 @@ final class InstallPlan {
             extra.addAll(lines(c, deps.steps));
             for (StoreList.Entry e : p.add(deps.steps, main)) claimed.add(e.id);
         }
-        skipped.addAll(found.unread);
         if (p.groups.isEmpty()) {
             p.refused = found.silent || source.offline ? c.getString(R.string.store_offline) + "\n\n" + c.getString(R.string.details_failed_sum)
                     : skipped.isEmpty() ? c.getString(busy ? R.string.update_all_busy : R.string.updates_empty)
@@ -142,14 +146,14 @@ final class InstallPlan {
         return p;
     }
 
-    /** The USB drive's copies of the Store's updates of ids; null when one of them is not on it any more. */
-    private static List<StoreList.Entry> onDrive(Set<String> ids) {
+    /** What the question had from the USB drive, as far as it is still there: just those versions. */
+    private static List<StoreList.Entry> onDrive(String[] named, String[] versions, boolean[] drive) {
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
-        for (StoreList.Entry up : PkgUpdates.left) {
-            StoreList.Entry e = ids.contains(up.id) ? Stick.copyOf(up) : null;
-            if (e != null) out.add(e);
+        for (int k = 0; k < named.length; k++) {
+            StoreList.Entry e = drive[k] ? StoreList.sameUpdate(Stick.read().rows, named[k], versions[k]) : null;
+            if (e != null && new File(e.localZip).isFile()) out.add(e);
         }
-        return out.size() == ids.size() ? out : null;
+        return out;
     }
 
     private List<StoreList.Entry> add(List<StoreList.Entry> needs, StoreList.Entry main) {

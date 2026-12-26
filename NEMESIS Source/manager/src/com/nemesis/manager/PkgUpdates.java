@@ -13,8 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class PkgUpdates {
     static final class Found {
         List<StoreList.Entry> updates = new ArrayList<StoreList.Entry>();
-        /** Names of updates the portal has but whose details it did not give. */
-        final List<String> unread = new ArrayList<String>();
+        /** There may be more: the portal did not give its list, or the details of one. */
         boolean onlineFailed;
         /** The portal did not answer. */
         boolean silent;
@@ -95,7 +94,7 @@ final class PkgUpdates {
             // The Store's list alone has no address to get it from.
             boolean whole = before != null && before.url.length() > 0;
             if (whole && before.version.equals(e.version)) out.add(before);
-            else f.unread.add(e.name);
+            else f.onlineFailed = true;
         }
         return out;
     }
@@ -106,7 +105,6 @@ final class PkgUpdates {
         List<StoreList.Entry> rows = new ArrayList<StoreList.Entry>();
         try {
             rows.addAll(onlineRows(c, f));
-            f.onlineFailed = !f.unread.isEmpty();
         } catch (Throwable t) {
             f.onlineFailed = true;
             f.silent = Portal.silent(t);
