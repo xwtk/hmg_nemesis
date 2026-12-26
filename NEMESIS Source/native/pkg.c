@@ -2201,12 +2201,14 @@ int cmd_wipe(int argc, char **argv) {
     }
     ensure_dirs();
     job_guard("wipe");
+    queue_hold(1);
     log_msg("wipe begin");
     /* packages.db is in install order. */
     pkg_list_load(&list, &n);
     for (i = 0; i < n && group_add(list[i].id, 0) == 0; i++) {}
     if (i < n) {
         free(list);
+        queue_hold(0);
         return 1;
     }
     /* "wipe step ..." lines are the Manager's progress text. */
@@ -2222,6 +2224,7 @@ int cmd_wipe(int argc, char **argv) {
         log_msg("wipe blocked by %s", list[bad].id);
         wipe_say("blocked", &list[bad]);
         free(list);
+        queue_hold(0);
         return 3;
     }
     free(list);
