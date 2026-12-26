@@ -255,9 +255,11 @@ static int manifest_paths_ok(const ini_file *ini) {
 
 int load_zip_meta(const char *zip, ini_file *ini, pkg_meta *m) {
     char text[META_FILE_MAX + 2], err[256];
+    int rc;
     memset(ini, 0, sizeof(*ini));
-    if (zip_extract_file(zip, "NEMESIS.data", text, sizeof(text)) != 0) {
-        fprintf(stderr, "invalid package metadata: no NEMESIS.data\n");
+    rc = zip_extract_file(zip, "NEMESIS.data", text, sizeof(text));
+    if (rc != 0) {
+        if (rc != -2) fprintf(stderr, "invalid package metadata: no NEMESIS.data\n"); /* -2: zip.c said what is damaged */
         return -1;
     }
     if (strlen(text) > META_FILE_MAX) {
@@ -1286,8 +1288,8 @@ int cmd_install(int argc, char **argv) {
     ui_say("Unpacking");
     rm_rf(stage);
     mkdir_p(stage, 0755);
-    if (zip_extract(zip, stage) != 0) {
-        fprintf(stderr, "unzip failed\n");
+    if ((i = zip_extract(zip, stage)) != 0) {
+        if (i != -2) fprintf(stderr, "unzip failed\n");
         ini_free(&ini);
         rm_rf(stage);
         return 1;
