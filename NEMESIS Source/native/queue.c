@@ -27,6 +27,7 @@
 #define REBOOT_SHIM NEMESIS_BINDIR "/reboot"
 #define REBOOT_SESSION SESSION_DIR "/reboot"
 #define REBOOT_PROMPT_SEC 25
+#define NO_ROOM "not enough free space on /data"
 
 typedef struct {
     int seq;
@@ -74,17 +75,55 @@ static int job_load(int seq, qjob *j) {
     return j->action[0] ? 0 : -1;
 }
 
-/* tmp + rename: the Manager never reads half a file. */
+/* tmp + rename: the Manager never reads half a file. A full partition has no room for the tmp: then the file
+ * is written over in the block it has, or a job that cannot be marked failed would run again and again. */
 static int job_save(const qjob *j) {
     char p[MAX_PATH], tmp[MAX_PATH], buf[2048];
+    size_t len;
+    int fd, ok;
     job_path(p, sizeof(p), j->seq, "job");
     snprintf(tmp, sizeof(tmp), "%s.tmp", p);
     snprintf(buf, sizeof(buf),
              "action=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
              j->action, j->id, j->name, j->zip, j->risk, j->state, j->boot, j->rc, j->unclean);
-    if (write_file(tmp, buf, 0644) != 0) return -1;
-    chmod(tmp, 0644);
-    return rename(tmp, p);
+    if (write_file(tmp, buf, 0644) == 0) {
+        chmod(tmp, 0644);
+        if (rename(tmp, p) == 0) return 0;
+    }
+    unlink(tmp);
+    if ((fd = open(p, O_WRONLY | O_CLOEXEC)) < 0) return -1;
+    len = strlen(buf);
+    ok = write(fd, buf, len) == (ssize_t)len && ftruncate(fd, (off_t)len) == 0;
+    close(fd);
+    return ok ? 0 : -1;
+}
+
+/* A job's output keeps the block it got with the job: cut to its first byte, never emptied, so what the job prints,
+ * and why it failed, still fit once the partition is full. */
+static int out_keep(int seq) {
+    char p[MAX_PATH];
+    int fd;
+    job_path(p, sizeof(p), seq, "out");
+    fd = open(p, O_CREAT | O_WRONLY | O_CLOEXEC, 0644);
+    if (fd >= 0 && (pwrite(fd, "\n", 1, 0) != 1 || ftruncate(fd, 1) != 0 || lseek(fd, 1, SEEK_SET) != 1)) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
+/* A block free where the job files are. Without one, every write a job makes is refused part-way through. */
+static int room(void) {
+    int fd = open(QUEUE_DIR "/room", O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600), ok;
+    if (fd < 0) return errno != ENOSPC;
+    ok = write(fd, "\n", 1) == 1 || errno != ENOSPC;
+    close(fd);
+    unlink(QUEUE_DIR "/room");
+    return ok;
+}
+
+static void save_failed(void) {
+    fputs(room() ? "queue: could not save the job\n" : NO_ROOM "\n", stderr);
 }
 
 static void job_remove(int seq) {
@@ -129,6 +168,7 @@ static int job_alloc(void) {
         fd = open(p, O_CREAT | O_EXCL | O_WRONLY, 0644);
         if (fd >= 0) {
             close(fd);
+            if ((fd = out_keep(seq)) >= 0) close(fd);
             return seq;
         }
     }
@@ -308,14 +348,20 @@ static int read_reply(const char *path, char *out, size_t cap, int seconds) {
     return -1;
 }
 
-/* The Manager's 25 s countdown; reply gets "no", "yes" or "" (silence). */
-static void countdown(const char *name, char *reply, size_t cap) {
+/* The Manager's 25 s countdown; reply gets "no", "yes" or "" (silence). 1: a full partition left no room to ask, or
+ * to write the answer (the reply file is there, empty). That is no yes: it may be a "no" that was lost. */
+static int countdown(const char *name, char *reply, size_t cap) {
     char rp[MAX_PATH], *argv[20]; /* 6 fixed + 4 --es triples + NULL = 19 */
     int n = 0;
     mkdir_p(REBOOT_SESSION, 0777);
     chmod(REBOOT_SESSION, 0777);
     snprintf(rp, sizeof(rp), "%s/reply", REBOOT_SESSION);
     unlink(rp);
+    reply[0] = 0;
+    if (!is_dir(REBOOT_SESSION)) {
+        log_msg("queue: no room to ask about the reboot");
+        return 1;
+    }
     argv[n++] = (char *)"am";
     argv[n++] = (char *)"start";
     argv[n++] = (char *)"-n";
@@ -328,9 +374,12 @@ static void countdown(const char *name, char *reply, size_t cap) {
     argv[n++] = NULL;
     log_msg("queue: reboot countdown (%s)", name);
     spawn_am(argv);
-    reply[0] = 0;
-    read_reply(rp, reply, cap, REBOOT_PROMPT_SEC);
+    if (read_reply(rp, reply, cap, REBOOT_PROMPT_SEC) != 0 && is_file(rp)) {
+        log_msg("queue: reboot countdown answered, but no room to write the answer");
+        return 1;
+    }
     log_msg("queue: reboot countdown reply '%.8s'", reply[0] ? reply : "(none)");
+    return 0;
 }
 
 /* Reboots when a job asked for it and nothing else is queued. The Manager
@@ -345,8 +394,7 @@ int drain_reboot(void) {
     if ((sp = strchr(val, '\n'))) *sp = 0;
     if (!val[0]) snprintf(val, sizeof(val), "reboot");
     if (framework_up()) {
-        countdown(val, reply, sizeof(reply));
-        if (!strncmp(reply, "no", 2)) {
+        if (countdown(val, reply, sizeof(reply)) || !strncmp(reply, "no", 2)) {
             log_msg("queue: user postponed %s", val);
             reboot_req_clear();
             return 1;
@@ -468,9 +516,11 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
     fflush(stdout);
 }
 
+static int unsaved; /* a job that failed could not be marked so: the runner stops rather than run it again */
+
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
-    int list[512], n, i;
+    int list[512], n, i, fd, full;
     pid_t pid;
     int st, rc = 1;
     snprintf(seqs, sizeof(seqs), "%d", j->seq);
@@ -479,11 +529,17 @@ static int run_job(qjob *j) {
     job_save(j);
     snprintf(ui, sizeof(ui), "%d %s\n", j->seq, j->id);
     write_file(SESSION_DIR "/ui.job", ui, 0644);
-    job_path(out, sizeof(out), j->seq, "out");
+    fd = out_keep(j->seq);
+    /* Not started on a full partition: it would fail part-way, with nothing written of why. */
+    full = !room();
+    if (full) {
+        rc = 6;
+        if (fd >= 0) write(fd, NO_ROOM "\n", strlen(NO_ROOM "\n"));
+        goto done;
+    }
     tunnel_enter(seqs);
     pid = fork();
     if (pid == 0) {
-        int fd = open(out, O_CREAT | O_TRUNC | O_WRONLY, 0644);
         char *argv[8];
         int n = 0;
         if (fd >= 0) {
@@ -516,20 +572,25 @@ static int run_job(qjob *j) {
         rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
     }
     tunnel_leave();
+done:
+    if (fd >= 0) close(fd);
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
     /* An uninstall that died had others with it: they get their own turn. */
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
-    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
+    log_msg("queue: job %d %s %s rc=%d%s", j->seq, j->action, j->id, rc, full ? ", not started: no free space" : "");
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
         snprintf(j->state, sizeof(j->state), "failed");
         j->rc = rc;
-        job_save(j);
+        if (job_save(j) != 0) {
+            log_msg("queue: job %d could not be marked failed; the queue stops", j->seq);
+            unsaved = 1;
+        }
     }
     return rc;
 }
@@ -635,13 +696,13 @@ static int queue_run(int detach) {
             job_save(&j);
         }
     for (;;) {
-        while (next_queued(&j) == 0) run_job(&j);
+        while (!unsaved && next_queued(&j) == 0) run_job(&j);
         if (!detach && is_file(REBOOT_REQ) && count_state("queued", "running") == 0) {
             printf("reboot requested: asking on the head unit's screen\n");
             fflush(stdout);
         }
         drain_reboot();
-        if (next_queued(&j) != 0) break;
+        if (unsaved || next_queued(&j) != 0) break;
     }
     unlink(SESSION_DIR "/ui.job");
     if (!detach) queue_summary();
@@ -703,6 +764,7 @@ static int queue_add(int argc, char **argv) {
     boot_token(j.boot, sizeof(j.boot));
     j.risk = risk;
     if (job_save(&j) != 0) {
+        save_failed();
         job_remove(seq);
         return 1;
     }
@@ -731,6 +793,7 @@ int queue_installed(const char *action, const char *id) {
     snprintf(j.state, sizeof(j.state), "queued");
     boot_token(j.boot, sizeof(j.boot));
     if (job_save(&j) != 0) {
+        save_failed();
         job_remove(seq);
         return 1;
     }
