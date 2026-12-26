@@ -696,7 +696,8 @@ public class DialogActivity extends Activity {
             runClearLog();
             return;
         }
-        if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
+        // The USB handler's confirm_update names its zip too, but it waits for the answer and runs the update (below).
+        if ("confirm_online_update".equals(mode) || (!usb && localPath != null && "confirm_update".equals(mode))) {
             showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, false);
             return;
