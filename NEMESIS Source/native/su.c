@@ -48,7 +48,7 @@ static int rd_u32(int fd, uint32_t *v) {
 
 static int wr_str(int fd, const char *s) {
     uint32_t n = (uint32_t)strlen(s ? s : "");
-    if (n > SU_MAX_ARG) return -1;
+    if (n >= SU_MAX_ARG) return -1; /* the daemon keeps the ending 0 in SU_MAX_ARG too */
     if (wr_u32(fd, n) != 0) return -1;
     return n ? (io_all(fd, (void *)s, n, 1) == (int)n ? 0 : -1) : 0;
 }
@@ -435,6 +435,12 @@ int su_client_main(int argc, char **argv) {
         fprintf(stderr, "nemesis: more than %d arguments\n", SU_MAX_ARGC);
         return 1;
     }
+    for (i = 0; i < restc; i++)
+        if (strlen(rest[i]) >= SU_MAX_ARG) {
+            fprintf(stderr, "nemesis: an argument is longer than %d bytes, the most the root daemon takes\n",
+                    SU_MAX_ARG - 1);
+            return 1;
+        }
     fd = connect_retry();
     if (fd < 0) {
         fprintf(stderr, "nemesis: daemon not running (euid=%d)\n", (int)geteuid());

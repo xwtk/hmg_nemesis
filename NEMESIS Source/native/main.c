@@ -18,7 +18,10 @@ static int via_daemon(int argc, char **argv) {
     char *fwd[SU_FWD_MAX + 1];
     struct stat st;
     int i, k = 0, paths = strcmp(argv[1], "setting") != 0;
-    if (argc > SU_FWD_MAX) argc = SU_FWD_MAX;
+    if (argc > SU_FWD_MAX) { /* rather than run what is left of it */
+        fprintf(stderr, "nemesis: more than %d arguments\n", SU_FWD_MAX - 1);
+        return 1;
+    }
     for (i = 0; i < argc; i++) {
         fwd[i] = argv[i];
         if (!paths || i < 2 || argv[i][0] == '/' || argv[i][0] == '-' || stat(argv[i], &st) != 0 || !S_ISREG(st.st_mode))
