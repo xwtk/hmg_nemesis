@@ -189,6 +189,36 @@ static int set_field(char *dst, size_t cap, const char *v, const char *key, char
     return 0;
 }
 
+/* A value that goes on one line of packages.db, services.db, a queue job or pkg-list: a line break there
+ * starts a new record, and a bar starts a new field where the reader counts them. */
+static int one_line(const char *v, int bar, const char *key, char *err, size_t ecap) {
+    if (v && strpbrk(v, "\r\n")) snprintf(err, ecap, "%s must be on one line", key);
+    else if (v && bar && strchr(v, '|')) snprintf(err, ecap, "%s cannot hold |", key);
+    else return 0;
+    return -1;
+}
+
+/* A list may wrap inside its quotes; it reads the same on one line, as pkg-info prints it. */
+static void unwrap(char *s) {
+    for (; *s; s++)
+        if (*s == '\r' || *s == '\n') *s = ' ';
+}
+
+static int services_ok(const ini_file *ini, char *err, size_t ecap) {
+    static const char *const keys[] = {"name", "kind", "path", "uid", "mode"};
+    char sec[32], key[48];
+    size_t k;
+    int i;
+    for (i = 0; i < 32; i++) {
+        snprintf(sec, sizeof(sec), "service.%d", i);
+        for (k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+            snprintf(key, sizeof(key), "[%s] %s", sec, keys[k]);
+            if (one_line(ini_get(ini, sec, keys[k]), 1, key, err, ecap)) return -1;
+        }
+    }
+    return 0;
+}
+
 /* depends= items are id, id@spec, or !id, !id@spec for an incompatible package. */
 static int depends_ok(const char *list, const char *self, char *err, size_t ecap) {
     const char *p = list;
@@ -228,6 +258,11 @@ int meta_parse(const ini_file *ini, pkg_meta *m, char *err, size_t ecap) {
     }
     if (set_field(m->id, sizeof(m->id), v, "id", err, ecap)) return -1;
     v = ini_get(ini, "nemesis", "name");
+    if (v && strpbrk(v, "\r\n")) {
+        /* Most often a quote left open: the name runs on to the next quote in the file. */
+        snprintf(err, ecap, "name must be on one line (is its closing \" missing?)");
+        return -1;
+    }
     if (set_field(m->name, sizeof(m->name), v && *v ? v : m->id, "name", err, ecap)) return -1;
     /* 1.1 names the key type=; 1.0 used types=. Either is read as a fallback. */
     t = ini_get(ini, "nemesis", "type");
@@ -237,7 +272,7 @@ int meta_parse(const ini_file *ini, pkg_meta *m, char *err, size_t ecap) {
     } else if (v && *v) {
         t = v;
     }
-    if (set_field(m->types, sizeof(m->types), t, "type", err, ecap)) return -1;
+    if (one_line(t, 1, "type", err, ecap) || set_field(m->types, sizeof(m->types), t, "type", err, ecap)) return -1;
     v = ini_get(ini, "nemesis", "package-version");
     if (v && *v && !ver_valid(v)) {
         snprintf(err, ecap, "package-version must be dotted numbers: %s", v);
@@ -264,17 +299,21 @@ int meta_parse(const ini_file *ini, pkg_meta *m, char *err, size_t ecap) {
     if (set_field(m->changelog, sizeof(m->changelog), v, "changelog", err, ecap)) return -1;
     v = ini_get(ini, "nemesis", "depends");
     if (set_field(m->depends, sizeof(m->depends), v, "depends", err, ecap)) return -1;
+    unwrap(m->depends);
     if (depends_ok(m->depends, m->id, err, ecap)) return -1;
     if (set_field(m->os, sizeof(m->os), ini_get(ini, "nemesis", "os"), "os", err, ecap)) return -1;
     if (set_field(m->models, sizeof(m->models), ini_get(ini, "nemesis", "models"), "models", err, ecap))
         return -1;
+    unwrap(m->os);
+    unwrap(m->models);
     v = ini_get(ini, "nemesis", "favicon");
+    if (one_line(v, 1, "favicon", err, ecap)) return -1;
     if (v && *v && (v[0] == '/' || strstr(v, "..") || strchr(v, '\\'))) {
         snprintf(err, ecap, "favicon must be a path inside the package: %s", v);
         return -1;
     }
     if (set_field(m->favicon, sizeof(m->favicon), v, "favicon", err, ecap)) return -1;
-    return 0;
+    return services_ok(ini, err, ecap);
 }
 
 static void reason_add(char *out, size_t cap, const char *fmt, const char *a, const char *b, const char *c) {
