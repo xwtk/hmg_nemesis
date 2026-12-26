@@ -28,7 +28,7 @@
 #define CA_BEFORE "aabbccdd.0" /* from an earlier update */
 #define CUT 77
 
-static int failed, passed, step_no, cut_at, migrate_rc, ro;
+static int failed, passed, step_no, cut_at, migrate_rc, ro, compat_rc;
 static char pkg_ver[32];
 
 /* The power goes before step cut_at. */
@@ -123,6 +123,18 @@ static int t_run_script(const char *s, const char *cwd, const char *uid) {
     return migrate_rc;
 }
 
+/* The unit check: 3 and its message when the unit is refused, 0 when it is fine, else it could not run. */
+static int t_run_cmd_capture(const char *cmd, char *out, size_t cap) {
+    if (!strstr(cmd, "scripts/compat.sh")) return run_cmd_capture(cmd, out, cap);
+    snprintf(out, cap, "%s", compat_rc == 3 ? "compat.sh: a line before\nThis unit is refused.\n" : "");
+    return compat_rc;
+}
+
+int cmd_ui(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[0], "error")) put(T "/ui.error", argv[1]);
+    return 0;
+}
+
 static int t_remount(int rw) {
     return rw && ro ? 1 : 0;
 }
@@ -213,6 +225,7 @@ int zip_extract(const char *zip, const char *dest) {
 #define sync t_sync
 #define run_cmd t_run_cmd
 #define run_script t_run_script
+#define run_cmd_capture t_run_cmd_capture
 #define remount_system t_remount
 #define log_msg t_log
 #define ensure_dirs t_none
@@ -235,7 +248,8 @@ int zip_extract(const char *zip, const char *dest) {
 static void make_stage(const char *stage) {
     static const char *const f[] = {"core/NEMESIS.apk", "core/install-recovery.sh", "core/porter.jar",
                                     "core/porter.out", "core/qb_hook.sh", "core/cacerts/" CA,
-                                    "core-packages/a.zip", "scripts/migrate.sh", "NEMESIS.data", "core/nemesis"};
+                                    "core-packages/a.zip", "scripts/migrate.sh", "scripts/compat.sh", "NEMESIS.data",
+                                    "core/nemesis"};
     char p[MAX_PATH], sums[2048] = "", md5[33];
     size_t i, n = 0;
     snprintf(p, sizeof(p), "%s/core/cacerts", stage);
@@ -486,7 +500,29 @@ static void test_rest(void) {
     ro = 0;
 }
 
+/* The update's check of the unit runs before anything changes. */
+static void test_refused(void) {
+    old_unit();
+    compat_rc = 3;
+    check(update(0) == 12 && all_old() && clean(), "a refused unit keeps all it had", 0, 0);
+    check(has(T "/ui.error", "This unit is refused."), "its reason, the check's last line, goes to the Manager", 0, 0);
+    check(!path_exists(UPDATE_DIR "/stage.new") && !path_exists(UPDATE_DIR "/backup") &&
+              has(UPDATE_DIR "/last-result", "ok 1 -> 2\n"),
+          "and nothing of the update is left", 0, 0);
+    check(!path_exists(NEMESIS_ROOT "/migrated") && !path_exists(T "/reboot"), "migrate.sh never ran", 0, 0);
+    half_unit();
+    check(update(0) == 12 && core_is("NEW", "old") && update_unfinished(), "nor is an unfinished update touched", 0, 0);
+    old_unit();
+    compat_rc = 127; /* the check cannot run: migrate.sh still decides */
+    migrate_rc = 1;
+    check(update(0) == 10 && all_old(), "without the check, migrate.sh refuses as before", 0, 0);
+    migrate_rc = 0;
+    check(update(0) == 0 && all_new(), "and lets a fine unit through", 0, 0);
+    compat_rc = 0;
+}
+
 int main(void) {
+    test_refused();
     test_cuts(0);
     test_cuts(1);
     test_1174();

@@ -51,6 +51,7 @@
 #define MOVED_NOTE    NEMESIS_TMP "/usb-moved"          /* a start moved the stick's files and did not finish */
 #define WAIT_USB_SECS 180                               /* bounded wait for the stick (mounts are fast normally) */
 #define SHOW_SECS     15                                /* a result stays on screen this long before the Installer goes */
+#define REFUSED_SECS  60                                /* a refusal has more to read */
 
 static const char *const USB_ROOTS[] = {USB0, USB0_MNT};
 
@@ -78,7 +79,7 @@ static int on_screen(void) {
  * a whole VM, so not while it is. */
 static void status(const char *state, const char *detail, const char *note) {
     static char boot[64];
-    char buf[512];
+    char buf[1024]; /* what the Installer reads at most */
     if (!boot[0]) boot_id(boot, sizeof(boot));
     snprintf(buf, sizeof(buf), "%s\n%s\n%s\n%s\n", state, detail ? detail : "", boot, note ? note : "");
     write_file(STATUS_FILE, buf, 0644);
@@ -209,6 +210,14 @@ static void remove_installer(void) {
     unlink(MOVED_NOTE);
 }
 
+/* again_note: once the installer has removed itself, what brings it back. */
+static const char *again_note(void) {
+    return is_file(MOVED_NOTE)
+               ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on the stick back "
+                 "to its top, insert it, wait a minute, then restart."
+               : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, then restart.";
+}
+
 /* installed_version: what the installed binary says it is, or "" when it does not answer. */
 static void installed_version(char *out, size_t cap) {
     char *end;
@@ -245,12 +254,7 @@ int cmd_usb_install(int argc, char **argv) {
         if (is_file(NOSTICK_NOTE)) {
             /* Twice in a row: the owner may have given up, so stop coming back at every start. A stick
              * an earlier start moved the files of can no longer bring the installer back as it is. */
-            status("nostick", "No NEMESIS package found on the USB stick again",
-                   is_file(MOVED_NOTE)
-                       ? "The installer removes itself. To install NEMESIS, move the files in NEMESIS-used on "
-                         "the stick back to its top, insert it, wait a minute, then restart."
-                       : "The installer removes itself. To install NEMESIS, insert the stick, wait a minute, "
-                         "then restart.");
+            status("nostick", "No NEMESIS package found on the USB stick again", again_note());
             sleep(SHOW_SECS);
             remove_installer();
         } else {
@@ -321,6 +325,17 @@ int cmd_usb_install(int argc, char **argv) {
         sleep(SHOW_SECS);
         remove_installer();
         return 0;
+    }
+    if (rc == 12) {
+        /* The update's own check refused this unit before anything changed: another start would only
+         * refuse it again, so the reason stays up, then the installer goes. */
+        char note[300];
+        snprintf(note, sizeof(note), "Nothing was changed. %s", again_note());
+        status("failed", update_refusal(), note);
+        clear_trigger();
+        sleep(REFUSED_SECS);
+        remove_installer();
+        return rc;
     }
     /* Any real failure (bad verify, remount, apply) leaves the unit as it was; the trigger stays so
      * a retry (stick still in, next boot) re-pokes. */
