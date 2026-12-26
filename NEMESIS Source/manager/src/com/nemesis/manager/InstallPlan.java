@@ -2,7 +2,10 @@ package com.nemesis.manager;
 
 import android.content.Context;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,24 +78,46 @@ final class InstallPlan {
         return p;
     }
 
-    /** Every update found now, each as one press on Update would have it. One that cannot be updated
-     *  (a conflict, a missing need, blacklisted) is left out and named. */
-    static InstallPlan all(Context c) {
+    /** Update All, each as one press on Update would have it. named, versions: what its question listed; one stuck under
+     *  Needs attention is not in it. drive: which of them a USB drive has. usb: they are the USB side's, and the Store is
+     *  not asked. One that cannot be updated (a conflict, a missing need, blacklisted, not to be had) is left out and
+     *  named. */
+    static InstallPlan all(Context c, boolean usb, String[] named, String[] versions, boolean[] drive) {
         InstallPlan p = new InstallPlan();
         p.all = true;
         Set<String> claimed = Downloads.busy(c);
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
-        PkgUpdates.Found found = PkgUpdates.find(c);
+        PkgUpdates.Found found = new PkgUpdates.Found();
         PkgUpdates.Source source = new PkgUpdates.Source(c);
-        for (StoreList.Entry main : found.updates) {
+        List<StoreList.Entry> mains = onDrive(named, versions, drive);
+        if (!usb && mains.size() < named.length) {
+            found = PkgUpdates.find(c);
+            // The drive can come out while the Store is asked.
+            mains = onDrive(named, versions, drive);
+            Set<String> got = new HashSet<String>();
+            for (StoreList.Entry e : mains) got.add(e.id);
+            for (StoreList.Entry e : found.updates)
+                if (Arrays.asList(named).contains(e.id) && got.add(e.id)) mains.add(e);
+            for (int k = 0; k < named.length && found.onlineFailed; k++) {
+                if (got.contains(named[k]) || claimed.contains(named[k])) continue;
+                // Unless it went in while the question was up
+                String have = source.installed(named[k]);
+                if (have == null || UpdateRule.compare(versions[k], have) > 0) skipped.add(StoreList.nameOf(named[k]));
+            }
+        }
+        for (StoreList.Entry main : mains) {
             if (claimed.contains(main.id)) {
                 busy = true;
                 continue;
             }
+            String info = main.localZip.length() > 0 ? Cli.exec("pkg-info", main.localZip).out : "";
+            // Another install can have ended since the stick was read, also while the question was up.
+            Map<String, String> m = Cli.fields(info);
+            String have = m.get("installed-version");
+            if ("0".equals(m.get("installed")) || have != null && UpdateRule.compare(main.version, have) <= 0) continue;
             // A stick's zip: installed packages may not take this version (Update would say so).
-            boolean bad = main.localZip.length() > 0 && blocked(c, Cli.exec("pkg-info", main.localZip).out, main.name) != null
-                    || blacklisted(main) != null;
+            boolean bad = blocked(c, info, main.name) != null || blacklisted(main) != null;
             DepPlan deps = bad ? null : DepPlan.of(main.id, main.depends, source);
             if (deps != null) {
                 bad = !deps.conflicts.isEmpty() || !deps.missing.isEmpty();
@@ -109,7 +134,6 @@ final class InstallPlan {
             extra.addAll(lines(c, deps.steps));
             for (StoreList.Entry e : p.add(deps.steps, main)) claimed.add(e.id);
         }
-        skipped.addAll(found.unread);
         if (p.groups.isEmpty()) {
             p.refused = found.silent || source.offline ? c.getString(R.string.store_offline) + "\n\n" + c.getString(R.string.details_failed_sum)
                     : skipped.isEmpty() ? c.getString(busy ? R.string.update_all_busy : R.string.updates_empty)
@@ -120,6 +144,16 @@ final class InstallPlan {
         if (!extra.isEmpty())
             p.ask = c.getString(R.string.update_all_deps).replace("%s", bullets(extra)) + (p.left != null ? "\n\n" + p.left : "");
         return p;
+    }
+
+    /** What the question had from the USB drive, as far as it is still there: just those versions. */
+    private static List<StoreList.Entry> onDrive(String[] named, String[] versions, boolean[] drive) {
+        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
+        for (int k = 0; k < named.length; k++) {
+            StoreList.Entry e = drive[k] ? StoreList.sameUpdate(Stick.read().rows, named[k], versions[k]) : null;
+            if (e != null && new File(e.localZip).isFile()) out.add(e);
+        }
+        return out;
     }
 
     private List<StoreList.Entry> add(List<StoreList.Entry> needs, StoreList.Entry main) {

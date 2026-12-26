@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.widget.TextView;
@@ -33,6 +34,8 @@ public class Wait extends TextView {
 
     /** null: still loading. */
     void say(CharSequence text) {
+        // Asked for at every poll, also while the list has rows: a new text is a layout of the whole page.
+        if (text == null ? loading : !loading && TextUtils.equals(text, getText())) return;
         loading = text == null;
         // Room for the ring over the line
         setPadding(getPaddingLeft(), top + (loading ? size + gap : 0), getPaddingRight(), getPaddingBottom());

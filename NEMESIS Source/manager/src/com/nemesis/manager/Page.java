@@ -53,6 +53,8 @@ abstract class Page extends Activity {
     private static boolean finding, findAgain;
     /** Commands of cli() that have not ended. */
     private static final Set<String> RUNNING = new HashSet<String>();
+    /** Packages whose job is over while what is installed has not been read again: no update of theirs waits. */
+    static final Set<String> OVER = new HashSet<String>();
 
     final Handler handler = new Handler();
     /** The page's list, when it has one. */
@@ -70,6 +72,7 @@ abstract class Page extends Activity {
     /** Goes up with each load of the page: what an older one still brings is dropped (post). */
     volatile int gen;
     int section;
+    private int polls;
     /** Opened from its section, not from the sections on the left. */
     private boolean sub;
     /** What was just opened is not for a second tap in the same place. */
@@ -334,25 +337,101 @@ abstract class Page extends Activity {
         if (online != was) connection();
         if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
         alert();
-        int had = jobs.size();
+        List<Queue.Job> had = jobs;
         jobs = Queue.list();
-        if (jobs.size() < had) jobEnded();
-        int[] n = Jobs.count(this);
-        // What waits for the user goes before what is under way.
-        if (n[1] > 0) badge(PACKAGES, n[1], Badge.STUCK);
-        else badge(PACKAGES, n[0], Badge.JOB);
+        if (over(had)) jobEnded();
+        // Every other second: did a USB drive come or go?
+        if (++polls % 4 == 0 && !Stick.same() && !Stick.reading) look();
+        badges();
         if (online && !finding && Catalog.silent()) askAgain();
-        // Nothing to be had while the Store is out of reach
-        badge(STORE, online && !Catalog.noAnswer ? PkgUpdates.lastCount : 0, Badge.UPDATE);
     }
 
-    /** An install or uninstall is done: the updates are counted again, for the Store's badge. */
-    void jobEnded() {
+    /** Whether one of these jobs is gone from the queue. */
+    private boolean over(List<Queue.Job> had) {
+        // The numbers start over when the queue is empty.
+        Set<String> now = new HashSet<String>();
+        for (Queue.Job j : jobs) now.add(j.seq + j.id);
+        boolean any = false;
+        for (Queue.Job j : had) {
+            if (now.contains(j.seq + j.id)) continue;
+            OVER.add(j.id);
+            any = true;
+        }
+        return any;
+    }
+
+    final void badges() {
+        // One disc: what is stuck goes before what is under way, and that before the updates on a USB drive.
+        int stuck = Jobs.ids(this, true).size(), now = Jobs.ids(this, false).size();
+        if (stuck > 0) badge(PACKAGES, stuck, Badge.STUCK);
+        else if (now > 0) badge(PACKAGES, now, Badge.JOB);
+        else badge(PACKAGES, usbUpdates().size(), Badge.UPDATE);
+        // Red is for what the user has yet to start: not for one that is under way, or stuck.
+        List<String> busy = Jobs.ids(this, false);
+        busy.addAll(Jobs.ids(this, true));
+        busy.addAll(OVER);
+        int n = 0;
+        // Nothing to be had while the Store is out of reach
+        if (online && !Catalog.noAnswer) for (StoreList.Entry e : PkgUpdates.left) if (!busy.contains(e.id)) n++;
+        badge(STORE, n, Badge.UPDATE);
+    }
+
+    /** The updates on a USB drive that wait for the user. With another version of one stuck, the drive's can still be
+     *  installed; with the drive's own stuck, that has Retry. */
+    final List<StoreList.Entry> usbUpdates() {
+        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
+        Stick s = Stick.last();
+        if (s == null || s.updates.isEmpty()) return out;
+        Set<String> busy = Downloads.busy(this, jobs);
+        busy.addAll(Jobs.ids(this, false));
+        busy.addAll(OVER);
+        for (StoreList.Entry e : s.updates) if (!busy.contains(e.id) && !Jobs.stuck(this, e)) out.add(e);
+        return out;
+    }
+
+    /** Reads the USB drive when it is not the one from before. */
+    private void look() {
         background(new Runnable() {
             public void run() {
-                PkgUpdates.recount(StoreList.parseInstalled(Cli.run("pkg-list")));
+                Stick.read();
+                ui(new Runnable() {
+                    public void run() {
+                        badges(); // before a popup covers them
+                        stick();
+                    }
+                });
             }
         });
+    }
+
+    /** What is on the USB drive is known (Stick.last): when the page came to the front, and when one came or went. */
+    void stick() {
+    }
+
+    /** An install or uninstall is done: the updates are counted again, for the badges. */
+    void jobEnded() {
+        final List<String> over = new ArrayList<String>(OVER);
+        background(new Runnable() {
+            public void run() {
+                int n = PkgUpdates.ask();
+                PkgUpdates.recount(n, Cli.run("pkg-list"));
+                counted(over);
+            }
+        });
+    }
+
+    /** The updates were counted again since the jobs of these ended. From any thread. */
+    final void counted(final List<String> over) {
+        handler.post(new Runnable() {
+            public void run() {
+                OVER.removeAll(over);
+                if (resumed) recounted();
+            }
+        });
+    }
+
+    void recounted() {
+        badges();
     }
 
     /** Icons from the Store came in. */
@@ -567,7 +646,9 @@ abstract class Page extends Activity {
         online = Portal.connected(this);
         StoreIcons.changed = iconIn;
         handler.removeCallbacks(poll);
-        if (findViewById(R.id.rail) != null) handler.post(poll);
+        if (findViewById(R.id.rail) == null) return;
+        handler.post(poll);
+        look();
     }
 
     @Override

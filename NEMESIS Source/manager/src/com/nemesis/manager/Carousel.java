@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
+import android.widget.TextView;
 
 /** The Store's Featured cards (Rows fills them): one in the middle, those beside it fading away to the edges. They go
  *  round without an end: a finger moves them, and every few seconds they move on by one. */
@@ -193,6 +194,9 @@ public class Carousel extends ViewGroup {
     /** Of two cards, the one that is not in the middle stands at both sides of it. */
     @Override
     protected void dispatchDraw(Canvas c) {
+        // A card on its way out may draw a pixel past the edge, over the line there, which nothing draws again.
+        c.save();
+        c.clipRect(1, 0, getWidth() - 1, getHeight());
         super.dispatchDraw(c);
         for (int i = 0; getChildCount() == 2 && i < 2; i++) {
             c.save();
@@ -200,6 +204,7 @@ public class Carousel extends ViewGroup {
             drawChild(c, getChildAt(i), getDrawingTime());
             c.restore();
         }
+        c.restore();
     }
 
     @Override
@@ -226,8 +231,21 @@ public class Carousel extends ViewGroup {
         for (int i = 0; i < getChildCount(); i++) {
             View v = getChildAt(i);
             v.layout(left, top, left + v.getMeasuredWidth(), top + v.getMeasuredHeight());
+            room(v);
         }
         place(now.at);
+    }
+
+    /** A card that its text fills has little left over the line below: the text then moves up, to where the letters
+     *  start as high as the icon, and closer together. The card is not higher for it, and the others stay as they are. */
+    private void room(View card) {
+        View text = card.findViewById(R.id.pick_text);
+        TextView sum = (TextView) card.findViewById(R.id.row_summary);
+        int left = ((View) text.getParent()).getHeight() - text.getHeight()
+                + (sum.getLineCount() < 2 ? sum.getLineHeight() : 0);
+        boolean full = left < Ui.dp(getContext(), 14);
+        text.setTranslationY(full ? -Ui.dp(getContext(), 3) : 0);
+        sum.setTranslationY(full ? -Ui.dp(getContext(), 2) : 0);
     }
 
     /** Still while a finger is on it, wherever that goes from there. */

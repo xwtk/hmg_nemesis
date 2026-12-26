@@ -53,7 +53,6 @@
     <string name="store_silent">The Store is not responding. NEMESIS will keep trying.</string>
     <string name="refresh">Refresh</string>
     <string name="no_connection">No Connection</string>
-    <string name="tab_online">Online</string>
     <string name="tab_usb">USB</string>
     <string name="search_hint">Search</string>
     <string name="empty_store">No packages found.</string>
@@ -135,6 +134,8 @@
     <string name="updates_empty">No updates available.</string>
     <string name="pkg_updates_one">1 update is available.</string>
     <string name="pkg_updates_many">%d updates are available.</string>
+    <string name="usb_updates_one">1 update is available on the USB drive.</string>
+    <string name="usb_updates_many">%d updates are available on the USB drive.</string>
     <string name="confirm_deps" formatted="false">\"%n\" needs these packages. Install them too?\n%s</string>
     <string name="deps_update_from"> (update from %s)</string>
     <string name="update_all">Update All</string>
@@ -186,6 +187,7 @@
     <string name="confirm_adb_tcp">Turn on ADB over Wi-Fi?\n\nWireless projection, if this unit has it, may not work properly while it is on. Turn it off to get it back.</string>
     <string name="wifi_warn">Open the Wi-Fi settings?\n\nWireless projection, if this unit has it, turns off until the next restart.</string>
     <string name="sec_updates">Updates</string>
+    <string name="sec_usb_updates">USB Updates</string>
     <string name="sec_progress">In progress</string>
     <string name="sec_attention">Needs attention</string>
     <string name="sec_installed">Installed</string>
@@ -207,10 +209,6 @@
     <string name="reboot_busy">Restart the head unit now?\n\nPackages are still being installed. Restarting now interrupts them.</string>
     <string name="no_usb">No USB drive is connected.</string>
     <string name="usb_no_packages">No packages on the USB drive.</string>
-    <plurals name="packages">
-        <item quantity="one">%d package</item>
-        <item quantity="other">%d packages</item>
-    </plurals>
     <string name="health_safe">Safe mode</string>
     <string name="health_safe_bar">Safe mode: your packages\' system changes are off</string>
     <string name="health_service">Service stopped</string>
@@ -285,6 +283,7 @@
     <string name="store_no_match">No results found.</string>
     <string name="not_for_unit_short">Not for this unit</string>
     <string name="on_stick_head">On the USB drive</string>
+    <string name="on_stick_rest">Also on the USB drive</string>
     <string name="stick_version" formatted="false">Installed %i, on the drive %s</string>
     <plurals name="updates_queued">
         <item quantity="one">%d update is queued.</item>

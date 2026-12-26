@@ -31,9 +31,10 @@ What the pages show comes from classes without a screen:
 | --- | --- |
 | `Cli` | Runs `nemesis <args>` |
 | `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
-| `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a stick; the requests; the rows and their order |
+| `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a USB drive; the requests; the rows and their order |
 | `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
-| `PkgUpdates`, `UpdateRule` | Which updates there are |
+| `Stick` | What a USB drive holds, one copy for all pages: read again when another one may be in |
+| `PkgUpdates`, `UpdateRule` | Which updates the Store has |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |

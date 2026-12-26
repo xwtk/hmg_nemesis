@@ -280,10 +280,12 @@ public class StoreLogicRun {
 
     private static void updatesPicksNewest() {
         List<StoreList.Entry> all = new ArrayList<StoreList.Entry>();
-        all.add(update("a", "1.0", "1.1", ""));
+        // Several versions on one USB drive, one of them older than the installed one
         all.add(update("a", "1.0", "1.1", "/usb/a.zip"));
+        all.add(update("a", "1.0", "1.1", "/usb/copy.zip"));
+        all.add(update("a", "1.0", "0.9", "/usb/back.zip"));
         all.add(update("b", "1.0", "2.0", "/usb/b.zip"));
-        all.add(update("b", "1.0", "3.0", ""));
+        all.add(update("b", "1.0", "3.0", "/usb/b3.zip"));
         all.add(update("same", "1.0", "1.0", ""));
         all.add(update("older", "2.0", "1.0", ""));
         StoreList.Entry locked = update("locked", "1.0", "2.0", "");
@@ -297,11 +299,24 @@ public class StoreLogicRun {
         all.add(fresh);
         List<StoreList.Entry> u = StoreList.updates(all);
         check(u.size() == 2, "only real updates");
-        check("/usb/a.zip".equals(u.get(0).localZip), "the stick wins a tie");
+        check("/usb/a.zip".equals(u.get(0).localZip), "the first of two alike");
         check("3.0".equals(u.get(1).version), "newest wins");
         // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
         check(!StoreList.isUpdate(red) && !StoreList.isUpdate(locked) && StoreList.isUpdate(u.get(1)),
                 "Store marker matches Package Manager");
+        // Several versions of one package on a USB drive: the Store's own one is found under the newest.
+        List<StoreList.Entry> stick = new ArrayList<StoreList.Entry>();
+        stick.add(update("a", "1.0", "3.0", "/usb/a3.zip"));
+        stick.add(update("a", "1.0", "2.0", "/usb/a2.zip"));
+        stick.add(update("b", "2.0", "2.0", "/usb/b2.zip"));
+        StoreList.Entry not = update("c", "1.0", "2.0", "/usb/c2.zip");
+        not.compat = StoreList.NONE;
+        stick.add(not);
+        StoreList.Entry same = StoreList.sameUpdate(stick, "a", "2.0");
+        check(same != null && "/usb/a2.zip".equals(same.localZip), "the same version, with a newer one beside it");
+        check(StoreList.sameUpdate(stick, "a", "2.5") == null, "only the very same version");
+        check(StoreList.sameUpdate(stick, "b", "2.0") == null, "not one that is installed by now");
+        check(StoreList.sameUpdate(stick, "c", "2.0") == null, "not one for another unit");
     }
 
     private static StoreList.Entry dep(String id, String ver, String depends) {

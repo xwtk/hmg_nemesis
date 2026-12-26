@@ -183,9 +183,10 @@ public class DialogActivity extends Activity {
             show(this, intent);
             return;
         }
-        // A popup is already up, and may be mid-job: Package Manager still shows the count.
+        // A popup is already up, and may be mid-job: My Packages still shows the count. Only an older count makes way,
+        // as of the USB drive before this one.
         String next = intent.getStringExtra("nemesis_mode");
-        if ("pkg_updates".equals(next)) return;
+        if ("pkg_updates".equals(next) && !next.equals(mode)) return;
         boolean counting = "reboot_countdown".equals(mode) && (confirm || progressing) && !"reboot_countdown".equals(next);
         if (counting || (mode.length() > 0 && intent.getBooleanExtra(WAITS, false))) {
             waiting.add(intent);
@@ -309,8 +310,9 @@ public class DialogActivity extends Activity {
         }
         if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
-            say(count == 1 ? getString(R.string.pkg_updates_one)
-                    : getString(R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
+            boolean usb = intent.getBooleanExtra("nemesis_usb", false);
+            say(count == 1 ? getString(usb ? R.string.usb_updates_one : R.string.pkg_updates_one)
+                    : getString(usb ? R.string.usb_updates_many : R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
@@ -707,7 +709,8 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("pkg_updates".equals(mode)) {
-            StoreActivity.openUpdates(this);
+            if (getIntent().getBooleanExtra("nemesis_usb", false)) MainActivity.openUsb(this);
+            else StoreActivity.openUpdates(this);
             close();
             return;
         }
@@ -754,9 +757,13 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_update_all".equals(mode)) {
+            final boolean usb = getIntent().getBooleanExtra("nemesis_usb", false);
+            final String[] named = getIntent().getStringArrayExtra("nemesis_ids");
+            final String[] versions = getIntent().getStringArrayExtra("nemesis_versions");
+            final boolean[] drive = getIntent().getBooleanArrayExtra("nemesis_drive");
             plan(new Planner() {
                 public InstallPlan make(Context app) {
-                    return InstallPlan.all(app);
+                    return InstallPlan.all(app, usb, named, versions, drive);
                 }
             });
             return;
@@ -911,13 +918,25 @@ public class DialogActivity extends Activity {
         });
     }
 
-    /** Update All's question: which packages, from and to which version. */
-    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
+    /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
+     *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
+    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups, boolean usb) {
         List<String> lines = new ArrayList<String>();
-        for (StoreList.Entry e : ups)
+        String[] ids = new String[ups.size()], versions = new String[ids.length];
+        boolean[] drive = new boolean[ids.length];
+        for (int k = 0; k < ids.length; k++) {
+            StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
+            ids[k] = e.id;
+            versions[k] = e.version;
+            drive[k] = e.localZip.length() > 0;
+        }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_ids", ids);
+        i.putExtra("nemesis_versions", versions);
+        i.putExtra("nemesis_drive", drive);
+        i.putExtra("nemesis_usb", usb);
         i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
                 + "\n" + InstallPlan.bullets(lines));
         return i;
