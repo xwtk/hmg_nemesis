@@ -1,4 +1,5 @@
-/* native/zip.c on the host: package zips that unpack right, and damaged ones that must be refused.
+/* native/zip.c on the host: package zips that unpack right, damaged ones that must be refused, and
+ * readers of one file that unpack only that file.
  * Build and run: make test-zip (needs zlib's headers) */
 #include "../native/nemesis.h"
 
@@ -56,7 +57,7 @@ struct member {
 };
 
 /* Where each member's data and central entry ended up, to damage them afterwards. */
-static size_t data_at[8], central_at[8], zip_len;
+static size_t data_at[8], csize_at[8], central_at[8], zip_len;
 static unsigned char zipbuf[1 << 20];
 
 static void put16(unsigned char *p, unsigned v) {
@@ -115,6 +116,7 @@ static void make_zip(const char *path, const struct member *m, int n) {
         memcpy(z + at + 30, m[i].name, nl);
         at += 30 + nl;
         data_at[i] = at;
+        csize_at[i] = csize[i];
         memcpy(z + at, body, csize[i]);
         at += csize[i];
         if (m[i].descriptor) {
@@ -188,7 +190,7 @@ static struct member members[] = {
 };
 #define NM ((int)(sizeof(members) / sizeof(members[0])))
 
-/* Every reader refuses the damaged zip and names the member. */
+/* Every reader of the damaged member refuses the zip and names the member. */
 static void refused(const char *label, const char *member) {
     static char out[4096], err[1024], path[MAX_PATH];
     static unsigned char bin[1 << 17];
@@ -201,7 +203,7 @@ static void refused(const char *label, const char *member) {
     close(fd);
     x = zip_extract(T "/bad.zip", T "/x");
     c = zip_check(T "/bad.zip");
-    f = zip_extract_file(T "/bad.zip", "NEMESIS.data", out, sizeof(out));
+    f = zip_extract_file(T "/bad.zip", member, out, sizeof(out));
     errno = 0;
     b = zip_extract_bin(T "/bad.zip", member, bin, sizeof(bin), &len);
     e = errno;
@@ -216,6 +218,85 @@ static void refused(const char *label, const char *member) {
     CHECK(c == -2, "%s: zip_check rc=%d", label, c);
     CHECK(f == -2, "%s: zip_extract_file rc=%d", label, f);
     CHECK(b == -1 && e == EINVAL, "%s: zip_extract_bin rc=%d errno=%d", label, b, e);
+}
+
+/* A reader of another file does not unpack the damaged one: no message, and its file reads. */
+static void not_read(const char *label) {
+    static char out[4096], err[1024];
+    static unsigned char bin[256];
+    size_t len = 0;
+    int fd, saved = dup(2), f, b;
+    fflush(stderr);
+    fd = open(T "/err", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    dup2(fd, 2);
+    close(fd);
+    f = zip_extract_file(T "/bad.zip", "NEMESIS.data", out, sizeof(out));
+    b = zip_extract_bin(T "/bad.zip", "NEMESIS.data", bin, sizeof(bin), &len);
+    fflush(stderr);
+    dup2(saved, 2);
+    close(saved);
+    read_file(T "/err", err, sizeof(err));
+    CHECK(f == 0 && !strcmp(out, (char *)text), "%s: zip_extract_file of another file rc=%d", label, f);
+    CHECK(b == 0 && len == sizeof(text) - 1 && !memcmp(bin, text, len), "%s: zip_extract_bin of another file rc=%d",
+          label, b);
+    CHECK(!err[0], "%s: [%s] reading another file", label, err);
+}
+
+static unsigned char elf[6000], late[6000], tail[6000];
+
+/* zip_syswrite reads a binary file only as far as its first NUL, and every text file whole. */
+static void syswrite(void) {
+    static const char rw[] = "nemesis remount rw\n";
+    size_t i;
+    struct member m[] = {
+        {"NEMESIS.data", (const unsigned char *)rw, sizeof(rw) - 1, 8, 0}, /* a document */
+        {"bin/tool", elf, sizeof(elf), 8, 0},                              /* NUL in its first bytes */
+        {"bin/late", late, sizeof(late), 0, 0},                            /* NUL only after 5000 bytes */
+        {"bin/late.z", late, sizeof(late), 8, 0},
+        {"bin/run.sh", tail, sizeof(tail), 8, 0}, /* text, the remount after 5000 bytes */
+    };
+    memcpy(elf, "\x7f" "ELF\1\1\1\0", 8);
+    for (i = 8; i < sizeof(elf); i++) elf[i] = (unsigned char)(i % 251 + 1);
+    memcpy(elf + 3000, rw, sizeof(rw) - 1);
+    for (i = 0; i < sizeof(late); i++) late[i] = (unsigned char)"echo hi\n"[i % 8];
+    late[5000] = 0;
+    memcpy(late + 5001, rw, sizeof(rw) - 1);
+    for (i = 0; i < sizeof(tail); i++) tail[i] = (unsigned char)"echo hi\n"[i % 8];
+    memcpy(tail + 5000, rw, sizeof(rw) - 1);
+
+    make_zip(T "/sys.zip", m, 4);
+    CHECK(zip_syswrite(T "/sys.zip", "1.2") == 0, "syswrite: a document or a binary file counted");
+    make_zip(T "/sys.zip", m, 5);
+    CHECK(zip_syswrite(T "/sys.zip", "1.2") == 1, "syswrite: the script's remount after 5000 bytes not seen");
+    CHECK(zip_syswrite(T "/sys.zip", "1.3") == 0, "syswrite: 1.3 plain rw counted");
+    /* the binary file damaged past its first bytes: not unpacked, so the script after it is still read */
+    save_with(T "/sys.zip", data_at[1] + csize_at[1] - 8, 0x10);
+    {
+        int saved = dup(2), fd = open("/dev/null", O_WRONLY), c;
+        dup2(fd, 2);
+        close(fd);
+        c = zip_check(T "/sys.zip");
+        dup2(saved, 2);
+        close(saved);
+        CHECK(c == -2, "syswrite: the binary file is not damaged");
+    }
+    CHECK(zip_syswrite(T "/sys.zip", "1.2") == 1, "syswrite: stopped at a binary file it need not unpack");
+    /* a damaged script: the scan stops without a word, the install says it */
+    make_zip(T "/sys.zip", m, 5);
+    save_with(T "/sys.zip", data_at[4] + 10, 0x10);
+    {
+        static char err[1024];
+        int saved = dup(2), fd = open(T "/err", O_WRONLY | O_CREAT | O_TRUNC, 0644), r;
+        fflush(stderr);
+        dup2(fd, 2);
+        close(fd);
+        r = zip_syswrite(T "/sys.zip", "1.2");
+        fflush(stderr);
+        dup2(saved, 2);
+        close(saved);
+        read_file(T "/err", err, sizeof(err));
+        CHECK(r == 0 && !err[0], "syswrite: damaged script rc=%d [%s]", r, err);
+    }
 }
 
 int main(void) {
@@ -242,16 +323,22 @@ int main(void) {
 
     save_with(T "/bad.zip", data_at[1] + 5000, 0x01); /* a byte of a stored member */
     refused("stored byte", "bin/blob");
+    not_read("stored byte");
     save_with(T "/bad.zip", data_at[2] + 10, 0x10); /* a bit inside deflated data */
     refused("deflated bit", "bin/run.sh");
+    not_read("deflated bit");
     save_with(T "/bad.zip", data_at[4] + 10, 0x10); /* the same in a member with a data descriptor */
     refused("descriptor", "bin/mac.sh");
+    not_read("descriptor");
     save_with(T "/bad.zip", central_at[2] + 24, 100); /* says 100 bytes more than it unpacks to */
     refused("size", "bin/run.sh");
+    not_read("size");
     save_with(T "/bad.zip", central_at[2] + 16, 0x01); /* checksum */
     refused("checksum", "bin/run.sh");
+    not_read("checksum");
     save_with(T "/bad.zip", central_at[1] + 20, 0x40); /* stored, its packed size changed */
     refused("stored size", "bin/blob");
+    not_read("stored size");
     {
         /* stored and both sizes 64 bytes larger: the next member's header would be read as data */
         unsigned char *cd = zipbuf + central_at[1];
@@ -262,12 +349,15 @@ int main(void) {
         put32(cd + 24, sizeof(blob));
     }
     refused("both sizes", "bin/blob");
+    not_read("both sizes");
 
     save_with(T "/bad.zip", zip_len - 22, 0xff); /* no end record: not a zip */
     CHECK(zip_extract(T "/bad.zip", T "/y") == -1, "not a zip: zip_extract");
     CHECK(zip_check(T "/bad.zip") == -1, "not a zip: zip_check");
     CHECK(zip_extract_file(T "/bad.zip", "NEMESIS.data", out, sizeof(out)) == -1, "not a zip: zip_extract_file");
     CHECK(zip_extract_file(T "/good.zip", "missing", out, sizeof(out)) == -1, "missing member");
+
+    syswrite();
 
     printf("%d/%d zip host checks passed\n", checks - fails, checks);
     return fails ? 1 : 0;
