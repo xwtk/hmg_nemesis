@@ -745,6 +745,7 @@ static const char *out_since(long at) {
 }
 
 static char hook_why[480]; /* how the last script ended: "preuninstall exited 1: <its last line>" */
+static int unrecorded; /* do_fresh_install stopped because the package lists could not be saved */
 
 /* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
  * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
@@ -1041,6 +1042,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     char dest[MAX_PATH];
     pkg_rec rec;
     int rc, first;
+    unrecorded = 0;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
     rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
@@ -1084,6 +1086,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         if (svc_remove_prefix(id) != 0) stop_pkg_services(id);
         log_msg("install %s: package list not saved: %s", id, strerror(e));
         fprintf(stderr, "install failed: %s: could not save the package list: %s\n", id, strerror(e));
+        unrecorded = 1;
         return 1;
     }
     first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
@@ -1469,7 +1472,7 @@ int cmd_restore(const char *id) {
     rm_rf(root);
     at = out_at();
     r = reinstall_kept(kept, id, rec.locked);
-    if (installed_meta(id, &m) != 0) { /* still kept, for another try */
+    if (unrecorded || installed_meta(id, &m) != 0) { /* still kept, for another try */
         why = out_since(at);
         lp_discard(id);
         rm_rf(root);
