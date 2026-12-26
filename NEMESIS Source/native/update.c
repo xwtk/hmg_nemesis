@@ -18,7 +18,8 @@
  *
  * Exit codes: 0 updated, 1 usage or bad zip, 7 older than installed,
  * 8 MD5SUMS check failed, 9 already up to date, 10 failed and restored,
- * 11 failed and the restore failed too, 20 incompatible (pass --accept-risk).
+ * 11 failed and the restore failed too, 12 the update's own check refuses this unit (nothing changed),
+ * 20 incompatible (pass --accept-risk).
  */
 
 /* ---- MD5SUMS ---- */
@@ -590,6 +591,33 @@ restore:
     return rc == 0 ? 10 : 11;
 }
 
+static char refusal[600];
+
+/* Why the last update refused this unit (rc 12). */
+const char *update_refusal(void) {
+    return refusal;
+}
+
+/* The update's own check of this unit, the scripts/compat.sh its migrate.sh runs once the files are in, made
+ * before anything changes. 1 when it refuses the unit. A check that cannot run leaves it to migrate.sh. */
+static int unit_refused(const char *root) {
+    char p[MAX_PATH], cmd[MAX_PATH + 256], out[sizeof(refusal)], *line, *e;
+    snprintf(p, sizeof(p), "%s/scripts/compat.sh", root);
+    if (!is_file(p) || strchr(root, '\'')) return 0;
+    snprintf(cmd, sizeof(cmd),
+             "cd '%s' && PATH=" NEMESIS_PATH " && unset NEMESIS_COMPAT_ROOT && . ./scripts/compat.sh && "
+             "{ nemesis_compat && exit 0; echo \"$NEMESIS_COMPAT_MSG\"; exit 3; }",
+             root);
+    if (run_cmd_capture(cmd, out, sizeof(out)) != 3) return 0;
+    /* its message is the last line */
+    for (e = out + strlen(out); e > out && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '); e--) {}
+    *e = 0;
+    line = strrchr(out, '\n');
+    line = line ? line + 1 : out;
+    snprintf(refusal, sizeof(refusal), "%s", *line ? line : "NEMESIS cannot be installed on this head unit.");
+    return 1;
+}
+
 /* The USB handler and the Manager's worker may be stopped meanwhile; the update must outlive them. */
 static void outlive_callers(void) {
     setsid();
@@ -702,6 +730,14 @@ int cmd_update(int argc, char **argv) {
         fprintf(stderr, "update: core/nemesis does not run on this unit\n");
         rm_rf(stage);
         return 8;
+    }
+    if (unit_refused(root)) {
+        char *uav[] = {"error", refusal};
+        log_msg("update: refused by its check of this unit: %s", refusal);
+        cmd_ui(2, uav); /* under the Manager's "update failed", as migrate.sh's */
+        fprintf(stderr, "%s\n", refusal);
+        rm_rf(stage);
+        return 12;
     }
 
     rm_rf(bak);

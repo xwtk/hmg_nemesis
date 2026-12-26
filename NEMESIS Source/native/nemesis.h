@@ -282,6 +282,7 @@ int cmd_usb_install(int argc, char **argv); /* USB first-install bootstrap (inst
 int update_cut(void);
 /* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */
 int update_unfinished(void);
+const char *update_refusal(void);
 int cacerts_install(const char *dir);
 int cmd_cacerts_install(const char *dir);
 int cmd_usb_info(int list);
