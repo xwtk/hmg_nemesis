@@ -426,18 +426,35 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     /** A tile's; for the Manager button, the Manager's own app. */
     public void open(String id) {
         shade.closeNow();
-        if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
-        else launch(getApplicationContext(), id, SystemClock.uptimeMillis() - homeAt < HOME_HOLD);
+        boolean held = SystemClock.uptimeMillis() - homeAt < HOME_HOLD;
+        if (id.startsWith(DrawerConfig.APP)) openApp(getApplicationContext(), id.substring(DrawerConfig.APP.length()), held);
+        else launch(getApplicationContext(), id, held);
     }
 
-    /** As Auto-launch opens an app. */
-    private void openApp(String pkg) {
+    /** As Auto-launch opens an app; when held, right after HOME, the same intent goes through am. */
+    private static void openApp(final Context app, final String pkg, boolean held) {
+        final Intent i;
         try {
-            Intent i = AutoLaunch.launchIntent(this, pkg);
-            if (i != null) startActivity(i);
+            i = AutoLaunch.launchIntent(app, pkg);
+            if (i == null) return;
+            if (!held) {
+                app.startActivity(i);
+                return;
+            }
         } catch (Throwable t) {
             CrashLog.note("drawer.log", "open " + pkg + ": " + t);
+            return;
         }
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    // Without NEMESIS's root, Android opens it once the hold is over.
+                    if (Cli.runRc("root", "-c", "am start '" + i.toUri(Intent.URI_INTENT_SCHEME) + "'") != 0) app.startActivity(i);
+                } catch (Throwable t) {
+                    CrashLog.note("drawer.log", "open " + pkg + ": " + t);
+                }
+            }
+        }).start();
     }
 
     /** A tile: the package's launch entry, as Launch in the Manager does, through pkg-launch when held: right after
