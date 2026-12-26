@@ -363,6 +363,9 @@ final class Fp {
     /** writes fp/<app>.zip, fp/<app>.ids and delta/<app>.delta from the stock and patched trees */
     static void write(File out, String app, Map<String, String> stock, Map<String, String> patched) throws IOException {
         Map<String, Smali.Cls> A = Smali.fromTexts(stock), P = Smali.fromTexts(patched);
+        for (Smali.Cls pc : P.values()) // the delta carries members only
+            if (A.containsKey(pc.name) && !Port.head(A.get(pc.name)).equals(Port.head(pc)))
+                throw new IOException(app + ": " + pc.name + Port.HEAD_CHANGED);
         Py.writeBytes(new File(out, "fp/" + app + ".zip"), Main.zipTree(tree(A)));
         Py.writeText(new File(out, "delta/" + app + ".delta"), delta(A, P));
         StringBuilder ids = new StringBuilder();
