@@ -37,11 +37,11 @@
             android:layout_height="wrap_content"
             android:layout_weight="1" />
     </LinearLayout>
-    <!-- The source's address is there to read: a car has nothing to open it with. -->
+    <!-- The source's address is there to read: a car has nothing to open it with. A long one goes on a second line. -->
     <TextView
         android:id="@+id/pkg_source"
-        android:singleLine="true"
-        android:ellipsize="middle"
+        android:maxLines="2"
+        android:ellipsize="end"
         android:includeFontPadding="false"
         android:textColor="@color/sub"
         android:textSize="@dimen/fact_text"
