@@ -359,6 +359,7 @@ void reboot_req_clear(void);
 int drain_reboot(void);
 void queue_scan_boot(void);
 int queue_running(const char *id);
+int queue_has(const char *id);
 int queue_uninstalling(const char *id);
 int queue_behind(int seq, char *id, size_t cap);
 int queue_take(int seq, const char *id);

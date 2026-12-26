@@ -1514,7 +1514,8 @@ static int moving_in(const lp_row *r, const char *md5) {
     return r->key[0] == '+' && (!is_file(r->output) || !strcmp(md5, r->key + 1));
 }
 
-/* Its job is still there to finish it: work/<id>/plan lists the target. */
+/* Its job is still in the queue to finish it: work/<id>/plan lists the target and id has a job. A repair run from a
+ * shell leaves none, so the boot queues a repair. */
 static int commit_waits(const char *target) {
     static char buf[LP_MAX * 2400];
     char p[MAX_PATH], line[MAX_PATH + 2];
@@ -1526,7 +1527,7 @@ static int commit_waits(const char *target) {
         if (e->d_name[0] == '.') continue;
         snprintf(p, sizeof(p), "%s/%s/plan", LP_WORK, e->d_name);
         buf[0] = '\n';
-        hit = read_file(p, buf + 1, sizeof(buf) - 1) > 0 && strstr(buf, line);
+        hit = read_file(p, buf + 1, sizeof(buf) - 1) > 0 && strstr(buf, line) && queue_has(e->d_name);
     }
     if (d) closedir(d);
     return hit;
