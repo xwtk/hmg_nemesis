@@ -17,21 +17,26 @@ static int zip_safe_name(const char *name) {
     return 1;
 }
 
-/* 0 only when it unpacks to exactly outlen bytes. */
+/* 0 only when it unpacks to exactly outlen bytes, -1 when it does not, -2 when zlib had no memory
+ * (errno ENOMEM), which says nothing about the data. */
 static int inflate_buf(const unsigned char *in, size_t inlen, unsigned char *out, size_t outlen) {
     z_stream s;
     int rc;
     uLong n;
     memset(&s, 0, sizeof(s));
-    if (inflateInit2(&s, -MAX_WBITS) != Z_OK) return -1;
-    s.next_in = (Bytef *)in;
-    s.avail_in = (uInt)inlen;
-    s.next_out = out;
-    s.avail_out = (uInt)outlen;
-    rc = inflate(&s, Z_FINISH);
-    n = s.total_out;
-    inflateEnd(&s);
-    return rc == Z_STREAM_END && n == outlen ? 0 : -1;
+    rc = inflateInit2(&s, -MAX_WBITS);
+    if (rc == Z_OK) {
+        s.next_in = (Bytef *)in;
+        s.avail_in = (uInt)inlen;
+        s.next_out = out;
+        s.avail_out = (uInt)outlen;
+        rc = inflate(&s, Z_FINISH);
+        n = s.total_out;
+        inflateEnd(&s);
+        if (rc != Z_MEM_ERROR) return rc == Z_STREAM_END && n == outlen ? 0 : -1;
+    }
+    errno = ENOMEM; /* with these arguments inflateInit2 fails only for memory */
+    return -2;
 }
 
 /* A member that does not unpack to the size and checksum the zip gives: the file was cut short or
@@ -186,17 +191,19 @@ static int zip_iter(const char *zip,
                     return -1;
                 }
             } else if (method == 8) {
+                int z;
                 udata = malloc(usize ? usize : 1);
                 if (!udata) {
                     free(cdata);
                     fclose(f);
                     return -1;
                 }
-                if (inflate_buf(cdata, csize, udata, usize) != 0 || crc32(0, udata, usize) != crc) {
+                z = inflate_buf(cdata, csize, udata, usize);
+                if (z != 0 || crc32(0, udata, usize) != crc) {
                     free(udata);
                     free(cdata);
                     fclose(f);
-                    return zip_damaged(name);
+                    return z == -2 ? -1 : zip_damaged(name);
                 }
                 if (cb(name, udata, usize, ctx) != 0) {
                     free(udata);
