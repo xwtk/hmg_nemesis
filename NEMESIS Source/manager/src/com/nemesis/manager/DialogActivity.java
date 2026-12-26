@@ -918,18 +918,16 @@ public class DialogActivity extends Activity {
     }
 
     /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
-     *  row has it: the Store, or a USB drive. */
-    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
+     *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
+    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups, boolean usb) {
         List<String> lines = new ArrayList<String>();
         String[] ids = new String[ups.size()];
         boolean[] drive = new boolean[ids.length];
-        boolean usb = true;
         for (int k = 0; k < ids.length; k++) {
             StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
             ids[k] = e.id;
             drive[k] = e.localZip.length() > 0;
-            usb &= drive[k];
         }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");

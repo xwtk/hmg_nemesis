@@ -288,7 +288,7 @@ public class MainActivity extends Page {
         attention(next, stopped);
         if (!progress.isEmpty()) next.add(Row.head(getString(R.string.sec_progress)));
         next.addAll(progress);
-        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, R.string.sec_updates, newer.size(), newer, true));
+        if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, R.string.sec_updates, newer.size(), newer, true, false));
         next.addAll(ups);
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())
@@ -343,7 +343,7 @@ public class MainActivity extends Page {
         // One that is stuck has its row above.
         if (s != null) for (StoreList.Entry e : s.updates) if (!Jobs.stuck(this, e)) ups.add(e);
         if (s != null) for (StoreList.Entry e : s.rows) if (!ups.contains(e) && !Jobs.stuck(this, e)) rest.add(e);
-        if (!ups.isEmpty()) out.add(StoreActivity.updateHead(this, R.string.sec_usb_updates, ups.size(), usbUpdates(), true));
+        if (!ups.isEmpty()) out.add(StoreActivity.updateHead(this, R.string.sec_usb_updates, ups.size(), usbUpdates(), true, true));
         for (StoreList.Entry e : ups) out.add(row(s, e, true, progress, busy));
         if (!rest.isEmpty()) out.add(Row.head(getString(ups.isEmpty() ? R.string.on_stick_head : R.string.on_stick_rest)));
         for (StoreList.Entry e : rest) out.add(row(s, e, false, progress, busy));

@@ -381,7 +381,7 @@ public class StoreActivity extends Page {
             if (!work.containsKey(e.id)) left.add(e);
         }
         // Update All takes every update there is, so it is not over a search's few.
-        if (!now.isEmpty()) out.add(updateHead(this, R.string.sec_updates, now.size(), left, all));
+        if (!now.isEmpty()) out.add(updateHead(this, R.string.sec_updates, now.size(), left, all, false));
         for (StoreList.Entry e : now) {
             Row r = updateRow(this, e, e.name, e.installed).icon(icon(e)).tap(page(e));
             out.add(r);
@@ -504,12 +504,12 @@ public class StoreActivity extends Page {
     }
 
     /** Over the n updates, here and in My Packages: how many, and one button for all that are left to press when
-     *  that is two or more. title: what they are. */
-    static Row updateHead(final Page p, int title, int n, final List<StoreList.Entry> left, boolean all) {
+     *  that is two or more. title: what they are. usb: the USB drive's own, not the Store's. */
+    static Row updateHead(final Page p, int title, int n, final List<StoreList.Entry> left, boolean all, final boolean usb) {
         Row head = Row.head(p.getString(title) + " (" + n + ")");
         return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.PLAIN, new Runnable() {
             public void run() {
-                p.startActivity(DialogActivity.updateAllIntent(p, left));
+                p.startActivity(DialogActivity.updateAllIntent(p, left, usb));
             }
         });
     }

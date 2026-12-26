@@ -326,6 +326,13 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
+    /** The row that updates up's package to the very version up has, also with a newer one beside it; null without one. */
+    static Entry sameUpdate(List<Entry> rows, Entry up) {
+        for (Entry e : rows)
+            if (e.id.equals(up.id) && isUpdate(e) && UpdateRule.compare(e.version, up.version) == 0) return e;
+        return null;
+    }
+
     /** Featured by the catalog, NEMESIS's own when it marks none, and under New and Recently updated each: at most
      *  this many. */
     private static final int PICKS = 6, OWN = 4, NEW = 4;

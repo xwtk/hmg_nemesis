@@ -91,8 +91,11 @@ final class InstallPlan {
             if (drive[k]) local.add(named[k]);
         boolean busy = false;
         List<String> skipped = new ArrayList<String>(), extra = new ArrayList<String>();
-        PkgUpdates.Found found = usb ? new PkgUpdates.Found() : PkgUpdates.find(c);
-        if (usb) found.updates = Stick.read().updates;
+        // The drive as it is now: it may be out since the question. With all of them on it the Store is not asked.
+        Stick stick = usb || !local.isEmpty() ? Stick.read() : null;
+        List<StoreList.Entry> there = usb ? stick.updates : asked != null && local.size() == asked.size() ? onDrive(local) : null;
+        PkgUpdates.Found found = there == null ? PkgUpdates.find(c) : new PkgUpdates.Found();
+        if (there != null) found.updates = there;
         PkgUpdates.Source source = new PkgUpdates.Source(c);
         for (StoreList.Entry main : found.updates) {
             if (asked != null && !asked.contains(main.id)) continue;
@@ -137,6 +140,16 @@ final class InstallPlan {
         if (!extra.isEmpty())
             p.ask = c.getString(R.string.update_all_deps).replace("%s", bullets(extra)) + (p.left != null ? "\n\n" + p.left : "");
         return p;
+    }
+
+    /** The USB drive's copies of the Store's updates of ids; null when one of them is not on it any more. */
+    private static List<StoreList.Entry> onDrive(Set<String> ids) {
+        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
+        for (StoreList.Entry up : PkgUpdates.left) {
+            StoreList.Entry e = ids.contains(up.id) ? Stick.copyOf(up) : null;
+            if (e != null) out.add(e);
+        }
+        return out.size() == ids.size() ? out : null;
     }
 
     private List<StoreList.Entry> add(List<StoreList.Entry> needs, StoreList.Entry main) {
