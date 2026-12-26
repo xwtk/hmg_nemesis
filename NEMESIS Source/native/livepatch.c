@@ -291,10 +291,30 @@ static void stock_view(const char *target, char *out, size_t cap) {
 
 /* ---- new files: a tmpfs symlink farm over the directory ---- */
 
+/* A farm's stock/ view is a bind of the system's own dir: on /system's device, its root ending in dir's path there. A
+ * copy of another package's mount kept on stock/ below a farm is not one. No mountinfo or /system: any mount, as before. */
 static int dir_farmed(const char *dir) {
-    char s[MAX_PATH];
+    char s[MAX_PATH], line[1200], dev[32], root[MAX_PATH], mp[MAX_PATH], sys[32] = "", cand[8][32];
+    const char *rel;
+    size_t rl, l;
+    int n = 0, i;
+    FILE *f;
     snprintf(s, sizeof(s), "%s%s", LP_STOCKB, dir);
-    return lp_mounted(s);
+    if (!lp_mounted(s)) return 0;
+    if (strncmp(dir, "/system/", 8) || !(f = fopen("/proc/self/mountinfo", "r"))) return 1;
+    rel = dir + 7;
+    rl = strlen(rel);
+    while (fgets(line, sizeof(line), f))
+        if (sscanf(line, "%*s %*s %31s %511s %511s", dev, root, mp) == 3) {
+            if (!sys[0] && !strcmp(mp, "/system")) snprintf(sys, sizeof(sys), "%s", dev);
+            else if (!strcmp(mp, s) && n < 8 && (l = strlen(root)) >= rl && !strcmp(root + l - rl, rel))
+                snprintf(cand[n++], sizeof(cand[0]), "%s", dev);
+        }
+    fclose(f);
+    if (!sys[0]) return 1;
+    for (i = 0; i < n; i++)
+        if (!strcmp(cand[i], sys)) return 1;
+    return 0;
 }
 
 /* The farm resolves entries of a subdirectory through stock/, so a single bind below a farmed
@@ -466,7 +486,7 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok, c
     struct statfs fs;
     int i, m, r = -1;
     snprintf(sdir, sizeof(sdir), "%s%s", LP_STOCKB, dir);
-    if (lp_mounted(sdir)) {
+    if (dir_farmed(dir)) {
         errno = 0;
         if (statfs(dir, &fs) == 0 && fs.f_type == 0x01021994 /* tmpfs: the farm is on top */ &&
             mount(NULL, dir, NULL, MS_BIND | MS_REMOUNT, NULL) == 0) {
@@ -481,6 +501,10 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok, c
         }
         log_msg("livepatch: farm over %s not changed in place errno=%d", dir, errno);
     } else {
+        if (lp_mounted(sdir)) { /* another package's folder, seen through a farm over its parent: left as it is */
+            log_msg("livepatch: %s is another mount kept under a farm; not farmed until the restart", dir);
+            return -1;
+        }
         if (lower_on() != 0) return -1;
         snprintf(low, sizeof(low), "%s%s", LP_LOWER, dir + 7);
         mkdir_x(sdir);
