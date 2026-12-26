@@ -231,6 +231,7 @@ void verify_except(char *list, const char *other);
 int verify_loaded(const char *odex, const char *jar);
 int manifest_uses(const unsigned char *x, size_t len, const char *lib);
 
+int zip_check(const char *zip);
 int zip_extract(const char *zip, const char *dest);
 int zip_extract_file(const char *zip, const char *member, char *out, size_t cap);
 int zip_extract_bin(const char *zip, const char *member, unsigned char *out, size_t cap, size_t *len);
