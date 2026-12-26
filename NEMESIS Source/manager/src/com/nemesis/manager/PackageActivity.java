@@ -715,17 +715,21 @@ public class PackageActivity extends Page {
                 : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
     }
 
-    /** The Store or the stick has an older version than the one installed. */
+    /** The Store or the stick has an older version than the one installed. A zip without a version is not older. */
     static boolean older(StoreList.Entry e) {
-        return e.isInstalled && UpdateRule.compare(e.version, e.installed) < 0;
+        return e.isInstalled && e.version.length() > 0 && e.installed.length() > 0
+                && UpdateRule.compare(e.version, e.installed) < 0;
     }
 
     /** Under that question: the size and what it holds, or what the update changes. */
     private static String note(Context c, StoreList.Entry e) {
         if (e.isInstalled) {
-            String s = c.getString(older(e) ? R.string.reinstalled_older : R.string.reinstalled)
+            // A zip without a version says nothing of one.
+            String s = e.version.length() == 0 || e.installed.length() == 0 ? ""
+                    : c.getString(older(e) ? R.string.reinstalled_older : R.string.reinstalled)
                     .replace("%i", e.installed).replace("%s", e.version);
-            return e.changelog.length() > 0 ? s + "\n" + c.getString(R.string.changelog_line).replace("%s", e.changelog) : s;
+            String log = e.changelog.length() > 0 ? c.getString(R.string.changelog_line).replace("%s", e.changelog) : "";
+            return s.length() > 0 && log.length() > 0 ? s + "\n" + log : s + log;
         }
         String s = e.size > 0 ? Jobs.mb(e.size) : "";
         if (e.holds.length() > 0) s += (s.length() > 0 ? ", " : "") + e.holds;
