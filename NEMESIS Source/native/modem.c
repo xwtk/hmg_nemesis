@@ -132,6 +132,7 @@ static void rules_up(int v6, const int *uids, int n) {
 void modem_tick(void) {
     static long next, retry_at[2];
     static char applied[2][MODEM_MAX_UIDS * 8 + 8];
+    static int gone[2]; /* nothing to keep off and no NEM_MODEM left: no need to list the table */
     int uids[MODEM_MAX_UIDS], n = 0, v6, i;
     char want[sizeof(applied[0])];
     long now = mono_now();
@@ -147,15 +148,20 @@ void modem_tick(void) {
     want[0] = 0;
     for (i = 0; i < n; i++) o += snprintf(want + o, sizeof(want) - o, "%d,", uids[i]);
     for (v6 = 0; v6 < 2; v6++) {
-        int st = rules_state(v6, n);
+        int st;
+        if (!n && gone[v6]) continue;
+        st = rules_state(v6, n);
         if (!n) {
             if (st >= 0) {
                 rules_down(v6);
                 log_msg("modem: apps may use the built-in modem (%s)", v6 ? "ipv6" : "ipv4");
+            } else {
+                gone[v6] = 1;
             }
             applied[v6][0] = 0;
             continue;
         }
+        gone[v6] = 0;
         if (st == 1 && !strcmp(applied[v6], want)) continue;
         if (!strcmp(applied[v6], want) && now < retry_at[v6]) continue;
         rules_up(v6, uids, n);
