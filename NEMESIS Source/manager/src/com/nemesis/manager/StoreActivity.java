@@ -711,7 +711,8 @@ public class StoreActivity extends Page {
         if (e.isInstalled && e.locked) return r.act(getString(R.string.installed_tag), Btn.PLAIN, null);
         if (e.id.equals(asking)) return r.act(getString(R.string.loading), Btn.PLAIN, null);
         return trouble(r, e.id).act(getString(wrong.containsKey(e.id) ? R.string.retry
-                : StoreList.isUpdate(e) ? R.string.update : R.string.install), Btn.PLAIN, new Runnable() {
+                : StoreList.isUpdate(e) ? R.string.update : PackageActivity.older(e) ? R.string.downgrade : R.string.install),
+                Btn.PLAIN, new Runnable() {
             public void run() {
                 install(StoreActivity.this, e);
             }

@@ -52,19 +52,19 @@
         </ScrollView>
         <com.nemesis.manager.Btn
             android:id="@+id/btn_new"
-            style="@style/Btn"
+            style="@style/Btn.Wrap"
             android:visibility="gone"
             android:layout_marginTop="10dp"
             android:layout_width="match_parent" />
         <com.nemesis.manager.Btn
             android:id="@+id/btn_a"
-            style="@style/Btn"
+            style="@style/Btn.Wrap"
             android:visibility="gone"
             android:layout_marginTop="10dp"
             android:layout_width="match_parent" />
         <com.nemesis.manager.Btn
             android:id="@+id/btn_b"
-            style="@style/Btn"
+            style="@style/Btn.Wrap"
             android:visibility="gone"
             android:layout_marginTop="10dp"
             android:layout_width="match_parent" />
