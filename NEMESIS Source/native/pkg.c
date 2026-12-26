@@ -1078,9 +1078,12 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     /* Missing from the lists, it is not installed (a full partition). Its files stay for a retry, as after a power
      * cut here. */
     if (register_services(ini, id, dest) != 0 || pkg_upsert(&rec) != 0) {
-        const char *why = strerror(errno);
-        log_msg("install %s: package list not saved: %s", id, why);
-        fprintf(stderr, "install failed: %s: could not save the package list: %s\n", id, why);
+        int e = errno;
+        /* Not installed, so none of its services may run: svcmgr would start one in restart mode. If they cannot come
+         * off the list either, they are marked stopped. */
+        if (svc_remove_prefix(id) != 0) stop_pkg_services(id);
+        log_msg("install %s: package list not saved: %s", id, strerror(e));
+        fprintf(stderr, "install failed: %s: could not save the package list: %s\n", id, strerror(e));
         return 1;
     }
     first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
