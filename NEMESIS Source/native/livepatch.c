@@ -44,6 +44,7 @@
 #define WRAPPER "/system/bin/app_process"
 #define WRAPPER_REAL "/system/bin/app_process.real"
 #define LP_MAX 128
+#define LP_WAIT_SEC 600 /* a repair or discard outside a job waits this long for one: a port on a car takes minutes */
 #define CHAIN_MAX 16
 #define LIBS_MAX 16
 #define LP_WORKERS 3 /* targets ported at once at most (port workers) */
@@ -263,28 +264,53 @@ static void lp_unbind(const char *target) {
         ;
 }
 
-/* The stock file under the outputs: a non-recursive bind of /system shows no mounts. */
+/* The stock file under the outputs: a non-recursive bind of /system shows no mounts. One for each process: boot-apply
+ * at a framework restart took a job's away in the middle of its port. */
 static int lower_refs;
+static char lower_dir[MAX_PATH];
+
+/* The views of processes that are gone. */
+static void lower_sweep(void) {
+    DIR *d = opendir(LP_DIR);
+    struct dirent *e;
+    char p[MAX_PATH];
+    int pid;
+    while (d && (e = readdir(d))) {
+        if (strncmp(e->d_name, "lower.", 6) || (pid = atoi(e->d_name + 6)) <= 0 || pid == getpid() || pid_alive(pid))
+            continue;
+        snprintf(p, sizeof(p), "%s/%s", LP_DIR, e->d_name);
+        umount2(p, MNT_DETACH);
+        rmdir(p);
+    }
+    if (d) closedir(d);
+}
+
 static int lower_on(void) {
     if (lower_refs++) return 0;
-    mkdir_p(LP_LOWER, 0700);
-    umount2(LP_LOWER, MNT_DETACH);
-    if (mount("/system", LP_LOWER, NULL, MS_BIND, NULL) != 0) {
+    lower_sweep();
+    snprintf(lower_dir, sizeof(lower_dir), "%s.%d", LP_LOWER, (int)getpid());
+    mkdir_p(lower_dir, 0700);
+    umount2(lower_dir, MNT_DETACH);
+    if (mount("/system", lower_dir, NULL, MS_BIND, NULL) != 0) {
         lower_refs = 0;
         log_msg("livepatch: lower view errno=%d", errno);
+        rmdir(lower_dir);
         return -1;
     }
     /* Private, so a later umount of /system does not take this view with it. */
-    mount(NULL, LP_LOWER, NULL, MS_PRIVATE, NULL);
+    mount(NULL, lower_dir, NULL, MS_PRIVATE, NULL);
     return 0;
 }
 
 static void lower_off(void) {
-    if (lower_refs > 0 && --lower_refs == 0) umount2(LP_LOWER, MNT_DETACH);
+    if (lower_refs > 0 && --lower_refs == 0) {
+        umount2(lower_dir, MNT_DETACH);
+        rmdir(lower_dir);
+    }
 }
 
 static void stock_view(const char *target, char *out, size_t cap) {
-    if (lower_refs && !strncmp(target, "/system/", 8)) snprintf(out, cap, "%s%s", LP_LOWER, target + 7);
+    if (lower_refs && !strncmp(target, "/system/", 8)) snprintf(out, cap, "%s%s", lower_dir, target + 7);
     else snprintf(out, cap, "%s", target);
 }
 
@@ -346,7 +372,7 @@ static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok) {
     snprintf(sdir, sizeof(sdir), "%s%s", LP_STOCKB, dir);
     if (!lp_mounted(sdir)) {
         if (lower_on() != 0) return -1;
-        snprintf(low, sizeof(low), "%s%s", LP_LOWER, dir + 7);
+        snprintf(low, sizeof(low), "%s%s", lower_dir, dir + 7);
         mkdir_x(sdir);
         if (mount(low, sdir, NULL, MS_BIND, NULL) != 0) {
             log_msg("livepatch: stock bind %s errno=%d", dir, errno);
@@ -3812,6 +3838,51 @@ int lp_is_off(const char *id) {
     return read_file(p, mark, sizeof(mark)) > 0;
 }
 
+/* Outside a job, LivePatch work waits for the job that runs: they share tmp/, the stock view, the table and the farms.
+ * Then it holds the job lock until it ends. In a job, or a hook of one, the job holds it. -1: a job still ran after sec
+ * seconds. */
+static volatile sig_atomic_t rang;
+static void ring(int s) {
+    (void)s;
+    rang = 1;
+}
+
+int lp_job_wait(int sec) {
+    static int fd = -1;
+    struct sigaction sa, old;
+    double t0 = mono_sec();
+    int r;
+    if (fd >= 0 || getenv("NEMESIS_JOB")) return 0;
+    mkdir_p(QUEUE_DIR, 0755);
+    if ((fd = open(QUEUE_DIR "/job.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0644)) < 0) return 0;
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) return 0;
+    if (errno != EWOULDBLOCK) return 0; /* no lock to be had: as before */
+    if (sec > 0) { /* blocked in flock, woken when the lock is let go: it can get in between two jobs */
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = ring; /* no SA_RESTART: the alarm ends the wait */
+        sigaction(SIGALRM, &sa, &old);
+        rang = 0;
+        alarm((unsigned)sec);
+        while ((r = flock(fd, LOCK_EX)) != 0 && errno == EINTR && !rang)
+            ;
+        alarm(0);
+        sigaction(SIGALRM, &old, NULL);
+        if (r == 0) {
+            log_msg("livepatch: waited %.0f s for the job that ran", mono_sec() - t0);
+            return 0;
+        }
+    }
+    log_msg("livepatch: a job runs; not done (waited %d s)", sec);
+    close(fd);
+    fd = -1;
+    return -1;
+}
+
+static int busy(void) {
+    fprintf(stderr, "LivePatch is busy with a package job: try again when it is done\n");
+    return 2;
+}
+
 /* queue delete of an interrupted or failed job: ported outputs are kept in cache/out. 1 when the package stays and
  * its patches have to go back on. */
 int lp_discard(const char *id) {
@@ -4015,12 +4086,14 @@ int cmd_livepatch(int argc, char **argv) {
             fprintf(stderr, "nemesis livepatch repair <id> [--all]\n");
             return 1;
         }
+        if (lp_job_wait(LP_WAIT_SEC) != 0) return busy();
         r = prepare(id, NULL, NULL, NULL, NULL, MODE_REPAIR, all);
         if (r == 0) r = lp_commit(id);
         if (r == 0) lp_swap_flush();
         return r ? 1 : 0;
     }
     if (!strcmp(op, "discard") && argc > 1) {
+        if (lp_job_wait(LP_WAIT_SEC) != 0) return busy();
         lp_discard(argv[1]);
         return 0;
     }
