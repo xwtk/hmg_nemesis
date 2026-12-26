@@ -772,8 +772,51 @@ static int queue_resume(int argc, char **argv) {
     return 0;
 }
 
+/* Another job of id waits or runs: what the package has in place is that job's to replace. */
+static int other_job(const char *id, int seq) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (seqs[i] != seq && job_load(seqs[i], &j) == 0 && !strcmp(j.id, id) &&
+            (!strcmp(j.state, "queued") || !strcmp(j.state, "running")))
+            return 1;
+    return 0;
+}
+
+/* An install whose package is not registered: it stopped before that, or a power cut took the entry back. What it put
+ * in place goes. Once its folder is made, its files, Android apps, services and LivePatch patches may be in place too:
+ * the package is registered again and uninstalled by a job of its own, as any package is. -1: it could not be. */
+static int discard_install(const qjob *j) {
+    char p[MAX_PATH], err[128];
+    ini_file ini;
+    pkg_meta m;
+    pkg_rec rec;
+    int files;
+    snprintf(p, sizeof(p), "%s/%s", NEMESIS_APPS, j->id);
+    if ((files = is_dir(p))) {
+        memset(&rec, 0, sizeof(rec));
+        snprintf(rec.id, sizeof(rec.id), "%s", j->id);
+        snprintf(rec.name, sizeof(rec.name), "%s", j->name[0] ? j->name : j->id);
+        snprintf(rec.types, sizeof(rec.types), "application");
+        snprintf(p, sizeof(p), "%s/%s/NEMESIS.data", NEMESIS_APPS, j->id);
+        if (ini_load(&ini, p) == 0) {
+            if (meta_parse(&ini, &m, err, sizeof(err)) == 0) snprintf(rec.types, sizeof(rec.types), "%s", m.types);
+            ini_free(&ini);
+        }
+        if (pkg_upsert(&rec) != 0) {
+            fprintf(stderr, "queue: cannot register %s to uninstall what it left (disk full?)\n", j->id);
+            return -1;
+        }
+        log_msg("queue: %s was not registered; it is again, to be uninstalled", j->id);
+    }
+    lp_discard(j->id); /* once registered, pkg/<id> stays for the uninstall */
+    if (files) queue_installed("uninstall", j->id);
+    return 0;
+}
+
 static int queue_delete(const char *which) {
     int seqs[512], n = job_list(seqs, 512), i, hit = 0;
+    char stage[MAX_PATH];
     qjob j;
     if (!which) return 1;
     for (i = 0; i < n; i++) {
@@ -788,6 +831,25 @@ static int queue_delete(const char *which) {
             continue;
         }
         if (all && strcmp(j.state, "interrupted") && strcmp(j.state, "failed")) continue;
+        if (strcmp(j.action, "repair") && j.id[0] && other_job(j.id, seqs[i])) {
+            job_remove(seqs[i]);
+            hit++;
+            continue;
+        }
+        if (!strcmp(j.action, "install") && j.id[0]) { /* the zip it unpacked; no other job of the package needs it */
+            snprintf(stage, sizeof(stage), "%s/%s", STAGE_DIR, j.id);
+            rm_rf(stage);
+        }
+        if (!strcmp(j.action, "install") && (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed")) &&
+            pkg_find(j.id, NULL) != 0) {
+            if (discard_install(&j) != 0) {
+                if (!all) return 1;
+                continue;
+            }
+            job_remove(seqs[i]);
+            hit++;
+            continue;
+        }
         job_remove(seqs[i]);
         hit++;
         /* Delete on a damaged output uninstalls the package; a stopped job's ports go to the cache. */

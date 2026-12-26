@@ -4,13 +4,38 @@
 
 #include <sys/file.h>
 
+static int held;                /* locks this process holds */
+static char unsynced[MAX_PATH]; /* a db written under one, its folder not synced yet */
+
+static int sync_folder(const char *path) {
+    char dir[MAX_PATH], *sl;
+    int fd, r;
+    snprintf(dir, sizeof(dir), "%s", path);
+    sl = strrchr(dir, '/');
+    if (!sl) snprintf(dir, sizeof(dir), ".");
+    else *(sl == dir ? sl + 1 : sl) = 0;
+    fd = open(dir, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    r = fsync(fd);
+    close(fd);
+    return r;
+}
+
+static void sync_unsynced(void) {
+    if (unsynced[0]) sync_folder(unsynced);
+    unsynced[0] = 0;
+}
+
 /* Waits up to 3 s: a holder only reads and writes a small file. Past that it is -1 and the caller goes on
  * unlocked, as before, rather than hang a pkg-list the Manager is waiting for. */
 int db_lock(const char *lock_path) {
     int i, fd = open(lock_path, O_CREAT | O_RDONLY | O_CLOEXEC, 0644);
     if (fd < 0) return -1;
     for (i = 0; i < 300; i++) {
-        if (flock(fd, LOCK_EX | LOCK_NB) == 0) return fd;
+        if (flock(fd, LOCK_EX | LOCK_NB) == 0) {
+            held++;
+            return fd;
+        }
         if (errno != EWOULDBLOCK && errno != EINTR) break;
         usleep(10000);
     }
@@ -19,7 +44,9 @@ int db_lock(const char *lock_path) {
 }
 
 void db_unlock(int fd) {
-    if (fd >= 0) close(fd);
+    if (fd < 0) return;
+    close(fd);
+    if (held > 0 && --held == 0) sync_unsynced();
 }
 
 static int same_text(const char *path, const char *text, size_t len) {
@@ -47,7 +74,8 @@ int set_mode(const char *path, mode_t mode) {
     return chmod(path, mode);
 }
 
-int write_whole(const char *path, const char *text, mode_t mode) {
+/* 1 when it wrote, 0 when the text was there already. */
+static int put_whole(const char *path, const char *text, mode_t mode) {
     char tmp[MAX_PATH];
     size_t len = strlen(text);
     FILE *f;
@@ -65,11 +93,26 @@ int write_whole(const char *path, const char *text, mode_t mode) {
         unlink(tmp);
         return -1;
     }
-    return 0;
+    return 1;
 }
 
+int write_whole(const char *path, const char *text, mode_t mode) {
+    int r = put_whole(path, text, mode);
+    return r > 0 ? 0 : r;
+}
+
+/* The folder too, or a power cut can bring the old list back after the change: a package installed seconds before it
+ * was gone from packages.db while its LivePatch rows, synced, stayed. Under a db lock that waits until the lock is
+ * let go, so the lock is held no longer than before. */
 int db_write(const char *path, const char *text) {
-    return write_whole(path, text, 0644);
+    static int at_exit;
+    int r = put_whole(path, text, 0644);
+    if (r <= 0) return r;
+    if (!held) return sync_folder(path);
+    if (unsynced[0] && strcmp(unsynced, path)) sync_unsynced();
+    snprintf(unsynced, sizeof(unsynced), "%s", path);
+    if (!at_exit++) atexit(sync_unsynced);
+    return 0;
 }
 
 static int svc_of(const char *qname, const char *id) {

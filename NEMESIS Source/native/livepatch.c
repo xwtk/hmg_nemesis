@@ -3831,8 +3831,10 @@ int lp_discard(const char *id) {
     rm_rf(p);
     lp_tmp_wipe();
     snprintf(p, sizeof(p), "%s/%s", LP_PKG, id);
-    if (pkg_find(id, &pr) != 0) rm_rf(p);
-    else {
+    if (pkg_find(id, &pr) != 0) { /* an uninstall cut off after it unregistered the package left its props too */
+        rm_rf(p);
+        lp_props_remove(id);
+    } else {
         off = lp_is_off(id);
         snprintf(p, sizeof(p), "%s/%s/removing", LP_PKG, id); /* an interrupted uninstall is cancelled */
         unlink(p);
