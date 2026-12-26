@@ -73,8 +73,11 @@
     <string name="legacy_short">Compatibility unconfirmed</string>
     <string name="legacy_warning">This package does not specify which head units it supports.</string>
     <string name="update">Update</string>
+    <string name="downgrade">Downgrade</string>
+    <string name="downgrade_to">Downgrade to %s</string>
     <string name="confirm_store_install">Install \"%s\"?</string>
     <string name="confirm_store_update">Update \"%s\"?</string>
+    <string name="confirm_store_downgrade">Downgrade \"%s\"?</string>
     <string name="trigger_button">Open with a button press</string>
     <string name="trigger_hint">Three quick presses of this button open the Manager. The button\'s normal action still runs.</string>
     <string name="installing">Installing…</string>
@@ -299,8 +302,9 @@
         <item quantity="other">%d services</item>
     </plurals>
     <!-- A package's page -->
-    <string name="in_store">In the Store: %s</string>
     <string name="on_stick">On the USB drive: %s</string>
+    <string name="in_store_older">In the Store: %s (older)</string>
+    <string name="on_stick_older">On the USB drive: %s (older)</string>
     <string name="not_for_unit">Not for this head unit</string>
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
     <string name="syswrite_note">It may modify system components, which could break LivePatch. NEMESIS cannot guarantee a proper cleanup if the package does not handle its own uninstall properly.</string>
@@ -318,6 +322,7 @@
     <string name="restore_fail">It could not be restored.</string>
     <string name="confirm_uninstall_damaged">Uninstall \"%s\"?\n\nIt is damaged, so its own cleanup cannot run and parts of it may stay behind. Repairing it first avoids that.</string>
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
+    <string name="reinstalled_older" formatted="false">Version %i is replaced with the older %s.</string>
     <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>
     <string name="details_failed_usb">The USB drive was removed, or the package on it is damaged.</string>

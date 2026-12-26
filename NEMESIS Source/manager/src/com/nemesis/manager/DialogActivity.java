@@ -32,6 +32,8 @@ public class DialogActivity extends Activity {
     private String sessionDir;
     private String targetId;
     private boolean usb;
+    /** The version asked about is older than the installed one. */
+    private boolean downgrade;
     private boolean confirm;
     private boolean progressing;
     /** Nothing has been changed yet: what is in progress may be left, as a slow connection can hold it up. */
@@ -276,6 +278,7 @@ public class DialogActivity extends Activity {
         mode = intent.getStringExtra("nemesis_mode");
         if (mode == null) mode = "invalid";
         usb = intent.hasExtra("session_dir");
+        downgrade = "confirm_store_downgrade".equals(mode) || "confirm_reinstall".equals(mode) && replaced(intent) < 0;
         sessionDir = intent.getStringExtra("session_dir");
         if (sessionDir == null) sessionDir = "/data/nemesis/usb-session";
         targetId = intent.getStringExtra("nemesis_id");
@@ -325,9 +328,11 @@ public class DialogActivity extends Activity {
         } else if ("confirm_store_install".equals(mode)) {
             say(about(R.string.confirm_store_install, name) + note(intent));
             confirm = true;
-        } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
+        } else if ("confirm_store_update".equals(mode) || "confirm_store_downgrade".equals(mode)
+                || "confirm_reinstall".equals(mode)) {
             // confirm_reinstall is the USB handler's question: the handler does the work.
-            say(about(R.string.confirm_store_update, name) + note(intent));
+            say(about(downgrade ? R.string.confirm_store_downgrade : R.string.confirm_store_update, name) + note(intent)
+                    + versions(intent));
             confirm = true;
         } else if ("confirm_syswrite".equals(mode)) {
             // A download has no handler waiting, so the question names its package.
@@ -465,6 +470,8 @@ public class DialogActivity extends Activity {
         } else if ("confirm_store_install".equals(mode) || "confirm_install".equals(mode) || "confirm_deps".equals(mode)
                 || "confirm_syswrite".equals(mode)) {
             text = R.string.install;
+        } else if (downgrade) {
+            text = R.string.downgrade;
         } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode) || "confirm_update".equals(mode)
                 || "confirm_online_update".equals(mode) || "confirm_update_all".equals(mode)) {
             text = R.string.update;
@@ -553,6 +560,19 @@ public class DialogActivity extends Activity {
     private static String note(Intent i) {
         String note = i.getStringExtra("nemesis_note");
         return note == null || note.length() == 0 ? "" : "\n\n" + note;
+    }
+
+    /** The USB handler's drive version against the installed one: below 0 when older, 0 when either is not known. */
+    private static int replaced(Intent i) {
+        String v = i.getStringExtra("nemesis_version"), have = i.getStringExtra("nemesis_installed");
+        return v == null || have == null || v.length() == 0 || have.length() == 0 ? 0 : UpdateRule.compare(v, have);
+    }
+
+    /** Under the USB handler's question: which version replaces which. A page's question says so in its note. */
+    private String versions(Intent i) {
+        if (!"confirm_reinstall".equals(mode) || replaced(i) == 0) return "";
+        return "\n\n" + getString(replaced(i) < 0 ? R.string.reinstalled_older : R.string.reinstalled)
+                .replace("%i", i.getStringExtra("nemesis_installed")).replace("%s", i.getStringExtra("nemesis_version"));
     }
 
     private void showCountdown() {
@@ -769,7 +789,7 @@ public class DialogActivity extends Activity {
         }
         // A stick's confirm_risk is the handler's question: it does the install.
         if ("confirm_store_install".equals(mode) || (!usb && "confirm_risk".equals(mode))
-                || "confirm_store_update".equals(mode)) {
+                || "confirm_store_update".equals(mode) || "confirm_store_downgrade".equals(mode)) {
             onStoreYes();
             return;
         }

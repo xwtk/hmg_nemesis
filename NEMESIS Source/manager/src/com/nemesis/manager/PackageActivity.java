@@ -42,6 +42,8 @@ public class PackageActivity extends Page {
     private String app;
     /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
+    /** The Store or the stick has an older version than the installed one. */
+    private boolean older;
     private boolean wasInstalled, loading, failed;
     /** Android made this page anew, for day or night say: what it said still counts. */
     private boolean remade;
@@ -378,6 +380,7 @@ public class PackageActivity extends Page {
         Ui.say((TextView) findViewById(R.id.pkg_version), damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
         pill(R.id.pkg_damaged, damaged ? getString(R.string.damaged) : "", R.color.warn);
         fit(e, in);
+        older = newer < 0;
         facts(e, in);
 
         List<Row> out = new ArrayList<Row>();
@@ -524,7 +527,9 @@ public class PackageActivity extends Page {
     /** The last row: its dates, size and id, and the source under them. */
     private void facts(StoreList.Entry e, boolean in) {
         long size = in ? space : e == null ? 0 : e.size;
-        fact(R.id.fact_published, R.string.published, e == null || e.published.length() == 0 ? "" : StoreActivity.date(this, e.published));
+        // An older version's date is not the installed one's.
+        fact(R.id.fact_published, R.string.published, e == null || older || e.published.length() == 0 ? ""
+                : StoreActivity.date(this, e.published));
         fact(R.id.fact_size, R.string.size, size > 0 ? Jobs.mb(size) : loading ? "…" : "");
         // Before 2016 the clock was not set.
         fact(R.id.fact_installed, R.string.installed_tag, in && UpdateRule.clockSane(since)
@@ -558,7 +563,8 @@ public class PackageActivity extends Page {
     /** The Store or the stick has another version than the one installed: what it brings. Its button is on the left. */
     private Row otherVersion(StoreList.Entry e, boolean newer) {
         boolean stick = e.localZip.length() > 0;
-        return Row.tall(getString(stick ? R.string.on_stick : newer ? R.string.whats_new_in : R.string.in_store)
+        return Row.tall(getString(stick ? newer ? R.string.on_stick : R.string.on_stick_older
+                : newer ? R.string.whats_new_in : R.string.in_store_older)
                 .replace("%s", e.version), e.changelog);
     }
 
@@ -622,7 +628,7 @@ public class PackageActivity extends Page {
                 if (b == null) tb = getString(R.string.sec_progress);
             }
         } else if (in) {
-            if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.install) + " " + e.version;
+            if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.downgrade_to).replace("%s", e.version);
             if (Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
                 ta = getString(R.string.launch);
                 la = Btn.PLAIN;
@@ -705,13 +711,20 @@ public class PackageActivity extends Page {
         boolean risk = e.compat == StoreList.NONE;
         if (risk) i.putExtra("nemesis_risk", true);
         i.putExtra("nemesis_note", note(c, e));
-        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
+        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : older(e) ? "confirm_store_downgrade"
+                : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
+    }
+
+    /** The Store or the stick has an older version than the one installed. */
+    static boolean older(StoreList.Entry e) {
+        return e.isInstalled && UpdateRule.compare(e.version, e.installed) < 0;
     }
 
     /** Under that question: the size and what it holds, or what the update changes. */
     private static String note(Context c, StoreList.Entry e) {
         if (e.isInstalled) {
-            String s = c.getString(R.string.reinstalled).replace("%i", e.installed).replace("%s", e.version);
+            String s = c.getString(older(e) ? R.string.reinstalled_older : R.string.reinstalled)
+                    .replace("%i", e.installed).replace("%s", e.version);
             return e.changelog.length() > 0 ? s + "\n" + c.getString(R.string.changelog_line).replace("%s", e.changelog) : s;
         }
         String s = e.size > 0 ? Jobs.mb(e.size) : "";
