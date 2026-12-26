@@ -1069,14 +1069,20 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         rm_rf(dest);
         return 1;
     }
-    register_services(ini, id, dest);
     memset(&rec, 0, sizeof(rec));
     snprintf(rec.id, sizeof(rec.id), "%s", id);
     snprintf(rec.name, sizeof(rec.name), "%s", name);
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
-    pkg_upsert(&rec);
+    /* Missing from the lists, it is not installed (a full partition). Its files stay for a retry, as after a power
+     * cut here. */
+    if (register_services(ini, id, dest) != 0 || pkg_upsert(&rec) != 0) {
+        const char *why = strerror(errno);
+        log_msg("install %s: package list not saved: %s", id, why);
+        fprintf(stderr, "install failed: %s: could not save the package list: %s\n", id, why);
+        return 1;
+    }
     first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
     rc = run_named_hook(ini, dest, "postinstall", 1);
     if (first) settings_begin(id);
