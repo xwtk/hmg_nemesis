@@ -187,6 +187,7 @@
     <string name="confirm_adb_tcp">Turn on ADB over Wi-Fi?\n\nWireless projection, if this unit has it, may not work properly while it is on. Turn it off to get it back.</string>
     <string name="wifi_warn">Open the Wi-Fi settings?\n\nWireless projection, if this unit has it, turns off until the next restart.</string>
     <string name="sec_updates">Updates</string>
+    <string name="sec_usb_updates">USB Updates</string>
     <string name="sec_progress">In progress</string>
     <string name="sec_attention">Needs attention</string>
     <string name="sec_installed">Installed</string>
