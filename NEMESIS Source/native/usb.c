@@ -35,23 +35,32 @@ int cmd_remount(int argc, char **argv) {
     return 0;
 }
 
+/* The words joined with spaces, whatever their length; NULL when there is no memory for them. */
+static char *join_words(int argc, char **argv) {
+    size_t n = 1;
+    int i;
+    char *s, *p;
+    for (i = 0; i < argc; i++) n += strlen(argv[i]) + 1;
+    if (!(s = p = malloc(n))) return NULL;
+    for (i = 0; i < argc; i++) {
+        size_t L = strlen(argv[i]);
+        if (i) *p++ = ' ';
+        memcpy(p, argv[i], L);
+        p += L;
+    }
+    *p = 0;
+    return s;
+}
+
 int cmd_root(int argc, char **argv) {
     uid_t uid = 0;
     gid_t gid = 0;
     int i, have_c = 0;
-    char cmd[MAX_LINE];
-    cmd[0] = 0;
+    char *cmd = NULL;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "-c") && i + 1 < argc) {
             have_c = 1;
-            i++;
-            snprintf(cmd, sizeof(cmd), "%s", argv[i]);
-            i++;
-            while (i < argc) {
-                size_t L = strlen(cmd);
-                snprintf(cmd + L, sizeof(cmd) - L, " %s", argv[i]);
-                i++;
-            }
+            cmd = join_words(argc - i - 1, argv + i + 1);
             break;
         }
         if (!strcmp(argv[i], "--system")) {
@@ -66,15 +75,13 @@ int cmd_root(int argc, char **argv) {
         }
         if (!have_c) {
             have_c = 1;
-            snprintf(cmd, sizeof(cmd), "%s", argv[i]);
-            i++;
-            while (i < argc) {
-                size_t L = strlen(cmd);
-                snprintf(cmd + L, sizeof(cmd) - L, " %s", argv[i]);
-                i++;
-            }
+            cmd = join_words(argc - i, argv + i);
             break;
         }
+    }
+    if (have_c && !cmd) {
+        fprintf(stderr, "nemesis: no memory for the command\n");
+        return 1;
     }
     if (uid == 0 && have_c && cmd[0]) {
         int rw = 1;
@@ -92,6 +99,8 @@ int cmd_root(int argc, char **argv) {
     setenv("PATH", NEMESIS_PATH, 1);
     if (have_c && cmd[0]) {
         execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        /* E2BIG: longer than the kernel takes in one argument (128 KB) */
+        fprintf(stderr, "nemesis: cannot run the command: %s\n", strerror(errno));
         return 127;
     }
     execl("/system/bin/sh", "sh", (char *)NULL);
