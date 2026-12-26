@@ -1508,6 +1508,30 @@ static void unbind_lines(const char *file) {
     }
 }
 
+/* A commit cut off while it moved its outputs in: the row's key is "+" and the md5 of the output on its way ("-": none),
+ * and the file there is that output, or none. */
+static int moving_in(const lp_row *r, const char *md5) {
+    return r->key[0] == '+' && (!is_file(r->output) || !strcmp(md5, r->key + 1));
+}
+
+/* Its job is still there to finish it: work/<id>/plan lists the target. */
+static int commit_waits(const char *target) {
+    static char buf[LP_MAX * 2400];
+    char p[MAX_PATH], line[MAX_PATH + 2];
+    struct dirent *e;
+    DIR *d = opendir(LP_WORK);
+    int hit = 0;
+    snprintf(line, sizeof(line), "\n%s\t", target);
+    while (d && !hit && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof(p), "%s/%s/plan", LP_WORK, e->d_name);
+        buf[0] = '\n';
+        hit = read_file(p, buf + 1, sizeof(buf) - 1) > 0 && strstr(buf, line);
+    }
+    if (d) closedir(d);
+    return hit;
+}
+
 /* The file under a row is still the one its output was built from, and the output is intact.
  * Needs lower_on() for /system targets. */
 static int row_ok(const lp_row *r) {
@@ -1518,6 +1542,10 @@ static int row_ok(const lp_row *r) {
         return 0;
     }
     md5_file_hex(r->output, md5);
+    if (strcmp(md5, r->out_md5) && moving_in(r, md5) && commit_waits(r->target)) {
+        log_msg("livepatch: skip %s (its job stopped while putting it in place)", r->target);
+        return 0;
+    }
     if (strcmp(md5, r->out_md5)) {
         lp_step ch[CHAIN_MAX];
         int c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
@@ -3297,7 +3325,7 @@ static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, con
     chain_key(och, ostock[0] ? on : 0, ostock, okey, 80, over, 16);
     /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
      * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
-    if (ostock[0] && okh[0]) snprintf(okey, 80, "%s.%s", ostock, okh);
+    if (ostock[0] && okh[0] && okh[0] != '+') snprintf(okey, 80, "%s.%s", ostock, okh);
     else if (ostock[0]) snprintf(okey, 80, "old");
     chain_key(nch, nn, g->md5, nkey, 80, nver, 16);
     return nn;
@@ -3325,6 +3353,10 @@ static int out_intact(const lp_row *r) {
     char m[33];
     if (!strcmp(r->out_md5, r->stock)) return 0;
     md5_file_hex(r->output, m);
+    if (strcmp(m, r->out_md5) && moving_in(r, m)) {
+        log_msg("livepatch: %s rebuilt (its job stopped while putting it in place)", r->target);
+        return 0;
+    }
     if (strcmp(m, r->out_md5)) {
         log_msg("livepatch: %s damaged", r->output);
         cache_drop_file(r->output);
@@ -3665,7 +3697,7 @@ static void mark_off(void) {
  * outputs are kept in cache/out. */
 int lp_commit(const char *id) {
     static lp_row rows[LP_MAX];
-    static char swl[LP_MAX * 900], in[LP_MAX];
+    static char swl[LP_MAX * 900], in[LP_MAX], nm[LP_MAX][33];
     char wdir[MAX_PATH], sdir[MAX_PATH], pdir[MAX_PATH], drop[MAX_PATH], out[MAX_PATH], wo[MAX_PATH], dir[MAX_PATH];
     int nr, i, j;
     size_t so = 0;
@@ -3715,12 +3747,18 @@ int lp_commit(const char *id) {
         }
     }
     mark_off();
-    /* The outputs move in before the table is written. These rows have no key until then: after a power cut in
-     * between, a later job would take the new output for the old one, and cache it as that. Its folder is synced
-     * too: the outputs can be on the storage partition, whose changes may reach the disk before this one's. */
-    for (i = 0; i < pn; i++)
+    /* The outputs move in before the table is written. Until then these rows have "+" and the new output's md5 for a
+     * key ("-": none): after a power cut in between, a later job does not take the new output for the old one, and the
+     * boot tells it from a damaged one (row_ok). Its folder is synced too: the outputs can be on the storage
+     * partition, whose changes may reach the disk before this one's. */
+    for (i = 0; i < pn; i++) {
+        nm[i][0] = 0;
+        if (in[i] || strcmp(plan[i].state, "done")) continue;
+        work_out(id, plan[i].target, wo, sizeof(wo));
+        if (strcmp(plan[i].nkey, "-") && is_file(wo)) md5_file_hex(wo, nm[i]);
         for (j = 0; j < nr; j++)
-            if (!in[i] && !strcmp(plan[i].state, "done") && !strcmp(rows[j].target, plan[i].target)) rows[j].key[0] = 0;
+            if (!strcmp(rows[j].target, plan[i].target)) snprintf(rows[j].key, sizeof(rows[j].key), "+%s", nm[i][0] ? nm[i] : "-");
+    }
     if (lp_save(rows, nr) != 0 || fsync_path(LP_DIR) != 0) {
         fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
         return 1;
@@ -3744,7 +3782,7 @@ int lp_commit(const char *id) {
         if (strcmp(l->nkey, "-")) {
             /* no output: every step passed it through; or stock's own bytes (cached by an older version) */
             int none = !is_file(wo);
-            if (!none) md5_file_hex(wo, md5);
+            snprintf(md5, sizeof(md5), "%s", nm[i]);
             if (none || !strncmp(md5, l->nkey, 32)) { /* stock stays, as for an empty chain */
                 cache_forget("out", l->nkey);
                 unlink(wo);
