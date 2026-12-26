@@ -337,7 +337,19 @@ static int spawn_argv(const char *pidfile, char *const argv[]) {
     return 0;
 }
 
+/* 1: it had to cut one. */
+static int bound_svc_logs(const svc_rec *list, int n) {
+    int i, cut = 0;
+    for (i = 0; i < n; i++) {
+        char lp[MAX_PATH];
+        svc_log_path(lp, sizeof(lp), list[i].qname);
+        cut |= log_bound(lp);
+    }
+    return cut;
+}
+
 int cmd_svcmgr(void) {
+    int hot = 0;
     ignore_hup_pipe();
     ensure_dirs();
     seed_core_packages();
@@ -357,7 +369,7 @@ int cmd_svcmgr(void) {
     }
     for (;;) {
         svc_rec *list = NULL;
-        int n = 0, i;
+        int n = 0, i, t, cut;
         reap_children();
         if (!pidfile_is(WD_PIDFILE, "watchdog")) {
             char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
@@ -365,12 +377,8 @@ int cmd_svcmgr(void) {
             spawn_argv(NULL, args);
         }
         svc_list_load(&list, &n);
+        cut = bound_svc_logs(list, n);
         for (i = 0; i < n; i++) {
-            {
-                char lp[MAX_PATH];
-                svc_log_path(lp, sizeof(lp), list[i].qname);
-                log_bound(lp);
-            }
             if (!strcmp(list[i].mode, "once")) continue;
             if (svc_proc_ok(&list[i])) {
                 /* A crash loop can look alive between two polls. Only a
@@ -407,9 +415,20 @@ int cmd_svcmgr(void) {
                 }
             }
         }
-        free(list);
         bound_loose_logs();
-        sleep(2);
+        /* While service logs are being cut, they are looked at every 250 ms between two passes: one written fast would
+         * grow by all of 2 s of output. Restarts keep the 2 s pace. */
+        if (cut || hot) {
+            for (t = 0; t < 7; t++) {
+                usleep(250000);
+                cut |= bound_svc_logs(list, n);
+            }
+            usleep(250000);
+        } else {
+            sleep(2);
+        }
+        hot = cut;
+        free(list);
     }
 }
 
