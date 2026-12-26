@@ -851,6 +851,12 @@ long proc_age_sec(pid_t pid) {
     return (long)(up - (double)st / (double)hz);
 }
 
+long mono_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec;
+}
+
 int pidfile_lock(const char *path) {
     char lk[MAX_PATH];
     int fd;

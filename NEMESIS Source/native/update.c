@@ -353,14 +353,6 @@ static int restore_backup(const char *bak, const int *had, int have_qb) {
     return bad ? -1 : 0;
 }
 
-static int has_type(const char *types, const char *want) {
-    const char *p = types;
-    char item[64];
-    while (meta_list_next(&p, item, sizeof(item)))
-        if (!strcmp(item, want)) return 1;
-    return 0;
-}
-
 /* A binary that cannot run on this unit must not replace the working one.
  * SELinux may forbid running from /data; that says nothing about the binary. */
 static int staged_binary_runs(const char *path) {
@@ -644,7 +636,7 @@ int cmd_update(int argc, char **argv) {
     }
     if (load_zip_meta(zip, &ini, &m) != 0) return 1;
     ini_free(&ini);
-    if (strcmp(m.id, CORE_ID) || !has_type(m.types, "update")) {
+    if (strcmp(m.id, CORE_ID) || !type_has(m.types, "update")) {
         fprintf(stderr, "not a NEMESIS update package (need id=%s type=update)\n", CORE_ID);
         return 1;
     }

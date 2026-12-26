@@ -164,6 +164,8 @@ int pidfile_is(const char *path, const char *needle);
 int pidfile_lock(const char *path);
 /* Seconds since pid started, or -1. */
 long proc_age_sec(pid_t pid);
+/* Whole seconds of the monotonic clock: setting the date does not move it. */
+long mono_now(void);
 int usb0_mounted(void);
 /* Per-boot random token, 32 hex chars. */
 int boot_token(char *out, size_t cap);
@@ -197,6 +199,7 @@ typedef int (*meta_lookup_fn)(const char *id, char *ver, size_t cap);
 int meta_parse(const ini_file *ini, pkg_meta *m, char *err, size_t ecap);
 int meta_list_next(const char **p, char *out, size_t cap);
 int meta_list_match(const char *list, const char *value);
+int type_has(const char *types, const char *want);
 int meta_depends_on(const char *deps, const char *id);
 const char *meta_dep_spec(const char *deps, const char *id, char *spec, size_t cap);
 const char *meta_conflict_spec(const char *deps, const char *id, char *spec, size_t cap);

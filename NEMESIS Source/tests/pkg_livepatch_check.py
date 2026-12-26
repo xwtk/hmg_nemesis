@@ -6,7 +6,7 @@ import os, re, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKGS = ["voicehandler-vr-gates", "carplay.session"]
 # Not on the unit (.cursor/rules/hu-shell.mdc). Matched as a command word, not inside strings like "--preopt".
-BANNED = "printf awk sed head tail wc od find xargs cut tr sort uniq expr basename dirname busybox toybox md5sum".split()
+BANNED = "printf awk sed head tail wc od find xargs cut tr sort uniq expr basename dirname busybox toybox md5sum stat timeout".split()
 CMD = re.compile(r"(?:^|[;&|(]|\bthen|\bdo|\belse|\$\()\s*(" + "|".join(BANNED) + r")\b", re.M)
 WRITES_SYSTEM = re.compile(r"remount\s+rw|(?:cp|mv|rm|dd)\b[^\n]*\s/system/")
 

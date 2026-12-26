@@ -7,7 +7,6 @@
 #include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <sys/wait.h>
-#include <time.h>
 
 int cmd_remount(int argc, char **argv) {
     int rw = 1, bypass = 0, i;
@@ -512,15 +511,6 @@ static void do_list(const char *meta, char *reply, size_t cap) {
     log_msg("usb list: store opened on %s", meta);
 }
 
-static int type_has(const char *types, const char *want) {
-    const char *p = types;
-    char item[64];
-    if (!types) return 0;
-    while (meta_list_next(&p, item, sizeof(item)))
-        if (!strcmp(item, want)) return 1;
-    return 0;
-}
-
 typedef struct {
     unsigned long long dev;
     unsigned long long ino;
@@ -666,12 +656,6 @@ static void usb_self_release(void) {
     self_dev[0] = 0;
 }
 
-static long mono_sec(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec;
-}
-
 /* MountService lives in system_server. sys.boot_completed alone is no proof: NEMESIS clears it for
  * every APK install (pm_install_apk) while Android is up. */
 int system_server_running(void) {
@@ -705,8 +689,8 @@ int cmd_usb_handler(void) {
         usb_self_release();
         mounted = usb0_mounted();
         if (framework_up()) down_since = -1;
-        else if (down_since < 0) down_since = mono_sec();
-        if (!mounted && down_since >= 0 && mono_sec() - down_since >= SELF_MOUNT_SEC && !system_server_running()) {
+        else if (down_since < 0) down_since = mono_now();
+        if (!mounted && down_since >= 0 && mono_now() - down_since >= SELF_MOUNT_SEC && !system_server_running()) {
             usb_self_mount();
             mounted = usb0_mounted();
         }

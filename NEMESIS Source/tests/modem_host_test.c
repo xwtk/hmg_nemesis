@@ -5,9 +5,10 @@
 #include "../native/modem.c"
 
 #include <stdarg.h>
+#include <time.h>
 
 static char dir[512];
-static int fails, logs;
+static int fails, logs, ipt_runs;
 
 int read_file(const char *path, char *buf, size_t cap) {
     FILE *f = fopen(path, "rb");
@@ -21,7 +22,9 @@ int read_file(const char *path, char *buf, size_t cap) {
 }
 
 int run_cmd(const char *cmd) {
-    int st = system(cmd);
+    int st;
+    if (strstr(cmd, "iptables")) ipt_runs++;
+    st = system(cmd);
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
@@ -29,6 +32,7 @@ int run_cmd_capture(const char *cmd, char *out, size_t cap) {
     FILE *p = popen(cmd, "r");
     char rest[4096];
     size_t n = 0;
+    if (strstr(cmd, "iptables")) ipt_runs++;
     out[0] = 0;
     if (!p) return -1;
     n = fread(out, 1, cap - 1, p);
@@ -36,6 +40,12 @@ int run_cmd_capture(const char *cmd, char *out, size_t cap) {
     while (fread(rest, 1, sizeof(rest), p) > 0) {
     }
     return pclose(p);
+}
+
+long mono_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec;
 }
 
 int log_msg(const char *fmt, ...) {
@@ -160,6 +170,14 @@ int main(void) {
     check(!dump(0, "NEM_MODEM")[0] && !dump(0, "NEM_MODEM_APPS")[0] && !strstr(dump(0, "OUTPUT"), "NEM_MODEM"),
           "modem on: chains and jump gone");
     check(!dump(1, "NEM_MODEM")[0], "modem on: IPv6 gone too");
+    {
+        int before;
+        modem_tick(); /* sees that nothing is left */
+        before = ipt_runs;
+        modem_tick();
+        modem_tick();
+        check(ipt_runs == before, "modem on, nothing left to take out: later ticks run no iptables");
+    }
 
     put("network.xml", "<map>\n    <boolean name=\"use_telematics\" value=\"false\" />\n</map>\n");
     modem_tick();

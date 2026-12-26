@@ -596,7 +596,7 @@ public class PackageActivity extends Page {
         if (bad.length() > 0) out.add(Row.tall(getString(R.string.conflicts), bad));
     }
 
-    /** A depends spec in words (05-Packages.md): ">=1.2" is "1.2 or newer". */
+    /** A depends spec in words (the Packages wiki page): ">=1.2" is "1.2 or newer". */
     private String spec(String s) {
         if ("any".equals(s)) return "";
         if (s.startsWith(">=")) return getString(R.string.spec_newer).replace("%s", s.substring(2));

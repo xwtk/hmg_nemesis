@@ -7,9 +7,9 @@ Runs on every pull request and on pushes to `main` and `release/**`. Needs no se
 | Job | What it does |
 |-----|--------------|
 | Lint and version checks | actionlint on the workflows, Python syntax, `tests/hu_script_check.py` (head-unit scripts parse under mksh and call only commands the unit has). On a pull request into `main` that changes `NEMESIS_VERSION`: the README changelog must have that version's section, the version must be newer, and its tag must not exist yet. On `release/nemesis-X.Y.Z` branches: a warning while `NEMESIS_VERSION` or the changelog do not say X.Y.Z yet. |
-| Build and host tests | Builds everything with `.github/scripts/build_all.sh` (native daemon with NDK r21e, porter, Manager and Installer APKs, core packages, the core update zip, the OTA troubleshooter tar, and the USB update package from a stand-in template), then `make test-meta test-hooks`, `porter_unit_test.sh`, `compat_test.sh`, and the generated installer/OTA scripts. The files are uploaded as the `nemesis-ci-<sha>-TEST-SIGNED` artifact: they are signed with a throwaway key and are for testing only. |
+| Build and host tests | Builds everything with `.github/scripts/build_all.sh` (native daemon with NDK r21e, porter, Manager and Installer APKs, core packages, the core update zip, the OTA troubleshooter tar, and the USB update package from a stand-in template), then `make test-meta test-hooks`, `porter_unit_test.sh`, `compat_test.sh`, and the generated OTA troubleshooter script. The files are uploaded as the `nemesis-ci-<sha>-TEST-SIGNED` artifact: they are signed with a throwaway key and are for testing only. |
 
-Not covered (needs firmware that cannot be published): `porter_fp_test.sh` on the porter corpus, `compat_test.sh`'s `app_process` cases, and the QEMU lab (`make test-emu`).
+Not covered (needs firmware that cannot be published): `porter_fp_test.sh` on the porter corpus, `compat_test.sh`'s cases on the stock `app_process`, and the QEMU lab (`make test-emu`).
 
 ## Releases (`.github/workflows/release.yml`)
 
