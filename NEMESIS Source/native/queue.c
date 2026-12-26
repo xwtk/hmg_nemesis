@@ -689,11 +689,17 @@ static int queue_add(int argc, char **argv) {
      * leave an empty zip. */
     if ((!moved && copy_file(zip, dst, 0644) != 0) || fsync_path(dst) != 0) {
         fprintf(stderr, "queue: could not copy %s\n", zip);
-        /* A moved zip is the caller's only copy: it goes back, or stays where it is. */
+        /* A moved zip is the caller's only copy: it goes back, or out of the job names, where the next job would take
+         * its place. If neither works, its job slot stays taken. */
         if (moved && rename(dst, zip) != 0) {
+            char kept[MAX_PATH];
+            snprintf(kept, sizeof(kept), "%s/kept-%08d.zip", QUEUE_ZIPS, seq);
+            if (rename(dst, kept) == 0) {
+                job_path(dst, sizeof(dst), seq, "job");
+                unlink(dst);
+                snprintf(dst, sizeof(dst), "%s", kept);
+            }
             fprintf(stderr, "queue: the zip is left at %s\n", dst);
-            job_path(dst, sizeof(dst), seq, "job");
-            unlink(dst);
             return 1;
         }
         job_remove(seq);
