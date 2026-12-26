@@ -315,6 +315,7 @@ void lp_swap_flush(void);
 void lp_finish_remove(const char *id);
 int lp_is_off(const char *id);
 int lp_discard(const char *id);
+int lp_job_wait(int sec);
 int lp_damaged_take(char *buf, size_t cap);
 void lp_damaged_clear(void);
 void lp_hook_watch(const char *hook, int after);

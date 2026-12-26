@@ -788,6 +788,13 @@ static int queue_delete(const char *which) {
             continue;
         }
         if (all && strcmp(j.state, "interrupted") && strcmp(j.state, "failed")) continue;
+        /* What its LivePatch work left shares tmp/ and the table with the job that runs: not beside it. */
+        if (strcmp(j.action, "repair") && (!strcmp(j.state, "interrupted") || !strcmp(j.state, "failed") || lp_is_off(j.id)) &&
+            lp_job_wait(0) != 0) {
+            fprintf(stderr, "queue: another job is running; remove job %d when it is done\n", seqs[i]);
+            if (!all) return 2;
+            continue;
+        }
         job_remove(seqs[i]);
         hit++;
         /* Delete on a damaged output uninstalls the package; a stopped job's ports go to the cache. */
