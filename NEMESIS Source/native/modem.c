@@ -1,7 +1,5 @@
 #include "nemesis.h"
 
-#include <time.h>
-
 /* Manager's "Use built-in modem for network services", for apps: while it is off, the Android apps
  * that NEMESIS packages installed, and the Manager itself, get REJECT on the modem's interfaces.
  * Wi-Fi and hotspots are not touched. The watchdog calls modem_tick() every loop; it acts every
@@ -29,12 +27,6 @@ static const char *const sim_ifaces[] = { "rmnet", "ccmni", "pdp", "ppp", "wwan"
 #define N_IFACES ((int)(sizeof(sim_ifaces) / sizeof(sim_ifaces[0])))
 
 static const char *const ipt_bin[2] = { IPT4, IPT6 };
-
-static long mono_now(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec;
-}
 
 /* uid of an Android package in packages.list ("name uid ..."), or -1 */
 static int app_uid(const char *list, const char *pkg) {

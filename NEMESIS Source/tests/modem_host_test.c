@@ -5,6 +5,7 @@
 #include "../native/modem.c"
 
 #include <stdarg.h>
+#include <time.h>
 
 static char dir[512];
 static int fails, logs;
@@ -36,6 +37,12 @@ int run_cmd_capture(const char *cmd, char *out, size_t cap) {
     while (fread(rest, 1, sizeof(rest), p) > 0) {
     }
     return pclose(p);
+}
+
+long mono_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec;
 }
 
 int log_msg(const char *fmt, ...) {

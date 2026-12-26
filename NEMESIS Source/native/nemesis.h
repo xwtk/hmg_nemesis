@@ -164,6 +164,8 @@ int pidfile_is(const char *path, const char *needle);
 int pidfile_lock(const char *path);
 /* Seconds since pid started, or -1. */
 long proc_age_sec(pid_t pid);
+/* Whole seconds of the monotonic clock: setting the date does not move it. */
+long mono_now(void);
 int usb0_mounted(void);
 /* Per-boot random token, 32 hex chars. */
 int boot_token(char *out, size_t cap);
