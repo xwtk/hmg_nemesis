@@ -455,6 +455,66 @@ static void spawn_runner(void) {
     waitpid(pid, NULL, 0);
 }
 
+/* nemesis queue run, with or without --detach. */
+static int is_runner(pid_t pid) {
+    char path[64], buf[256], *a;
+    int fd, n;
+    snprintf(path, sizeof(path), "/proc/%d/cmdline", (int)pid);
+    if ((fd = open(path, O_RDONLY | O_CLOEXEC)) < 0) return 0;
+    n = (int)read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    if (!strstr(buf, "nemesis")) return 0;
+    a = buf + strlen(buf) + 1;
+    if (a >= buf + n || strcmp(a, "queue")) return 0;
+    a += strlen(a) + 1;
+    return a < buf + n && !strcmp(a, "run");
+}
+
+static int held = -1, next_seq;
+
+/* Wipe, which holds job.lock already: the runner is between jobs or counting down to a reboot. It is stopped, and
+ * run.lock stays held so no other starts until the wipe exits; left running, it would run the next job on what the
+ * wipe removed, or reboot when the countdown's answer folder goes. 0 lets the queue go on (a wipe that stopped). */
+void queue_hold(int on) {
+    int tries, seqs[512], n, i;
+    qjob j;
+    if (!on) {
+        if (held < 0) return;
+        /* The job the runner had taken up next never started (job.lock was the wipe's): it waits its turn again. */
+        if (next_seq && job_load(next_seq, &j) == 0 && !strcmp(j.state, "running")) {
+            snprintf(j.state, sizeof(j.state), "queued");
+            job_save(&j);
+        }
+        close(held);
+        held = -1;
+        if (count_state("queued", NULL)) spawn_runner(); /* a pending reboot alone is asked for as the wipe exits */
+        return;
+    }
+    if ((held = open(RUN_LOCK, O_CREAT | O_RDWR | O_CLOEXEC, 0644)) < 0) return;
+    for (tries = 0; flock(held, LOCK_EX | LOCK_NB) != 0; tries++) {
+        DIR *d;
+        struct dirent *e;
+        if (tries == 30 || !(d = opendir("/proc"))) {
+            log_msg("queue: the runner did not stop");
+            close(held);
+            held = -1;
+            return;
+        }
+        while ((e = readdir(d))) {
+            pid_t pid = (pid_t)atoi(e->d_name);
+            if (pid > 1 && pid != getpid() && is_runner(pid) && kill(pid, SIGKILL) == 0)
+                log_msg("queue: runner pid=%d stopped", (int)pid);
+        }
+        closedir(d);
+        usleep(100000);
+        n = job_list(seqs, 512);
+        for (i = 0; i < n; i++)
+            if (job_load(seqs[i], &j) == 0 && !strcmp(j.state, "running")) next_seq = seqs[i];
+    }
+}
+
 /* One line per finished job, for whoever runs or follows the queue from a shell. */
 static void report_job(int seq, const char *action, const char *id, int ok, int rc) {
     char tail[600], p[MAX_PATH];
@@ -515,15 +575,12 @@ static int run_job(qjob *j) {
         }
         rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
     }
-    tunnel_leave();
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
     /* An uninstall that died had others with it: they get their own turn. */
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
-    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
-    report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
@@ -531,6 +588,11 @@ static int run_job(qjob *j) {
         j->rc = rc;
         job_save(j);
     }
+    /* Its result saved first: a wipe that takes job.lock next takes a job still "running" for one that never started.
+     * What it prints after: the reader of a pipe it writes to may have stopped. */
+    tunnel_leave();
+    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
+    report_job(j->seq, j->action, j->id, rc == 0, rc);
     return rc;
 }
 
