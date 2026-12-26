@@ -581,7 +581,6 @@ static int run_job(qjob *j) {
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
-    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
@@ -589,8 +588,10 @@ static int run_job(qjob *j) {
         j->rc = rc;
         job_save(j);
     }
-    /* Its result saved first: a wipe that takes job.lock next takes a job still "running" for one that never started. */
+    /* Its result saved first: a wipe that takes job.lock next takes a job still "running" for one that never started.
+     * What it prints after: the reader of a pipe it writes to may have stopped. */
     tunnel_leave();
+    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     return rc;
 }
