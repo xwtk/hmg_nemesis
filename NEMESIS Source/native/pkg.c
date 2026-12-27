@@ -1903,15 +1903,29 @@ int cmd_pkg_launch(const char *id) {
                 return 1;
             }
             /* A NEMESIS install while Android is down leaves the apk on disk
-             * and never registers it. Launch is the next chance to install. */
+             * and never registers it. Launch is the next chance to install,
+             * unless a queue job is at work on the package: its apps are the job's. */
             if (framework_up() && kind && !strcmp(kind, "apk") && path && *path &&
                 android_pkg_id(&ini, sec, apkid, sizeof(apkid)) == 0 && app_listed(apkid) != 1 &&
                 !pm_has_app(apkid)) {
-                int saved[2], bad;
+                int saved[2], bad = 0, busy = queue_running(id);
                 snprintf(apk, sizeof(apk), "%s/%s", root, path);
                 out_hide(saved); /* its log lines stay in the log: the Manager shows what pkg-launch prints */
-                bad = pm_install_apk(apk, apkid);
+                if (!busy) bad = pm_install_apk(apk, apkid);
+                /* A job that began meanwhile may have run its pm uninstall first: take the app back.
+                 * If the package stays, the next launch installs it again. */
+                if (!busy && !bad && (queue_running(id) || pkg_find(id, NULL) != 0)) {
+                    busy = 1;
+                    log_msg("launch %s: a job began during the install; %s taken back", id, apkid);
+                    snprintf(cmd, sizeof(cmd), "/system/bin/pm uninstall %s >/dev/null 2>&1", apkid);
+                    run_cmd(cmd);
+                }
                 out_back(saved);
+                if (busy) {
+                    fprintf(stderr, "package is busy: %s\n", id);
+                    ini_free(&ini);
+                    return 1;
+                }
                 if (bad) {
                     fprintf(stderr, "pm install failed: %s\n", pm_why);
                     ini_free(&ini);
