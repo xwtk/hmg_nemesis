@@ -333,7 +333,8 @@ final class StoreList {
         return shown(a).equals(shown(b));
     }
 
-    private static String shown(String path) {
+    /** Path at the second of them, the one this app can read. */
+    static String shown(String path) {
         String at = "/mnt/media_rw/";
         return path.startsWith(at) ? "/storage/" + path.substring(at.length()) : path;
     }

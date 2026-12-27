@@ -10,7 +10,8 @@ import android.os.SystemClock;
 import java.util.List;
 
 /** Started by the USB handler (usb.c) for a drive with a package list that went in: reads it, and asks about the
- *  updates on it, or else about the packages that are not installed. With neither it stays quiet. */
+ *  updates on it, or else about the packages that are not installed. With neither it stays quiet. A list of one package
+ *  gets that package's own question. */
 public class StickService extends IntentService {
     private static final int TRIES = 5;
 
@@ -40,15 +41,25 @@ public class StickService extends IntentService {
     }
 
     /** No need to ask: the USB side of My Packages shows it, or it is out again. */
-    static boolean settled() {
-        return MainActivity.usbShown || Stick.mounts().length() == 0;
+    static boolean settled(Context c) {
+        return MainActivity.usbShown(c) || Stick.mounts().length() == 0;
     }
 
     private static void ask(Context c) {
-        if (settled()) return;
+        if (settled(c)) return;
         List<Queue.Job> jobs = Queue.list();
+        List<StoreList.Entry> rows = Stick.last().rows;
         int updates = Page.usbUpdates(c, jobs).size();
-        int n = updates > 0 ? updates : StoreList.fresh(Stick.last().rows, Downloads.busy(c, jobs));
-        if (n > 0) PkgUpdates.popup(c, n, true, updates == 0);
+        int n = updates > 0 ? updates : StoreList.fresh(rows, Downloads.busy(c, jobs));
+        if (n == 0) return;
+        if (rows.size() == 1) askOne(c, rows.get(0));
+        else PkgUpdates.popup(c, n, true, updates == 0);
+    }
+
+    /** As a drive made for one package asks (type=install). */
+    private static void askOne(Context c, StoreList.Entry e) {
+        Intent i = PackageActivity.installIntent(c, e).putExtra("nemesis_usb", true);
+        if (!e.isInstalled) i.putExtra("nemesis_note", e.legacy ? c.getString(R.string.legacy_warning) : "");
+        DialogActivity.show(c, i);
     }
 }

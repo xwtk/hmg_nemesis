@@ -39,6 +39,9 @@ final class InstallPlan {
     /** main: a Store row, or a zip on the stick, which is read here. */
     static InstallPlan one(Context c, StoreList.Entry main, boolean risk) {
         if (main.localZip.length() > 0) {
+            // The drive may have been at its first place only when the question came up.
+            String zip = StoreList.shown(main.localZip);
+            if (new File(zip).isFile()) main.localZip = zip;
             Cli.Result info = Cli.exec("pkg-info", main.localZip);
             Map<String, String> m = Cli.fields(info.out);
             if (m.get("id") != null) main.id = m.get("id");

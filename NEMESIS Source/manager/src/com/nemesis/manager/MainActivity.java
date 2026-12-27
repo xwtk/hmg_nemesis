@@ -1,5 +1,6 @@
 package com.nemesis.manager;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -29,9 +30,8 @@ public class MainActivity extends Page {
     /** What the two buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
     private int saidCount = -1, saidUsb = -1;
     private boolean started;
-    /** The USB side is on screen, or was until a popup came over it just now. What a drive that goes in brings is seen
-     *  there: no popup asks about it too. */
-    static volatile boolean usbShown;
+    /** The USB side is open and not stopped. Something else may still be in front: see usbShown(). */
+    private static volatile boolean usbOpen;
     private List<String[]> installed = new ArrayList<String[]>();
     /** id to installed version, from pkg-list. */
     private Map<String, String> versions = new HashMap<String, String>();
@@ -95,21 +95,35 @@ public class MainActivity extends Page {
     protected void onStart() {
         super.onStart();
         started = true;
-        usbShown = tab == USB;
+        usbOpen = tab == USB;
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        started = usbShown = false;
+        started = usbOpen = false;
     }
 
     /** The half to show, from its start. */
     private void tab(int to) {
         if (to != tab) list.setSelection(0);
         tab = to;
-        usbShown = started && to == USB;
+        usbOpen = started && to == USB;
         for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
+    }
+
+    /** The USB side is on screen, at most under a popup of ours. What a drive that goes in brings is seen there: no popup
+     *  asks about it too. A page behind another app may not be stopped yet, or ever when that one is see-through, so
+     *  Android says what is in front. */
+    static boolean usbShown(Context c) {
+        if (!usbOpen) return false;
+        if (top instanceof MainActivity) return true;
+        ActivityManager am = (ActivityManager) c.getSystemService(ACTIVITY_SERVICE);
+        for (ActivityManager.RunningTaskInfo t : am.getRunningTasks(2)) {
+            String name = t.topActivity.getClassName();
+            if (!name.equals(DialogActivity.class.getName())) return name.equals(MainActivity.class.getName());
+        }
+        return false;
     }
 
     /** What is on a USB drive, over whatever is on screen. */
