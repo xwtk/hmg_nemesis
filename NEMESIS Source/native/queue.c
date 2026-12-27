@@ -86,8 +86,9 @@ static int job_save(const qjob *j) {
     job_path(p, sizeof(p), j->seq, "job");
     snprintf(tmp, sizeof(tmp), "%s.tmp", p);
     snprintf(buf, sizeof(buf),
-             "action=%s\nid=%s\nname=%s\nzip=%s\nfrom=%s\nver=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
-             j->action, j->id, j->name, j->zip, j->from, j->ver, j->risk, j->state, j->boot, j->rc, j->unclean);
+             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
+             j->from, j->ver,
+             j->action, j->id, j->name, j->zip, j->risk, j->state, j->boot, j->rc, j->unclean);
     if (write_file(tmp, buf, 0644) != 0) return -1;
     chmod(tmp, 0644);
     return rename(tmp, p);
