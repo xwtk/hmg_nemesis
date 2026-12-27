@@ -15,6 +15,7 @@ public class DrawerLogicRun {
         goneOnlyTheUninstalled();
         goneAndroidAppsOnlyWhenJudged();
         screensAsLaunchOpensThem();
+        whatElseLaunchRuns();
         onePackageAndItsAppListedOnce();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " drawer checks");
@@ -156,6 +157,22 @@ public class DrawerLogicRun {
         check("{com.b=com.b/.Main, com.c=}".equals(DrawerConfig.screens(ini).toString()),
                 "a package name alone is its main screen; a broken component and a number native does not read are none: "
                         + DrawerConfig.screens(ini));
+    }
+
+    private static void whatElseLaunchRuns() {
+        java.util.Map<String, java.util.Map<String, String>> ini = new java.util.HashMap<String, java.util.Map<String, String>>();
+        ini.put("app.0", app("kind", "apk", "path", "app/a.apk"));
+        ini.put("service.0", app("kind", "sh", "path", "svc/a.sh", "name", "a"));
+        check(!DrawerConfig.runs(ini), "an app only installed and a service of its own: Launch runs nothing");
+        ini.put("app.1", app("kind", "sh", "path", "bin/open.sh", "component", "com.a/.Main"));
+        ini.put("app.2", app("kind", "sh"));
+        ini.put("service.1", app("kind", "instance", "path", "com.a/.Main"));
+        check(!DrawerConfig.runs(ini), "a section with a component is a screen; no path or no name is nothing");
+        ini.put("service.2", app("kind", "instance", "path", "com.a/.Main", "name", "b"));
+        check(DrawerConfig.runs(ini), "an instance service");
+        ini.remove("service.2");
+        ini.put("app.3", app("kind", "sh", "path", "bin/open.sh"));
+        check(DrawerConfig.runs(ini), "a script");
     }
 
     private static void onePackageAndItsAppListedOnce() {

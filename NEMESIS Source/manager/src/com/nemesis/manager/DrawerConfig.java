@@ -87,7 +87,18 @@ final class DrawerConfig {
         return out;
     }
 
-    /** The apk files the package has installed without naming their apps: a script of its own opens one, say. */
+    /** Whether the shortcut also runs what may open any app: a script, or an instance service. */
+    static boolean runs(Map<String, Map<String, String>> ini) {
+        for (int n = 0; n < SECTIONS; n++) {
+            Map<String, String> app = ini.get("app." + n), svc = ini.get("service." + n);
+            if (app != null && "sh".equals(app.get("kind")) && given(app.get("path")) && !given(app.get("component"))
+                    && !given(app.get("package"))) return true;
+            if (svc != null && "instance".equals(svc.get("kind")) && given(svc.get("name"))) return true;
+        }
+        return false;
+    }
+
+    /** The apk files the package has installed without naming their apps: only what it runs can open those. */
     static List<String> unnamed(Map<String, Map<String, String>> ini) {
         List<String> out = new ArrayList<String>();
         for (int n = 0; n < SECTIONS; n++) {
@@ -98,7 +109,7 @@ final class DrawerConfig {
         return out;
     }
 
-    /** As many [app.N] as native reads. */
+    /** As many [app.N] and [service.N] as native reads. */
     private static final int SECTIONS = 32;
 
     private static boolean given(String v) {

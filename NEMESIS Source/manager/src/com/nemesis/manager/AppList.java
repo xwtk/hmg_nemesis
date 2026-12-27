@@ -47,7 +47,7 @@ final class AppList {
     }
 
     /** Those of apps (load's) that the shortcut of the installed NEMESIS package id, called name, opens already: one it
-     *  brought under its own name, or whose main screen is the one screen it opens. Not on the main thread. */
+     *  brought under its own name, or whose main screen is all it opens. Not on the main thread. */
     static List<String> opened(Context c, String id, String name, List<String[]> apps) {
         List<String> out = new ArrayList<String>();
         if (!DrawerConfig.validId(id)) return out;
@@ -57,14 +57,15 @@ final class AppList {
         Map<String, Map<String, String>> ini = StoreList.parseIni(Queue.read(data, (int) data.length()));
         Map<String, String> screens = DrawerConfig.screens(ini);
         List<String> brought = new ArrayList<String>(screens.keySet());
-        for (String apk : DrawerConfig.unnamed(ini)) {
+        boolean runs = DrawerConfig.runs(ini);
+        if (runs) for (String apk : DrawerConfig.unnamed(ini)) {
             PackageInfo file = pm.getPackageArchiveInfo(dir + apk, 0);
             if (file != null) brought.add(file.packageName);
         }
         for (String[] a : apps) {
             if (!brought.contains(a[0])) continue;
             if (a[1].trim().equalsIgnoreCase(name.trim())
-                    || screens.size() == 1 && screens.containsKey(a[0]) && main(pm, a[0], screens.get(a[0]))) out.add(a[0]);
+                    || !runs && screens.size() == 1 && main(pm, a[0], screens.get(a[0]))) out.add(a[0]);
         }
         return out;
     }
