@@ -576,12 +576,14 @@ static void test_app(void) {
     for (i = 0; i < 300 && !is_file(T "/sent"); i++) usleep(10000);
     CHECK(line_in(T "/sent", "[later]"), "sent: %s", slurp(T "/sent"));
 
-    /* The first one takes longer. The app still hears the last value last. */
-    put_file(T "/am", "#!/bin/sh\nfor a; do :; done\n[ \"$a\" = 10 ] && sleep 0.3\necho \"$a\" >> \"$TOP/order\"\n", 0755);
+    /* The first one is still being sent when the other two are saved. The app still hears the last value last. */
+    put_file(T "/am", "#!/bin/sh\nfor a; do :; done\nif [ \"$a\" = 10 ]; then\n  : > \"$TOP/sending\"\n"
+                      "  until [ -f \"$TOP/saved\" ]; do sleep 0.01; done\nfi\necho \"$a\" >> \"$TOP/order\"\n", 0755);
     run("set " ID " gain 10");
-    usleep(100000);
+    for (i = 0; i < 300 && !is_file(T "/sending"); i++) usleep(10000);
     run("set " ID " gain 20");
     run("set " ID " gain 30");
+    put_file(T "/saved", "", 0644);
     for (i = 0; i < 300 && strlen(slurp(T "/order")) < 6; i++) usleep(10000);
     usleep(200000);
     CHECK(!strcmp(slurp(T "/order"), "10\n30\n"), "one after another, as it is by then, and only once: %s", slurp(T "/order"));
