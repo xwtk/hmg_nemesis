@@ -459,6 +459,7 @@ static void android_up_tick(void) {
     lp_boot_ok();
     if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
     queue_scan_boot(); /* boot-apply ran after the watchdog started: its damaged list becomes repair jobs */
+    pkg_logs_sweep();
     read_boot_id(id, sizeof(id));
     seen[0] = 0;
     f = fopen(ANDROID_UP_MARK, "r");

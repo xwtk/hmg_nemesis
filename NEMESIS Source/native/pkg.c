@@ -822,6 +822,34 @@ static void remove_pkg_logs(const char *id) {
     free(list);
 }
 
+/* Log folders of packages that are gone: uninstall left them before 1.17.4, and the Logs page listed them by id.
+ * The Manager's own folder and LivePatch's overrides/ stay, and so does a package whose folder or job is still there. */
+void pkg_logs_sweep(void) {
+    char p[MAX_PATH];
+    pkg_rec *list = NULL;
+    int n = 0, i;
+    DIR *d;
+    struct dirent *e;
+    struct stat st;
+    pkg_list_load(&list, &n);
+    /* No list read: every folder would look gone. */
+    d = n ? opendir(NEMESIS_LOGS) : NULL;
+    while (d && (e = readdir(d)) != NULL) {
+        const char *id = e->d_name;
+        if (!pkg_id_ok(id) || !strcmp(id, "manager") || !strcmp(id, "overrides")) continue;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_LOGS, id);
+        if (lstat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        for (i = 0; i < n && strcmp(list[i].id, id); i++) {}
+        if (i < n) continue;
+        snprintf(p, sizeof(p), "%s/%s", NEMESIS_APPS, id);
+        if (lstat(p, &st) == 0 || queue_running(id)) continue;
+        log_msg("logs: %s is not installed, its logs removed", id);
+        remove_pkg_logs(id);
+    }
+    if (d) closedir(d);
+    free(list);
+}
+
 #define RESTORING "restore" /* in .<id>.old.for while that version goes back */
 #define RESTORED "restored" /* it is back, but its postinstall failed: only a retry still wants the kept folder */
 
