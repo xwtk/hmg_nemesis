@@ -693,11 +693,23 @@ static int queue_add(int argc, char **argv) {
          * its place. If neither works, its job slot stays taken. */
         if (moved && rename(dst, zip) != 0) {
             char kept[MAX_PATH];
-            snprintf(kept, sizeof(kept), "%s/kept-%08d.zip", QUEUE_ZIPS, seq);
-            if (rename(dst, kept) == 0) {
-                job_path(dst, sizeof(dst), seq, "job");
-                unlink(dst);
-                snprintf(dst, sizeof(dst), "%s", kept);
+            int k, fd = -1;
+            /* Its name taken with O_EXCL first, as job slots are: rename() would replace a zip an earlier job kept. */
+            for (k = 0; k < 100 && fd < 0; k++) {
+                if (k) snprintf(kept, sizeof(kept), "%s/kept-%08d-%d.zip", QUEUE_ZIPS, seq, k);
+                else snprintf(kept, sizeof(kept), "%s/kept-%08d.zip", QUEUE_ZIPS, seq);
+                fd = open(kept, O_CREAT | O_EXCL | O_WRONLY, 0644);
+                if (fd < 0 && errno != EEXIST) break;
+            }
+            if (fd >= 0) {
+                close(fd);
+                if (rename(dst, kept) == 0) {
+                    job_path(dst, sizeof(dst), seq, "job");
+                    unlink(dst);
+                    snprintf(dst, sizeof(dst), "%s", kept);
+                } else {
+                    unlink(kept);
+                }
             }
             fprintf(stderr, "queue: the zip is left at %s\n", dst);
             return 1;
