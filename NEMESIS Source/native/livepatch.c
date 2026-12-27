@@ -373,12 +373,31 @@ static int mounts_below(const char *dir) {
     return n;
 }
 
+/* The root of the mount on top at mp: its last line in mountinfo. 0: nothing is mounted there. */
+static int top_root(const char *mp, char *root, size_t cap) {
+    char line[1200], r[MAX_PATH], m[MAX_PATH], *s;
+    int hit = 0;
+    FILE *f = fopen("/proc/self/mountinfo", "r");
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%*s %*s %*s %511s %511s", r, m) != 2) continue;
+        if ((s = strstr(m, "\\040(deleted)")) && !s[13]) *s = 0;
+        if (!strcmp(m, mp)) {
+            snprintf(root, cap, "%s", r);
+            hit = 1;
+        }
+    }
+    fclose(f);
+    return hit;
+}
+
 /* LivePatch's outputs bound below dir (only in it: in), by the bind's root: a farm hides those of rows that changed
- * or went while it was up, and they show again when it goes. */
+ * or went while it was up, and they show again when it goes. Only its own layers go, from the top: another package's
+ * mount over one stays, and the one under it with it, until the restart. */
 static void outs_off(const char *dir, int in) {
     char line[1200], root[MAX_PATH], *s;
     size_t l = strlen(dir);
-    int n = 0, i;
+    int n = 0, i, k;
     FILE *f = fopen("/proc/self/mountinfo", "r");
     if (!f) return;
     while (n < MOUNTS_MAX && fgets(line, sizeof(line), f)) {
@@ -389,7 +408,11 @@ static void outs_off(const char *dir, int in) {
         if (!in || in_dir(mnts[n], dir)) n++;
     }
     fclose(f);
-    for (i = 0; i < n; i++) lp_unbind(mnts[i]);
+    for (i = 0; i < n; i++)
+        for (k = 0; k < 64 && top_root(mnts[i], root, sizeof(root)) && strstr(root, "/livepatch/out/") &&
+                    umount2(mnts[i], MNT_DETACH) == 0;
+             k++)
+            ;
 }
 
 /* p is a farmed folder below dir, or in one: its own farm handles it. */
@@ -479,17 +502,38 @@ static int farm_fill(const char *at, const char *dir, const lp_row *rows, int n,
     return c;
 }
 
+/* The mount on top at dir is the farm: a tmpfs of links into LivePatch's folders only, as farm_fill makes. Another
+ * package's tmpfs over it is not. */
+static int farm_on_top(const char *dir) {
+    char p[MAX_PATH], to[MAX_PATH];
+    struct statfs fs;
+    struct stat st;
+    struct dirent *e;
+    ssize_t l;
+    int n = 0, ok = 1;
+    DIR *d;
+    if (statfs(dir, &fs) != 0 || fs.f_type != 0x01021994 /* tmpfs */ || !(d = opendir(dir))) return 0;
+    while (ok && (e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+        l = lstat(p, &st) == 0 && S_ISLNK(st.st_mode) ? readlink(p, to, sizeof(to) - 1) : -1;
+        if (l >= 0) to[l] = 0;
+        ok = l >= 0 && !strncmp(to, LP_DIR "/", strlen(LP_DIR) + 1);
+        n++;
+    }
+    closedir(d);
+    return ok && n > 0;
+}
+
 /* ok[i] == 0 leaves row i out: boot-apply's damaged or changed rows, a swap's rows whose change waits for the restart.
  * A farm already up is changed in place: one more on top would hide what is under it, and stack with every change. */
 static int farm_dir(const char *dir, const lp_row *rows, int n, const int *ok, const char *target) {
     char sdir[MAX_PATH], low[MAX_PATH], p[MAX_PATH];
-    struct statfs fs;
     int i, m, r = -1;
     snprintf(sdir, sizeof(sdir), "%s%s", LP_STOCKB, dir);
     if (dir_farmed(dir)) {
         errno = 0;
-        if (statfs(dir, &fs) == 0 && fs.f_type == 0x01021994 /* tmpfs: the farm is on top */ &&
-            mount(NULL, dir, NULL, MS_BIND | MS_REMOUNT, NULL) == 0) {
+        if (farm_on_top(dir) && mount(NULL, dir, NULL, MS_BIND | MS_REMOUNT, NULL) == 0) {
             if (target && in_dir(target, dir)) { /* its own swap: a copy of what was on it goes from stock/ */
                 snprintf(p, sizeof(p), "%s%s", LP_STOCKB, target);
                 lp_unbind(p);
