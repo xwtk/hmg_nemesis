@@ -516,7 +516,7 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
     fflush(stdout);
 }
 
-static int unsaved; /* a job that failed could not be marked so: the runner stops rather than run it again */
+static int unsaved; /* the job that failed and could not be marked so: the runner stops rather than run it again */
 
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
@@ -535,10 +535,11 @@ static int run_job(qjob *j) {
     if (full) {
         rc = 6;
         if (fd >= 0) write(fd, NO_ROOM "\n", strlen(NO_ROOM "\n"));
-        goto done;
+        log_msg("queue: job %d not started: no free space", j->seq);
+    } else {
+        tunnel_enter(seqs);
     }
-    tunnel_enter(seqs);
-    pid = fork();
+    pid = full ? -1 : fork();
     if (pid == 0) {
         char *argv[8];
         int n = 0;
@@ -566,31 +567,27 @@ static int run_job(qjob *j) {
         execv(BIN_PATH, argv);
         _exit(127);
     }
+    if (fd >= 0) close(fd);
     if (pid > 0) {
         while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
         }
         rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
     }
     tunnel_leave();
-done:
-    if (fd >= 0) close(fd);
     job_path(out, sizeof(out), j->seq, "hook");
     unlink(out);
     /* An uninstall that died had others with it: they get their own turn. */
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
-    log_msg("queue: job %d %s %s rc=%d%s", j->seq, j->action, j->id, rc, full ? ", not started: no free space" : "");
+    log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     if (rc == 0) {
         job_remove(j->seq);
     } else {
         snprintf(j->state, sizeof(j->state), "failed");
         j->rc = rc;
-        if (job_save(j) != 0) {
-            log_msg("queue: job %d could not be marked failed; the queue stops", j->seq);
-            unsaved = 1;
-        }
+        if (job_save(j) != 0) unsaved = j->seq;
     }
     return rc;
 }
@@ -697,6 +694,7 @@ static int queue_run(int detach) {
         }
     for (;;) {
         while (!unsaved && next_queued(&j) == 0) run_job(&j);
+        if (unsaved) log_msg("queue: job %d could not be marked failed; the queue stops", unsaved);
         if (!detach && is_file(REBOOT_REQ) && count_state("queued", "running") == 0) {
             printf("reboot requested: asking on the head unit's screen\n");
             fflush(stdout);
