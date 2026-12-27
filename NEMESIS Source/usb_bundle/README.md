@@ -48,6 +48,9 @@ still work (`examples/usb-stick-execute/`, `examples/usb-stick-install/`). A bar
 `NEMESIS.sh` is ignored until you use `type=execute` (or tap **Run USB NEMESIS.sh**
 inside Manager once it is open).
 
+For a unit that keeps restarting, `examples/usb-stick-safe-mode/` turns LivePatch
+safe mode on and copies the log to the stick. Plug it in before the unit starts.
+
 Same package `id` already installed → update confirm in Manager. The
 `usb-handler` package cannot be updated or uninstalled except via **Wipe NEMESIS**.
 

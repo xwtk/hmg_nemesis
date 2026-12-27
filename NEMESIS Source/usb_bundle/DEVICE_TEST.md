@@ -29,6 +29,7 @@ make -C "../USB OTA troubleShooter path" verify   # after its `make` built the t
 | `examples/usb-stick-open/` | `NEMESIS.data` with `type=open` (opens Manager) |
 | `examples/usb-stick-execute/` | `NEMESIS.data` + script |
 | `examples/usb-stick-install/` | `NEMESIS.data` + `packages/hello.tool.zip` |
+| `examples/usb-stick-safe-mode/` | Safe mode on for a unit that keeps restarting; copies the log to the stick |
 | `uninstall_nemesis.sh` | Calls `nemesis wipe --confirm` |
 
 ## Install
