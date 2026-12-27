@@ -442,7 +442,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                 if (text.length() == 0) return;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     public void run() {
-                        android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show();
+                        Ui.toast(app, text);
                     }
                 });
             }

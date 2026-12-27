@@ -108,6 +108,7 @@ A toast is for what happens over other apps: what a shortcut in the drawer print
 - **Day and night:** the system makes a page again when it changes. The list stays where it was (`Rows.keep`).
 - **Fonts:** the car's theme gives text the car's own font, not the emulator's Roboto, and it can be wider. Text
   drawn by hand or restyled takes its font from a `TextView` (`Typeface.create(view.getTypeface(), style)`), never
-  `Typeface.DEFAULT`.
+  `Typeface.DEFAULT`. A layout that wants another font names it with `fontFamily`: on Android 4.4 the theme's font
+  wins over `typeface`.
 
 Build: `Makefile` here. Host tests: `NEMESIS Source/tests/`.

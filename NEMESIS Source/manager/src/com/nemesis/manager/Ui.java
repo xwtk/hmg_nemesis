@@ -8,6 +8,7 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -18,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.ListPopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 final class Ui {
     /** dp: a narrower screen is an 8-inch unit's (1280x720 is 853dp wide, 1920x720 is 1280dp). */
@@ -55,6 +57,14 @@ final class Ui {
 
     static boolean narrow(Context c) {
         return c.getResources().getConfiguration().screenWidthDp < NARROW_DP;
+    }
+
+    /** A message over other apps, in the car's font: Android's own toast names another. */
+    static void toast(Context c, String text) {
+        Toast t = Toast.makeText(c, text, Toast.LENGTH_LONG);
+        TextView v = (TextView) t.getView().findViewById(android.R.id.message);
+        if (v != null) v.setTypeface(new TextView(new ContextThemeWrapper(c, R.style.Hkmc)).getTypeface());
+        t.show();
     }
 
     /** The round close button, size dp across, in the middle of v, which takes the tap. ring: its circle always shows. */
