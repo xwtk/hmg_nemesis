@@ -72,6 +72,7 @@
     <string name="legacy_short">Compatibility unconfirmed</string>
     <string name="legacy_warning">This package does not specify which head units it supports.</string>
     <string name="update">Update</string>
+    <string name="downgrade">Downgrade</string>
     <string name="confirm_store_install">Install \"%s\"?</string>
     <string name="confirm_store_update">Update \"%s\"?</string>
     <string name="trigger_button">Open with a button press</string>

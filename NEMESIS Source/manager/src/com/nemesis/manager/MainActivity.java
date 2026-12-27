@@ -397,8 +397,9 @@ public class MainActivity extends Page {
             return r.value(getString(R.string.not_for_unit_short), R.color.warn);
         }
         if (e.isInstalled && (c == 0 || e.locked)) return r.value(getString(R.string.installed_tag), 0);
-        return r.act(getString(c > 0 && e.isInstalled ? R.string.update : R.string.install), Btn.PLAIN,
-                busy.contains(e.id) ? null : new Runnable() {
+        boolean older = e.isInstalled && c < 0 && e.version.length() > 0; // a zip without a version is not older
+        return r.act(getString(c > 0 && e.isInstalled ? R.string.update : older ? R.string.downgrade : R.string.install),
+                Btn.PLAIN, busy.contains(e.id) ? null : new Runnable() {
             public void run() {
                 StoreActivity.install(MainActivity.this, e);
             }
