@@ -8,6 +8,7 @@
 
 #define PROPS NEMESIS_ROOT "/livepatch/props"
 #define PROPS_STOCK NEMESIS_ROOT "/livepatch/props.stock"
+#define PROPS_LOCK NEMESIS_ROOT "/livepatch/props.lock"
 #define PROP_AREA "/dev/__properties__"
 #define KMAX 32 /* 4.4 names are at most 31 bytes: readers copy them into 32 */
 #define VMAX 92
@@ -274,7 +275,7 @@ static void prop_restart_owner(const char *owners, const char *key) {
     ini_free(&ini);
 }
 
-void lp_props_remove(const char *id) {
+static void props_drop(const char *id) {
     pown own[PMAX];
     pstock st[PMAX];
     int n = props_load(own, PMAX), ns = stock_load(st, PMAX), i, j = 0, changed = 0;
@@ -309,6 +310,14 @@ void lp_props_remove(const char *id) {
     if (!changed) return;
     if (props_save(own, j) != 0 || stock_save(st, ns) != 0)
         log_msg("livepatch: %s: its properties are back, but the saved list could not be updated (disk full?)", id);
+}
+
+/* PROPS_LOCK around a read, change and write of the lists: a Delete outside the queue's job can remove one
+ * package's props while a job saves another's. */
+void lp_props_remove(const char *id) {
+    int lk = db_lock(PROPS_LOCK);
+    props_drop(id);
+    db_unlock(lk);
 }
 
 /* key= and value= that fit the property area; otherwise a message. */
@@ -353,8 +362,7 @@ int lp_props_check(const ini_file *ini, const char *id) {
     return 0;
 }
 
-/* [prop.N] key= value= restart=. 0 or an error with a message. */
-int lp_props_install(const ini_file *ini, const char *id) {
+static int props_add(const ini_file *ini, const char *id) {
     char sec[24];
     int k;
     for (k = 1; k < 100; k++) {
@@ -411,6 +419,13 @@ int lp_props_install(const ini_file *ini, const char *id) {
         log_msg("livepatch: %s sets %s", id, key);
     }
     return 0;
+}
+
+/* [prop.N] key= value= restart=. 0 or an error with a message. */
+int lp_props_install(const ini_file *ini, const char *id) {
+    int lk = db_lock(PROPS_LOCK), r = props_add(ini, id);
+    db_unlock(lk);
+    return r;
 }
 
 /* Boot: ro.* and normal props are RAM only, so they are written every boot. A daemon that
