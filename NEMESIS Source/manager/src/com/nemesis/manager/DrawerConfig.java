@@ -3,8 +3,10 @@ package com.nemesis.manager;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Shortcut drawer settings as key=value lines (on, shortcuts, edge, area, handle, close). Host-tested. */
@@ -60,6 +62,47 @@ final class DrawerConfig {
         if (!validId(id) || shortcuts.contains(id) || shortcuts.size() >= MAX) return false;
         shortcuts.add(id);
         return true;
+    }
+
+    /** Whether id is listed among what is not in the drawer. twins: an Android app to the package whose shortcut opens
+     *  it too. Of such a pair only the package is, and not it either while the app is ticked. */
+    boolean offers(String id, Map<String, String> twins) {
+        if (shortcuts.contains(id) || twins.containsKey(id)) return false;
+        for (Map.Entry<String, String> t : twins.entrySet())
+            if (t.getValue().equals(id) && shortcuts.contains(t.getKey())) return false;
+        return true;
+    }
+
+    /** The Android apps whose screens a package's shortcut opens, from its NEMESIS.data as pkg-launch reads it: the
+     *  app's package name to the screen, "" for its main one. */
+    static Map<String, String> screens(Map<String, Map<String, String>> ini) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (int n = 0; n < SECTIONS; n++) {
+            Map<String, String> app = ini.get("app." + n);
+            if (app == null) continue;
+            String comp = app.get("component"), pkg = app.get("package");
+            if (given(comp) && comp.indexOf('/') > 0) out.put(comp.substring(0, comp.indexOf('/')), comp);
+            else if (!given(comp) && given(pkg)) out.put(pkg, "");
+        }
+        return out;
+    }
+
+    /** The apk files the package has installed without naming their apps: a script of its own opens one, say. */
+    static List<String> unnamed(Map<String, Map<String, String>> ini) {
+        List<String> out = new ArrayList<String>();
+        for (int n = 0; n < SECTIONS; n++) {
+            Map<String, String> app = ini.get("app." + n);
+            if (app != null && "apk".equals(app.get("kind")) && given(app.get("path")) && !given(app.get("component"))
+                    && !given(app.get("package"))) out.add(app.get("path"));
+        }
+        return out;
+    }
+
+    /** As many [app.N] as native reads. */
+    private static final int SECTIONS = 32;
+
+    private static boolean given(String v) {
+        return v != null && v.length() > 0;
     }
 
     /** Moves id by places in the drawer order (up is negative). False when it is not in or is at that end. */
