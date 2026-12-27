@@ -1078,7 +1078,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
     /* Missing from the lists, it is not installed (a full partition). Its files stay for a retry, as after a power
-     * cut here. */
+     * cut here; an update takes them off to put the old version back. */
     if (register_services(ini, id, dest) != 0 || pkg_upsert(&rec) != 0) {
         int e = errno;
         /* Not installed, so none of its services may run: svcmgr would start one in restart mode. If they cannot come
@@ -1375,6 +1375,11 @@ int cmd_install(int argc, char **argv) {
         log_msg("update replacing %s", id);
     }
     i = do_fresh_install(stage, &ini, id, meta.name, meta.pkg_ver, meta.types, core, 0);
+    /* Copied in but not recorded, the new version is not in either: it comes off, as when its copy fails. */
+    if (i != 0 && unrecorded && have_existing) {
+        pm_uninstall_apks(&ini, oldroot);
+        rm_rf(oldroot);
+    }
     ini_free(&ini);
     rm_rf(stage_top);
     /* The new version did not get in: the old one goes back. The new version's ports go to the cache. What this
@@ -1390,6 +1395,11 @@ int cmd_install(int argc, char **argv) {
             r = reinstall_kept(kept, id, existing.locked);
             if (is_file(left)) { /* back, though its postinstall may have failed, as on any install */
                 log_msg("update %s failed: the old version is installed again (rc=%d)", id, r);
+                /* Not recorded either, so its services are off: the kept copy stays for a restore. */
+                if (unrecorded) {
+                    snprintf(left, sizeof(left), "%s.for", kept);
+                    kept_stays = write_file(left, RESTORED, 0644) == 0;
+                }
             } else {
                 lp_discard(id); /* what that attempt left */
                 rm_rf(oldroot); /* and in its folder, which has no NEMESIS.data: no version is installed there */
