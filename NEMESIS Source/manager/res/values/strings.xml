@@ -99,6 +99,10 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="copy_usb">Copy to USB</string>
+    <string name="copy_all">Copy All Logs</string>
+    <string name="copy_one">Copy Selected</string>
+    <string name="copy_all_usb">Copy All to USB</string>
+    <string name="copy_one_usb">Copy Selected to USB</string>
     <string name="loading">Loading…</string>
     <string name="empty_packages">No packages installed. Browse the Store to add packages.</string>
     <string name="empty_services">No installed package has a service.</string>
@@ -107,6 +111,7 @@
     <string name="copied">Copied to the USB drive.</string>
     <string name="copied_short">Copied</string>
     <string name="copy_fail">Not all logs could be copied. The USB drive may be full.</string>
+    <string name="copy_one_fail">The log could not be copied. The USB drive may be full.</string>
     <string name="clear_log">Clear Log</string>
     <string name="scroll_end">Scroll to Bottom</string>
     <string name="confirm_clear_log">Clear the \"%s\" log?\n\nThis action cannot be undone.</string>
