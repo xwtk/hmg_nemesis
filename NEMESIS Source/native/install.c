@@ -183,10 +183,12 @@ static int wait_pkg(char *out, size_t cap) {
 /* clear_trigger: the ON poke set swverify=nemesis (persists and would re-fire this service) and
  * turned QuickBoot off. The 11-char misc arg clears the trigger; then make sure the property is
  * really gone, and put QuickBoot back as the Installer noted it (on without a note). With the
- * trigger off and no note there is nothing to undo: a second call must not turn QuickBoot on. */
+ * trigger off and no note there is nothing to undo: a second call must not turn QuickBoot on.
+ * The value is kept for a later call: a poke that began during this one sets the trigger again
+ * after the note is gone, and the app, having seen the note, wrote no new one. */
 static void clear_trigger(void) {
+    static const char *qb = "true";
     char note[64], set[PROP_VALUE_MAX];
-    const char *qb = "true";
     if (__system_property_get(TRIGGER_PROP, set) <= 0 && !is_file(QB_NOTE)) return;
     run_sh("service call com.hkmc.misc 6 s16 " MISC_OFF " >/dev/null 2>&1");
     __system_property_set(TRIGGER_PROP, "");
@@ -197,6 +199,8 @@ static void clear_trigger(void) {
             qb = "false";
         else if (!*v)
             qb = "";
+        else
+            qb = "true";
     }
     __system_property_set(QB_PROP, qb);
     unlink(QB_NOTE);
