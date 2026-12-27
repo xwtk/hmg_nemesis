@@ -44,7 +44,7 @@ final class Jobs {
 
     /** The file's name is not enough: another one can be there by now, and other drives have the same names. */
     static boolean installs(StoreList.Entry e, String id, String from, String version) {
-        return from.length() > 0 && from.equals(e.localZip) && id.equals(e.id)
+        return from.length() > 0 && StoreList.sameFile(from, e.localZip) && id.equals(e.id)
                 && (version == null || version.equals(e.version));
     }
 

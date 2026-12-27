@@ -327,6 +327,17 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
+    /** Whether a and b are one file. The car has a USB drive at the first of these places, and at the other as well a
+     *  moment later. */
+    static boolean sameFile(String a, String b) {
+        return shown(a).equals(shown(b));
+    }
+
+    private static String shown(String path) {
+        String at = "/mnt/media_rw/";
+        return path.startsWith(at) ? "/storage/" + path.substring(at.length()) : path;
+    }
+
     /** How many packages are not installed and fit this unit, without those of busy. */
     static int fresh(List<Entry> rows, Set<String> busy) {
         Set<String> ids = new HashSet<String>();

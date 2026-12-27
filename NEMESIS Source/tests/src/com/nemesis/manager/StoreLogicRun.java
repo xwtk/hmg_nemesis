@@ -299,6 +299,9 @@ public class StoreLogicRun {
         all.add(fresh);
         List<StoreList.Entry> u = StoreList.updates(all);
         check(u.size() == 2, "only real updates");
+        check(StoreList.sameFile("/mnt/media_rw/usb0/a.zip", "/storage/usb0/a.zip"), "one file at both places of a drive");
+        check(!StoreList.sameFile("/mnt/media_rw/usb0/a.zip", "/storage/usb0/b.zip"), "another file on it");
+        check(!StoreList.sameFile("/data/a.zip", "/storage/usb0/a.zip"), "a file that is not on it");
         java.util.Set<String> busy = new java.util.HashSet<String>();
         check(StoreList.fresh(all, busy) == 1, "one package on the drive is not installed");
         all.add(fresh);
