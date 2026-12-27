@@ -23,6 +23,7 @@
 
 #define JOB_LOCK QUEUE_DIR "/job.lock"
 #define RUN_LOCK QUEUE_DIR "/run.lock"
+#define ADD_LOCK QUEUE_DIR "/add.lock"
 #define SYS_REBOOT "/system/bin/reboot"
 #define REBOOT_SHIM NEMESIS_BINDIR "/reboot"
 #define REBOOT_SESSION SESSION_DIR "/reboot"
@@ -133,6 +134,22 @@ static int job_alloc(void) {
         }
     }
     return -1;
+}
+
+/* Jobs join the queue one at a time, each saved under its number before the next takes one. Delete holds this while it
+ * decides on a clean-up uninstall and queues it, so a job added meanwhile comes after that uninstall. */
+static int add_fd = -1, add_held;
+static void add_lock(void) {
+    if (add_held++) return;
+    if ((add_fd = open(ADD_LOCK, O_CREAT | O_RDWR | O_CLOEXEC, 0644)) >= 0)
+        while (flock(add_fd, LOCK_EX) != 0 && errno == EINTR)
+            ;
+}
+
+static void add_unlock(void) {
+    if (--add_held) return;
+    if (add_fd >= 0) close(add_fd);
+    add_fd = -1;
 }
 
 static int count_state(const char *s1, const char *s2) {
@@ -366,6 +383,7 @@ static void damaged_jobs(const int *seqs, int n) {
     char buf[2048], *p, *nl;
     int i, lost = 0;
     if (lp_damaged_take(buf, sizeof(buf)) <= 0) return;
+    add_lock();
     for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
         pkg_rec rec;
         qjob j;
@@ -391,6 +409,7 @@ static void damaged_jobs(const int *seqs, int n) {
         if (*p && !dup && seq < 0) lost = 1;
         if (!nl) break;
     }
+    add_unlock();
     if (!lost) lp_damaged_clear();
 }
 
@@ -721,8 +740,12 @@ int queue_installed(const char *action, const char *id) {
         fprintf(stderr, "not installed: %s\n", id ? id : "");
         return 1;
     }
+    add_lock();
     seq = job_alloc();
-    if (seq < 0) return 1;
+    if (seq < 0) {
+        add_unlock();
+        return 1;
+    }
     memset(&j, 0, sizeof(j));
     j.seq = seq;
     snprintf(j.action, sizeof(j.action), "%s", action);
@@ -732,8 +755,10 @@ int queue_installed(const char *action, const char *id) {
     boot_token(j.boot, sizeof(j.boot));
     if (job_save(&j) != 0) {
         job_remove(seq);
+        add_unlock();
         return 1;
     }
+    add_unlock();
     printf("queued %d %s\n", seq, id);
     fflush(stdout);
     spawn_runner();
@@ -903,10 +928,15 @@ int cmd_queue(int argc, char **argv) {
     const char *op = argc > 0 ? argv[0] : "";
     mkdir_p(QUEUE_DIR, 0755);
     chmod(QUEUE_DIR, 0755);
-    if (!strcmp(op, "add")) return queue_add(argc - 1, argv + 1);
+    if (!strcmp(op, "add") || !strcmp(op, "delete")) { /* one at a time: add_lock() */
+        int r;
+        add_lock();
+        r = !strcmp(op, "add") ? queue_add(argc - 1, argv + 1) : queue_delete(argc > 1 ? argv[1] : NULL);
+        add_unlock();
+        return r;
+    }
     if (!strcmp(op, "uninstall") || !strcmp(op, "restore")) return queue_installed(op, argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "resume")) return queue_resume(argc - 1, argv + 1);
-    if (!strcmp(op, "delete")) return queue_delete(argc > 1 ? argv[1] : NULL);
     if (!strcmp(op, "list")) return queue_list();
     /* From a job's own hook, following would wait on the runner that waits on the hook. */
     if (!strcmp(op, "run")) return queue_run((argc > 1 && !strcmp(argv[1], "--detach")) || getenv("NEMESIS_JOB"));
