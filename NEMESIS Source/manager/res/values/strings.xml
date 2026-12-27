@@ -136,6 +136,8 @@
     <string name="pkg_updates_many">%d updates are available.</string>
     <string name="usb_updates_one">1 update is available on the USB drive.</string>
     <string name="usb_updates_many">%d updates are available on the USB drive.</string>
+    <string name="usb_new_one">1 new package is available on the USB drive.</string>
+    <string name="usb_new_many">%d new packages are available on the USB drive.</string>
     <string name="confirm_deps" formatted="false">\"%n\" needs these packages. Install them too?\n%s</string>
     <string name="deps_update_from"> (update from %s)</string>
     <string name="update_all">Update All</string>

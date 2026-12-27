@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -324,6 +325,14 @@ final class StoreList {
             if (had == null || UpdateRule.compare(e.version, had.version) > 0) best.put(e.id, e);
         }
         return new ArrayList<Entry>(best.values());
+    }
+
+    /** How many packages are not installed and fit this unit, without those of busy. */
+    static int fresh(List<Entry> rows, Set<String> busy) {
+        Set<String> ids = new HashSet<String>();
+        for (Entry e : rows)
+            if (!e.isInstalled && e.compat != NONE && e.compat != UNKNOWN && !busy.contains(e.id)) ids.add(e.id);
+        return ids.size();
     }
 
     /** The row that updates id to this very version, also with a newer one beside it; null without one. */

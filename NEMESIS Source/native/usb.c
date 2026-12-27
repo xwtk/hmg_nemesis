@@ -491,21 +491,12 @@ static void do_update(const char *full, char *reply, size_t cap) {
     usb_notify(rc == 0 ? "result_ok" : "result_fail", full, CORE_ID, m.pkg_ver, nreply, sizeof(nreply));
 }
 
-/* type=list: My Packages on what the stick holds, which it asks usb-info for. Needs the Manager. */
+/* type=list: the Manager looks at what the stick holds (usb-info) and asks about it. */
 static void do_list(const char *meta, char *reply, size_t cap) {
-    char *argv[16];
-    int n = 0;
-    argv[n++] = (char *)"am";
-    argv[n++] = (char *)"start";
-    argv[n++] = (char *)"-n";
-    argv[n++] = (char *)MANAGER_MAIN;
-    argv[n++] = (char *)"-f";
-    argv[n++] = (char *)"0x10000000";
-    add_es(argv, &n, "open", "usb");
-    argv[n++] = NULL;
+    char *argv[] = {(char *)"am", (char *)"startservice", (char *)"-n", (char *)MANAGER_STICK, NULL};
     spawn_am(argv);
-    snprintf(reply, cap, "packages");
-    log_msg("usb list: my packages opened on %s", meta);
+    snprintf(reply, cap, "manager");
+    log_msg("usb list: the Manager looks at %s", meta);
 }
 
 static int type_has(const char *types, const char *want) {
@@ -522,6 +513,7 @@ typedef struct {
     unsigned long long ino;
     unsigned long long size;
     unsigned long mtime;
+    char sum[33];
 } usb_ident;
 
 static int usb_ident_of(const char *path, usb_ident *id) {
@@ -539,6 +531,24 @@ static int usb_ident_of(const char *path, usb_ident *id) {
 static int usb_ident_eq(const usb_ident *a, const usb_ident *b) {
     return a && b && a->dev == b->dev && a->ino == b->ino &&
            a->size == b->size && a->mtime == b->mtime;
+}
+
+/* The stick at path was asked about: how it is known from now on. */
+static int usb_handled(const char *path, usb_ident *id) {
+    if (usb_ident_of(path, id) != 0) return 0;
+    md5_file_hex(path, id->sum);
+    return 1;
+}
+
+/* Whether the descriptor at path, now cur, is still the one of last. The car mounts a stick at USB0_MNT and shows the
+ * same files at USB0 a moment later, as another device with other inodes: then its text tells. A stick whose text
+ * cannot be read is on its way out. */
+static int usb_same(const char *path, usb_ident *cur, usb_ident *last) {
+    if (usb_ident_eq(cur, last)) return 1;
+    md5_file_hex(path, cur->sum);
+    if (cur->sum[0] && strcmp(cur->sum, last->sum)) return 0;
+    if (cur->sum[0]) *last = *cur;
+    return 1;
 }
 
 /* usb-info: what the Manager needs to know about the stick, key=value.
@@ -588,6 +598,9 @@ int cmd_usb_info(int list) {
 /* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
  * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
 #define SELF_MOUNT_SEC 20
+
+/* How long a stick that is only at USB0_MNT is given to show up at USB0, where the Manager can read it too. */
+#define PUBLIC_MOUNT_SEC 3
 
 static char self_dev[64]; /* block device NEMESIS mounted at USB0, "" = none */
 static char tried_dev[64]; /* already probed this insertion */
@@ -687,6 +700,7 @@ int cmd_usb_handler(void) {
     int wait_type = 0;
     int have_ident = 0;
     int waiting = 0;
+    int raw_sec = 0;
     long down_since = -1; /* when sys.boot_completed last stopped being 1 */
     usb_ident last_id;
     signal(SIGHUP, SIG_IGN);
@@ -713,6 +727,7 @@ int cmd_usb_handler(void) {
             have_ident = 0;
             wait_type = 0;
             waiting = 0;
+            raw_sec = 0;
             sleep(1);
             continue;
         }
@@ -722,11 +737,12 @@ int cmd_usb_handler(void) {
             have_ident = 0;
             wait_type = 0;
             waiting = 0;
+            raw_sec = 0;
             sleep(1);
             continue;
         }
         if (usb_ident_of(meta, &cur) == 0) {
-            if (handled && have_ident && usb_ident_eq(&cur, &last_id)) {
+            if (handled && have_ident && usb_same(meta, &cur, &last_id)) {
                 sleep(1);
                 continue;
             }
@@ -734,6 +750,11 @@ int cmd_usb_handler(void) {
                 log_msg("usb-handler rearm (descriptor changed)");
             handled = 0;
         } else if (handled) {
+            sleep(1);
+            continue;
+        }
+        if (!strcmp(usb_root_for(meta), USB0_MNT) && raw_sec < PUBLIC_MOUNT_SEC) {
+            raw_sec++;
             sleep(1);
             continue;
         }
@@ -761,7 +782,7 @@ int cmd_usb_handler(void) {
             if (ini_load(&ini, meta) != 0) {
                 usb_notify("invalid", meta, "", "", reply, sizeof(reply));
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled("", "", reply);
                 continue;
             }
@@ -779,7 +800,7 @@ int cmd_usb_handler(void) {
                 wait_type = 0;
                 usb_notify("invalid", meta, "", "", reply, sizeof(reply));
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled("", "", reply);
                 continue;
             }
@@ -809,7 +830,7 @@ int cmd_usb_handler(void) {
                     do_list(meta, reply, sizeof(reply));
                 }
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled(is_upd ? "update" : "list", rel, reply);
                 ini_free(&ini);
                 sleep(1);
@@ -818,7 +839,7 @@ int cmd_usb_handler(void) {
             if (!is_exec && !is_inst && !is_open) {
                 usb_notify("invalid", meta, "", "", reply, sizeof(reply));
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled(type, rel, reply);
                 ini_free(&ini);
                 continue;
@@ -826,7 +847,7 @@ int cmd_usb_handler(void) {
             if ((is_exec || is_inst) && !rel_ok(rel)) {
                 usb_notify("invalid", meta, "", "", reply, sizeof(reply));
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled(type, rel, reply);
                 ini_free(&ini);
                 continue;
@@ -841,7 +862,7 @@ int cmd_usb_handler(void) {
                     log_msg("open manager spawned");
                 }
                 handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
+                have_ident = usb_handled(meta, &last_id);
                 log_handled(type, rel, reply);
                 ini_free(&ini);
                 sleep(1);
@@ -858,7 +879,7 @@ int cmd_usb_handler(void) {
                 }
             }
             handled = 1;
-            have_ident = usb_ident_of(meta, &last_id) == 0;
+            have_ident = usb_handled(meta, &last_id);
             /* type and rel point into ini: free it after they are logged. */
             log_handled(type, rel, reply);
             ini_free(&ini);

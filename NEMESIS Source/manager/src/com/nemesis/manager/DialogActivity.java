@@ -114,12 +114,26 @@ public class DialogActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (listed(getIntent())) {
+            mode = "";
+            Ui.close(this);
+            return;
+        }
         if (!Ui.setLayout(this, R.layout.dialog_alert)) {
             Ui.fallbackDialog(this);
         }
         bindBand();
         sizeAsPopup();
         bind(getIntent());
+    }
+
+    /** The USB handler asks about a package that the USB side of My Packages, on screen now, lists with its button: no
+     *  need for a popup too. The handler takes no answer for a no, once the drive is out or its minute is over. */
+    private static boolean listed(Intent i) {
+        String m = i.getStringExtra("nemesis_mode");
+        if (!MainActivity.usbShown || !"confirm_install".equals(m) && !"confirm_reinstall".equals(m)) return false;
+        Stick.arrived();
+        return true;
     }
 
     @Override
@@ -186,7 +200,12 @@ public class DialogActivity extends Activity {
         // A popup is already up, and may be mid-job: My Packages still shows the count. Only an older count makes way,
         // as of the USB drive before this one.
         String next = intent.getStringExtra("nemesis_mode");
-        if ("pkg_updates".equals(next) && !next.equals(mode)) return;
+        if ("pkg_updates".equals(next) && !next.equals(mode)) {
+            if (!intent.getBooleanExtra("nemesis_usb", false)) return;
+            // Nothing else tells of a drive that went in: after this one, and instead of the drive before it.
+            for (int i = waiting.size() - 1; i >= 0; i--) if (ofDrive(waiting.get(i))) waiting.remove(i);
+            intent.putExtra(WAITS, true);
+        }
         boolean counting = "reboot_countdown".equals(mode) && (confirm || progressing) && !"reboot_countdown".equals(next);
         if (counting || (mode.length() > 0 && intent.getBooleanExtra(WAITS, false))) {
             waiting.add(intent);
@@ -269,8 +288,14 @@ public class DialogActivity extends Activity {
         mode = "";
         confirm = progressing = false;
         turn++;
+        while (!waiting.isEmpty() && ofDrive(waiting.get(0)) && StickService.settled()) waiting.remove(0);
         if (waiting.isEmpty()) Ui.close(this);
         else show(this, waiting.remove(0));
+    }
+
+    /** Whether i asks about what is on a USB drive. */
+    private static boolean ofDrive(Intent i) {
+        return "pkg_updates".equals(i.getStringExtra("nemesis_mode")) && i.getBooleanExtra("nemesis_usb", false);
     }
 
     private void bind(Intent intent) {
@@ -310,9 +335,10 @@ public class DialogActivity extends Activity {
         }
         if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
-            boolean usb = intent.getBooleanExtra("nemesis_usb", false);
-            say(count == 1 ? getString(usb ? R.string.usb_updates_one : R.string.pkg_updates_one)
-                    : getString(usb ? R.string.usb_updates_many : R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
+            boolean usb = intent.getBooleanExtra("nemesis_usb", false), fresh = intent.getBooleanExtra("nemesis_new", false);
+            int one = fresh ? R.string.usb_new_one : usb ? R.string.usb_updates_one : R.string.pkg_updates_one;
+            int many = fresh ? R.string.usb_new_many : usb ? R.string.usb_updates_many : R.string.pkg_updates_many;
+            say(count == 1 ? getString(one) : getString(many).replace("%d", String.valueOf(count)));
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);

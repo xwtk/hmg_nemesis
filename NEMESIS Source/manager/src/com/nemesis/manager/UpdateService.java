@@ -80,7 +80,7 @@ public class UpdateService extends IntentService {
     }
 
     /** Packages get their own 24 h clock. A popup on screen waits for the next tick. Only the Store's: a USB drive's
-     *  are asked about when it goes in. */
+     *  are asked about when it goes in (StickService). */
     private void packageCheck() {
         SharedPreferences p = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (DialogActivity.visible || !UpdateRule.due(System.currentTimeMillis(), p.getLong("pkg_wall", 0),
@@ -88,7 +88,7 @@ public class UpdateService extends IntentService {
         PkgUpdates.Found f = PkgUpdates.find(this);
         int n = f.updates.size();
         if (!f.onlineFailed || n > 0) saveMark(this, "pkg_wall", "pkg_elapsed");
-        if (n > 0) PkgUpdates.popup(this, n, false);
+        if (n > 0) PkgUpdates.popup(this, n, false, false);
     }
 
     /** Failures stay silent and leave the last-check time alone, so the next tick retries.

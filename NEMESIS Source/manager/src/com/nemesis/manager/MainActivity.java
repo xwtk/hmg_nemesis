@@ -20,16 +20,18 @@ import java.util.Set;
 public class MainActivity extends Page {
     private static final int INSTALLED = 0, USB = 1;
     private static final int[] TABS = {R.id.tab_installed, R.id.tab_usb};
-    /** In "open": a drive with a package list went in (usb.c), and that popup's View. */
-    private static final String STICK_IN = "usb", SHOW_USB = "usb_updates";
+    /** In "open": View in the popup about a USB drive. */
+    private static final String SHOW_USB = "usb_updates";
 
     private int tab;
     /** How many packages are installed, as last seen: this page made again says it at once. */
     private static int count;
     /** What the two buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
     private int saidCount = -1, saidUsb = -1;
-    /** Opened for a drive that went in: once that is read, its updates are asked about. Of this page made again too. */
-    private static boolean stickIn;
+    private boolean started;
+    /** The USB side is on screen, or was until a popup came over it just now. What a drive that goes in brings is seen
+     *  there: no popup asks about it too. */
+    static volatile boolean usbShown;
     private List<String[]> installed = new ArrayList<String[]>();
     /** id to installed version, from pkg-list. */
     private Map<String, String> versions = new HashMap<String, String>();
@@ -89,14 +91,28 @@ public class MainActivity extends Page {
         out.putInt("tab", tab);
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        usbShown = tab == USB;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        started = usbShown = false;
+    }
+
     /** The half to show, from its start. */
     private void tab(int to) {
         if (to != tab) list.setSelection(0);
         tab = to;
+        usbShown = started && to == USB;
         for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
     }
 
-    /** The updates on a USB drive, over whatever is on screen. */
+    /** What is on a USB drive, over whatever is on screen. */
     static void openUsb(Context c) {
         c.startActivity(new Intent(c, MainActivity.class).putExtra("open", SHOW_USB).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -117,9 +133,7 @@ public class MainActivity extends Page {
         if (focusId != null) tab(INSTALLED);
         String open = i.getStringExtra("open");
         i.removeExtra("open");
-        if (STICK_IN.equals(open) || SHOW_USB.equals(open)) {
-            stickIn = STICK_IN.equals(open);
-            if (stickIn) Stick.arrived();
+        if (SHOW_USB.equals(open)) {
             tab(USB);
             return true;
         }
@@ -168,16 +182,8 @@ public class MainActivity extends Page {
         super.onDestroy();
     }
 
-    /** Opened for the drive that is in: a question about its updates, or back when it has no packages after all. */
     @Override
     void stick() {
-        // Not the one that was in before it
-        if (stickIn && Stick.same()) {
-            stickIn = false;
-            int n = usbUpdates().size();
-            if (n > 0) PkgUpdates.popup(this, n, true);
-            else if (Stick.last().rows.isEmpty()) tab(INSTALLED);
-        }
         rebuild();
     }
 

@@ -379,13 +379,17 @@ abstract class Page extends Activity {
     /** The updates on a USB drive that wait for the user. With another version of one stuck, the drive's can still be
      *  installed; with the drive's own stuck, that has Retry. */
     final List<StoreList.Entry> usbUpdates() {
+        return usbUpdates(this, jobs);
+    }
+
+    static List<StoreList.Entry> usbUpdates(Context c, List<Queue.Job> jobs) {
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         Stick s = Stick.last();
         if (s == null || s.updates.isEmpty()) return out;
-        Set<String> busy = Downloads.busy(this, jobs);
-        busy.addAll(Jobs.ids(this, false));
+        Set<String> busy = Downloads.busy(c, jobs);
+        busy.addAll(Jobs.ids(c, jobs, false));
         busy.addAll(OVER);
-        for (StoreList.Entry e : s.updates) if (!busy.contains(e.id) && !Jobs.stuck(this, e)) out.add(e);
+        for (StoreList.Entry e : s.updates) if (!busy.contains(e.id) && !Jobs.stuck(c, jobs, e)) out.add(e);
         return out;
     }
 

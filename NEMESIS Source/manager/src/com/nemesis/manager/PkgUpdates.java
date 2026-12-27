@@ -119,13 +119,14 @@ final class PkgUpdates {
         return f;
     }
 
-    /** usb: they are on a USB drive, and View shows them there. */
-    static void popup(Context c, int count, boolean usb) {
+    /** usb: they are on a USB drive, and View shows them there; fresh: packages that are not installed, not updates. */
+    static void popup(Context c, int count, boolean usb, boolean fresh) {
         Intent i = new Intent(c, DialogActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         i.putExtra("nemesis_mode", "pkg_updates");
         i.putExtra("nemesis_count", count);
         i.putExtra("nemesis_usb", usb);
+        i.putExtra("nemesis_new", fresh);
         c.startActivity(i);
     }
 

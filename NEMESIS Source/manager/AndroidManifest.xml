@@ -94,6 +94,9 @@
         <service
             android:name=".UpdateService"
             android:exported="false" />
+        <service
+            android:name=".StickService"
+            android:exported="false" />
         <!-- Explicit broadcasts from the watchdog and the update monitor, and the head unit's screen state. -->
         <receiver
             android:name=".EventReceiver"

@@ -299,6 +299,21 @@ public class StoreLogicRun {
         all.add(fresh);
         List<StoreList.Entry> u = StoreList.updates(all);
         check(u.size() == 2, "only real updates");
+        java.util.Set<String> busy = new java.util.HashSet<String>();
+        check(StoreList.fresh(all, busy) == 1, "one package on the drive is not installed");
+        all.add(fresh);
+        check(StoreList.fresh(all, busy) == 1, "two copies of it count once");
+        StoreList.Entry unread = update("unread", "", "", "");
+        unread.isInstalled = false;
+        unread.compat = StoreList.UNKNOWN;
+        all.add(unread);
+        StoreList.Entry other = update("other", "", "1.0", "");
+        other.isInstalled = false;
+        other.compat = StoreList.NONE;
+        all.add(other);
+        check(StoreList.fresh(all, busy) == 1, "not a damaged one, nor one for another unit");
+        busy.add("fresh");
+        check(StoreList.fresh(all, busy) == 0, "not one on its way in");
         check("/usb/a.zip".equals(u.get(0).localZip), "the first of two alike");
         check("3.0".equals(u.get(1).version), "newest wins");
         // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
