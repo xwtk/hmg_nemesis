@@ -20,9 +20,12 @@
 #define LP_DIR NEMESIS_ROOT "/livepatch"
 #define LP_TABLE LP_DIR "/table"
 /* "<boot id> <tries> <zygote starts> <quick> <up>". tries: starts in a row that never got Android up.
- * quick: how many in a row had Android up within LP_QUICK_SEC of the one before, which was up at <up>.
- * An older NEMESIS reads and writes only the first three. */
+ * quick: how many in a row had Android up within LP_QUICK_SEC of the one before, which was up at <up>
+ * (LP_ASKED: this boot ends with a restart that was asked for). An older NEMESIS reads and writes only the
+ * first three. */
 #define LP_BOOT LP_DIR "/boot"
+#define LP_BOOT_LOCK LP_DIR "/boot.lock" /* each change reads the file, then writes it whole */
+#define LP_ASKED (-1L)
 /* A unit that keeps restarting by itself is soon back. An owner's next start comes that soon now and then, but
  * not several times in a row. */
 #define LP_QUICK_SEC 60
@@ -476,23 +479,29 @@ static void lp_boot_write(const boot_rec *b) {
 void lp_boot_ok(void) {
     boot_rec b;
     long now = (long)time(NULL);
-    if (lp_boot_read(&b) != 0 || b.tries == 0) return;
-    b.tries = 0;
-    if (b.quick >= LP_QUICK_MAX) b.quick = 0, b.up = 0; /* this start ran stock: the next one tries again */
-    else if (now >= LP_CLOCK_SET) {
-        b.quick = b.up && now >= b.up && now - b.up < LP_QUICK_SEC ? b.quick + 1 : 0;
-        b.up = now;
+    int lk = db_lock(LP_BOOT_LOCK);
+    if (lp_boot_read(&b) == 0 && b.tries) {
+        b.tries = 0;
+        if (b.quick >= LP_QUICK_MAX) b.quick = 0, b.up = 0; /* this boot runs stock: the next one tries again */
+        else if (b.up != LP_ASKED && now >= LP_CLOCK_SET) {
+            b.quick = b.up && now >= b.up && now - b.up < LP_QUICK_SEC ? b.quick + 1 : 0;
+            b.up = now;
+        }
+        lp_boot_write(&b);
     }
-    lp_boot_write(&b);
+    db_unlock(lk);
 }
 
 /* This restart was asked for, so how soon the next start comes says nothing. */
 void lp_boot_asked(void) {
     boot_rec b;
-    if (lp_boot_read(&b) != 0 || !b.up) return;
-    b.quick = 0;
-    b.up = 0;
-    lp_boot_write(&b);
+    int lk = db_lock(LP_BOOT_LOCK);
+    if (lp_boot_read(&b) == 0) {
+        b.quick = 0;
+        b.up = LP_ASKED;
+        lp_boot_write(&b);
+    }
+    db_unlock(lk);
 }
 
 /* ---- package entries: pkg/<id>/entries, the chain of each target ---- */
@@ -1647,28 +1656,45 @@ void lp_step_back(const char *why) {
     log_msg("livepatch: back after %s", why);
 }
 
+/* Why LivePatch is off: 0 it is on, 1 safe mode was turned on (stays until `safe off`), 2 Android failed to
+ * start more than twice, 3 the framework restarted more than three times, or the unit kept restarting soon
+ * after its start. 2 and 3 last for this boot only.
+ * `safe off` answers 0 at once, though what `safe on` unmounted comes back at the next zygote start. */
+static int lp_safe_state(void) {
+    char buf[200], bid[64] = "", old[64] = "";
+    int why = 0;
+    if (path_exists(LP_SAFE)) return 1;
+    if (read_file(LP_SAFEBOOT, buf, sizeof(buf)) <= 0 || sscanf(buf, "%63s %d", old, &why) != 2) return 0;
+    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
+    bid[strcspn(bid, "\n")] = 0;
+    return !strcmp(old, bid) && (why == 2 || why == 3) ? why : 0;
+}
+
 /* Runs as root from the app_process wrapper, before the zygote. Never fails the boot. */
 static int lp_boot_apply(void) {
     static lp_row rows[LP_MAX];
     static int ok[LP_MAX];
     char buf[200], bid[64] = "", d[MAX_PATH], sp[MAX_PATH];
     boot_rec b;
-    int zy, n, i, safe = 0;
+    int zy, n, i, lk, safe;
     lp_dirs();
     if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
     bid[strcspn(bid, "\n")] = 0;
+    lk = db_lock(LP_BOOT_LOCK);
     lp_boot_read(&b);
     if (!strcmp(b.bid, bid)) b.zy++;
     else {
         snprintf(b.bid, sizeof(b.bid), "%s", bid);
         b.tries++;
         b.zy = 1;
+        if (b.up == LP_ASKED) b.up = 0;
     }
     lp_boot_write(&b);
+    db_unlock(lk);
     zy = b.zy;
-    if (path_exists(LP_SAFE)) safe = 1;
-    else if (b.tries > 2) safe = 2;
-    else if (zy > 3 || b.quick >= LP_QUICK_MAX) safe = 3;
+    safe = lp_safe_state(); /* also when this boot began in it: Android up has cleared the counts since */
+    if (!safe && b.tries > 2) safe = 2;
+    if (!safe && (zy > 3 || b.quick >= LP_QUICK_MAX)) safe = 3;
     if (safe) {
         log_msg("livepatch: safe mode (%s), tries=%d zygote=%d quick=%d",
                 safe == 1 ? "safe file" : safe == 2 ? "boot loop" : zy > 3 ? "framework restarts" : "restarts soon after start",
@@ -4082,19 +4108,6 @@ static void pm_settings_rescue(void) {
         log_msg("restored %s from its backup: the last write failed (is /data full?)", PM_SETTINGS);
     else
         log_msg("cannot restore %s from its backup errno=%d", PM_SETTINGS, errno);
-}
-
-/* Why LivePatch is off: 0 it is on, 1 safe mode was turned on (stays until `safe off`), 2 Android failed to
- * start more than twice, 3 the framework restarted more than three times. 2 and 3 last for this boot only.
- * `safe off` answers 0 at once, though what `safe on` unmounted comes back at the next zygote start. */
-static int lp_safe_state(void) {
-    char buf[200], bid[64] = "", old[64] = "";
-    int why = 0;
-    if (path_exists(LP_SAFE)) return 1;
-    if (read_file(LP_SAFEBOOT, buf, sizeof(buf)) <= 0 || sscanf(buf, "%63s %d", old, &why) != 2) return 0;
-    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
-    bid[strcspn(bid, "\n")] = 0;
-    return !strcmp(old, bid) && (why == 2 || why == 3) ? why : 0;
 }
 
 /* nemesis health: what the Manager's home screen says about the unit. Reads only.
