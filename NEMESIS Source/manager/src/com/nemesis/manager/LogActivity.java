@@ -430,24 +430,30 @@ public class LogActivity extends Page {
         }
     }
 
-    /** What the Logcat page shows, as it is now. */
+    /** What the Logcat page shows, as it is now. Through a root shell like the page: the daemon cuts its answer to
+     *  `nemesis log logcat` at 512 KiB, about logcat's size. */
     private static void logcat(File dst, int[] n) {
         dst.getParentFile().mkdirs();
         Process p = null;
         try {
-            p = new ProcessBuilder("/system/xbin/nemesis", "log", "logcat", "-d", "-v", "time").redirectErrorStream(true)
-                    .start();
+            p = new ProcessBuilder("/system/xbin/nemesis", "root").redirectErrorStream(true).start();
+            p.getOutputStream().write("exec logcat -d -v time\n".getBytes());
             p.getOutputStream().close();
             InputStream in = p.getInputStream();
             FileOutputStream out = new FileOutputStream(dst);
+            long all = 0;
             try {
                 byte[] buf = new byte[65536];
                 int got;
-                while ((got = in.read(buf)) > 0) out.write(buf, 0, got);
+                while ((got = in.read(buf)) > 0) {
+                    out.write(buf, 0, got);
+                    all += got;
+                }
             } finally {
                 out.close();
             }
-            n[p.waitFor() == 0 ? 0 : 1]++;
+            // Through the daemon the shell's exit code does not come back: nothing at all is a failure too
+            n[p.waitFor() == 0 && all > 0 ? 0 : 1]++;
         } catch (IOException e) {
             n[1]++;
         } catch (InterruptedException e) {
