@@ -551,7 +551,7 @@ static int dev_stream_run(void) {
         {"crash", "threadtime", "crash.log"},
     };
     char stamp[32], root[MAX_PATH], block[128], out[MAX_PATH], errpath[MAX_PATH];
-    char kpath[MAX_PATH], nlog_out[MAX_PATH], path[MAX_PATH], started[MAX_PATH + 128], hdr[128];
+    char kpath[MAX_PATH], nlog_out[MAX_PATH], path[MAX_PATH + 2], started[MAX_PATH + 128], hdr[128];
     const char *nlog_src;
     off_t nlog_off = 0;
     pid_t pids[5], kmsg = 0;
