@@ -106,7 +106,7 @@ def main() -> None:
     if "DrawerActivity" not in dump:
         fail("AndroidManifest missing DrawerActivity")
     for comp in ("StoreActivity", "SettingsActivity", "AppsActivity", "ToolsActivity", "AboutActivity",
-                 "ChoiceActivity", "UpdateService", "EventReceiver"):
+                 "DeveloperActivity", "DevStatusActivity", "ChoiceActivity", "UpdateService", "EventReceiver"):
         if comp not in dump:
             fail(f"AndroidManifest missing {comp}")
     if "OptionsActivity" in dump:
@@ -128,7 +128,11 @@ def main() -> None:
                    "string/store", "string/my_packages", "string/update_offline",
                    "string/installing", "string/uninstalling",
                    "string/confirm_install_named",
-                   "string/confirm_uninstall", "string/confirm_stop"):
+                   "string/confirm_uninstall", "string/confirm_stop",
+                   "string/developer", "string/dev_status",
+                   "string/confirm_dev_wifi", "string/confirm_dev_adb_usb",
+                   "string/confirm_dev_adb_wifi", "string/confirm_dev_record",
+                   "string/confirm_dev_reset", "string/log_kernel", "string/log_usb_session"):
         if needle not in strings:
             fail(f"missing string {needle}")
     for name in ("log_tools", "log_body", "store_tools", "row_sort", "package_body", "list"):

@@ -294,7 +294,7 @@ static void selinux_restore(void) {
 
 /* State is read from the live properties, so Engineering Mode or a script that
  * flips ADB shows up too. The flag files only hold what to restore. */
-static int usb_adb_is_on(void) {
+int host_adb_usb_is_on(void) {
     char v[128], *t, *save = NULL;
     if (getprop("persist.sys.usb.config", v, sizeof(v)) < 0) return 0;
     for (t = strtok_r(v, ",", &save); t; t = strtok_r(NULL, ",", &save))
@@ -302,7 +302,7 @@ static int usb_adb_is_on(void) {
     return 0;
 }
 
-static int tcp_adb_is_on(void) {
+int host_adb_tcp_is_on(void) {
     char en[16], port[16];
     getprop("persist.service.adb.tcp.enable", en, sizeof(en));
     if (!strcmp(en, "1")) return 1;
@@ -311,9 +311,9 @@ static int tcp_adb_is_on(void) {
     return atoi(port) > 0;
 }
 
-static int adb_usb_on(void) {
+int host_adb_usb_on(void) {
     char prev[128];
-    if (!usb_adb_is_on()) {
+    if (!host_adb_usb_is_on()) {
         if (getprop("persist.sys.usb.config", prev, sizeof(prev)) < 0) prev[0] = 0;
         /* Keep an empty line if unset — presence of the file is what we key off. */
         {
@@ -328,7 +328,7 @@ static int adb_usb_on(void) {
     return 0;
 }
 
-static int adb_usb_off(void) {
+int host_adb_usb_off(void) {
     char prev[128];
     int n;
     prev[0] = 0;
@@ -341,13 +341,14 @@ static int adb_usb_off(void) {
     setprop("persist.sys.usb.config", prev);
     setprop("sys.usb.config", prev);
     unlink(ADB_USB_FLAG);
+    unlink(DEV_ADB_USB_FLAG);
     log_msg("adb usb off (restored %s)", prev);
     return 0;
 }
 
-static int adb_tcp_on(void) {
+int host_adb_tcp_on(void) {
     char prev[32];
-    if (!tcp_adb_is_on()) {
+    if (!host_adb_tcp_is_on()) {
         if (getprop("service.adb.tcp.port", prev, sizeof(prev)) < 0) prev[0] = 0;
         {
             char keep[40];
@@ -365,7 +366,7 @@ static int adb_tcp_on(void) {
     return 0;
 }
 
-static int adb_tcp_off(void) {
+int host_adb_tcp_off(void) {
     char prev[32];
     int n;
     prev[0] = 0;
@@ -383,6 +384,7 @@ static int adb_tcp_off(void) {
     run_cmd("/system/bin/stop adbd");
     run_cmd("/system/bin/start adbd");
     unlink(ADB_TCP_FLAG);
+    unlink(DEV_ADB_TCP_FLAG);
     log_msg("adb tcp off (restored port=%s)", prev);
     return 0;
 }
@@ -392,38 +394,43 @@ int cmd_adb(int argc, char **argv) {
     if (!strcmp(sub, "status")) {
         char ip[64];
         if (local_ip(ip, sizeof(ip)) != 0) ip[0] = 0;
-        printf("usb=%s\n", usb_adb_is_on() ? "on" : "off");
-        printf("tcp=%s\n", tcp_adb_is_on() ? "on" : "off");
+        printf("usb=%s\n", host_adb_usb_is_on() ? "on" : "off");
+        printf("tcp=%s\n", host_adb_tcp_is_on() ? "on" : "off");
         printf("ip=%s\n", ip);
         printf("port=5555\n");
         return 0;
     }
-    if (!strcmp(sub, "usb-on")) return adb_usb_on();
-    if (!strcmp(sub, "usb-off")) return adb_usb_off();
-    if (!strcmp(sub, "tcp-on")) return adb_tcp_on();
-    if (!strcmp(sub, "tcp-off")) return adb_tcp_off();
+    if (!strcmp(sub, "usb-on")) return host_adb_usb_on();
+    if (!strcmp(sub, "usb-off")) return host_adb_usb_off();
+    if (!strcmp(sub, "tcp-on")) return host_adb_tcp_on();
+    if (!strcmp(sub, "tcp-off")) return host_adb_tcp_off();
     fprintf(stderr, "usage: nemesis adb usb-on|usb-off|tcp-on|tcp-off|status\n");
     return 1;
 }
 
 static void adb_restore(void) {
-    if (path_exists(ADB_USB_FLAG)) adb_usb_off();
-    if (path_exists(ADB_TCP_FLAG)) adb_tcp_off();
+    if (path_exists(ADB_USB_FLAG)) host_adb_usb_off();
+    if (path_exists(ADB_TCP_FLAG)) host_adb_tcp_off();
 }
 
 /* Called from cmd_wipe just before NEMESIS files are removed. */
 void host_state_restore(void) {
+    dev_restore();
     ota_restore();
     selinux_restore();
     adb_restore();
 }
 
-/* Once per boot with Android up (pm needs it): a block set by NEMESIS 1.17.1 or earlier covered
- * only the alarm receiver. Forked so the watchdog loop does not wait on four pm runs. */
+/* Once per boot with Android up: re-apply an old OTA block (pm) or the Developer
+ * toggles (svc/ADB/logcat). Forked so the watchdog loop does not wait on them. */
 void host_state_android_up(void) {
-    if (!ota_block_is_on() || fork() != 0) return;
+    int ota = ota_block_is_on();
+    if (!ota && !dev_needs_android_up()) return;
+    if (fork() != 0) return;
     alarm(60);
-    _exit(ota_set_component(0));
+    if (ota) ota_set_component(0);
+    dev_android_up();
+    _exit(0);
 }
 
 /* Re-applies toggles the kernel resets each boot. Called from the watchdog so

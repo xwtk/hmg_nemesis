@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 test-space test-setting clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-db test-log test-verify test-update test-md5 test-space test-setting test-dev clean
 
 all: native porter manager packages examples
 
@@ -53,6 +53,12 @@ test-setting:
 	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/setting_host_test tests/setting_host_test.c native/util.c native/db.c native/ini.c native/meta.c
 	./out/setting_host_test
 
+# native/dev.c and host.c against a fake /data and USB drive (no device or real /data)
+test-dev:
+	mkdir -p out
+	cc -Wall -Wextra -Itests/stub -o out/dev_host_test tests/dev_host_test.c
+	./out/dev_host_test
+
 # native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
 test-modem:
 	bash tests/modem_host_test.sh
@@ -89,10 +95,12 @@ test-emu: native packages
 
 test-hooks:
 	python3 tests/setup_press_test.py
+	python3 tests/dev_mode_logic_test.py
 	python3 tests/store_logic_test.py
 	python3 tests/drawer_logic_test.py
 	python3 tests/health_logic_test.py
 	python3 tests/check_manager_apk.py
+	$(MAKE) test-dev
 	bash tests/pkg_live_snapshot.sh
 	bash tests/troubleshooter_test.sh
 	python3 tests/pkg_livepatch_check.py

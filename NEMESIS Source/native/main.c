@@ -68,6 +68,7 @@ static void usage(void) {
             "nemesis health\n"
             "nemesis storage [clear-cache]\n"
             "nemesis adb usb-on|usb-off|tcp-on|tcp-off|status\n"
+            "nemesis dev status|wifi|adb-usb|adb-tcp|logcat|stream on|off|bundle\n"
             "nemesis watchdog | svcmgr | usb-handler | ping\n");
 }
 
@@ -136,6 +137,7 @@ int main(int argc, char **argv) {
     if (!strcmp(op, "health")) return cmd_health();
     if (!strcmp(op, "storage")) return cmd_storage(argc - 2, argv + 2);
     if (!strcmp(op, "adb")) return cmd_adb(argc - 2, argv + 2);
+    if (!strcmp(op, "dev")) return cmd_dev(argc - 2, argv + 2);
     /* A daemon restarted from inside a job must not defer everyone's reboots. */
     if (!strcmp(op, "watchdog") || !strcmp(op, "svcmgr") || !strcmp(op, "usb-handler")) {
         unsetenv("NEMESIS_JOB");

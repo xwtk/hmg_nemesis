@@ -21,6 +21,8 @@ import java.util.Map;
 public class LogActivity extends Page {
     private static final String NEMESIS = "nemesis";
     private static final String LOGCAT = "logcat";
+    private static final String KERNEL = "kernel";
+    private static final String USB = "usb-session";
     private static final File DIR = new File("/data/nemesis/logs");
     /** Rows, some ten screens of them: a longer log has the handle. */
     private static final int MANY = 150;
@@ -148,6 +150,8 @@ public class LogActivity extends Page {
     private String label(String key, List<String> all) {
         if (NEMESIS.equals(key)) return getString(R.string.log_nemesis);
         if (LOGCAT.equals(key)) return getString(R.string.log_logcat);
+        if (KERNEL.equals(key)) return getString(R.string.log_kernel);
+        if (USB.equals(key)) return getString(R.string.log_usb_session);
         String id = key.substring(0, key.indexOf('/')), name = names.get(id);
         int n = 0;
         for (String other : all) if (other.startsWith(id + "/")) n++;
@@ -159,6 +163,8 @@ public class LogActivity extends Page {
         final List<String> keys = new ArrayList<String>(all);
         keys.add(0, NEMESIS);
         keys.add(1, LOGCAT);
+        keys.add(2, KERNEL);
+        keys.add(3, USB);
         String[] items = new String[keys.size()];
         for (int i = 0; i < items.length; i++) items[i] = label(keys.get(i), all);
         Ui.menu(findViewById(R.id.btn_source), items, keys.indexOf(current), 350, new Ui.Pick() {
@@ -172,6 +178,10 @@ public class LogActivity extends Page {
     }
 
     private void askClear() {
+        if (KERNEL.equals(current)) {
+            note(getString(R.string.log_kernel_snapshot), false, false);
+            return;
+        }
         startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", "confirm_clear_log")
                 .putExtra("nemesis_id", current).putExtra("nemesis_message",
                         getString(R.string.confirm_clear_log).replace("%s", label(current, services()))));
@@ -229,11 +239,14 @@ public class LogActivity extends Page {
 
     /** Empties one log: NEMESIS, LOGCAT or "<pkg>/<svc>". Writers append, so a running service keeps logging. */
     static boolean clear(String key) {
+        if (KERNEL.equals(key)) return false;
         if (LOGCAT.equals(key)) return Cli.runRc("log", "logcat", "-c") == 0;
         String script;
         if (NEMESIS.equals(key)) {
             script = "for f in /data/nemesis/nemesis.log /data/local/tmp/nemesis/nemesis.log; do"
                     + " [ -f $f ] && : > $f; done; true";
+        } else if (USB.equals(key)) {
+            script = ": > " + DIR + "/usb-session.log";
         } else if (key != null && key.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+") && !key.startsWith(".")) {
             String f = DIR + "/" + key + ".log";
             script = "[ -f " + f + " ] && : > " + f;
@@ -306,6 +319,8 @@ public class LogActivity extends Page {
     /** A file that this app may not read comes from nemesis, its end only and as it is now. */
     private static LogFeed feed(String src) {
         if (LOGCAT.equals(src)) return new LogFeed(null);
+        if (KERNEL.equals(src)) return LogFeed.command("log", "dmesg");
+        if (USB.equals(src)) return new LogFeed(file(USB), "root", "-c", "cat " + file(USB).getPath());
         if (!NEMESIS.equals(src)) return new LogFeed(file(src), "log", "service", src);
         File own = new File("/data/nemesis/nemesis.log"), early = new File("/data/local/tmp/nemesis/nemesis.log");
         return new LogFeed(own.length() == 0 && early.length() > 0 && early.canRead() ? early : own, "log", "dump");

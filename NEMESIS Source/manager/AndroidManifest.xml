@@ -79,6 +79,14 @@
             android:name=".AboutActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".DeveloperActivity"
+            android:theme="@style/Hkmc"
+            android:exported="false" />
+        <activity
+            android:name=".DevStatusActivity"
+            android:theme="@style/Hkmc"
+            android:exported="false" />
+        <activity
             android:name=".DrawerActivity"
             android:theme="@style/Hkmc" />
         <activity

@@ -391,6 +391,21 @@ public class DialogActivity extends Activity {
         } else if ("confirm_adb_tcp".equals(mode)) {
             say(R.string.confirm_adb_tcp);
             confirm = true;
+        } else if ("confirm_dev_wifi".equals(mode)) {
+            say(R.string.confirm_dev_wifi);
+            confirm = true;
+        } else if ("confirm_dev_adb_usb".equals(mode)) {
+            say(R.string.confirm_dev_adb_usb);
+            confirm = true;
+        } else if ("confirm_dev_adb_wifi".equals(mode)) {
+            say(R.string.confirm_dev_adb_wifi);
+            confirm = true;
+        } else if ("confirm_dev_record".equals(mode)) {
+            say(R.string.confirm_dev_record);
+            confirm = true;
+        } else if ("confirm_dev_reset".equals(mode)) {
+            say(R.string.confirm_dev_reset);
+            confirm = true;
         } else if ("wifi_warn".equals(mode)) {
             say(R.string.wifi_warn);
             confirm = true;
@@ -474,11 +489,13 @@ public class DialogActivity extends Activity {
             text = R.string.open;
         } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
             text = R.string.reboot;
-        } else if ("health_service".equals(mode)) {
+        } else if ("health_service".equals(mode) || "confirm_dev_record".equals(mode)) {
             text = R.string.start;
         } else if ("confirm_stop".equals(mode)) {
             text = R.string.stop;
-        } else if ("confirm_adb_usb".equals(mode) || "confirm_adb_tcp".equals(mode)) {
+        } else if ("confirm_adb_usb".equals(mode) || "confirm_adb_tcp".equals(mode)
+                || "confirm_dev_wifi".equals(mode) || "confirm_dev_adb_usb".equals(mode)
+                || "confirm_dev_adb_wifi".equals(mode)) {
             text = R.string.turn_on;
         } else if ("confirm_uninstall".equals(mode)) {
             text = R.string.uninstall;
@@ -497,7 +514,7 @@ public class DialogActivity extends Activity {
             text = R.string.install_anyway;
             look = Btn.RISK;
         }
-        if ("confirm_settings_reset".equals(mode)) text = R.string.reset;
+        if ("confirm_settings_reset".equals(mode) || "confirm_dev_reset".equals(mode)) text = R.string.reset;
         yes.setText(text);
         if ("confirm_setting".equals(mode)) yes.setText(getIntent().getStringExtra("setting_button"));
         no.setText(other);
@@ -736,6 +753,27 @@ public class DialogActivity extends Activity {
         }
         if ("confirm_adb_tcp".equals(mode)) {
             runHostToggle("adb", "tcp-on");
+            return;
+        }
+        if ("confirm_dev_wifi".equals(mode)) {
+            runHostToggle("dev", "wifi", "on");
+            return;
+        }
+        if ("confirm_dev_adb_usb".equals(mode)) {
+            runHostToggle("dev", "adb-usb", "on");
+            return;
+        }
+        if ("confirm_dev_adb_wifi".equals(mode)) {
+            runHostToggle("dev", "adb-tcp", "on");
+            return;
+        }
+        if ("confirm_dev_record".equals(mode)) {
+            runHostToggle("dev", "stream", "on");
+            return;
+        }
+        if ("confirm_dev_reset".equals(mode)) {
+            ManagerReset.reset(this);
+            close();
             return;
         }
         if ("wifi_warn".equals(mode)) {
