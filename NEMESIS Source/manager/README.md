@@ -52,7 +52,8 @@ What the pages show comes from classes without a screen:
    the page has asked again since or is gone. `cli(key, fail, after, args...)` does this for one command; when it
    fails, the row with that key says `fail` and why.
 5. Close, and back from a section, put My Packages behind everything else and end the other pages (`quit`). Opened
-   again it only has to be drawn, and starts from the top (`MainActivity.anew`): what it must not remember is reset there.
+   again it only has to be drawn, and starts from the top (`MainActivity.anew`): what it must not remember is reset
+   there, and what it keeps in `onSaveInstanceState` by an `onRestoreInstanceState` with nothing in it.
 6. While My Packages comes on screen with a list to show, `background(...)` waits until it is drawn (`hold`): each
    `nemesis` that runs meanwhile keeps the first picture back.
 

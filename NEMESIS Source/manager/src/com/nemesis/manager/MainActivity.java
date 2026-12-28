@@ -73,14 +73,10 @@ public class MainActivity extends Page {
         wrong.clear();
         note(null, false, false);
         rows.keep(null, 0, 0);
+        // Whatever else the page saves is as on a first opening
+        onRestoreInstanceState(new Bundle());
         list.setSelection(0);
         return true;
-    }
-
-    /** What was saved of a page that was closed since is not for the one that takes its place. */
-    @Override
-    protected void onRestoreInstanceState(Bundle b) {
-        if (!away) super.onRestoreInstanceState(b);
     }
 
     @Override

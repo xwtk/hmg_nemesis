@@ -614,6 +614,8 @@ abstract class Page extends Activity {
     @Override
     @SuppressWarnings("unchecked")
     protected void onRestoreInstanceState(Bundle b) {
+        // Closed since that was saved: it starts from the top (MainActivity.anew)
+        if (away && this instanceof MainActivity) return;
         super.onRestoreInstanceState(b);
         if (findViewById(R.id.note) != null && b.containsKey("wrong")) {
             wrong.putAll((HashMap<String, String>) b.getSerializable("wrong"));
