@@ -6,6 +6,10 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 /** The one-time questions (block OTA, disable SELinux): asked one after another, each until
  *  it is answered once, here or in Settings. Every answer ends on the same note that Settings
  *  can change it, then the next question follows. The first Android-up on a new install or version
@@ -25,6 +29,10 @@ final class FirstRun {
             {"selinux", "confirm_selinux_off"},
     };
 
+    /** Questions that got a yes since the Manager started. One whose yes failed is still open, but is asked again only
+     *  when the Manager starts anew: the failure's OK would bring it right back, and the next one would never come. */
+    private static final Set<String> TRIED = Collections.synchronizedSet(new HashSet<String>());
+
     private static volatile boolean busy;
 
     private FirstRun() {
@@ -40,6 +48,11 @@ final class FirstRun {
     static void answer(Context c, String key, String choice) {
         if (key == null) return;
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREFIX + key, choice).commit();
+    }
+
+    /** A yes that is about to be carried out; answer() follows when it worked. */
+    static void tried(String key) {
+        TRIED.add(key);
     }
 
     /** Whether the question still makes sense on this unit; one that is already done is answered "yes". */
@@ -61,7 +74,7 @@ final class FirstRun {
     /** The first question still open on this unit, or null. Runs the CLI: not on the main thread. */
     private static String[] first(Context c) {
         for (int i = 0; i < ASKS.length; i++)
-            if (!answered(c, ASKS[i][0]) && applies(c, ASKS[i][0])) return ASKS[i];
+            if (!answered(c, ASKS[i][0]) && !TRIED.contains(ASKS[i][0]) && applies(c, ASKS[i][0])) return ASKS[i];
         return null;
     }
 

@@ -717,13 +717,11 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_ota_block".equals(mode)) {
-            FirstRun.answer(this, "ota", "yes");
-            runHostToggle("ota-block", "on");
+            runFirstRunYes("ota", "ota-block", "on");
             return;
         }
         if ("confirm_selinux_off".equals(mode)) {
-            FirstRun.answer(this, "selinux", "yes");
-            runHostToggle("selinux", "off");
+            runFirstRunYes("selinux", "selinux", "off");
             return;
         }
         if ("confirm_clear_cache".equals(mode)) {
@@ -1023,9 +1021,17 @@ public class DialogActivity extends Activity {
 
     /** Runs one `nemesis <args>` and closes. A failure says why, and a first-start question ends on its note. */
     private void runHostToggle(String... args) {
+        runFirstRunYes(null, args);
+    }
+
+    /** runHostToggle for a yes to the first-start question key, from the question or from Settings. It is the answer
+     *  only when the command worked: after a failure the question is still open. */
+    private void runFirstRunYes(final String key, String... args) {
+        if (key != null) FirstRun.tried(key);
         showProgress(getString(R.string.working));
         run(new After() {
             public void ended(Cli.Result r) {
+                if (key != null && r.rc == 0) FirstRun.answer(DialogActivity.this, key, "yes");
                 if (r.rc != 0) go("result_fail", why(r));
                 else if (firstKey == null) close();
                 else go("result_ok", getString(R.string.result_ok) + "\n\n" + getString(R.string.first_run_note));

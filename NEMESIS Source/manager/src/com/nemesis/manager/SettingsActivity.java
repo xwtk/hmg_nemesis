@@ -108,7 +108,7 @@ public class SettingsActivity extends Page {
     }
 
     /** Turned on through a question, off at once. Off answers the first-start question too
-     *  (DialogActivity records a yes). */
+     *  (DialogActivity records a yes that worked). */
     private Runnable hostToggle(final boolean on, final String key, final String question, final String... off) {
         return new Runnable() {
             public void run() {
