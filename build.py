@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build the NEMESIS documentation website from the wiki markdown.
 
-Source of truth: ../hmg_nemesis.wiki/*.md  (unchanged)
+Source of truth: the NEMESIS wiki markdown (*.md), kept in a separate repo.
+  Set NEM_WIKI to its path, or clone it into ./wiki, or keep an
+  ../hmg_nemesis.wiki checkout alongside this one; see _find_wiki().
 Output:          ./site/   (static HTML, open index.html or serve the folder)
 """
 import html
@@ -13,7 +15,28 @@ import shutil
 import markdown
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WIKI = os.path.normpath(os.path.join(HERE, "..", "hmg_nemesis.wiki"))
+
+
+def _find_wiki():
+    """Locate the NEMESIS wiki markdown. The wiki lives in its own repo, so it
+    is not part of this branch: NEM_WIKI wins, then ./wiki, then a sibling
+    ../hmg_nemesis.wiki checkout (the local dev layout)."""
+    env = os.environ.get("NEM_WIKI")
+    for cand in ([env] if env else []) + [
+        os.path.join(HERE, "wiki"),
+        os.path.normpath(os.path.join(HERE, "..", "hmg_nemesis.wiki")),
+    ]:
+        if cand and os.path.isdir(cand):
+            return os.path.abspath(cand)
+    raise SystemExit(
+        "NEMESIS wiki markdown not found. Clone it into ./wiki:\n"
+        "    git clone https://github.com/xwtk/hmg_nemesis.wiki.git wiki\n"
+        "or point NEM_WIKI at an existing checkout:\n"
+        "    NEM_WIKI=/path/to/hmg_nemesis.wiki python3 build.py"
+    )
+
+
+WIKI = _find_wiki()
 OUT = os.path.join(HERE, "site")
 ASSETS_SRC = os.path.join(HERE, "assets")
 
