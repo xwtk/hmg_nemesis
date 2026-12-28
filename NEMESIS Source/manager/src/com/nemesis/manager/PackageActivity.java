@@ -245,8 +245,9 @@ public class PackageActivity extends Page {
         if (rows != null && !zip(onStick()).equals(zip(stick))) reload();
     }
 
+    /** Tells one zip from another, also under the same name. */
     private static String zip(StoreList.Entry e) {
-        return e == null ? "" : e.localZip;
+        return e == null ? "" : e.localZip + e.stamp;
     }
 
     private static long written(String log) {

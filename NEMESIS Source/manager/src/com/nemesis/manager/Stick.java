@@ -136,6 +136,7 @@ final class Stick {
                 // Pulled out, or swapped: the next look has what is there now.
                 if (!mounts.equals(mounts())) break;
                 String key = stamp(root, e.path), before = key == null || was == null ? null : was.said.get(key);
+                e.stamp = key == null ? "" : key;
                 try {
                     String out = Catalog.resolveUsb(e, root, before);
                     if (key != null) said.put(key, out);

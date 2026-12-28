@@ -47,6 +47,8 @@ final class StoreList {
         String depends = "";
         /** Set for a zip on the stick; such a row needs no download. */
         String localZip = "";
+        /** Which file that is (Stick.stamp): another drive can have another one under the same name. */
+        String stamp = "";
         /** The os and model lines of the verdict, one per line. */
         String reasons = "";
         /** Metadata 1.2 favicon, extracted by pkg-info; "" for none. */
