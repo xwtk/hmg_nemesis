@@ -50,8 +50,8 @@ public class MainActivity extends Page {
         String last = Installed.last(this);
         installed = Installed.parse(last);
         versions = StoreList.parseInstalled(last);
-        // Android ended the app while it was closed
-        if (savedInstanceState != null) away |= savedInstanceState.getBoolean("away");
+        // A new page: it was not this one that was closed
+        if (savedInstanceState == null) away(false);
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, getString(R.string.my_packages), R.layout.home_tools, R.layout.list)) return;
         if (!take(getIntent())) FirstRun.next(this);
@@ -68,8 +68,8 @@ public class MainActivity extends Page {
 
     /** True when it was closed since it was last seen (quit): it then starts from the top, with nothing left of before. */
     private boolean anew() {
-        if (!away || rows == null) return false;
-        away = false;
+        if (rows == null || !away()) return false;
+        away(false);
         wrong.clear();
         note(null, false, false);
         rows.keep(null, 0, 0);

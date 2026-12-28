@@ -16,6 +16,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -64,8 +66,8 @@ abstract class Page extends Activity {
     boolean resumed;
     /** The page on screen, or null: the same one is a new object after a change between day and night. */
     static Page top;
-    /** My Packages was closed, and is kept for the next time it is opened. */
-    static boolean away;
+    /** See away(). */
+    private static boolean away;
     /** What background() was given while a page's first picture is still to come, or null (hold). */
     private static List<Runnable> held;
     private final Runnable drawn = new Runnable() {
@@ -447,6 +449,7 @@ abstract class Page extends Activity {
     @Override
     public void onBackPressed() {
         Page under = null;
+        boolean away = away();
         // One opened over a My Packages that was closed has nothing under it, as far as the user knows.
         for (Page p : PAGES) if (p != this && !p.isFinishing() && !(away && p instanceof MainActivity)) under = p;
         if (sub && (under == null || under.section != section)) go(section, null);
@@ -464,7 +467,7 @@ abstract class Page extends Activity {
                 finishAffinity();
                 return;
             }
-            away = true;
+            away(true);
             for (Page p : new ArrayList<Page>(PAGES)) if (p != first && !p.isFinishing()) p.end();
         } catch (SecurityException e) {
             // As Ui.close: a build without GET_TASKS
@@ -488,6 +491,24 @@ abstract class Page extends Activity {
     public boolean dispatchTouchEvent(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) deaf = SystemClock.uptimeMillis() - openedAt < DEAF_MS;
         return deaf || super.dispatchTouchEvent(e);
+    }
+
+    /** My Packages was closed, and is kept for the next time it is opened. */
+    final boolean away() {
+        return away || new File(getFilesDir(), "closed").exists();
+    }
+
+    /** Also a file: Android may end the app meanwhile, and My Packages has saved its state before another section closes
+     *  the Manager. */
+    final void away(boolean on) {
+        away = on;
+        File f = new File(getFilesDir(), "closed");
+        try {
+            if (on) f.createNewFile();
+            else f.delete();
+        } catch (IOException e) {
+            CrashLog.record(e);
+        }
     }
 
     /** Without finish()'s word on the animation: the Manager's own way out is under way. */
@@ -602,7 +623,6 @@ abstract class Page extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("away", away);
         out.putSerializable("wrong", wrong);
         out.putCharSequence("note", noted);
         out.putBoolean("note_bad", notedBad);
@@ -615,7 +635,7 @@ abstract class Page extends Activity {
     @SuppressWarnings("unchecked")
     protected void onRestoreInstanceState(Bundle b) {
         // Closed since that was saved: it starts from the top (MainActivity.anew)
-        if (away && this instanceof MainActivity) return;
+        if (this instanceof MainActivity && away()) return;
         super.onRestoreInstanceState(b);
         if (findViewById(R.id.note) != null && b.containsKey("wrong")) {
             wrong.putAll((HashMap<String, String>) b.getSerializable("wrong"));
