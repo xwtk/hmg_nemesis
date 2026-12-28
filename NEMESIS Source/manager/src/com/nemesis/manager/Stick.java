@@ -4,11 +4,15 @@ import android.os.SystemClock;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** What a USB drive holds, as it was last read. All pages have the same one: My Packages lists it and is badged with
  *  its updates, and a package's page offers its own from there. */
@@ -47,12 +51,23 @@ final class Stick {
         updates = StoreList.updates(rows);
     }
 
-    /** A zip's path, size and time: while they stay the same, so does what it says. Null when it cannot be seen. */
+    /** A zip's path, size and time, and the checksums of what is in it: while they stay the same, so does what it says.
+     *  Without the last, another drive's zip could pass for it. Null when it cannot be read. */
     private static String stamp(String root, String path) {
         if (root == null) return null;
         File f = new File(root + "/" + path);
-        long n = f.length(), t = f.lastModified();
-        return n <= 0 || t <= 0 ? null : f.getPath() + " " + n + " " + t;
+        CRC32 sum = new CRC32();
+        try {
+            ZipFile z = new ZipFile(f);
+            try {
+                for (ZipEntry e : Collections.list(z.entries())) sum.update((e.getName() + e.getCrc()).getBytes("UTF-8"));
+            } finally {
+                z.close();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return f.getPath() + " " + f.length() + " " + f.lastModified() + " " + sum.getValue();
     }
 
     /** The mounted USB drives; empty without one. */
