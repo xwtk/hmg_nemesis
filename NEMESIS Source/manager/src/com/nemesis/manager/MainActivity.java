@@ -64,11 +64,8 @@ public class MainActivity extends Page {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, getString(R.string.my_packages), R.layout.home_tools, R.layout.list)) return;
-        if (savedInstanceState != null) {
-            tab = savedInstanceState.getInt("tab");
-            // Told of once, also when Android starts the page again with what it was first opened for
-            getIntent().removeExtra("open");
-        }
+        // Told of once, also when Android starts the page again with what it was first opened for
+        if (savedInstanceState != null) getIntent().removeExtra("open");
         boolean took = take(getIntent());
         for (int i = 0; i < TABS.length; i++) {
             final int to = i;
@@ -89,6 +86,14 @@ public class MainActivity extends Page {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle b) {
+        super.onRestoreInstanceState(b);
+        if (rows == null) return;
+        tab = b.getInt("tab");
+        tab(tab);
     }
 
     @Override
@@ -339,10 +344,10 @@ public class MainActivity extends Page {
 
     /** On the buttons: how many packages are installed, and how many of the USB drive's updates wait. */
     private void sayTabs() {
-        int n = usbUpdates().size();
-        if (count != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(count));
+        int n = usbUpdates().size(), have = installed.isEmpty() ? count : installed.size();
+        if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));
         if (n != saidUsb) ((Btn) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
-        saidCount = count;
+        saidCount = have;
         saidUsb = n;
     }
 
