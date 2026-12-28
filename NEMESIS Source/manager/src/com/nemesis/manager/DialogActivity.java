@@ -285,6 +285,7 @@ public class DialogActivity extends Activity {
 
     /** Done with this question: the next one that waits, or none. Every way out of a popup comes through here. */
     private void close() {
+        if (usb || ofDrive(getIntent())) AutoLaunch.drive(false);
         PLANS.remove(getIntent().getIntExtra(PLAN, 0));
         mode = "";
         confirm = progressing = false;
@@ -655,6 +656,7 @@ public class DialogActivity extends Activity {
     }
 
     private void onYes() {
+        if (usb || ofDrive(getIntent())) AutoLaunch.drive(true);
         if ("reboot_countdown".equals(mode)) {
             // nemesis is waiting on the reply and does the reboot.
             writeReply("yes");

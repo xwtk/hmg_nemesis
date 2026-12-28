@@ -35,7 +35,7 @@ public class StickService extends IntentService {
         final Context app = getApplicationContext();
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             public void run() {
-                ask(app);
+                if (!ask(app)) AutoLaunch.drive(false);
             }
         });
     }
@@ -45,15 +45,16 @@ public class StickService extends IntentService {
         return MainActivity.usbShown(c) || Stick.mounts().length() == 0;
     }
 
-    private static void ask(Context c) {
-        if (settled(c)) return;
+    private static boolean ask(Context c) {
+        if (settled(c)) return false;
         List<Queue.Job> jobs = Queue.list();
         List<StoreList.Entry> rows = Stick.last().rows;
         int updates = Page.usbUpdates(c, jobs).size();
         int n = updates > 0 ? updates : StoreList.fresh(rows, Downloads.busy(c, jobs));
-        if (n == 0) return;
+        if (n == 0) return false;
         if (rows.size() == 1) askOne(c, rows.get(0));
         else PkgUpdates.popup(c, n, true, updates == 0);
+        return true;
     }
 
     /** As a drive made for one package asks (type=install). */
