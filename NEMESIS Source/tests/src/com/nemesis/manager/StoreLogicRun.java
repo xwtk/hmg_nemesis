@@ -381,6 +381,29 @@ public class StoreLogicRun {
         List<String> n = DepPlan.needs(" a@>=1.0, !b, c ,, d@any");
         check(n.size() == 3 && "a".equals(n.get(0)) && "c".equals(n.get(1)) && "d".equals(n.get(2)), "needs: ids, no conflicts");
         check(DepPlan.needs(null).isEmpty(), "needs: none");
+        check("a b c".equals(ordered("a:", "b:", "c:!a")), "update all: no needs, the order stays");
+        check("b a c".equals(ordered("a:b@>=1", "b:", "c:b")), "update all: what is needed goes first, the rest stay");
+        check("c b a d".equals(ordered("a:b", "b:c", "c:", "d:")), "update all: needs of needs");
+        check("z y x".equals(ordered("x:y", "z:", "y:z")), "update all: a need that has one further down");
+        check("c+b a".equals(ordered("a:c", "b:c@>=2+c:")), "update all: what went in along with another counts");
+        check("b a".equals(ordered("a:b", "b:a")), "update all: two that need each other, once each");
+    }
+
+    /** What Update All makes of these, each "id:depends" with what goes in before it after a +. */
+    private static String ordered(String... groups) {
+        List<List<StoreList.Entry>> all = new ArrayList<List<StoreList.Entry>>();
+        for (String g : groups) {
+            List<StoreList.Entry> one = new ArrayList<StoreList.Entry>();
+            for (String s : g.split("\\+")) one.add(0, dep(s.substring(0, s.indexOf(':')), "1.0", s.substring(s.indexOf(':') + 1)));
+            all.add(one);
+            DepPlan.order(all);
+        }
+        StringBuilder out = new StringBuilder();
+        for (List<StoreList.Entry> g : all) {
+            out.append(out.length() > 0 ? " " : "");
+            for (int i = 0; i < g.size(); i++) out.append(i > 0 ? "+" : "").append(g.get(i).id);
+        }
+        return out.toString();
     }
 
     private static void wholeCatalogState() {

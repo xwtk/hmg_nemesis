@@ -163,6 +163,7 @@ final class InstallPlan {
         List<StoreList.Entry> g = new ArrayList<StoreList.Entry>(needs);
         g.add(main);
         groups.add(g);
+        DepPlan.order(groups);
         return g;
     }
 
