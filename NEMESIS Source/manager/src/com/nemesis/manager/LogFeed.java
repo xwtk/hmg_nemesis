@@ -23,6 +23,8 @@ final class LogFeed implements Runnable {
     private final File file;
     /** What nemesis prints the log with when this app may not read the file. */
     private final String[] ask;
+    /** A one-shot `nemesis args` whose output is the whole log, or null. */
+    private String[] command;
     /** Rows that the page has not taken yet, and the characters in them. */
     private ArrayList<String> rows = new ArrayList<String>();
     private int chars;
@@ -43,9 +45,17 @@ final class LogFeed implements Runnable {
         this.ask = ask;
     }
 
+    /** A log that is printed once by `nemesis args` (Kernel log). */
+    static LogFeed command(String... args) {
+        LogFeed f = new LogFeed(null);
+        f.command = args;
+        return f;
+    }
+
     public void run() {
         try {
-            if (file == null) logcat();
+            if (command != null) once(split(Cli.run(command)));
+            else if (file == null) logcat();
             else if (file.canRead()) follow();
             else once(split(Cli.run(ask)));
         } catch (IOException e) {

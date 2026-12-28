@@ -532,6 +532,7 @@ int cmd_watchdog(void) {
             }
             android_up_tick();
             modem_tick();
+            dev_tick();
             su_poll(su_fds, su_n, 2000);
         }
     }

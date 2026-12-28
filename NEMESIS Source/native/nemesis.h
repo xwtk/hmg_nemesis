@@ -55,6 +55,17 @@
 #define CORE_ID "nemesis.core"
 #define WD_PIDFILE "/data/nemesis/watchdog.pid"
 #define SM_PIDFILE "/data/nemesis/svcmgr.pid"
+/* Hidden Developer menu (dev.c): flags are present = on, absent = off. */
+#define DEV_DIR NEMESIS_ROOT "/dev"
+#define DEV_WIFI_FLAG DEV_DIR "/wifi"
+#define DEV_WIFI_WAS_ON DEV_DIR "/wifi_was_on"
+#define DEV_ADB_USB_FLAG DEV_DIR "/adb_usb"
+#define DEV_ADB_TCP_FLAG DEV_DIR "/adb_tcp"
+#define DEV_LOGCAT_FLAG DEV_DIR "/logcat"
+#define DEV_STREAM_FLAG DEV_DIR "/stream"
+#define DEV_STREAM_PID DEV_DIR "/stream.pid"
+#define DEV_STREAM_PATH DEV_DIR "/stream.path"
+#define DEV_MIN_FREE (256ULL * 1024 * 1024)
 #define SU_SOCK_DEV "/dev/nemesis.sock"
 #define SU_SOCK_DATA "/data/nemesis/root.sock"
 /* The values of each package's settings, a file per package (setting.c). */
@@ -374,9 +385,22 @@ int uninstall_waits(const char *id);
 int cmd_ota_block(int argc, char **argv);
 int cmd_selinux(int argc, char **argv);
 int cmd_adb(int argc, char **argv);
+int host_adb_usb_is_on(void);
+int host_adb_tcp_is_on(void);
+int host_adb_usb_on(void);
+int host_adb_usb_off(void);
+int host_adb_tcp_on(void);
+int host_adb_tcp_off(void);
 void host_state_restore(void);
 void host_state_boot_apply(void);
 void host_state_android_up(void);
+
+/* dev.c: hidden Developer menu. */
+int cmd_dev(int argc, char **argv);
+int dev_needs_android_up(void);
+void dev_android_up(void);
+void dev_tick(void);
+void dev_restore(void);
 
 int become_root(void);
 int su_listen(int fds[2]);

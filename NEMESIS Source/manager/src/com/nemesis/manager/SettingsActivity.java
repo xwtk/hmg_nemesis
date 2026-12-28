@@ -12,6 +12,8 @@ public class SettingsActivity extends Page {
     private static Boolean otaBlocked, selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
     private static boolean selinuxShow;
+    /** Developer settings as last read; the Developer section shows while any is on. */
+    private static DevStatus dev;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,11 +37,13 @@ public class SettingsActivity extends Page {
                 String se = Cli.run("selinux", "status").trim();
                 final boolean off = "permissive".equals(se) || "disabled".equals(se);
                 final boolean has = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
+                final DevStatus d = DevStatus.parse(Cli.run("dev", "status"));
                 post(g, new Runnable() {
                     public void run() {
                         otaBlocked = ota;
                         selinuxOff = off;
                         selinuxShow = has;
+                        dev = d;
                         show();
                     }
                 });
@@ -88,7 +92,37 @@ public class SettingsActivity extends Page {
                 .act(getString(R.string.wipe_short), Btn.RISK, popup("wipe"));
         wipe.titleColor = R.color.risk;
         out.add(wipe);
+        if (dev != null && dev.active) {
+            out.add(Row.head(getString(R.string.developer)));
+            out.add(Row.tall(getString(R.string.developer_options), devSummary(dev))
+                    .more(new Runnable() {
+                        public void run() {
+                            startActivity(new Intent(SettingsActivity.this, DeveloperActivity.class)
+                                    .putExtra(DeveloperActivity.SECTION, SETTINGS));
+                        }
+                    }));
+        }
         rows.show(out);
+    }
+
+    /** "After restart: Wi-Fi, ADB over USB; recording logs to USB", from the settings that are on. */
+    private String devSummary(DevStatus d) {
+        List<String> after = new ArrayList<String>();
+        for (String k : d.afterRestartKeys()) {
+            after.add(getString("wifi".equals(k) ? R.string.wifi : "adb_usb".equals(k) ? R.string.adb_usb
+                    : "adb_tcp".equals(k) ? R.string.adb_tcp : R.string.dev_indicator_logcat));
+        }
+        StringBuilder sb = new StringBuilder();
+        if (!after.isEmpty()) {
+            StringBuilder list = new StringBuilder(after.get(0));
+            for (int i = 1; i < after.size(); i++) list.append(", ").append(after.get(i));
+            sb.append(getString(R.string.dev_indicator_after).replace("%s", list));
+        }
+        if (d.streamOn()) {
+            if (sb.length() > 0) sb.append("; ");
+            sb.append(getString(R.string.dev_indicator_recording));
+        }
+        return sb.toString();
     }
 
     private Runnable page(final Class<?> cls) {

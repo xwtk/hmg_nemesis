@@ -11,6 +11,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
+| Hidden Developer options | Ten taps on About's version (`TapUnlock`, toast `layout/toast_dev.xml`), then `DeveloperActivity`; `DevStatusActivity` is its System status page; Settings shows a Developer row while `dev status` says any setting is on (`DevStatus`); Reset Manager settings is `ManagerReset` |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
@@ -39,6 +40,7 @@ What the pages show comes from classes without a screen:
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
 | `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
 | `Health` | Safe mode and broken packages, for the banner |
+| `TapUnlock`, `DevStatus` | Taps on About's version to open Developer, and what `nemesis dev status` says |
 | `UpdateService` | NEMESIS's own update: the check and the download |
 
 ## How a page works

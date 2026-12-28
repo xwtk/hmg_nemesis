@@ -4,13 +4,17 @@ import android.content.Intent;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.TextPaint;
 import android.text.style.MetricAffectingSpan;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 
@@ -26,8 +30,14 @@ public class AboutActivity extends Page {
     /** How long the version is held down for the easter egg. */
     private static final int HOLD_MS = 5000;
     private Bounce bounce;
+    private final TapUnlock taps = new TapUnlock();
+    private boolean pressed;
+    private Toast tapToast;
     private final Runnable held = new Runnable() {
         public void run() {
+            taps.reset();
+            pressed = false;
+            hideTapToast();
             bounce = Bounce.over(AboutActivity.this);
         }
     };
@@ -132,6 +142,9 @@ public class AboutActivity extends Page {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(held);
+        taps.reset();
+        pressed = false;
+        hideTapToast();
         if (bounce != null) bounce.close();
     }
 
@@ -143,9 +156,53 @@ public class AboutActivity extends Page {
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
         int what = e.getActionMasked();
-        if (what == MotionEvent.ACTION_DOWN && onVersion(e)) handler.postDelayed(held, HOLD_MS);
-        else if (what != MotionEvent.ACTION_MOVE || !onVersion(e)) handler.removeCallbacks(held);
-        return super.dispatchTouchEvent(e);
+        boolean on = onVersion(e);
+        if (what == MotionEvent.ACTION_DOWN) {
+            handler.removeCallbacks(held);
+            pressed = on;
+            if (on) handler.postDelayed(held, HOLD_MS);
+        } else if (what == MotionEvent.ACTION_MOVE) {
+            if (!on) {
+                pressed = false;
+                handler.removeCallbacks(held);
+            }
+        } else {
+            handler.removeCallbacks(held);
+        }
+        boolean handled = super.dispatchTouchEvent(e);
+        if (what == MotionEvent.ACTION_UP && pressed && on) tap();
+        if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) pressed = false;
+        return handled;
+    }
+
+    /** A tap on the version: the countdown from tap 4, and Developer on tap 10. */
+    private void tap() {
+        int count = taps.tap(SystemClock.uptimeMillis());
+        if (count == 0) {
+            hideTapToast();
+            startActivity(new Intent(this, DeveloperActivity.class));
+            return;
+        }
+        if (!taps.countdown(count)) return;
+        int left = taps.remaining(count);
+        showTapToast(getResources().getQuantityString(R.plurals.dev_taps, left, left));
+    }
+
+    private void showTapToast(CharSequence text) {
+        View v = LayoutInflater.from(this).inflate(R.layout.toast_dev, null);
+        ((TextView) v.findViewById(R.id.toast_text)).setText(text);
+        hideTapToast();
+        tapToast = new Toast(this);
+        tapToast.setView(v);
+        tapToast.setDuration(Toast.LENGTH_SHORT);
+        tapToast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, Ui.dp(this, 34));
+        tapToast.show();
+    }
+
+    private void hideTapToast() {
+        if (tapToast == null) return;
+        tapToast.cancel();
+        tapToast = null;
     }
 
     private boolean onVersion(MotionEvent e) {
