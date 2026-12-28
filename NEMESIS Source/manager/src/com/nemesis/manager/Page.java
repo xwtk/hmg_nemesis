@@ -26,7 +26,8 @@ import java.util.Set;
 /**
  * A screen of the Manager: the title bar, the sections down the left, and the page's own content. My
  * Packages is at the bottom of the stack, with at most one other section over it and that one's pages on
- * top. Close, at the far left, leaves the whole Manager; the button before a page's title goes back one page.
+ * top. Close, at the far left, leaves the whole Manager, and My Packages stays ready out of sight (quit); the
+ * button before a page's title goes back one page.
  */
 abstract class Page extends Activity {
     static final int PACKAGES = 0, STORE = 1, SERVICES = 2, STORAGE = 3, LOGS = 4, SETTINGS = 5, TOOLS = 6, ABOUT = 7;
@@ -39,6 +40,8 @@ abstract class Page extends Activity {
     private static final int POLL_MS = 500;
     /** After opening a page or a popup: a quick second tap would open it twice. */
     private static final int DEAF_MS = 400;
+    /** The longest that hold() keeps anything waiting. */
+    private static final int HOLD_MS = 1000;
     /** Given to a popup asked from a page: after a yes that page stays, its job shows on it or in My Packages. */
     static final String STAY = "nemesis_stay";
     /** The pages alive now, oldest first. */
@@ -61,6 +64,21 @@ abstract class Page extends Activity {
     boolean resumed;
     /** The page on screen, or null: the same one is a new object after a change between day and night. */
     static Page top;
+    /** My Packages was closed, and is kept for the next time it is opened. */
+    static boolean away;
+    /** What background() was given while a page's first picture is still to come, or null (hold). */
+    private static List<Runnable> held;
+    private final Runnable drawn = new Runnable() {
+        public void run() {
+            handler.removeCallbacks(this);
+            List<Runnable> now;
+            synchronized (Page.class) {
+                now = held;
+                held = null;
+            }
+            if (now != null) for (Runnable r : now) background(r);
+        }
+    };
     /** There is a connection, as of the last poll. */
     boolean online;
     /** The install queue, as of the last poll. */
@@ -429,16 +447,25 @@ abstract class Page extends Activity {
     @Override
     public void onBackPressed() {
         Page under = null;
-        for (Page p : PAGES) if (p != this && !p.isFinishing()) under = p;
+        // One opened over a My Packages that was closed has nothing under it, as far as the user knows.
+        for (Page p : PAGES) if (p != this && !p.isFinishing() && !(away && p instanceof MainActivity)) under = p;
         if (sub && (under == null || under.section != section)) go(section, null);
-        else if (isTaskRoot()) quit();
+        else if (isTaskRoot() || away && under == null) quit();
         else Ui.close(this);
     }
 
-    /** Leaves the Manager, whatever page is up. */
+    /** Leaves the Manager, whatever page is up. My Packages is not ended, only put behind everything else: opened again
+     *  it just has to be drawn. */
     private void quit() {
         try {
-            finishAffinity();
+            Page first = null;
+            for (Page p : PAGES) if (p instanceof MainActivity && !p.isFinishing()) first = p;
+            if (first == null || !moveTaskToBack(true)) {
+                finishAffinity();
+                return;
+            }
+            away = true;
+            for (Page p : new ArrayList<Page>(PAGES)) if (p != first && !p.isFinishing()) p.end();
         } catch (SecurityException e) {
             // As Ui.close: a build without GET_TASKS
             CrashLog.record(e);
@@ -463,6 +490,11 @@ abstract class Page extends Activity {
         return deaf || super.dispatchTouchEvent(e);
     }
 
+    /** Without finish()'s word on the animation: the Manager's own way out is under way. */
+    private void end() {
+        super.finish();
+    }
+
     @Override
     public void finish() {
         boolean root = isTaskRoot();
@@ -475,8 +507,44 @@ abstract class Page extends Activity {
         startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", mode));
     }
 
+    /** Whether the page can show something before its checks have answered. */
+    boolean ready() {
+        return false;
+    }
+
+    /** Until the page is on screen, what background() is given waits: each `nemesis` that runs meanwhile keeps the first
+     *  picture back. */
+    private void hold() {
+        synchronized (Page.class) {
+            if (held == null) held = new ArrayList<Runnable>();
+        }
+        final View all = getWindow().getDecorView();
+        all.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            private boolean second;
+
+            public boolean onPreDraw() {
+                // Android 4.4 asks twice for a window that comes into sight, and draws it the second time.
+                if (second) {
+                    all.getViewTreeObserver().removeOnPreDrawListener(this);
+                    handler.post(drawn);
+                }
+                second = true;
+                return true;
+            }
+        });
+        // Something else came in front, and it is not drawn
+        handler.removeCallbacks(drawn);
+        handler.postDelayed(drawn, HOLD_MS);
+    }
+
     /** Off the main thread. A fault there is noted, and does not take the Manager down. */
     static void background(final Runnable r) {
+        synchronized (Page.class) {
+            if (held != null) {
+                held.add(r);
+                return;
+            }
+        }
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -534,6 +602,7 @@ abstract class Page extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("away", away);
         out.putSerializable("wrong", wrong);
         out.putCharSequence("note", noted);
         out.putBoolean("note_bad", notedBad);
@@ -557,6 +626,12 @@ abstract class Page extends Activity {
     public void onUserInteraction() {
         super.onUserInteraction();
         if (rows != null) rows.keep(null, 0, 0);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (ready()) hold();
     }
 
     @Override

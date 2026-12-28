@@ -1,5 +1,10 @@
 package com.nemesis.manager;
 
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -7,7 +12,33 @@ import java.util.List;
 /** The installed packages, from pkg-list: id|name|locked|types|version|short-desc|favicon|damaged, its texts percent-encoded.
  *  Locked ones are NEMESIS's own and stay hidden. */
 final class Installed {
+    private static final String LAST = "pkg-list";
+
     private Installed() {
+    }
+
+    /** pkg-list as it was the last time it was kept; "" when it never was. */
+    static String last(Context c) {
+        File f = new File(c.getFilesDir(), LAST);
+        return Queue.read(f, (int) f.length());
+    }
+
+    /** For My Packages to show at once the next time it is made. Not on the main thread. */
+    static synchronized void keep(Context c, String pkgList) {
+        if (pkgList.equals(last(c))) return;
+        File next = new File(c.getFilesDir(), LAST + ".new");
+        try {
+            FileOutputStream out = new FileOutputStream(next);
+            try {
+                out.write(pkgList.getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+            next.renameTo(new File(c.getFilesDir(), LAST));
+        } catch (IOException e) {
+            // The list is then only there a moment later.
+            next.delete();
+        }
     }
 
     /** As {id, name, short-desc, favicon, "1" when damaged}. Their names and icons are remembered for screens that only know an id. */
