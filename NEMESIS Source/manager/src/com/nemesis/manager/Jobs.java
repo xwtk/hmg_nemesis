@@ -1,5 +1,6 @@
 package com.nemesis.manager;
 
+import android.content.Context;
 import android.content.Intent;
 
 import java.io.File;
@@ -17,27 +18,49 @@ final class Jobs {
     private Jobs() {
     }
 
-    /** How many are under way, and how many wait for the user: what My Packages is badged with. */
-    static int[] count(Page p) {
-        int[] n = new int[2];
-        for (Queue.Job j : p.jobs) n[j.active() ? 0 : 1]++;
-        for (Downloads.Item it : downloads(p)) n[it.state == Downloads.DL ? 0 : 1]++;
-        return n;
+    /** The packages under way, or those that wait for the user (stopped). */
+    static List<String> ids(Page p, boolean stopped) {
+        return ids(p, p.jobs, stopped);
+    }
+
+    static List<String> ids(Context c, List<Queue.Job> jobs, boolean stopped) {
+        List<String> out = new ArrayList<String>();
+        for (Queue.Job j : jobs) if (j.active() != stopped) out.add(j.id);
+        for (Downloads.Item it : downloads(c, jobs)) if ((it.state == Downloads.DL) != stopped) out.add(it.id);
+        return out;
+    }
+
+    /** Whether e, on a USB drive, is what one that waits for the user installs. */
+    static boolean stuck(Page p, StoreList.Entry e) {
+        return stuck(p, p.jobs, e);
+    }
+
+    static boolean stuck(Context c, List<Queue.Job> jobs, StoreList.Entry e) {
+        for (Queue.Job j : jobs) if (!j.active() && installs(e, j.id, j.from, j.version)) return true;
+        for (Downloads.Item it : downloads(c, jobs))
+            if (it.state != Downloads.DL && installs(e, it.id, it.local, it.version)) return true;
+        return false;
+    }
+
+    /** The file's name is not enough: another one can be there by now, and other drives have the same names. */
+    static boolean installs(StoreList.Entry e, String id, String from, String version) {
+        return from.length() > 0 && StoreList.sameFile(from, e.localZip) && id.equals(e.id)
+                && (version == null || version.equals(e.version));
     }
 
     /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
     static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
-        for (Downloads.Item it : downloads(p)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
+        for (Downloads.Item it : downloads(p, p.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
         int running = p.jobs.isEmpty() ? -1 : Queue.runningSeq();
         for (Queue.Job j : p.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
     }
 
     /** Those not in the queue yet: one being handed over is in both lists for a moment. */
-    private static List<Downloads.Item> downloads(Page p) {
+    private static List<Downloads.Item> downloads(Context c, List<Queue.Job> jobs) {
         List<Downloads.Item> out = new ArrayList<Downloads.Item>();
-        for (Downloads.Item it : Downloads.items(p)) {
+        for (Downloads.Item it : Downloads.items(c)) {
             boolean handed = false;
-            for (Queue.Job j : p.jobs) handed |= it.done && j.active() && j.id.equals(it.id);
+            for (Queue.Job j : jobs) handed |= it.done && j.active() && j.id.equals(it.id);
             if (!handed) out.add(it);
         }
         return out;
@@ -76,6 +99,8 @@ final class Jobs {
             s = p.getString(R.string.downloading) + "  " + (max > 0 ? mb(cur) + " of " + mb(max) : mb(cur));
         }
         Row r = row(it.id, it.name, it.favicon.length() > 0 ? it.favicon : Icons.forId(it.id), s, stopped);
+        r.from = it.local;
+        r.version = it.version;
         r.pct = pct;
         if (pct >= 0) r.value = pct + "%";
         if (stopped) {
@@ -135,6 +160,8 @@ final class Jobs {
         }
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
         if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
+        r.from = j.from;
+        r.version = j.version;
         r.pct = pct;
         r.value = count;
         // With its state: what went wrong with a button is not said of the job once that has moved on.

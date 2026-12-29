@@ -114,12 +114,26 @@ public class DialogActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (listed(getIntent())) {
+            mode = "";
+            Ui.close(this);
+            return;
+        }
         if (!Ui.setLayout(this, R.layout.dialog_alert)) {
             Ui.fallbackDialog(this);
         }
         bindBand();
         sizeAsPopup();
         bind(getIntent());
+    }
+
+    /** The USB handler asks about a package that the USB side of My Packages, on screen now, lists with its button: no
+     *  need for a popup too. The handler takes no answer for a no, once the drive is out or its minute is over. */
+    private boolean listed(Intent i) {
+        String m = i.getStringExtra("nemesis_mode");
+        if (!"confirm_install".equals(m) && !"confirm_reinstall".equals(m) || !MainActivity.usbShown(this)) return false;
+        Stick.arrived();
+        return true;
     }
 
     @Override
@@ -183,9 +197,18 @@ public class DialogActivity extends Activity {
             show(this, intent);
             return;
         }
-        // A popup is already up, and may be mid-job: Package Manager still shows the count.
+        // A popup is already up, and may be mid-job: My Packages still shows the count. Only an older count makes way,
+        // or the question about the USB drive before this one.
         String next = intent.getStringExtra("nemesis_mode");
-        if ("pkg_updates".equals(next)) return;
+        boolean drive = ofDrive(intent), older = "pkg_updates".equals(mode) || drive && confirm && ofDrive(getIntent());
+        // Instead of the drive before it. The USB handler's own popup is about the one that is in now, too.
+        if (drive || intent.hasExtra("session_dir") && !"reboot_countdown".equals(next))
+            for (int i = waiting.size() - 1; i >= 0; i--) if (ofDrive(waiting.get(i))) waiting.remove(i);
+        if ((drive || "pkg_updates".equals(next)) && !older) {
+            if (!drive) return;
+            // Nothing else tells of a drive that went in: after this one.
+            intent.putExtra(WAITS, true);
+        }
         boolean counting = "reboot_countdown".equals(mode) && (confirm || progressing) && !"reboot_countdown".equals(next);
         if (counting || (mode.length() > 0 && intent.getBooleanExtra(WAITS, false))) {
             waiting.add(intent);
@@ -264,12 +287,21 @@ public class DialogActivity extends Activity {
 
     /** Done with this question: the next one that waits, or none. Every way out of a popup comes through here. */
     private void close() {
+        if (usb || ofDrive(getIntent())) AutoLaunch.drive(false);
         PLANS.remove(getIntent().getIntExtra(PLAN, 0));
         mode = "";
         confirm = progressing = false;
         turn++;
+        while (!waiting.isEmpty() && ofDrive(waiting.get(0)) && StickService.over(this)) waiting.remove(0);
         if (waiting.isEmpty()) Ui.close(this);
         else show(this, waiting.remove(0));
+    }
+
+    /** Whether i is StickService's question about a USB drive that went in. */
+    private static boolean ofDrive(Intent i) {
+        String m = i.getStringExtra("nemesis_mode");
+        return i.getBooleanExtra("nemesis_usb", false) && ("pkg_updates".equals(m) || "confirm_store_install".equals(m)
+                || "confirm_store_update".equals(m));
     }
 
     private void bind(Intent intent) {
@@ -309,8 +341,10 @@ public class DialogActivity extends Activity {
         }
         if ("pkg_updates".equals(mode)) {
             int count = intent.getIntExtra("nemesis_count", 0);
-            say(count == 1 ? getString(R.string.pkg_updates_one)
-                    : getString(R.string.pkg_updates_many).replace("%d", String.valueOf(count)));
+            boolean usb = intent.getBooleanExtra("nemesis_usb", false), fresh = intent.getBooleanExtra("nemesis_new", false);
+            int one = fresh ? R.string.usb_new_one : usb ? R.string.usb_updates_one : R.string.pkg_updates_one;
+            int many = fresh ? R.string.usb_new_many : usb ? R.string.usb_updates_many : R.string.pkg_updates_many;
+            say(count == 1 ? getString(one) : getString(many).replace("%d", String.valueOf(count)));
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
@@ -323,7 +357,7 @@ public class DialogActivity extends Activity {
             say(core(R.string.update_ready, name));
             confirm = true;
         } else if ("confirm_store_install".equals(mode)) {
-            say(about(R.string.confirm_store_install, name) + note(intent));
+            say(ofDrive(intent) ? found(name, note(intent)) : about(R.string.confirm_store_install, name) + note(intent));
             confirm = true;
         } else if ("confirm_store_update".equals(mode) || "confirm_reinstall".equals(mode)) {
             // confirm_reinstall is the USB handler's question: the handler does the work.
@@ -543,6 +577,12 @@ public class DialogActivity extends Activity {
                 : getString(res).replace("\"%s\"", getString(R.string.this_package));
     }
 
+    /** The question about the only package on a USB drive. A note takes the place of the line that it fits this unit. */
+    private String found(String name, String note) {
+        String s = getString(R.string.confirm_install_named);
+        return (note.length() == 0 ? s : s.substring(0, s.indexOf("\n\n")) + note).replace("%s", name);
+    }
+
     /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
     private String core(int res, String v) {
         return v != null && v.length() > 0 ? getString(res).replace("%s", UpdateRule.shown(v))
@@ -618,6 +658,7 @@ public class DialogActivity extends Activity {
     }
 
     private void onYes() {
+        if (usb || ofDrive(getIntent())) AutoLaunch.drive(true);
         if ("reboot_countdown".equals(mode)) {
             // nemesis is waiting on the reply and does the reboot.
             writeReply("yes");
@@ -707,7 +748,8 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("pkg_updates".equals(mode)) {
-            StoreActivity.openUpdates(this);
+            if (getIntent().getBooleanExtra("nemesis_usb", false)) MainActivity.openUsb(this);
+            else StoreActivity.openUpdates(this);
             close();
             return;
         }
@@ -754,9 +796,13 @@ public class DialogActivity extends Activity {
             return;
         }
         if ("confirm_update_all".equals(mode)) {
+            final boolean usb = getIntent().getBooleanExtra("nemesis_usb", false);
+            final String[] named = getIntent().getStringArrayExtra("nemesis_ids");
+            final String[] versions = getIntent().getStringArrayExtra("nemesis_versions");
+            final boolean[] drive = getIntent().getBooleanArrayExtra("nemesis_drive");
             plan(new Planner() {
                 public InstallPlan make(Context app) {
-                    return InstallPlan.all(app);
+                    return InstallPlan.all(app, usb, named, versions, drive);
                 }
             });
             return;
@@ -911,13 +957,25 @@ public class DialogActivity extends Activity {
         });
     }
 
-    /** Update All's question: which packages, from and to which version. */
-    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups) {
+    /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
+     *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
+    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups, boolean usb) {
         List<String> lines = new ArrayList<String>();
-        for (StoreList.Entry e : ups)
+        String[] ids = new String[ups.size()], versions = new String[ids.length];
+        boolean[] drive = new boolean[ids.length];
+        for (int k = 0; k < ids.length; k++) {
+            StoreList.Entry e = ups.get(k);
             lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
+            ids[k] = e.id;
+            versions[k] = e.version;
+            drive[k] = e.localZip.length() > 0;
+        }
         Intent i = new Intent(c, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_ids", ids);
+        i.putExtra("nemesis_versions", versions);
+        i.putExtra("nemesis_drive", drive);
+        i.putExtra("nemesis_usb", usb);
         i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
                 + "\n" + InstallPlan.bullets(lines));
         return i;
@@ -962,7 +1020,6 @@ public class DialogActivity extends Activity {
 
     /** Its downloads hand each zip to the queue, dependencies first. t, from: as in end. */
     private void carryOut(int t, Intent from, InstallPlan p) {
-        for (List<StoreList.Entry> g : p.groups) Downloads.start(this, g, p.risk);
         int n = p.groups.size();
         if (p.left != null && p.ask == null) {
             end(t, from, "result_ok", getResources().getQuantityString(R.plurals.updates_queued, n, n) + "\n\n" + p.left);
@@ -970,6 +1027,8 @@ public class DialogActivity extends Activity {
             List<StoreList.Entry> g = p.groups.get(0);
             done(p.all ? null : g.get(g.size() - 1).id);
         }
+        // After that: Android drops a warning that Downloads sends to a popup closing behind a page.
+        for (List<StoreList.Entry> g : p.groups) Downloads.start(this, g, p.risk);
     }
 
     /** Through the queue, so it waits for any install and its reboot request is held. */

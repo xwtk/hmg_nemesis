@@ -491,25 +491,12 @@ static void do_update(const char *full, char *reply, size_t cap) {
     usb_notify(rc == 0 ? "result_ok" : "result_fail", full, CORE_ID, m.pkg_ver, nreply, sizeof(nreply));
 }
 
-/* type=list: the Store on the stick's package list. Needs the Manager. */
+/* type=list: the Manager looks at what the stick holds (usb-info) and asks about it. */
 static void do_list(const char *meta, char *reply, size_t cap) {
-    char m[MAX_PATH];
-    char *argv[16];
-    int n = 0;
-    snprintf(m, sizeof(m), "%s", meta);
-    sanitize_extra(m);
-    argv[n++] = (char *)"am";
-    argv[n++] = (char *)"start";
-    argv[n++] = (char *)"-n";
-    argv[n++] = (char *)MANAGER_STORE;
-    argv[n++] = (char *)"-f";
-    argv[n++] = (char *)"0x10000000";
-    add_es(argv, &n, "store_mode", "usb");
-    add_es(argv, &n, "store_list", m);
-    argv[n++] = NULL;
+    char *argv[] = {(char *)"am", (char *)"startservice", (char *)"-n", (char *)MANAGER_STICK, NULL};
     spawn_am(argv);
-    snprintf(reply, cap, "store");
-    log_msg("usb list: store opened on %s", meta);
+    snprintf(reply, cap, "manager");
+    log_msg("usb list: the Manager looks at %s", meta);
 }
 
 static int type_has(const char *types, const char *want) {
@@ -522,17 +509,20 @@ static int type_has(const char *types, const char *want) {
 }
 
 typedef struct {
+    int first; /* seen at USB0_MNT */
     unsigned long long dev;
     unsigned long long ino;
     unsigned long long size;
     unsigned long mtime;
 } usb_ident;
 
+/* The descriptor at path. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
+ * device with other inodes: looked at where it was first, it stays the same one. */
 static int usb_ident_of(const char *path, usb_ident *id) {
     struct stat st;
-    if (!id) return -1;
-    memset(id, 0, sizeof(*id));
-    if (stat(path, &st) != 0) return -1;
+    if (!path || !id) return -1;
+    id->first = stat(USB0_MNT "/NEMESIS.data", &st) == 0;
+    if (!id->first && stat(path, &st) != 0) return -1;
     id->dev = (unsigned long long)st.st_dev;
     id->ino = (unsigned long long)st.st_ino;
     id->size = (unsigned long long)st.st_size;
@@ -540,13 +530,17 @@ static int usb_ident_of(const char *path, usb_ident *id) {
     return 0;
 }
 
-static int usb_ident_eq(const usb_ident *a, const usb_ident *b) {
-    return a && b && a->dev == b->dev && a->ino == b->ino &&
-           a->size == b->size && a->mtime == b->mtime;
+/* Whether cur is the stick of last. With only one of them seen at USB0_MNT it is: on its way in or out. */
+static int usb_same(const usb_ident *cur, usb_ident *last) {
+    if (cur->first != last->first) {
+        if (cur->first) *last = *cur;
+        return 1;
+    }
+    return cur->dev == last->dev && cur->ino == last->ino && cur->size == last->size && cur->mtime == last->mtime;
 }
 
 /* usb-info: what the Manager needs to know about the stick, key=value.
- * --list prints the descriptor itself, for the Store. */
+ * --list prints the descriptor itself. */
 int cmd_usb_info(int list) {
     char meta[MAX_PATH];
     ini_file ini;
@@ -592,6 +586,9 @@ int cmd_usb_info(int list) {
 /* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
  * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
 #define SELF_MOUNT_SEC 20
+
+/* How long a stick that is only at USB0_MNT is given to show up at USB0, where the Manager can read it too. */
+#define PUBLIC_MOUNT_SEC 3
 
 static char self_dev[64]; /* block device NEMESIS mounted at USB0, "" = none */
 static char tried_dev[64]; /* already probed this insertion */
@@ -691,6 +688,7 @@ int cmd_usb_handler(void) {
     int wait_type = 0;
     int have_ident = 0;
     int waiting = 0;
+    int raw_sec = 0;
     long down_since = -1; /* when sys.boot_completed last stopped being 1 */
     usb_ident last_id;
     signal(SIGHUP, SIG_IGN);
@@ -717,6 +715,7 @@ int cmd_usb_handler(void) {
             have_ident = 0;
             wait_type = 0;
             waiting = 0;
+            raw_sec = 0;
             sleep(1);
             continue;
         }
@@ -726,11 +725,12 @@ int cmd_usb_handler(void) {
             have_ident = 0;
             wait_type = 0;
             waiting = 0;
+            raw_sec = 0;
             sleep(1);
             continue;
         }
         if (usb_ident_of(meta, &cur) == 0) {
-            if (handled && have_ident && usb_ident_eq(&cur, &last_id)) {
+            if (handled && have_ident && usb_same(&cur, &last_id)) {
                 sleep(1);
                 continue;
             }
@@ -738,6 +738,11 @@ int cmd_usb_handler(void) {
                 log_msg("usb-handler rearm (descriptor changed)");
             handled = 0;
         } else if (handled) {
+            sleep(1);
+            continue;
+        }
+        if (!strcmp(usb_root_for(meta), USB0_MNT) && raw_sec < PUBLIC_MOUNT_SEC) {
+            raw_sec++;
             sleep(1);
             continue;
         }
@@ -790,7 +795,7 @@ int cmd_usb_handler(void) {
             wait_type = 0;
             is_upd = type_has(type, "update");
             is_list = !is_upd && type_has(type, "list");
-            /* The Store needs the Manager, even on an emergency stick. */
+            /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
             if (is_list && !framework_up()) {
                 ini_free(&ini);
                 if (!waiting) log_msg("usb: type=list waits for Android");

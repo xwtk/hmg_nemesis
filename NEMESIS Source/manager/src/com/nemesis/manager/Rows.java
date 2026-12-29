@@ -29,8 +29,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     private final int ink, dim;
     private List<Row> rows = new ArrayList<Row>();
     private String looks = "";
-    /** How far each row's bar has got. */
-    private final Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
+    /** How far each row's bar has got, also of one scrolled out of sight. */
+    private Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
+    /** The page was away: its bars start from where things stand now. */
+    private boolean anew;
     private final Carousel.Place picks = new Carousel.Place();
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
@@ -53,12 +55,27 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return;
         }
         StringBuilder sb = new StringBuilder();
-        for (Row r : next) sb.append(r.looks());
+        Map<String, SweepBar.Glide> had = glides;
+        glides = new HashMap<String, SweepBar.Glide>();
+        for (Row r : next) {
+            sb.append(r.looks());
+            if (r.pct == -2) continue; // many rows of a page have no key, and at most one of those a bar
+            SweepBar.Glide g = anew ? null : had.get(r.key);
+            if (g == null) g = new SweepBar.Glide();
+            g.set(r.pct);
+            glides.put(r.key, g);
+        }
+        anew = false;
         rows = next;
         if (sb.toString().equals(looks)) return;
         looks = sb.toString();
         notifyDataSetChanged();
         back();
+    }
+
+    /** The page came to the front: what went on meanwhile is not played back. */
+    void anew() {
+        anew = true;
     }
 
     /** The same rows, for pictures that have come in. */
@@ -214,11 +231,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         icon.setAlpha(alpha);
         SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
         bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
-        if (r.pct != -2) { // many rows of a page have no key, and at most one of those a bar
-            SweepBar.Glide glide = glides.get(r.key);
-            if (glide == null) glides.put(r.key, glide = new SweepBar.Glide());
-            bar.setPct(r.pct, glide);
-        }
+        if (r.pct != -2) bar.show(glides.get(r.key));
         v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);

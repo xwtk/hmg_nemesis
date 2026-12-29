@@ -63,6 +63,27 @@ final class DepPlan {
         }
     }
 
+    /** Update All's groups: one with a package that another needs goes before it, also when the installed version of that
+     *  would do. Otherwise they stay as they are. */
+    static void order(List<List<StoreList.Entry>> groups) {
+        List<List<StoreList.Entry>> out = new ArrayList<List<StoreList.Entry>>();
+        Set<List<StoreList.Entry>> put = new HashSet<List<StoreList.Entry>>();
+        for (List<StoreList.Entry> g : groups) put(g, groups, put, out);
+        groups.clear();
+        groups.addAll(out);
+    }
+
+    private static void put(List<StoreList.Entry> g, List<List<StoreList.Entry>> all, Set<List<StoreList.Entry>> put,
+                            List<List<StoreList.Entry>> out) {
+        if (!put.add(g)) return;
+        for (StoreList.Entry e : g) {
+            List<String> needs = needs(e.depends);
+            for (List<StoreList.Entry> other : all)
+                for (StoreList.Entry o : other) if (needs.contains(o.id)) put(other, all, put, out);
+        }
+        out.add(g);
+    }
+
     /** Ids depends= needs installed, without its ! conflicts. */
     static List<String> needs(String depends) {
         List<String> ids = new ArrayList<String>();

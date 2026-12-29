@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,6 +47,8 @@ final class StoreList {
         String depends = "";
         /** Set for a zip on the stick; such a row needs no download. */
         String localZip = "";
+        /** Which file that is (Stick.stamp): another drive can have another one under the same name. */
+        String stamp = "";
         /** The os and model lines of the verdict, one per line. */
         String reasons = "";
         /** Metadata 1.2 favicon, extracted by pkg-info; "" for none. */
@@ -314,17 +317,43 @@ final class StoreList {
         return e.locked || e.compat == UNKNOWN || e.version.length() == 0 ? 0 : UpdateRule.compare(e.version, have);
     }
 
-    /** The row a package would be updated from: newest per id, the stick's on a tie. */
+    /** The row a package would be updated from: the newest of each id. */
     static List<Entry> updates(List<Entry> rows) {
         Map<String, Entry> best = new java.util.LinkedHashMap<String, Entry>();
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
             if (!isUpdate(e)) continue;
             Entry had = best.get(e.id);
-            int c = had == null ? 1 : UpdateRule.compare(e.version, had.version);
-            if (c > 0 || (c == 0 && had.localZip.length() == 0 && e.localZip.length() > 0)) best.put(e.id, e);
+            if (had == null || UpdateRule.compare(e.version, had.version) > 0) best.put(e.id, e);
         }
         return new ArrayList<Entry>(best.values());
+    }
+
+    /** Whether a and b are one file. The car has a USB drive at the first of these places, and at the other as well a
+     *  moment later. */
+    static boolean sameFile(String a, String b) {
+        return shown(a).equals(shown(b));
+    }
+
+    /** Path at the second of them, the one this app can read. */
+    static String shown(String path) {
+        String at = "/mnt/media_rw/";
+        return path.startsWith(at) ? "/storage/" + path.substring(at.length()) : path;
+    }
+
+    /** How many packages are not installed and fit this unit, without those of busy. */
+    static int fresh(List<Entry> rows, Set<String> busy) {
+        Set<String> ids = new HashSet<String>();
+        for (Entry e : rows)
+            if (!e.isInstalled && e.compat != NONE && e.compat != UNKNOWN && !busy.contains(e.id)) ids.add(e.id);
+        return ids.size();
+    }
+
+    /** The row that updates id to this very version, also with a newer one beside it; null without one. */
+    static Entry sameUpdate(List<Entry> rows, String id, String version) {
+        for (Entry e : rows)
+            if (e.id.equals(id) && isUpdate(e) && UpdateRule.compare(e.version, version) == 0) return e;
+        return null;
     }
 
     /** Featured by the catalog, NEMESIS's own when it marks none, and under New and Recently updated each: at most

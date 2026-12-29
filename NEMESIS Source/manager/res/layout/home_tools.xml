@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- My Packages' title bar: how many are installed -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/count"
-    style="@style/Text.Sub"
+<!-- My Packages' title bar: its two halves -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
     android:gravity="right|center_vertical"
-    android:singleLine="true"
     android:layout_width="match_parent"
-    android:layout_height="match_parent" />
+    android:layout_height="match_parent">
+    <com.nemesis.manager.Btn
+        android:id="@+id/tab_installed"
+        android:text="@string/sec_installed"
+        style="@style/Btn.Tab" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/tab_usb"
+        android:text="@string/tab_usb"
+        style="@style/Btn.Tab" />
+</LinearLayout>
