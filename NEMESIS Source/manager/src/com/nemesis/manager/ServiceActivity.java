@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,12 +14,12 @@ import java.util.Set;
 
 /** The services installed packages run, each under its package's name. */
 public class ServiceActivity extends Page {
-    /** One can stop by itself: the list is read again when what it goes by has changed (Watch.services), 5 s after nemesis
+    /** One can stop by itself: the list is read again when what it goes by has changed (basis), 5 s after nemesis
      *  said something else, or when it has not come in 30 s. */
     private static final int AGAIN_MS = 5000, LATE_MS = 30000;
     private long again;
     /** That, as of the last look. Before the first list is asked for: what changes from here on is not missed. */
-    private String of = Watch.services();
+    private String of = basis();
     /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
     private List<String[]> services = new ArrayList<String[]>();
     private Map<String, String[]> pkgs = new HashMap<String, String[]>();
@@ -38,10 +39,17 @@ public class ServiceActivity extends Page {
         if (rows != null) reload();
     }
 
+    /** The services as they run, the list of them, and the packages with their names: one that runs once and ends leaves
+     *  nothing but its place on the list. */
+    private static String basis() {
+        File db = new File("/data/nemesis/services.db");
+        return Watch.services() + Queue.moved() + ' ' + db.length() + ' ' + db.lastModified();
+    }
+
     @Override
     void poll() {
         String was = of;
-        of = Watch.services();
+        of = basis();
         if (!of.equals(was)) again = 0;
         super.poll();
         if (rows != null && SystemClock.elapsedRealtime() > again) reload();
