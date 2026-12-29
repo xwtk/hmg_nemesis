@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,8 +20,10 @@ public class ServiceActivity extends Page {
     /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
     private List<String[]> services = new ArrayList<String[]>();
     private Map<String, String[]> pkgs = new HashMap<String, String[]>();
-    /** The services' packages pkg-list named when pkgs was read: it is read again when they change, not every time. */
+    /** The services' packages pkg-list named when pkgs was read, and the time and size of packages.db: it is read again
+     *  when one of them changes, not every time. */
     private Set<String> pkgsFor = new HashSet<String>();
+    private String pkgsAt = "";
     /** Those that were told to start, until the list has been read again. */
     private final Set<String> starting = new HashSet<String>();
 
@@ -43,11 +46,12 @@ public class ServiceActivity extends Page {
         if (rows != null && SystemClock.elapsedRealtime() > again) reload(false);
     }
 
-    /** names: read the packages' names again even if the same packages have services. */
+    /** names: read the packages' names again even if nothing says that they changed. */
     private void reload(boolean names) {
         final int g = ++gen;
         final Map<String, String[]> had = names ? null : pkgs;
         final Set<String> hadFor = pkgsFor;
+        final String hadAt = pkgsAt;
         again = SystemClock.elapsedRealtime() + LATE_MS;
         background(new Runnable() {
             public void run() {
@@ -57,7 +61,9 @@ public class ServiceActivity extends Page {
                 for (String[] s : all) ids.add(pkgOf(s[0]));
                 Map<String, String[]> by = had;
                 Set<String> got = ids;
-                if (by == null || !ids.equals(hadFor)) {
+                File db = new File("/data/nemesis/packages.db");
+                final String at = db.lastModified() + " " + db.length();
+                if (by == null || !ids.equals(hadFor) || !at.equals(hadAt)) {
                     String list = Cli.run("pkg-list");
                     by = new HashMap<String, String[]>();
                     for (String[] p : Installed.parse(list)) by.put(p[0], p);
@@ -73,6 +79,7 @@ public class ServiceActivity extends Page {
                         services = all;
                         pkgs = named;
                         pkgsFor = namedFor;
+                        pkgsAt = at;
                         // Nothing that reads as a service: what the CLI said instead, if anything
                         empty(all.isEmpty() && out.trim().length() > 0 ? out.trim() : getString(R.string.empty_services));
                         show();
