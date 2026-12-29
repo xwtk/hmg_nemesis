@@ -102,7 +102,7 @@ final class PkgUpdates {
         } catch (Throwable t) {
             f.onlineFailed = true;
             f.silent = Portal.silent(t);
-            CrashLog.note("update.log", "package updates: " + t);
+            if (!Portal.blocked(t)) CrashLog.note("update.log", "package updates: " + t);
         }
         f.updates = StoreList.updates(rows);
         saw(f.updates);

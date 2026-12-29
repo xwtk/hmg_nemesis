@@ -135,6 +135,23 @@ static int daemon_op_ok(const char *op) {
     return 1;
 }
 
+/* What only reads leaves no line: the Manager asks these on every page, and they change nothing. */
+static int read_op(int argc, char **argv) {
+    static const char *const reads[] = {"health", "pkg-list", "pkg-info", "usb-info", "compat", "compat-check",
+                                        "compat-batch", NULL};
+    static const char *const asks[] = {"status", "cmdline", "list", "get", NULL};
+    int i;
+    for (i = 0; reads[i]; i++)
+        if (!strcmp(argv[0], reads[i])) return 1;
+    if (!strcmp(argv[0], "storage")) return argc == 1;
+    if (argc < 2 || !strcmp(argv[0], "root")) return 0;
+    for (i = 2; i < argc; i++)
+        if (!strcmp(argv[i], "--read")) return 0; /* runs the package's own script */
+    for (i = 0; asks[i]; i++)
+        if (!strcmp(argv[1], asks[i])) return 1;
+    return 0;
+}
+
 static int want_interactive(int argc, char **argv) {
     int i;
     if (argc < 1 || strcmp(argv[0], "root") != 0) return 0;
@@ -267,8 +284,7 @@ static void serve_client(int fd) {
         send_result(fd, 1, msg, (uint32_t)strlen(msg));
         return;
     }
-    /* health only reads, and the Manager's home screen asks it on a timer: it would fill the log. */
-    if (strcmp(argv[0], "health")) log_msg("su uid=%d op=%s", (int)peer.uid, argv[0]);
+    if (!read_op((int)argc, argv)) log_msg("su uid=%d op=%s", (int)peer.uid, argv[0]);
     if (peer.pid > 0) caller_note(peer.pid); /* it waits for the answer */
     /* main() forwards here when it cannot mount; this mark stops a capless daemon from looping. */
     setenv("NEMESIS_VIA_DAEMON", "1", 1);

@@ -273,9 +273,10 @@ void real_reboot(const char *val) {
 
 /* reboot [-n] [-p] [reason], the toolbox syntax. Inside a job it only asks. */
 int cmd_reboot(int argc, char **argv) {
+    static char asked[160]; /* what this process asked for already */
     char val[96], tok[40] = "", line[160], old[160];
     const char *reason = NULL;
-    int i, off = 0;
+    int i, off = 0, have;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "-p")) off = 1;
         else if (argv[i][0] != '-') reason = argv[i];
@@ -287,15 +288,19 @@ int cmd_reboot(int argc, char **argv) {
         real_reboot(val);
         return 1;
     }
+    have = read_file(REBOOT_REQ, old, sizeof(old)) > 0;
     /* A plain reboot does not replace an earlier recovery or shutdown request. */
-    if (!strcmp(val, "reboot") && read_file(REBOOT_REQ, old, sizeof(old)) > 0 && strncmp(old, "reboot ", 7))
+    if (!strcmp(val, "reboot") && have && strncmp(old, "reboot ", 7))
         return 0;
     boot_token(tok, sizeof(tok));
     snprintf(line, sizeof(line), "%s %s\n", val, tok);
+    /* LivePatch asks for each file it changed: the first time stands for the rest. */
+    if (have && !strcmp(old, line) && !strcmp(asked, line)) return 0;
     mkdir_p(QUEUE_DIR, 0755);
     write_file(REBOOT_REQ, line, 0644);
     log_msg("queue: job %s asked for %s; deferred", getenv("NEMESIS_JOB"), val);
     fprintf(stderr, "reboot deferred until the install queue is done\n");
+    snprintf(asked, sizeof(asked), "%s", line);
     return 0;
 }
 
