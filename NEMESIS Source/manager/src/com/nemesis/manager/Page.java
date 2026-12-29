@@ -651,6 +651,7 @@ abstract class Page extends Activity {
         StoreIcons.changed = iconIn;
         handler.removeCallbacks(poll);
         if (findViewById(R.id.rail) == null) return;
+        if (rows != null) rows.anew();
         handler.post(poll);
         look();
     }

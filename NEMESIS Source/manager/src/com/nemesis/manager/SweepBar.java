@@ -25,7 +25,7 @@ public class SweepBar extends View {
         private long start, ms;
 
         /** False when nothing changed. The first percent and a lower one show at once. */
-        private boolean set(int v) {
+        boolean set(int v) {
             if (v == pct) return false;
             long now = SystemClock.uptimeMillis();
             boolean on = pct >= 0 && v > pct;
@@ -48,12 +48,11 @@ public class SweepBar extends View {
     }
 
     void setPct(int v) {
-        setPct(v, glide);
+        if (glide.set(v)) invalidate();
     }
 
     /** g: of what the bar is about, as a list hands its views from one row to another. */
-    void setPct(int v, Glide g) {
-        if (!g.set(v) && g == glide) return;
+    void show(Glide g) {
         glide = g;
         invalidate();
     }
