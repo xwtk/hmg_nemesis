@@ -264,6 +264,11 @@ public class StoreLogicRun {
         check("Made for software Y. This unit runs X.\nMade for n. This car is m.".equals(StoreList.reasons(out)), "readable reasons only");
         check("Software odd".equals(StoreList.reasons("os odd\n")), "an unknown reason wording stays as it came");
         check("".equals(StoreList.reasons(null)), "no reasons");
+        check("changelog is over 64 characters".equals(StoreList.invalid("invalid package metadata: changelog is over 64 characters")),
+                "what is wrong in a zip's NEMESIS.data");
+        check(StoreList.invalid("invalid package metadata: no NEMESIS.data") == null
+                && StoreList.invalid("missing zip or package: /storage/usb0/a.zip") == null && StoreList.invalid(null) == null,
+                "a zip that is missing or no package has nothing wrong in it");
         java.util.Map<String, String> m = StoreList.parseInstalled("a|A|0|tool|1.2|desc\nb|B|1|tool||\nbad\n");
         check("1.2".equals(m.get("a")) && "".equals(m.get("b")) && m.size() == 2, "pkg-list versions");
     }

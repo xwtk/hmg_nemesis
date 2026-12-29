@@ -322,7 +322,9 @@
     <string name="reinstalled" formatted="false">Version %i is replaced with %s.</string>
     <string name="install_offline">\"%s\" was not installed. Check the connection and try again.</string>
     <string name="details_failed_sum">Check the connection and try again.</string>
-    <string name="details_failed_usb">The USB drive was removed, or the package on it is damaged.</string>
+    <string name="stick_out">The USB drive was removed.</string>
+    <string name="stick_no_file">Its file is not on the USB drive: %s</string>
+    <string name="stick_invalid">This package is not valid: %s</string>
     <string name="community">Community package</string>
     <string name="about">About</string>
     <string name="details">Details</string>
