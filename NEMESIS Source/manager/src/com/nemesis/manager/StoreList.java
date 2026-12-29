@@ -193,6 +193,12 @@ final class StoreList {
         return sb.toString();
     }
 
+    /** In pkg-info's word on a zip that it does not take: what is wrong in its NEMESIS.data. Null for any other reason. */
+    static String invalid(String said) {
+        String is = "invalid package metadata: ";
+        return said == null || !said.startsWith(is) || said.equals(is + "no NEMESIS.data") ? null : said.substring(is.length());
+    }
+
     /** "X not in Y" (meta.c) as "Made for Y. This unit runs X."; any other wording as it came. */
     private static String reason(String rest, String made, String has, String plain) {
         int at = rest.indexOf(" not in ");

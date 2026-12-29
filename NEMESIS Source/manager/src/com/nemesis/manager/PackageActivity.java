@@ -41,6 +41,8 @@ public class PackageActivity extends Page {
     /** When this version was installed, and what its folder holds; 0 until that is added up. */
     private long since, space;
     private boolean wasInstalled, loading, failed;
+    /** Why the zip on the USB drive could not be read. */
+    private String unread = "";
     /** Android made this page anew, for day or night say: what it said still counts. */
     private boolean remade;
     /** entry has its details: they stay on screen while they are read again. */
@@ -281,14 +283,17 @@ public class PackageActivity extends Page {
         background(new Runnable() {
             public void run() {
                 boolean bad = false;
+                String text = "";
                 try {
                     if (root != null) Catalog.resolveUsb(e, root, null);
                     else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e);
                 } catch (Throwable t) {
                     bad = true;
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
+                    if (root != null) text = unread(or(t.getMessage(), ""));
                 }
                 final boolean fail = bad;
+                final String cause = text;
                 post(g, new Runnable() {
                     public void run() {
                         boolean named = id.length() == 0 && e.id.length() > 0;
@@ -297,6 +302,7 @@ public class PackageActivity extends Page {
                         entry = drive ? stick.copy() : e;
                         loading = false;
                         failed = fail && !drive;
+                        unread = cause;
                         known = !failed;
                         // A stick's zip names its package only now.
                         if (named) {
@@ -309,6 +315,14 @@ public class PackageActivity extends Page {
                 });
             }
         });
+    }
+
+    /** said: pkg-info's reason. */
+    private String unread(String said) {
+        if (Stick.mounts().length() == 0) return getString(R.string.stick_out);
+        if (said.startsWith("missing zip")) return getString(R.string.stick_no_file).replace("%s", path);
+        String wrong = StoreList.invalid(said);
+        return wrong == null ? getString(R.string.invalid) : getString(R.string.stick_invalid).replace("%s", wrong);
     }
 
     @Override
@@ -405,7 +419,7 @@ public class PackageActivity extends Page {
         else if (e != null && !loading) warnings(e.compat, e.legacy, e.reasons, out);
         if (failed) {
             out.add(Row.tall(getString(R.string.details_failed),
-                    getString(root != null ? R.string.details_failed_usb : R.string.details_failed_sum))
+                    root != null ? unread : getString(R.string.details_failed_sum))
                     .act(getString(R.string.retry), Btn.PLAIN, new Runnable() {
                 public void run() {
                     reload();
