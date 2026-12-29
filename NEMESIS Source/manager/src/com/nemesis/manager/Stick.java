@@ -17,7 +17,7 @@ import java.util.zip.ZipFile;
 /** What a USB drive holds, as it was last read. All pages have the same one: My Packages lists it and is badged with
  *  its updates, and a package's page offers its own from there. */
 final class Stick {
-    /** Without a look for longer than this, another drive may have come in its place. */
+    /** Without a look for longer than this, another drive may have come in its place, unless Watch would know. */
     private static final int GAP_MS = 5000;
     /** Never changed, only replaced; null until the first one is read. */
     private static volatile Stick now;
@@ -93,7 +93,7 @@ final class Stick {
     static boolean same() {
         long t = SystemClock.elapsedRealtime();
         Stick s = now;
-        if (s == null || t - lookedAt > GAP_MS || !s.mounts.equals(mounts())) stale = true;
+        if (s == null || !Watch.drives && t - lookedAt > GAP_MS || !s.mounts.equals(mounts())) stale = true;
         lookedAt = t;
         return !stale;
     }
@@ -163,6 +163,7 @@ final class Stick {
             return now;
         } finally {
             reading = false;
+            Watch.tell();
         }
     }
 

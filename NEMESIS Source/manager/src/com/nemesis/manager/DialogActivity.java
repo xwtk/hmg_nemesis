@@ -43,7 +43,7 @@ public class DialogActivity extends Activity {
     private String firstKey;
     /** Longest status line that fits on one line of the card. */
     private static final int STATUS_MAX = 48;
-    /** While true, poll the hooks' live status/progress files written to sessionDir. */
+    /** While true, show the hooks' live status/progress files written to sessionDir. */
     private boolean tracking;
     private String progressBase = "";
     /** What was asked of the portal, stopped when the user leaves; NEMESIS's own update on its way, and
@@ -51,12 +51,11 @@ public class DialogActivity extends Activity {
     private Portal.Fetch fetch;
     private boolean fetching;
     private android.os.Handler uiPoll;
-    private final Runnable pollTask = new Runnable() {
-        public void run() {
+    private final Watch.Eye eye = new Watch.Eye() {
+        public void look() {
             if (!tracking || isFinishing()) return;
             if (fetching) renderDownload();
             else renderJobUi();
-            if (uiPoll != null) uiPoll.postDelayed(this, 400);
         }
     };
     /** Set when this popup runs the job itself rather than answering the USB handler. */
@@ -140,6 +139,7 @@ public class DialogActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        AutoLaunch.stir();
         sizeAsPopup();
     }
 
@@ -149,11 +149,18 @@ public class DialogActivity extends Activity {
         visible = false;
     }
 
+    /** Not in onPause: by now a popup that follows this one is up. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        AutoLaunch.stir();
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        Watch.close(eye);
         if (uiPoll != null) {
-            uiPoll.removeCallbacks(pollTask);
             uiPoll.removeCallbacks(tick);
             uiPoll.removeCallbacks(noRestart);
         }
@@ -1184,7 +1191,7 @@ public class DialogActivity extends Activity {
         count.setVisibility(View.VISIBLE);
     }
 
-    /** A long-running install/uninstall/update: show the base line and poll the
+    /** A long-running install/uninstall/update: show the base line and the
      *  hooks' live status and progress until the next bind replaces this view. */
     private void showJobProgress(String base) {
         progressBase = base != null ? base : "";
@@ -1197,9 +1204,7 @@ public class DialogActivity extends Activity {
 
     private void track() {
         tracking = true;
-        if (uiPoll == null) uiPoll = new android.os.Handler();
-        uiPoll.removeCallbacks(pollTask);
-        uiPoll.post(pollTask);
+        Watch.open(this, eye);
     }
 
     /** Delete the hooks' live UI files so no stale status/error leaks into a later popup.
@@ -1214,7 +1219,7 @@ public class DialogActivity extends Activity {
     private void stopTracking() {
         tracking = false;
         fetching = false;
-        if (uiPoll != null) uiPoll.removeCallbacks(pollTask);
+        Watch.close(eye);
         View count = findViewById(R.id.progress_count);
         View bar = findViewById(R.id.progress_bar);
         if (count != null) count.setVisibility(View.GONE);

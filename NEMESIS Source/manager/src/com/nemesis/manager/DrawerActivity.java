@@ -39,7 +39,7 @@ public class DrawerActivity extends Page {
         }
     };
     /** What a ticked one that is missing says while NEMESIS has package work queued or running, as of the page's
-     *  last poll (0: none runs). An update takes a package's Android app away until it has installed the new one,
+     *  last look (0: none runs). An update takes a package's Android app away until it has installed the new one,
      *  so the app is Updating meanwhile, not Not installed. */
     private int working;
     private boolean listening;

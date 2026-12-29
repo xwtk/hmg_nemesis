@@ -85,6 +85,7 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
             list.setSelection(at == 1 ? list.getCount() - 1 : (int) (at * (list.getCount() - list.getChildCount())));
         } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
             held = false;
+            Watch.tell();
         }
         invalidate();
         return true;
@@ -101,12 +102,14 @@ public class Handle extends View implements AbsListView.OnScrollListener, View.O
     @Override
     public void onScrollStateChanged(AbsListView l, int state) {
         scroll = state;
+        if (still()) Watch.tell();
     }
 
     @Override
     public boolean onTouch(View l, MotionEvent e) {
         int what = e.getActionMasked();
         touched = what != MotionEvent.ACTION_UP && what != MotionEvent.ACTION_CANCEL;
+        if (still()) Watch.tell();
         return false;
     }
 

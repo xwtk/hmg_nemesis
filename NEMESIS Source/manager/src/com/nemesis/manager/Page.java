@@ -39,7 +39,6 @@ abstract class Page extends Activity {
             StorageActivity.class, LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
     /** How far the sections were scrolled on the last page, so the next one shows them the same. */
     private static int railY;
-    private static final int POLL_MS = 500;
     /** After opening a page or a popup: a quick second tap would open it twice. */
     private static final int DEAF_MS = 400;
     /** The longest that hold() keeps anything waiting. */
@@ -48,12 +47,18 @@ abstract class Page extends Activity {
     static final String STAY = "nemesis_stay";
     /** The pages alive now, oldest first. */
     private static final List<Page> PAGES = new ArrayList<Page>();
-    private static final long HEALTH_MS = 30000;
+    /** nemesis gave no answer: it is asked again after this. */
+    private static final int HEALTH_MS = 30000, STICK_MS = 2000;
     /** What `nemesis health` said last, for every page; null until it has, or when it did not answer. */
     static volatile Health.State health;
     private static volatile boolean healthBusy;
-    /** When it was asked last, 0 to ask again now. */
+    /** When it was asked last, 0 to ask again now; and what it went by then. */
     static long healthAt;
+    private static String healthOf;
+    /** What it goes by now (Watch.services). */
+    private static String services = "";
+    /** When the USB drive was last asked for what is on it. */
+    private static long stickAt;
     /** PkgUpdates.find is running, and was asked for again meanwhile. */
     private static boolean finding, findAgain;
     /** Commands of cli() that have not ended. */
@@ -83,20 +88,19 @@ abstract class Page extends Activity {
             if (now != null) for (Runnable r : now) background(r);
         }
     };
-    /** There is a connection, as of the last poll. */
+    /** There is a connection, as of the last look. */
     boolean online;
-    /** The install queue, as of the last poll. */
+    /** The install queue, as of the last look. */
     List<Queue.Job> jobs = new ArrayList<Queue.Job>();
-    /** Something went in or out since the poll before, also in a job too short for either to see. */
+    /** Something went in or out since the look before, also in a job too short for either to see. */
     boolean moved;
-    /** When that was last, as of a poll without a job; -1 before the first. */
-    private long movedAt = -1;
+    /** What told so, as of a look without a job; null before the first. */
+    private String movedBy;
     /** What went wrong with the button of a row, by the row's key, until that is pressed again (trouble). */
     final HashMap<String, String> wrong = new HashMap<String, String>();
     /** Goes up with each load of the page: what an older one still brings is dropped (post). */
     volatile int gen;
     int section;
-    private int polls;
     /** Opened from its section, not from the sections on the left. */
     private boolean sub;
     /** What was just opened is not for a second tap in the same place. */
@@ -120,11 +124,9 @@ abstract class Page extends Activity {
             if (rows != null) icons();
         }
     };
-    private final Runnable poll = new Runnable() {
-        public void run() {
-            if (!resumed) return;
-            poll();
-            handler.postDelayed(this, POLL_MS);
+    private final Watch.Eye eye = new Watch.Eye() {
+        public void look() {
+            if (resumed) poll();
         }
     };
 
@@ -316,6 +318,7 @@ abstract class Page extends Activity {
         if (healthBusy) return;
         healthBusy = true;
         healthAt = SystemClock.elapsedRealtime();
+        healthOf = services;
         background(new Runnable() {
             public void run() {
                 try {
@@ -354,19 +357,25 @@ abstract class Page extends Activity {
         ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, color);
     }
 
-    /** Twice a second while the page shows. */
+    /** Looks at all that can change by itself while the page shows, each time Watch says so: whatever else calls for
+     *  another look has to tell it. */
     void poll() {
         boolean was = online;
         online = Portal.connected(this);
         if (online != was) connection();
-        if (healthAt == 0 || SystemClock.elapsedRealtime() - healthAt >= HEALTH_MS) loadHealth();
+        long now = SystemClock.elapsedRealtime();
+        services = Watch.services();
+        if (healthAt == 0 || !services.equals(healthOf) || health == null && now - healthAt >= HEALTH_MS) loadHealth();
         alert();
         List<Queue.Job> had = jobs;
         jobs = Queue.list();
         moved = moved();
         if (over(had) | moved) jobEnded();
-        // Every other second: did a USB drive come or go?
-        if (++polls % 4 == 0 && !Stick.same() && !Stick.reading) look();
+        // Did a USB drive come or go? One that gives no answer is asked again after a while.
+        if (!Stick.same() && !Stick.reading) {
+            if (now - stickAt >= STICK_MS) look();
+            else Watch.again(STICK_MS - (now - stickAt));
+        }
         badges();
         if (online && !finding && Catalog.silent()) askAgain();
     }
@@ -374,9 +383,9 @@ abstract class Page extends Activity {
     /** Whether anything was installed or uninstalled since. What a job under way does is told of when it is over. */
     private boolean moved() {
         for (Queue.Job j : jobs) if (j.active()) return false;
-        long was = movedAt;
-        movedAt = Queue.movedAt();
-        return was != -1 && was != movedAt;
+        String was = movedBy;
+        movedBy = Queue.moved();
+        return was != null && !was.equals(movedBy);
     }
 
     /** Whether one of these jobs is gone from the queue. */
@@ -428,6 +437,7 @@ abstract class Page extends Activity {
 
     /** Reads the USB drive when it is not the one from before. */
     private void look() {
+        stickAt = SystemClock.elapsedRealtime();
         background(new Runnable() {
             public void run() {
                 Stick.read();
@@ -519,7 +529,7 @@ abstract class Page extends Activity {
         text(R.id.title_bar_text, t);
     }
 
-    /** Polls say it again and again: only a new one is drawn. */
+    /** Each look says it again: only a new one is drawn. */
     void text(int id, CharSequence t) {
         TextView v = (TextView) findViewById(id);
         if (!TextUtils.equals(v.getText(), t)) v.setText(t);
@@ -669,6 +679,8 @@ abstract class Page extends Activity {
                 } catch (Throwable t) {
                     CrashLog.record(t);
                 }
+                // Whatever it found out: the page looks again.
+                Watch.tell();
             }
         }).start();
     }
@@ -759,10 +771,9 @@ abstract class Page extends Activity {
         top = this;
         online = Portal.connected(this);
         StoreIcons.changed = iconIn;
-        handler.removeCallbacks(poll);
         if (findViewById(R.id.rail) == null) return;
         if (rows != null) rows.anew();
-        handler.post(poll);
+        Watch.open(this, eye);
         look();
     }
 
@@ -774,7 +785,7 @@ abstract class Page extends Activity {
         View scroll = findViewById(R.id.rail_scroll);
         if (scroll != null) railY = scroll.getScrollY();
         if (StoreIcons.changed == iconIn) StoreIcons.changed = null;
-        handler.removeCallbacks(poll);
+        Watch.close(eye);
     }
 
     @Override

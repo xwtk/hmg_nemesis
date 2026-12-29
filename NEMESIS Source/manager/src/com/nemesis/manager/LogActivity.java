@@ -32,12 +32,25 @@ public class LogActivity extends Page {
     /** Reads current while the page is in front, or null. */
     private LogFeed feed;
     /** lines are from feed, not from one before it. */
-    private boolean live;
-    /** Until the feed has something to show. */
-    private final Runnable first = new Runnable() {
+    private volatile boolean live;
+    /** more is on its way, and will show all that has come in until it begins. */
+    private volatile boolean coming;
+    private final Runnable more = new Runnable() {
         public void run() {
-            if (feed.ready()) show();
-            else handler.postDelayed(this, 50);
+            coming = false;
+            if (feed == null) return;
+            if (live) follow();
+            else if (feed.ready()) show();
+            // Logcat does not say when all it had is there.
+            else if (feed.pours()) more(50);
+        }
+    };
+    /** From the feed, on its thread. Logcat never rests: new rows show at once, and then no more than this often. */
+    private static final int PACE_MS = 500;
+    private volatile long followedAt;
+    private final Runnable news = new Runnable() {
+        public void run() {
+            more(live ? (int) Math.max(0, followedAt + PACE_MS - SystemClock.elapsedRealtime()) : 0);
         }
     };
     /** Where the page stood before it was made again, or null. */
@@ -206,12 +219,23 @@ public class LogActivity extends Page {
     void poll() {
         super.poll();
         showCopy();
-        follow();
+        if (live || feed == null) follow();
+        else more(0);
+    }
+
+    private void more(int ms) {
+        if (coming) return;
+        coming = true;
+        handler.postDelayed(more, ms);
     }
 
     /** On the button, or over the page where that is in a menu; a fault always there. */
     private void showCopy() {
-        if (copy == COPIED && SystemClock.elapsedRealtime() - copiedAt > COPIED_MS) copy = IDLE;
+        if (copy == COPIED) {
+            long left = copiedAt + COPIED_MS - SystemClock.elapsedRealtime();
+            if (left <= 0) copy = IDLE;
+            else Watch.again(left);
+        }
         if (copy != copyShown) {
             copyShown = copy;
             Btn b = (Btn) findViewById(R.id.btn_copy);
@@ -255,11 +279,9 @@ public class LogActivity extends Page {
         }
         feed = feed(current);
         background(feed);
-        handler.post(first);
     }
 
     private void stop() {
-        handler.removeCallbacks(first);
         if (feed != null) feed.close();
         feed = null;
         live = false;
@@ -280,9 +302,13 @@ public class LogActivity extends Page {
 
     /** What the log got since the last time. At its end the page goes along with it, and lets go of the oldest rows. */
     private void follow() {
+        // While someone moves it: the handle tells when that is over (Watch).
         if (shown == null || feed != null && !live || !handle.still()) return;
         // Its place is not known yet. An empty list is not on screen and has none.
-        if (log.isLayoutRequested() && lines.getCount() > 0) return;
+        if (log.isLayoutRequested() && lines.getCount() > 0) {
+            more(50);
+            return;
+        }
         boolean end = lines.atEnd(log);
         if (feed == null) {
             if (end) load();
@@ -294,6 +320,7 @@ public class LogActivity extends Page {
             return;
         }
         if (!feed.into(lines, end)) return;
+        followedAt = SystemClock.elapsedRealtime();
         handle.show(lines.getCount() > MANY);
         if (end) log.setSelection(lines.getCount() - 1);
     }
@@ -304,11 +331,11 @@ public class LogActivity extends Page {
     }
 
     /** A file that this app may not read comes from nemesis, its end only and as it is now. */
-    private static LogFeed feed(String src) {
-        if (LOGCAT.equals(src)) return new LogFeed(null);
-        if (!NEMESIS.equals(src)) return new LogFeed(file(src), "log", "service", src);
+    private LogFeed feed(String src) {
+        if (LOGCAT.equals(src)) return new LogFeed(null, news);
+        if (!NEMESIS.equals(src)) return new LogFeed(file(src), news, "log", "service", src);
         File own = new File("/data/nemesis/nemesis.log"), early = new File("/data/local/tmp/nemesis/nemesis.log");
-        return new LogFeed(own.length() == 0 && early.length() > 0 && early.canRead() ? early : own, "log", "dump");
+        return new LogFeed(own.length() == 0 && early.length() > 0 && early.canRead() ? early : own, news, "log", "dump");
     }
 
     /** "<pkg>/<svc>" for each .log under /data/nemesis/logs/<pkg>/<svc>.log, sorted. */

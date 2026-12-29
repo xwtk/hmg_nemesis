@@ -13,9 +13,12 @@ import java.util.Set;
 
 /** The services installed packages run, each under its package's name. */
 public class ServiceActivity extends Page {
-    /** One can stop by itself: the list is read again 5 s after it came, or when it has not come in 30 s. */
+    /** One can stop by itself: the list is read again when what it goes by has changed (Watch.services), 5 s after nemesis
+     *  said something else, or when it has not come in 30 s. */
     private static final int AGAIN_MS = 5000, LATE_MS = 30000;
     private long again;
+    /** That, as of the last look. Before the first list is asked for: what changes from here on is not missed. */
+    private String of = Watch.services();
     /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
     private List<String[]> services = new ArrayList<String[]>();
     private Map<String, String[]> pkgs = new HashMap<String, String[]>();
@@ -37,6 +40,9 @@ public class ServiceActivity extends Page {
 
     @Override
     void poll() {
+        String was = of;
+        of = Watch.services();
+        if (!of.equals(was)) again = 0;
         super.poll();
         if (rows != null && SystemClock.elapsedRealtime() > again) reload();
     }
@@ -52,7 +58,7 @@ public class ServiceActivity extends Page {
                 for (String[] p : Installed.parse(Cli.run("pkg-list"))) by.put(p[0], p);
                 post(g, new Runnable() {
                     public void run() {
-                        again = SystemClock.elapsedRealtime() + AGAIN_MS;
+                        again = all.isEmpty() && out.trim().length() > 0 ? SystemClock.elapsedRealtime() + AGAIN_MS : Long.MAX_VALUE;
                         services = all;
                         pkgs = by;
                         // Nothing that reads as a service: what the CLI said instead, if anything

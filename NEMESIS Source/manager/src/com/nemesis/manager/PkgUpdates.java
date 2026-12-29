@@ -35,6 +35,7 @@ final class PkgUpdates {
     static synchronized void saw(List<StoreList.Entry> updates) {
         last = updates;
         left = updates;
+        Watch.tell();
     }
 
     /** A number for the pkg-list that is asked for next: an answer never takes the place of a later one. */
@@ -61,6 +62,7 @@ final class PkgUpdates {
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         for (StoreList.Entry e : last) if (of(e.id, have.get(e.id)) != null) out.add(e);
         left = out;
+        Watch.tell();
     }
 
     /** id's update in the Store, when the last check saw one newer than `have`. */

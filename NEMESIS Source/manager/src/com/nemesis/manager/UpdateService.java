@@ -16,7 +16,6 @@ public class UpdateService extends IntentService {
     static final String ACTION_WOKE = "com.nemesis.manager.SCREEN_BACK";
     // CarPlay comes up about a second after the screen and would cover an earlier launch.
     private static final long WOKE_DELAY_MS = 3000;
-    private static final long FIRST_RUN_DELAY_MS = 3000;
     static final String ZIP_NAME = "nemesis-update.zip";
     private static final String PREFS = "update_check";
 
@@ -66,8 +65,8 @@ public class UpdateService extends IntentService {
     private boolean openFirstRun() {
         try {
             if (!FirstRun.takeFirstBoot(this)) return false;
-            // After the auto-launched apps, so they do not cover it.
-            SystemClock.sleep(FIRST_RUN_DELAY_MS);
+            // The auto-launched apps are on screen by now; a USB drive's question goes before it.
+            AutoLaunch.afterDrive();
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra(FirstRun.EXTRA, true);

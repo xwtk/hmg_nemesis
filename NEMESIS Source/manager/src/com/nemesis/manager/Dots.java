@@ -14,9 +14,12 @@ final class Dots {
     private Dots() {
     }
 
-    /** How many show now, 1 to 3: the clock's, so every screen moves them together. */
+    /** How many show now, 1 to 3: the clock's, so every screen moves them together. Whoever shows them looks again for
+     *  the next one. */
     static int now() {
-        return (int) (SystemClock.uptimeMillis() / MS % 3) + 1;
+        long t = SystemClock.uptimeMillis();
+        Watch.again(MS - t % MS);
+        return (int) (t / MS % 3) + 1;
     }
 
     /** text without the dots or ellipsis it ends in, and three dots of which shown show. */

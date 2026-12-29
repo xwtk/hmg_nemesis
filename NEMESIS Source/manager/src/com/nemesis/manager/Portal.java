@@ -305,6 +305,7 @@ final class Portal {
                     md.update(buf, 0, n);
                     os.write(buf, 0, n);
                     watch.got += n;
+                    Watch.tell();
                 }
             } finally {
                 os.close();
