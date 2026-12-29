@@ -62,6 +62,12 @@ public class MainActivity extends Page {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // What was installed last time, until pkg-list has answered
+        String last = Installed.last(this);
+        installed = Installed.parse(last);
+        versions = StoreList.parseInstalled(last);
+        // A new page: it was not this one that was closed
+        if (savedInstanceState == null) away(false);
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, getString(R.string.my_packages), R.layout.home_tools, R.layout.list)) return;
         // Told of once, also when Android starts the page again with what it was first opened for
@@ -142,7 +148,26 @@ public class MainActivity extends Page {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (!take(intent) && intent.hasExtra(FirstRun.EXTRA)) FirstRun.next(this);
+        boolean anew = anew();
+        if (!take(intent) && (anew || intent.hasExtra(FirstRun.EXTRA))) FirstRun.next(this);
+    }
+
+    /** True when it was closed since it was last seen (quit): it then starts from the top, with nothing left of before. */
+    private boolean anew() {
+        if (rows == null || !away()) return false;
+        away(false);
+        wrong.clear();
+        note(null, false, false);
+        rows.keep(null, 0, 0);
+        // Whatever else the page saves is as on a first opening
+        onRestoreInstanceState(new Bundle());
+        list.setSelection(0);
+        return true;
+    }
+
+    @Override
+    boolean ready() {
+        return !installed.isEmpty();
     }
 
     /** True when it asked something: the first-start questions would take its place, and wait for another time. */
@@ -188,6 +213,8 @@ public class MainActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
+        // Brought back by Android, without being asked for
+        if (anew()) FirstRun.next(this);
         jobSig = null;
         healthAt = 0;
         // Once per visit, not per poll
@@ -216,6 +243,7 @@ public class MainActivity extends Page {
                 final String out = Cli.run("pkg-list");
                 final List<String[]> next = Installed.parse(out);
                 final Map<String, String> vers = StoreList.parseInstalled(out);
+                if (!vers.isEmpty()) Installed.keep(MainActivity.this, out);
                 post(g, new Runnable() {
                     public void run() {
                         installed = next;
