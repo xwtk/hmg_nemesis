@@ -76,6 +76,11 @@ final class Queue {
         return false;
     }
 
+    /** When something was last installed, updated or uninstalled: each changes the folder of the packages. */
+    static long movedAt() {
+        return new File("/data/nemesis/apps").lastModified();
+    }
+
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
     static int runningSeq() {
         String s = firstLine(new File(SESSION, "ui.job"));

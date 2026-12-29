@@ -180,8 +180,8 @@ public class StoreActivity extends Page {
         }
         wrong.keySet().removeAll(next.keySet());
         sig.append(next.keySet()).append(asking).append(wrong);
-        if (sig.toString().equals(workSig)) return;
-        boolean ended = !next.keySet().containsAll(work.keySet());
+        if (!moved && sig.toString().equals(workSig)) return;
+        boolean ended = moved || !next.keySet().containsAll(work.keySet());
         work = next;
         workSig = sig.toString();
         if (ended) load(false);

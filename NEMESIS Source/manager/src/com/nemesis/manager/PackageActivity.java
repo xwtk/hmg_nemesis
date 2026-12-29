@@ -327,7 +327,7 @@ public class PackageActivity extends Page {
         if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
         Row job = job();
         String looks = job == null ? "" : job.looks();
-        boolean ended = hadJob && job == null;
+        boolean ended = job == null && (hadJob || moved);
         hadJob = job != null;
         if (!ended && looks.equals(jobLooks)) return;
         jobLooks = looks;

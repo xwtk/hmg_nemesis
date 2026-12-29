@@ -67,6 +67,10 @@ abstract class Page extends Activity {
     boolean online;
     /** The install queue, as of the last poll. */
     List<Queue.Job> jobs = new ArrayList<Queue.Job>();
+    /** Something went in or out since the poll before, also in a job too short for either to see. */
+    boolean moved;
+    /** When that was last, as of a poll without a job; -1 before the first. */
+    private long movedAt = -1;
     /** What went wrong with the button of a row, by the row's key, until that is pressed again (trouble). */
     final HashMap<String, String> wrong = new HashMap<String, String>();
     /** Goes up with each load of the page: what an older one still brings is dropped (post). */
@@ -339,11 +343,20 @@ abstract class Page extends Activity {
         alert();
         List<Queue.Job> had = jobs;
         jobs = Queue.list();
-        if (over(had)) jobEnded();
+        moved = moved();
+        if (over(had) | moved) jobEnded();
         // Every other second: did a USB drive come or go?
         if (++polls % 4 == 0 && !Stick.same() && !Stick.reading) look();
         badges();
         if (online && !finding && Catalog.silent()) askAgain();
+    }
+
+    /** Whether anything was installed or uninstalled since. What a job under way does is told of when it is over. */
+    private boolean moved() {
+        for (Queue.Job j : jobs) if (j.active()) return false;
+        long was = movedAt;
+        movedAt = Queue.movedAt();
+        return was != -1 && was != movedAt;
     }
 
     /** Whether one of these jobs is gone from the queue. */

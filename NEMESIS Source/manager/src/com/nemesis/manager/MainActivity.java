@@ -206,7 +206,7 @@ public class MainActivity extends Page {
         rebuild();
     }
 
-    /** pkg-list again whenever a job came or went. */
+    /** pkg-list again whenever a job came or went, or something was installed or uninstalled. */
     private void loadInstalled() {
         final int g = ++gen;
         final List<String> over = new ArrayList<String>(OVER);
@@ -250,6 +250,7 @@ public class MainActivity extends Page {
     @Override
     void poll() {
         super.poll();
+        if (moved) jobSig = null;
         StringBuilder sig = new StringBuilder();
         for (Queue.Job j : jobs) sig.append(j.seq).append(j.id).append(j.state).append(',');
         if (!sig.toString().equals(jobSig)) {
@@ -395,6 +396,8 @@ public class MainActivity extends Page {
             r.acts.addAll(job.acts);
             return StoreActivity.underWay(this, r, job);
         }
+        // Its job has just ended: no button until it is known what is installed now.
+        if (OVER.contains(e.id)) return r;
         // Not read, or not for this unit: its page says more.
         if (e.compat == StoreList.UNKNOWN) return r;
         if (e.compat == StoreList.NONE) {
