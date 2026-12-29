@@ -578,12 +578,19 @@ public class DialogActivity extends Activity {
     }
 
     /** `nemesis args`, then after on the main thread; with another question on the card, only a failure shows. */
-    private void run(final After after, final String... args) {
+    private void run(After after, String... args) {
+        runYes(null, after, args);
+    }
+
+    /** run, for a yes to the first-start question key (null: none). It is stored as soon as the command has worked,
+     *  also when another popup has taken this one's place meanwhile. */
+    private void runYes(final String key, final After after, final String... args) {
         final int t = turn;
         final Intent from = getIntent();
         Page.background(new Runnable() {
             public void run() {
                 final Cli.Result r = Cli.exec(args);
+                if (r.rc == 0) FirstRun.answer(getApplicationContext(), key, "yes");
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (here(t)) after.ended(r);
@@ -1026,12 +1033,11 @@ public class DialogActivity extends Activity {
 
     /** runHostToggle for a yes to the first-start question key, from the question or from Settings. It is the answer
      *  only when the command worked: after a failure the question is still open. */
-    private void runFirstRunYes(final String key, String... args) {
+    private void runFirstRunYes(String key, String... args) {
         if (key != null) FirstRun.tried(key);
         showProgress(getString(R.string.working));
-        run(new After() {
+        runYes(key, new After() {
             public void ended(Cli.Result r) {
-                if (key != null && r.rc == 0) FirstRun.answer(DialogActivity.this, key, "yes");
                 if (r.rc != 0) go("result_fail", why(r));
                 else if (firstKey == null) close();
                 else go("result_ok", getString(R.string.result_ok) + "\n\n" + getString(R.string.first_run_note));
