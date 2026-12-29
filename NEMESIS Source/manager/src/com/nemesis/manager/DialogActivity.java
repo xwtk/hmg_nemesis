@@ -201,10 +201,12 @@ public class DialogActivity extends Activity {
         // or the question about the USB drive before this one.
         String next = intent.getStringExtra("nemesis_mode");
         boolean drive = ofDrive(intent), older = "pkg_updates".equals(mode) || drive && confirm && ofDrive(getIntent());
+        // Instead of the drive before it. The USB handler's own popup is about the one that is in now, too.
+        if (drive || intent.hasExtra("session_dir") && !"reboot_countdown".equals(next))
+            for (int i = waiting.size() - 1; i >= 0; i--) if (ofDrive(waiting.get(i))) waiting.remove(i);
         if ((drive || "pkg_updates".equals(next)) && !older) {
             if (!drive) return;
-            // Nothing else tells of a drive that went in: after this one, and instead of the drive before it.
-            for (int i = waiting.size() - 1; i >= 0; i--) if (ofDrive(waiting.get(i))) waiting.remove(i);
+            // Nothing else tells of a drive that went in: after this one.
             intent.putExtra(WAITS, true);
         }
         boolean counting = "reboot_countdown".equals(mode) && (confirm || progressing) && !"reboot_countdown".equals(next);
@@ -290,7 +292,7 @@ public class DialogActivity extends Activity {
         mode = "";
         confirm = progressing = false;
         turn++;
-        while (!waiting.isEmpty() && ofDrive(waiting.get(0)) && StickService.settled(this)) waiting.remove(0);
+        while (!waiting.isEmpty() && ofDrive(waiting.get(0)) && StickService.over(this)) waiting.remove(0);
         if (waiting.isEmpty()) Ui.close(this);
         else show(this, waiting.remove(0));
     }

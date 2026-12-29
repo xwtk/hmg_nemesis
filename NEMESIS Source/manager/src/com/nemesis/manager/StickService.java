@@ -14,6 +14,8 @@ import java.util.List;
  *  gets that package's own question. */
 public class StickService extends IntentService {
     private static final int TRIES = 5;
+    /** The last one that went in has nothing to ask about: a question about one before it, still waiting, is over. */
+    private static boolean quiet;
 
     public StickService() {
         super("NemesisStick");
@@ -35,14 +37,22 @@ public class StickService extends IntentService {
         final Context app = getApplicationContext();
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             public void run() {
-                if (!ask(app)) AutoLaunch.drive(false);
+                boolean asked = ask(app);
+                // Out again, it says nothing about the one before: that may be this one, mounted a second time
+                if (asked || Stick.mounts().length() > 0) quiet = !asked;
+                if (!asked) AutoLaunch.drive(false);
             }
         });
     }
 
     /** No need to ask: the USB side of My Packages shows it, or it is out again. */
-    static boolean settled(Context c) {
+    private static boolean settled(Context c) {
         return MainActivity.usbShown(c) || Stick.mounts().length() == 0;
+    }
+
+    /** A question that waited is over: the same, or another drive is in its place. */
+    static boolean over(Context c) {
+        return quiet || settled(c);
     }
 
     private static boolean ask(Context c) {
