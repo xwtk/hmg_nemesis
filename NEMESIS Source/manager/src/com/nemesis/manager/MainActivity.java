@@ -373,7 +373,7 @@ public class MainActivity extends Page {
 
     /** On the buttons: how many packages are installed, and how many of the USB drive's updates wait. */
     private void sayTabs() {
-        int n = usbUpdates().size(), have = installed.isEmpty() ? count : installed.size();
+        int n = usbWaiting(), have = installed.isEmpty() ? count : installed.size();
         if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));
         if (n != saidUsb) ((Btn) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
         saidCount = have;
