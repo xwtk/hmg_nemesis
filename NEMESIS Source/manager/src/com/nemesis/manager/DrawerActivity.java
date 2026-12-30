@@ -26,6 +26,8 @@ public class DrawerActivity extends Page {
     /** id to {id, name, icon}, for what there is to open: packages (Installed.withApp), then the
      *  Android apps in /data (DrawerConfig.APP). */
     private Map<String, String[]> pkgs;
+    /** As DrawerConfig.offers takes it; read with pkgs. */
+    private Map<String, String> twins;
     /** Each one either page's pkgs has had while the Manager runs: a ticked one gone for now keeps its name. Main
      *  thread only. */
     private static final Map<String, String[]> KNOWN = new HashMap<String, String[]>();
@@ -119,9 +121,14 @@ public class DrawerActivity extends Page {
                 String out = Cli.run("pkg-list");
                 final Set<String> installed = DrawerConfig.installed(out);
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
-                for (String[] p : Installed.withApp(out)) next.put(p[0], p);
                 // Android apps installed in /data, after the packages; the key is also the icon.
-                for (String[] a : AppList.load(DrawerActivity.this, false)) {
+                List<String[]> found = AppList.load(DrawerActivity.this, false);
+                final Map<String, String> same = new HashMap<String, String>();
+                for (String[] p : Installed.withApp(out)) {
+                    next.put(p[0], p);
+                    for (String a : AppList.opened(DrawerActivity.this, p[0], p[1], found)) same.put(DrawerConfig.APP + a, p[0]);
+                }
+                for (String[] a : found) {
                     String key = DrawerConfig.APP + a[0];
                     next.put(key, new String[] {key, a[1], key});
                 }
@@ -135,6 +142,7 @@ public class DrawerActivity extends Page {
                             return;
                         }
                         pkgs = next;
+                        twins = same;
                         KNOWN.putAll(next);
                         show();
                     }
@@ -223,7 +231,7 @@ public class DrawerActivity extends Page {
         }
         boolean head = false, full = c.shortcuts.size() >= DrawerConfig.MAX;
         for (String[] p : pkgs.values()) {
-            if (c.shortcuts.contains(p[0])) continue;
+            if (!c.offers(p[0], twins)) continue;
             if (!head && !none) out.add(Row.head(getString(R.string.drawer_not_in)));
             if (!head && full) out.add(Row.note(getString(R.string.drawer_full)));
             head = true;

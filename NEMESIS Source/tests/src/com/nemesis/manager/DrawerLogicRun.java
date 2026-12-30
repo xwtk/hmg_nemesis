@@ -14,6 +14,9 @@ public class DrawerLogicRun {
         installedIdsFromPkgList();
         goneOnlyTheUninstalled();
         goneAndroidAppsOnlyWhenJudged();
+        screensAsLaunchOpensThem();
+        whatElseLaunchRuns();
+        onePackageAndItsAppListedOnce();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " drawer checks");
             System.exit(1);
@@ -126,6 +129,62 @@ public class DrawerLogicRun {
         first.retainAll(DrawerConfig.gone(ticked, listed, null, apps));
         check("[tilepad]".equals(first.toString()), "an app missed on the first read but not judged on the second stays: "
                 + first);
+    }
+
+    private static java.util.Map<String, String> app(String... kv) {
+        java.util.Map<String, String> m = new java.util.HashMap<String, String>();
+        for (int i = 0; i < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
+        return m;
+    }
+
+    private static void screensAsLaunchOpensThem() {
+        java.util.Map<String, java.util.Map<String, String>> ini = new java.util.HashMap<String, java.util.Map<String, String>>();
+        check(DrawerConfig.screens(ini).isEmpty(), "a package without [app.N] opens none");
+        ini.put("nemesis", app("id", "a", "package", "not.an.app"));
+        ini.put("app.0", app("kind", "sh", "path", "bin/open.sh"));
+        ini.put("app.1", app("kind", "apk", "path", "app/a.apk"));
+        check(DrawerConfig.screens(ini).isEmpty(), "a script, and an app only installed: no screen of Launch's own");
+        ini.put("app.2", app("kind", "apk", "path", "app/a2.apk", "package", "", "component", ""));
+        check("[app/a.apk, app/a2.apk]".equals(DrawerConfig.unnamed(ini).toString()),
+                "the apks only installed, not the script: " + DrawerConfig.unnamed(ini));
+        ini.put("app.3", app("kind", "apk", "path", "app/b.apk", "package", "com.b", "component", "com.b/.Main"));
+        check(DrawerConfig.unnamed(ini).size() == 2, "a named app is not among them");
+        check("{com.b=com.b/.Main}".equals(DrawerConfig.screens(ini).toString()),
+                "the component of the one that has it: " + DrawerConfig.screens(ini));
+        ini.put("app.4", app("package", "com.c"));
+        ini.put("app.6", app("package", "com.e", "component", "broken"));
+        ini.put("app.32", app("package", "com.d"));
+        check("{com.b=com.b/.Main, com.c=}".equals(DrawerConfig.screens(ini).toString()),
+                "a package name alone is its main screen; a broken component and a number native does not read are none: "
+                        + DrawerConfig.screens(ini));
+    }
+
+    private static void whatElseLaunchRuns() {
+        java.util.Map<String, java.util.Map<String, String>> ini = new java.util.HashMap<String, java.util.Map<String, String>>();
+        ini.put("app.0", app("kind", "apk", "path", "app/a.apk"));
+        ini.put("service.0", app("kind", "sh", "path", "svc/a.sh", "name", "a"));
+        check(!DrawerConfig.runs(ini), "an app only installed and a service of its own: Launch runs nothing");
+        ini.put("app.1", app("kind", "sh", "path", "bin/open.sh", "component", "com.a/.Main"));
+        ini.put("app.2", app("kind", "sh"));
+        ini.put("service.1", app("kind", "instance", "path", "com.a/.Main"));
+        check(!DrawerConfig.runs(ini), "a section with a component is a screen; no path or no name is nothing");
+        ini.put("service.2", app("kind", "instance", "path", "com.a/.Main", "name", "b"));
+        check(DrawerConfig.runs(ini), "an instance service");
+        ini.remove("service.2");
+        ini.put("app.3", app("kind", "sh", "path", "bin/open.sh"));
+        check(DrawerConfig.runs(ini), "a script");
+    }
+
+    private static void onePackageAndItsAppListedOnce() {
+        java.util.Map<String, String> twins = app("app:com.tilepad", "tilepad");
+        DrawerConfig c = new DrawerConfig();
+        check(c.offers("tilepad", twins) && !c.offers("app:com.tilepad", twins), "of the two, the package");
+        check(c.offers("app:com.tweaks", twins) && c.offers("eq.engine", twins), "others are listed");
+        check(c.add("app:com.tilepad") && !c.offers("tilepad", twins) && !c.offers("app:com.tilepad", twins),
+                "the app ticked before: it stays, and the package is not listed next to it");
+        check(c.shortcuts.remove("app:com.tilepad") && c.offers("tilepad", twins), "unticked: the package is back");
+        check(c.add("tilepad") && !c.offers("tilepad", twins) && !c.offers("app:com.tilepad", twins),
+                "the package ticked: neither is listed again");
     }
 
     private static String ids(DrawerConfig c) {

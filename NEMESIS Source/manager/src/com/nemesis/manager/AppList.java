@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
@@ -45,6 +46,37 @@ final class AppList {
         // The query never finds it: MainActivity has no launcher category.
         if (all) apps.add(0, new String[] {c.getPackageName(), c.getString(R.string.manager_name)});
         return apps;
+    }
+
+    /** Those of apps (load's) that the shortcut of the installed NEMESIS package id, called name, opens already: one it
+     *  brought under its own name, or whose main screen is all it opens. Not on the main thread. */
+    static List<String> opened(Context c, String id, String name, List<String[]> apps) {
+        List<String> out = new ArrayList<String>();
+        if (!DrawerConfig.validId(id)) return out;
+        PackageManager pm = c.getPackageManager();
+        String dir = DrawerConfig.APPS.getPath() + "/" + id + "/";
+        java.io.File data = new java.io.File(dir + "NEMESIS.data");
+        Map<String, Map<String, String>> ini = StoreList.parseIni(Queue.read(data, (int) data.length()));
+        Map<String, String> screens = DrawerConfig.screens(ini);
+        List<String> brought = new ArrayList<String>(screens.keySet());
+        boolean runs = DrawerConfig.runs(ini);
+        if (runs) for (String apk : DrawerConfig.unnamed(ini)) {
+            PackageInfo file = pm.getPackageArchiveInfo(dir + apk, 0);
+            if (file != null) brought.add(file.packageName);
+        }
+        for (String[] a : apps) {
+            if (!brought.contains(a[0])) continue;
+            if (a[1].trim().equalsIgnoreCase(name.trim())
+                    || !runs && screens.size() == 1 && main(pm, a[0], screens.get(a[0]))) out.add(a[0]);
+        }
+        return out;
+    }
+
+    /** Whether screen is the one Android opens for the app; "" always is. */
+    private static boolean main(PackageManager pm, String pkg, String screen) {
+        if (screen.length() == 0) return true;
+        Intent i = pm.getLaunchIntentForPackage(pkg);
+        return i != null && i.getComponent().equals(ComponentName.unflattenFromString(screen));
     }
 
     /** The app an installed NEMESIS package brought and that can be opened by itself: its Android package
