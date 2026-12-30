@@ -223,10 +223,8 @@
     <string name="health_safe_bar">System in safe mode, LivePatch changes and associated package services are disabled</string>
     <string name="health_service">Service stopped</string>
     <string name="health_services">%d services stopped</string>
-    <string name="health_safe_q">Do you wish to reboot the HU or turn off safe mode?</string>
-    <string name="health_safe_reboot">Reboot</string>
-    <string name="health_safe_turn_off">Turn Off</string>
-    <string name="health_safe_off">Safe mode is off. Restart the head unit now?\n\nLivePatch changes and associated package services are enabled again by the restart.</string>
+    <string name="health_safe_q">Safe mode is on. Turn it off and restart?</string>
+    <string name="health_safe_restart">Turn Off and Restart</string>
     <string name="health_safe_boot">Safe mode is on because Android failed to start more than twice. The changes are tried again at the next restart.</string>
     <string name="health_safe_restarts">Safe mode is on because Android kept restarting. The changes are tried again at the next restart.</string>
     <string name="health_safe_last">Changed last: %s. If this happens again, try uninstalling it.</string>
