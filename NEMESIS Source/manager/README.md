@@ -15,7 +15,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, looking again | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
-| The Store's sections | `StoreActivity.online`; which there are, their names and looks come from the portal (`/store/sections`, `Portal.sections`). Below them all packages, `STEP` more with each Show More |
+| The Store's sections | `StoreActivity.online`; which there are, their names and looks come from the portal (`/store/sections`, `Portal.sections`). One shown as rows starts with a few (`StoreList.first`), and Show More adds the rest. Below them all packages, `STEP` more with each Show More |
 | The cards of a section | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
 | The cards on the Storage page | `layout/row_space.xml`, `layout/space.xml`; the frame of the one picked `Look.Bevel.chosen`, as for the pull areas |
 | The lines of a log, and the handle that pulls a long one along | `LogLines`, `Handle`, `layout/log_*.xml` |

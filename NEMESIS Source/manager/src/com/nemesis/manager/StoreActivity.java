@@ -41,6 +41,8 @@ public class StoreActivity extends Page {
 
     private int sort, most = STEP;
     private boolean compatible = true;
+    /** The sections, by id, that show all their rows. */
+    private final Set<String> whole = new HashSet<String>();
     private boolean onlineOk;
     private List<StoreList.Entry> onlineRows = new ArrayList<StoreList.Entry>();
     /** Packages on their way in or out, by id: their rows in My Packages, or null for one that waits for an answer. */
@@ -61,7 +63,6 @@ public class StoreActivity extends Page {
         if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.list)) return;
         if (saved != null) {
             sort = saved.getInt("sort");
-            most = saved.getInt("most", STEP);
             compatible = saved.getBoolean("compatible", true);
         }
         bindTools();
@@ -138,6 +139,15 @@ public class StoreActivity extends Page {
         out.putInt("sort", sort);
         out.putInt("most", most);
         out.putBoolean("compatible", compatible);
+        out.putStringArrayList("whole", new ArrayList<String>(whole));
+    }
+
+    /** Not in onCreate: the search field gets its text back here, which starts the list anew (top). */
+    @Override
+    protected void onRestoreInstanceState(Bundle saved) {
+        super.onRestoreInstanceState(saved);
+        most = saved.getInt("most", STEP);
+        if (saved.getStringArrayList("whole") != null) whole.addAll(saved.getStringArrayList("whole"));
     }
 
     /** Back from an install or uninstall popup too: installed state changed. */
@@ -347,6 +357,7 @@ public class StoreActivity extends Page {
     /** Another list: from its start. */
     private void top() {
         most = STEP;
+        whole.clear();
         show();
         list.setSelection(0);
     }
@@ -397,7 +408,7 @@ public class StoreActivity extends Page {
         List<StoreList.Section> made = Catalog.sections;
         // As on the website, a package can be in several of them, and is in the list below as well.
         if (all && made != null) for (StoreList.Section s : made) {
-            if (s.rows()) section(out, s.title, StoreList.of(s, onlineRows), s.list);
+            if (s.rows()) section(out, s.id, s.title, StoreList.of(s, onlineRows), s.list);
             else cards(out, s.id, s.title, StoreList.of(s, onlineRows), s.list, "numbers".equals(s.view));
         }
         List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort);
@@ -419,13 +430,18 @@ public class StoreActivity extends Page {
         int n = Math.min(most, some.size());
         for (StoreList.Entry e : some.subList(0, n)) out.add(plain(e));
         if (n == some.size()) return;
-        out.add(Row.tall(getString(R.string.show_more), "").value(getString(R.string.shown_of)
-                .replace("%a", String.valueOf(n)).replace("%b", String.valueOf(some.size())), 0).tap(new Runnable() {
+        out.add(more(n, some.size(), new Runnable() {
             public void run() {
                 most += STEP;
                 show();
             }
         }));
+    }
+
+    /** Under the first n of a list of all. */
+    private Row more(int n, int all, Runnable tap) {
+        return Row.tall(getString(R.string.show_more), "").value(getString(R.string.shown_of)
+                .replace("%a", String.valueOf(n)).replace("%b", String.valueOf(all)), 0).tap(tap);
     }
 
     /** The order and the filter of the packages under it. */
@@ -496,10 +512,11 @@ public class StoreActivity extends Page {
                 : getString(R.string.downloads_installed).replace("%s", n), 0);
     }
 
-    /** A section as rows, each with a button. kind: as for cards. */
-    private void section(List<Row> out, String head, List<StoreList.Entry> some, String kind) {
+    /** A section as rows, each with a button: the first few, and all with Show More. key, kind: as for cards. */
+    private void section(List<Row> out, final String key, String head, List<StoreList.Entry> some, String kind) {
         if (!some.isEmpty()) out.add(Row.head(head));
-        for (final StoreList.Entry e : some) {
+        int n = whole.contains(key) ? some.size() : StoreList.first(some.size());
+        for (final StoreList.Entry e : some.subList(0, n)) {
             Row r = row(e);
             if ("updated".equals(kind) && e.changelog.length() > 0) r.summary = e.changelog;
             out.add(r);
@@ -516,6 +533,12 @@ public class StoreActivity extends Page {
                 });
             }
         }
+        if (n < some.size()) out.add(more(n, some.size(), new Runnable() {
+            public void run() {
+                whole.add(key);
+                show();
+            }
+        }));
     }
 
     /** Over the n updates, here and in My Packages: how many, and one button for all that are left to press when

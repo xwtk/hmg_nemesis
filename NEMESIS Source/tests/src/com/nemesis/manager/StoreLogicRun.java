@@ -284,6 +284,8 @@ public class StoreLogicRun {
         check(StoreList.of(s, all).size() == 30, "rows: as many as the section says");
         s.view = "something new";
         check(!s.rows() && StoreList.of(s, all).size() == 20, "a look not known here is cards, and those have a limit");
+        check(StoreList.first(0) == 0 && StoreList.first(4) == 4 && StoreList.first(5) == 5, "a short section shows all its rows");
+        check(StoreList.first(6) == 4 && StoreList.first(11) == 4, "a longer one its first four, and Show More");
     }
 
     private static void reasonsAndInstalled() {
