@@ -462,11 +462,11 @@ abstract class Page extends Activity {
     }
 
     final void badges() {
-        // One disc: what is stuck goes before what is under way, and that before the updates on a USB drive.
+        // One disc: what is stuck goes before what is under way, and that before what a USB drive has.
         int stuck = Jobs.ids(this, true).size(), now = Jobs.ids(this, false).size();
         if (stuck > 0) badge(PACKAGES, stuck, Badge.STUCK);
         else if (now > 0) badge(PACKAGES, now, Badge.JOB);
-        else badge(PACKAGES, usbUpdates().size(), Badge.UPDATE);
+        else badge(PACKAGES, usbWaiting(), Badge.UPDATE);
         // Red is for what the user has yet to start: not for one that is under way, or stuck.
         List<String> busy = Jobs.ids(this, false);
         busy.addAll(Jobs.ids(this, true));
@@ -484,13 +484,24 @@ abstract class Page extends Activity {
     }
 
     static List<StoreList.Entry> usbUpdates(Context c, List<Queue.Job> jobs) {
-        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         Stick s = Stick.last();
-        if (s == null || s.updates.isEmpty()) return out;
+        return s == null ? new ArrayList<StoreList.Entry>() : waiting(c, jobs, s.updates);
+    }
+
+    /** How many packages on a USB drive wait for the user: its updates, and those that are not installed yet. */
+    final int usbWaiting() {
+        Stick s = Stick.last();
+        return s == null ? 0 : usbUpdates().size() + StoreList.fresh(waiting(this, jobs, s.rows), new HashSet<String>());
+    }
+
+    /** Those of from, a USB drive's rows, that are not under way or stuck. */
+    private static List<StoreList.Entry> waiting(Context c, List<Queue.Job> jobs, List<StoreList.Entry> from) {
+        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
+        if (from.isEmpty()) return out;
         Set<String> busy = Downloads.busy(c, jobs);
         busy.addAll(Jobs.ids(c, jobs, false));
         busy.addAll(OVER);
-        for (StoreList.Entry e : s.updates) if (!busy.contains(e.id) && !Jobs.stuck(c, jobs, e)) out.add(e);
+        for (StoreList.Entry e : from) if (!busy.contains(e.id) && !Jobs.stuck(c, jobs, e)) out.add(e);
         return out;
     }
 

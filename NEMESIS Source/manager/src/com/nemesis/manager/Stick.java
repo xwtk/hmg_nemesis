@@ -15,7 +15,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** What a USB drive holds, as it was last read. All pages have the same one: My Packages lists it and is badged with
- *  its updates, and a package's page offers its own from there. */
+ *  what waits on it, and a package's page offers its own from there. */
 final class Stick {
     /** Without a look for longer than this, another drive may have come in its place, unless Watch would know. */
     private static final int GAP_MS = 5000;
