@@ -298,6 +298,7 @@ int cmd_usb_info(int list);
 int cmd_compat_check(int argc, char **argv);
 int cmd_compat_batch(int argc, char **argv);
 int cmd_blacklist(int argc, char **argv);
+int cmd_conflicts(int argc, char **argv);
 int cacerts_remove_owned(const char *only);
 void md5_file_hex(const char *path, char out[33]);
 void md5_str_hex(const char *s, char out[33]);

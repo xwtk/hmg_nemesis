@@ -63,13 +63,17 @@ final class InstallPlan {
             banned = blacklisted(e);
             if (banned != null) return refused(banned);
         }
-        if (!deps.conflicts.isEmpty()) {
-            List<String> names = new ArrayList<String>();
-            for (String id : deps.conflicts) {
-                String n = Cli.fields(Cli.run("pkg-info", id)).get("name");
-                names.add(n != null ? n : id);
-            }
-            return refused(named(c, R.string.install_conflict, main.name, bullets(names)));
+        List<String> names = new ArrayList<String>();
+        for (String id : deps.conflicts) {
+            String n = Cli.fields(Cli.run("pkg-info", id)).get("name");
+            names.add(n != null ? n : id);
+        }
+        Set<String> leaving = leaving(busy, deps.steps);
+        for (String n : excluding(main, leaving)) if (!names.contains(n)) names.add(n);
+        if (!names.isEmpty()) return refused(named(c, R.string.install_conflict, main.name, bullets(names)));
+        for (StoreList.Entry e : deps.steps) {
+            names = excluding(e, leaving);
+            if (!names.isEmpty()) return refused(named(c, R.string.install_conflict, e.name, bullets(names)));
         }
         if (!deps.missing.isEmpty() && source.offline)
             return refused(c.getString(R.string.store_offline) + "\n\n" + c.getString(R.string.install_offline).replace("%s", main.name));
@@ -129,6 +133,10 @@ final class InstallPlan {
                     if (claimed.contains(d.id) || d.id.equals(main.id)) deps.steps.remove(k);
                     else bad = blacklisted(d) != null;
                 }
+                Set<String> leaving = leaving(claimed, deps.steps);
+                for (StoreList.Entry e : mains) leaving.add(e.id);
+                bad = bad || !excluding(main, leaving).isEmpty();
+                for (StoreList.Entry e : deps.steps) bad = bad || !excluding(e, leaving).isEmpty();
             }
             if (bad) {
                 skipped.add(main.name);
@@ -184,6 +192,20 @@ final class InstallPlan {
         Cli.Result r = Cli.exec("blacklist", e.id, e.version, e.name.length() > 0 ? e.name : e.id);
         String msg = r.out.trim();
         return r.rc == 1 && msg.length() > 0 ? msg : null;
+    }
+
+    /** Ids whose installed version goes before this plan's packages do: what it says of others does not count. busy: on
+     *  their way in; steps: updated by the plan. */
+    private static Set<String> leaving(Set<String> busy, List<StoreList.Entry> steps) {
+        Set<String> ids = new HashSet<String>(busy);
+        for (StoreList.Entry e : steps) ids.add(e.id);
+        for (Queue.Job j : Queue.list()) if (j.active() && "uninstall".equals(j.action)) ids.add(j.id);
+        return ids;
+    }
+
+    /** Names of the installed packages that say they do not go with e, asked before it is downloaded. */
+    private static List<String> excluding(StoreList.Entry e, Set<String> leaving) {
+        return DepPlan.excluding(Cli.run("conflicts", e.id, e.version == null ? "" : e.version), leaving);
     }
 
     /** Why the installed packages do not take this zip, from pkg-info's output; null when they do. */

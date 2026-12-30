@@ -1777,6 +1777,21 @@ int cmd_pkg_info(const char *arg) {
     return 0;
 }
 
+/* conflicts <id> [version]: "conflict <id>|<name>" for each installed package that names it as incompatible, before
+ * there is a zip for pkg-info to read. Without a version, only those that take none of it. */
+int cmd_conflicts(int argc, char **argv) {
+    pkg_meta m;
+    if (argc < 1) {
+        fprintf(stderr, "usage: nemesis conflicts <package-id> [package-version]\n");
+        return 1;
+    }
+    memset(&m, 0, sizeof(m));
+    snprintf(m.id, sizeof(m.id), "%s", argv[0]);
+    if (argc > 1) snprintf(m.pkg_ver, sizeof(m.pkg_ver), "%s", argv[1]);
+    print_conflicts(&m);
+    return 0;
+}
+
 /* blacklist: the list, one entry per line. blacklist <id> <version>: exit 1 and the
  * owner's message when that version is on it, else 0. */
 int cmd_blacklist(int argc, char **argv) {
