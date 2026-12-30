@@ -12,6 +12,8 @@ public class SettingsActivity extends Page {
     private static Boolean otaBlocked, selinuxOff;
     /** Only show the SELinux toggle when the unit actually boots enforcing. */
     private static boolean selinuxShow;
+    /** The unit has no online updates to turn off. */
+    private static boolean otaNone;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -31,13 +33,14 @@ public class SettingsActivity extends Page {
         final int g = ++gen;
         background(new Runnable() {
             public void run() {
-                final boolean ota = "on".equals(Cli.run("ota-block", "status").trim());
+                final String ota = Cli.run("ota-block", "status").trim();
                 String se = Cli.run("selinux", "status").trim();
                 final boolean off = "permissive".equals(se) || "disabled".equals(se);
                 final boolean has = "enforcing".equals(Cli.run("selinux", "cmdline").trim());
                 post(g, new Runnable() {
                     public void run() {
-                        otaBlocked = ota;
+                        otaBlocked = "on".equals(ota);
+                        otaNone = "none".equals(ota);
                         selinuxOff = off;
                         selinuxShow = has;
                         show();
@@ -74,7 +77,7 @@ public class SettingsActivity extends Page {
             }
         }));
         Row ota = Row.tall(getString(R.string.block_ota), getString(R.string.block_ota_sum));
-        out.add(otaBlocked == null ? ota : trouble(ota, "ota").box(otaBlocked)
+        if (!otaNone) out.add(otaBlocked == null ? ota : trouble(ota, "ota").box(otaBlocked)
                 .tap(hostToggle(otaBlocked, "ota", "confirm_ota_block", "ota-block", "off")));
         if (selinuxShow) {
             out.add(trouble(Row.tall(getString(R.string.disable_selinux), getString(R.string.disable_selinux_sum)), "selinux")

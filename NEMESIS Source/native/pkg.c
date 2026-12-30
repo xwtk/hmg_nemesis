@@ -484,7 +484,7 @@ static int android_pkg_id(const ini_file *ini, const char *sec, char *out, size_
 
 /* packages.list, which Package Manager rewrites before pm install or uninstall returns: 1 listed,
  * 0 not, -1 unreadable. Reading it takes no time next to a pm run. */
-static int app_listed(const char *apkid) {
+int app_listed(const char *apkid) {
     char line[512];
     size_t l = strlen(apkid);
     int bol = 1, found = 0;
