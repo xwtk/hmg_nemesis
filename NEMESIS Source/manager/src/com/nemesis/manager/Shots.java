@@ -3,6 +3,8 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.util.LruCache;
 
 import java.io.IOException;
@@ -138,6 +140,11 @@ final class Shots {
         o.inDither = true;
         Bitmap b = BitmapFactory.decodeByteArray(file, 0, file.length, o);
         if (b == null) throw new IOException("not a picture");
-        return b;
+        if (b.getConfig() == Bitmap.Config.RGB_565) return b;
+        // One with transparency, as Android's own screenshots are, is read whole all the same: too large for the caches
+        Bitmap half = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.RGB_565);
+        new Canvas(half).drawBitmap(b, 0, 0, new Paint(Paint.DITHER_FLAG));
+        b.recycle();
+        return half;
     }
 }
