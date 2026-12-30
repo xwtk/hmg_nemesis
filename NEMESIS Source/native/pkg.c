@@ -745,6 +745,7 @@ static const char *out_since(long at) {
 }
 
 static char hook_why[480]; /* how the last script ended: "preuninstall exited 1: <its last line>" */
+static int unrecorded; /* do_fresh_install stopped because the package lists could not be saved */
 
 /* A package below descriptor 1.2 predates LivePatch: its hooks write /system and expect `remount rw`
  * to make it writable. For them a plain remount rw also steps LivePatch's read-only farms aside
@@ -1041,6 +1042,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
     char dest[MAX_PATH];
     pkg_rec rec;
     int rc, first;
+    unrecorded = 0;
     snprintf(dest, sizeof(dest), "%s/%s", NEMESIS_APPS, id);
     rc = run_named_hook(ini, stage, "preinstall", 1);
     if (rc != 0) {
@@ -1069,14 +1071,24 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         rm_rf(dest);
         return 1;
     }
-    register_services(ini, id, dest);
     memset(&rec, 0, sizeof(rec));
     snprintf(rec.id, sizeof(rec.id), "%s", id);
     snprintf(rec.name, sizeof(rec.name), "%s", name);
     rec.locked = locked;
     snprintf(rec.types, sizeof(rec.types), "%s", types);
     if (pkg_find(id, NULL) != 0) settings_drop(id); /* not an update: a file that is there is not the owner's */
-    pkg_upsert(&rec);
+    /* Missing from the lists, it is not installed (a full partition). Its files stay for a retry, as after a power
+     * cut here; an update takes them off to put the old version back. */
+    if (register_services(ini, id, dest) != 0 || pkg_upsert(&rec) != 0) {
+        int e = errno;
+        /* Not installed, so none of its services may run: svcmgr would start one in restart mode. If they cannot come
+         * off the list either, they are marked stopped. */
+        if (svc_remove_prefix(id) != 0) stop_pkg_services(id);
+        log_msg("install %s: package list not saved: %s", id, strerror(e));
+        fprintf(stderr, "install failed: %s: could not save the package list: %s\n", id, strerror(e));
+        unrecorded = 1;
+        return 1;
+    }
     first = settings_sync(id, ini); /* before postinstall, which may read them or bring the owner's old ones over */
     rc = run_named_hook(ini, dest, "postinstall", 1);
     if (first) settings_begin(id);
@@ -1363,6 +1375,11 @@ int cmd_install(int argc, char **argv) {
         log_msg("update replacing %s", id);
     }
     i = do_fresh_install(stage, &ini, id, meta.name, meta.pkg_ver, meta.types, core, 0);
+    /* Copied in but not recorded, the new version is not in either: it comes off, as when its copy fails. */
+    if (i != 0 && unrecorded && have_existing) {
+        pm_uninstall_apks(&ini, oldroot);
+        rm_rf(oldroot);
+    }
     ini_free(&ini);
     rm_rf(stage_top);
     /* The new version did not get in: the old one goes back. The new version's ports go to the cache. What this
@@ -1378,6 +1395,11 @@ int cmd_install(int argc, char **argv) {
             r = reinstall_kept(kept, id, existing.locked);
             if (is_file(left)) { /* back, though its postinstall may have failed, as on any install */
                 log_msg("update %s failed: the old version is installed again (rc=%d)", id, r);
+                /* Not recorded either, so its services are off: the kept copy stays for a restore. */
+                if (unrecorded) {
+                    snprintf(left, sizeof(left), "%s.for", kept);
+                    kept_stays = write_file(left, RESTORED, 0644) == 0;
+                }
             } else {
                 lp_discard(id); /* what that attempt left */
                 rm_rf(oldroot); /* and in its folder, which has no NEMESIS.data: no version is installed there */
@@ -1460,7 +1482,7 @@ int cmd_restore(const char *id) {
     rm_rf(root);
     at = out_at();
     r = reinstall_kept(kept, id, rec.locked);
-    if (installed_meta(id, &m) != 0) { /* still kept, for another try */
+    if (unrecorded || installed_meta(id, &m) != 0) { /* still kept, for another try */
         why = out_since(at);
         lp_discard(id);
         rm_rf(root);
