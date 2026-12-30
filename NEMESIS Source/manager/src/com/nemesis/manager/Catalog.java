@@ -27,9 +27,11 @@ final class Catalog {
     /** When the portal gave it: since the unit started, and by the clock on the wall. */
     private static volatile long at;
     static volatile long checkedAt;
-    /** The Store's sections, asked for together with the rows; null while the portal has never given them: then both are
-     *  asked for again the next time. */
+    /** The Store's sections; null while the portal has never given them. */
     static volatile List<StoreList.Section> sections;
+    /** They are on their way; and when they were last asked for. */
+    private static boolean finding;
+    private static long soughtAt;
     /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
     static volatile boolean noAnswer;
     private static volatile long askedAt;
@@ -53,7 +55,7 @@ final class Catalog {
 
     /** There is none, or the portal is to be asked for a newer one. */
     static boolean old() {
-        return rows == null || sections == null || SystemClock.elapsedRealtime() - at > KEEP_MS;
+        return rows == null || SystemClock.elapsedRealtime() - at > KEEP_MS;
     }
 
     /** It gave no answer, and it is time to ask again. */
@@ -82,7 +84,8 @@ final class Catalog {
         // One at a time: whoever waited here takes what the other one got, also when that is nothing.
         synchronized (FETCH) {
             if (noAnswer && askedAt > asked) throw new IOException("the portal did not answer");
-            if (rows != null && sections != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
+            if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
+            find(c);
             List<StoreList.Entry> got;
             try {
                 got = Portal.catalog(c);
@@ -91,12 +94,6 @@ final class Catalog {
                 noAnswer = true;
                 throw e;
             }
-            try {
-                sections = Portal.sections(c);
-            } catch (Exception e) {
-                // The ones from before stay.
-                CrashLog.note("update.log", "sections: " + e);
-            }
             noAnswer = false;
             rows = got;
             at = SystemClock.elapsedRealtime();
@@ -104,6 +101,33 @@ final class Catalog {
             StoreIcons.fresh(c, got);
             return last();
         }
+    }
+
+    /** Asks for the sections, at the same time as for the rows, which do not wait for them. The page looks again when it is
+     *  done (Page.background). */
+    private static synchronized void find(final Context c) {
+        if (finding) return;
+        finding = true;
+        soughtAt = SystemClock.elapsedRealtime();
+        Page.background(new Runnable() {
+            public void run() {
+                try {
+                    sections = Portal.sections(c);
+                } catch (Exception e) {
+                    // The ones from before stay.
+                    CrashLog.note("update.log", "sections: " + e);
+                } finally {
+                    synchronized (Catalog.class) {
+                        finding = false;
+                    }
+                }
+            }
+        });
+    }
+
+    /** There have never been any: asks for them again, now and then. */
+    static synchronized void findMissing(Context c) {
+        if (sections == null && rows != null && SystemClock.elapsedRealtime() - soughtAt > AGAIN_MS) find(c);
     }
 
     /** What is installed and what this unit can run, for all rows in two calls of the CLI. */

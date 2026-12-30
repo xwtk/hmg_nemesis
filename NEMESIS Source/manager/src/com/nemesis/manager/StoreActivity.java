@@ -48,6 +48,8 @@ public class StoreActivity extends Page {
     /** Packages on their way in or out, by id: their rows in My Packages, or null for one that waits for an answer. */
     private Map<String, Row> work = new HashMap<String, Row>();
     private String workSig = "";
+    /** The sections on screen: they can come in after the packages. */
+    private List<StoreList.Section> made;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
     /** Loads asking the portal now. */
@@ -195,7 +197,7 @@ public class StoreActivity extends Page {
         }
         wrong.keySet().removeAll(next.keySet());
         sig.append(next.keySet()).append(asking).append(wrong);
-        if (!moved && sig.toString().equals(workSig)) return;
+        if (!moved && made == Catalog.sections && sig.toString().equals(workSig)) return;
         boolean ended = moved || !next.keySet().containsAll(work.keySet());
         work = next;
         workSig = sig.toString();
@@ -214,6 +216,7 @@ public class StoreActivity extends Page {
         final long hadAt = Catalog.takenAt();
         final boolean ask = force || Catalog.old();
         if (ask) fetches++;
+        else Catalog.findMissing(getApplicationContext());
         if (had != null && !onlineLoaded) {
             onlineLoaded = true;
             onlineOk = true;
@@ -366,12 +369,20 @@ public class StoreActivity extends Page {
         String q = ((EditText) findViewById(R.id.search)).getText().toString().trim();
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
+        // Sections that come in late go in over the packages: one who scrolled down to those keeps their place
+        int first = list.getFirstVisiblePosition(), below = 0, y = 0;
+        if (made == null && Catalog.sections != null && q.length() == 0 && first > ups.size() && list.getChildCount() > 0) {
+            below = list.getCount() - first;
+            y = list.getChildAt(0).getTop() - list.getListPaddingTop();
+        }
+        if (!rows.held()) made = Catalog.sections;
         empty(!onlineLoaded ? null : getText(q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
         // Out of reach it says only that: no list from before.
         if (offline() && (onlineLoaded || !online)) out.add(offlineRow());
         else online(out, ups, q);
         rows.show(out);
+        if (below > 0 && !rows.held()) list.setSelectionFromTop(rows.getCount() - below, y);
         spin();
     }
 
@@ -405,7 +416,6 @@ public class StoreActivity extends Page {
             r.acts.clear();
             underWay(r);
         }
-        List<StoreList.Section> made = Catalog.sections;
         // As on the website, a package can be in several of them, and is in the list below as well.
         if (all && made != null) for (StoreList.Section s : made) {
             if (s.rows()) section(out, s.id, s.title, StoreList.of(s, onlineRows), s.list);

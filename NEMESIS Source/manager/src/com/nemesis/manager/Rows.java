@@ -86,6 +86,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         else notifyDataSetChanged();
     }
 
+    /** What is shown now waits until the finger is off the list. */
+    boolean held() {
+        return held;
+    }
+
     void hold(boolean on) {
         held = on;
         if (on) return;
