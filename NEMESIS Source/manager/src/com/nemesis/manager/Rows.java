@@ -228,7 +228,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
-        ((Look.Glow) v.getBackground()).banner(r.banner);
+        ((Look.Glow) v.getBackground()).ground(r.banner == null ? 0 : r.banner.ground);
         title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, r.icon == null ? 23 : 21);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));

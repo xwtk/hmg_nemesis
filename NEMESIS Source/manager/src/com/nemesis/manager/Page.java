@@ -225,40 +225,15 @@ abstract class Page extends Activity {
         });
     }
 
-    /** A line over the page, for what holds for all of it or has no button or row of its own to show on. */
-    static final class Bar {
-        final CharSequence text;
-        /** On the ground of a warning, else of something to know. */
-        final boolean warn;
-        /** What a tap on it and on its X do; null for none. */
-        final Runnable tap, close;
-        /** A button before the X; null for none. */
-        CharSequence button;
-        Runnable press;
-
-        Bar(CharSequence text, boolean warn, Runnable tap, Runnable close) {
-            this.text = text;
-            this.warn = warn;
-            this.tap = tap;
-            this.close = close;
-        }
-
-        Bar button(CharSequence text, Runnable press) {
-            button = text;
-            this.press = press;
-            return this;
-        }
-    }
-
     /** What the page says over its content, the first on top. The note comes under these. Every look asks again. */
     void bars(List<Bar> out) {
         if (health == null || health.kind != Health.SAFE) return;
-        out.add(new Bar(Ui.tint(this, getString(R.string.health_safe_bar), getString(R.string.health_safe), R.color.warn),
-                true, new Runnable() {
+        out.add(new Bar(Bar.Kind.WARN, getString(R.string.health_safe_bar)).word(getString(R.string.health_safe))
+                .tap(new Runnable() {
             public void run() {
                 if (health != null) askHealth(health);
             }
-        }, null));
+        }));
     }
 
     /** Draws them, when one came, went or says something else. */
@@ -267,57 +242,18 @@ abstract class Page extends Activity {
         if (box == null) return;
         List<Bar> all = new ArrayList<Bar>();
         bars(all);
-        if (noted != null) all.add(new Bar(noted, notedBad, null, new Runnable() {
+        if (noted != null) all.add(new Bar(notedBad ? Bar.Kind.WARN : Bar.Kind.INFO, noted).close(new Runnable() {
             public void run() {
                 note(null, false, false);
             }
         }));
         StringBuilder now = new StringBuilder();
-        for (Bar b : all) now.append(b.warn).append(b.text).append('\n');
+        for (Bar b : all) now.append(b.looks());
         if (now.toString().equals(barred)) return;
         barred = now.toString();
         box.removeAllViews();
-        for (Bar b : all) box.addView(bar(box, b));
+        for (Bar b : all) box.addView(b.view(box));
         alerted(!all.isEmpty());
-    }
-
-    private View bar(ViewGroup box, final Bar b) {
-        View v = getLayoutInflater().inflate(R.layout.bar, box, false);
-        Look.Glow back = new Look.Glow(this, R.color.line);
-        back.bar(b.warn);
-        v.setBackgroundDrawable(back);
-        ((TextView) v.findViewById(R.id.bar_text)).setText(b.text);
-        ImageView sign = (ImageView) v.findViewById(R.id.bar_sign), close = (ImageView) v.findViewById(R.id.bar_close);
-        sign.setVisibility(b.tap == null ? View.GONE : View.VISIBLE);
-        close.setVisibility(b.close == null ? View.GONE : View.VISIBLE);
-        if (b.tap != null) {
-            sign.setImageDrawable(new Glyph(this, b.warn ? Glyph.WARN : Glyph.MORE, 28,
-                    getResources().getColor(b.warn ? R.color.warn : R.color.sub), 2));
-            v.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View w) {
-                    b.tap.run();
-                }
-            });
-        }
-        if (b.button != null) {
-            Btn act = (Btn) v.findViewById(R.id.bar_act);
-            act.setVisibility(View.VISIBLE);
-            act.setText(b.button);
-            act.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View w) {
-                    b.press.run();
-                }
-            });
-        }
-        if (b.close != null) {
-            Ui.closeButton(close, 34, true);
-            close.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View w) {
-                    b.close.run();
-                }
-            });
-        }
-        return v;
     }
 
     /** The first bar came or the last one went, and the page is lower or higher by it. */

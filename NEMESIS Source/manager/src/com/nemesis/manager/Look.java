@@ -221,20 +221,18 @@ final class Look {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF r = new RectF();
-        private final int line, under, warn, info, press;
+        private final Resources res;
+        private final int line, under, press;
         private final float dp;
         private float round;
-        private boolean on, pressed, first, last;
-        /** The colour behind it; 0 for none. */
         private int ground;
+        private boolean on, pressed, first, last;
 
         /** line: a colour resource, 0 for none. */
         Glow(Context c, int line) {
-            Resources res = c.getResources();
+            res = c.getResources();
             glow.setColor(res.getColor(R.color.glow));
             under = res.getColor(R.color.section_line);
-            warn = res.getColor(R.color.warn_ground);
-            info = res.getColor(R.color.info_ground);
             press = res.getColor(R.color.row_press);
             this.line = line == 0 ? 0 : res.getColor(line);
             dp = res.getDisplayMetrics().density;
@@ -254,18 +252,11 @@ final class Look {
             return this;
         }
 
-        void banner(boolean v) {
-            ground(v ? warn : 0);
-        }
-
-        /** Of a bar over the page: a warning, or something to know. */
-        void bar(boolean bad) {
-            ground(bad ? warn : info);
-        }
-
-        private void ground(int color) {
-            if (ground == color) return;
-            ground = color;
+        /** A colour resource behind it all, 0 for none. */
+        void ground(int color) {
+            int now = color == 0 ? 0 : res.getColor(color);
+            if (ground == now) return;
+            ground = now;
             invalidateSelf();
         }
 

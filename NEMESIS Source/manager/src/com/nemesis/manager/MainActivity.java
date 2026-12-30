@@ -299,7 +299,7 @@ public class MainActivity extends Page {
         final Health.State s = health;
         if (s == null || s.kind != Health.SERVICE) return null;
         final int n = s.services.size();
-        return Row.banner(n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
+        return Row.banner(Bar.Kind.WARN, n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
                 TextUtils.join(", ", s.services)).tap(new Runnable() {
             public void run() {
                 if (n > 1) go(SERVICES, null);
@@ -313,15 +313,15 @@ public class MainActivity extends Page {
     void bars(List<Bar> out) {
         super.bars(out);
         if (toRate.isEmpty() || tab != INSTALLED || Feedback.barClosed(this)) return;
-        out.add(new Bar(Ui.tint(this, getString(R.string.feedback_bar), getString(R.string.feedback_bar_word), R.color.accent),
-                false, null, new Runnable() {
+        out.add(new Bar(Bar.Kind.INFO, getString(R.string.feedback_bar)).word(getString(R.string.feedback_bar_word))
+                .button(getString(R.string.feedback_turn_off), new Runnable() {
+            public void run() {
+                ask("confirm_feedback_off");
+            }
+        }).close(new Runnable() {
             public void run() {
                 Feedback.closeBar(MainActivity.this);
                 bars();
-            }
-        }).button(getString(R.string.feedback_turn_off), new Runnable() {
-            public void run() {
-                ask("confirm_feedback_off");
             }
         }));
     }
