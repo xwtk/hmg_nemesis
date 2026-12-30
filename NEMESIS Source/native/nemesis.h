@@ -46,7 +46,7 @@
 #define MANAGER_PKG "com.nemesis.manager"
 #define MANAGER_DIALOG "com.nemesis.manager/.DialogActivity"
 #define MANAGER_MAIN "com.nemesis.manager/.MainActivity"
-#define MANAGER_STORE "com.nemesis.manager/.StoreActivity"
+#define MANAGER_STICK "com.nemesis.manager/.StickService"
 #define MANAGER_PKGMGR "com.nemesis.manager/.PackageManagerActivity"
 #define MANAGER_APK "/system/app/NEMESIS.apk"
 #define CACERTS_DIR "/system/etc/security/cacerts"

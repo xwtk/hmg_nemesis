@@ -264,6 +264,11 @@ public class StoreLogicRun {
         check("Made for software Y. This unit runs X.\nMade for n. This car is m.".equals(StoreList.reasons(out)), "readable reasons only");
         check("Software odd".equals(StoreList.reasons("os odd\n")), "an unknown reason wording stays as it came");
         check("".equals(StoreList.reasons(null)), "no reasons");
+        check("changelog is over 64 characters".equals(StoreList.invalid("invalid package metadata: changelog is over 64 characters")),
+                "what is wrong in a zip's NEMESIS.data");
+        check(StoreList.invalid("invalid package metadata: no NEMESIS.data") == null
+                && StoreList.invalid("missing zip or package: /storage/usb0/a.zip") == null && StoreList.invalid(null) == null,
+                "a zip that is missing or no package has nothing wrong in it");
         java.util.Map<String, String> m = StoreList.parseInstalled("a|A|0|tool|1.2|desc\nb|B|1|tool||\nbad\n");
         check("1.2".equals(m.get("a")) && "".equals(m.get("b")) && m.size() == 2, "pkg-list versions");
     }
@@ -280,10 +285,12 @@ public class StoreLogicRun {
 
     private static void updatesPicksNewest() {
         List<StoreList.Entry> all = new ArrayList<StoreList.Entry>();
-        all.add(update("a", "1.0", "1.1", ""));
+        // Several versions on one USB drive, one of them older than the installed one
         all.add(update("a", "1.0", "1.1", "/usb/a.zip"));
+        all.add(update("a", "1.0", "1.1", "/usb/copy.zip"));
+        all.add(update("a", "1.0", "0.9", "/usb/back.zip"));
         all.add(update("b", "1.0", "2.0", "/usb/b.zip"));
-        all.add(update("b", "1.0", "3.0", ""));
+        all.add(update("b", "1.0", "3.0", "/usb/b3.zip"));
         all.add(update("same", "1.0", "1.0", ""));
         all.add(update("older", "2.0", "1.0", ""));
         StoreList.Entry locked = update("locked", "1.0", "2.0", "");
@@ -297,11 +304,42 @@ public class StoreLogicRun {
         all.add(fresh);
         List<StoreList.Entry> u = StoreList.updates(all);
         check(u.size() == 2, "only real updates");
-        check("/usb/a.zip".equals(u.get(0).localZip), "the stick wins a tie");
+        check(StoreList.sameFile("/mnt/media_rw/usb0/a.zip", "/storage/usb0/a.zip"), "one file at both places of a drive");
+        check(!StoreList.sameFile("/mnt/media_rw/usb0/a.zip", "/storage/usb0/b.zip"), "another file on it");
+        check(!StoreList.sameFile("/data/a.zip", "/storage/usb0/a.zip"), "a file that is not on it");
+        java.util.Set<String> busy = new java.util.HashSet<String>();
+        check(StoreList.fresh(all, busy) == 1, "one package on the drive is not installed");
+        all.add(fresh);
+        check(StoreList.fresh(all, busy) == 1, "two copies of it count once");
+        StoreList.Entry unread = update("unread", "", "", "");
+        unread.isInstalled = false;
+        unread.compat = StoreList.UNKNOWN;
+        all.add(unread);
+        StoreList.Entry other = update("other", "", "1.0", "");
+        other.isInstalled = false;
+        other.compat = StoreList.NONE;
+        all.add(other);
+        check(StoreList.fresh(all, busy) == 1, "not a damaged one, nor one for another unit");
+        busy.add("fresh");
+        check(StoreList.fresh(all, busy) == 0, "not one on its way in");
+        check("/usb/a.zip".equals(u.get(0).localZip), "the first of two alike");
         check("3.0".equals(u.get(1).version), "newest wins");
         // The Store's marker uses the same rule, so it cannot show what Package Manager leaves out.
         check(!StoreList.isUpdate(red) && !StoreList.isUpdate(locked) && StoreList.isUpdate(u.get(1)),
                 "Store marker matches Package Manager");
+        // Several versions of one package on a USB drive: the Store's own one is found under the newest.
+        List<StoreList.Entry> stick = new ArrayList<StoreList.Entry>();
+        stick.add(update("a", "1.0", "3.0", "/usb/a3.zip"));
+        stick.add(update("a", "1.0", "2.0", "/usb/a2.zip"));
+        stick.add(update("b", "2.0", "2.0", "/usb/b2.zip"));
+        StoreList.Entry not = update("c", "1.0", "2.0", "/usb/c2.zip");
+        not.compat = StoreList.NONE;
+        stick.add(not);
+        StoreList.Entry same = StoreList.sameUpdate(stick, "a", "2.0");
+        check(same != null && "/usb/a2.zip".equals(same.localZip), "the same version, with a newer one beside it");
+        check(StoreList.sameUpdate(stick, "a", "2.5") == null, "only the very same version");
+        check(StoreList.sameUpdate(stick, "b", "2.0") == null, "not one that is installed by now");
+        check(StoreList.sameUpdate(stick, "c", "2.0") == null, "not one for another unit");
     }
 
     private static StoreList.Entry dep(String id, String ver, String depends) {
@@ -348,6 +386,29 @@ public class StoreLogicRun {
         List<String> n = DepPlan.needs(" a@>=1.0, !b, c ,, d@any");
         check(n.size() == 3 && "a".equals(n.get(0)) && "c".equals(n.get(1)) && "d".equals(n.get(2)), "needs: ids, no conflicts");
         check(DepPlan.needs(null).isEmpty(), "needs: none");
+        check("a b c".equals(ordered("a:", "b:", "c:!a")), "update all: no needs, the order stays");
+        check("b a c".equals(ordered("a:b@>=1", "b:", "c:b")), "update all: what is needed goes first, the rest stay");
+        check("c b a d".equals(ordered("a:b", "b:c", "c:", "d:")), "update all: needs of needs");
+        check("z y x".equals(ordered("x:y", "z:", "y:z")), "update all: a need that has one further down");
+        check("c+b a".equals(ordered("a:c", "b:c@>=2+c:")), "update all: what went in along with another counts");
+        check("b a".equals(ordered("a:b", "b:a")), "update all: two that need each other, once each");
+    }
+
+    /** What Update All makes of these, each "id:depends" with what goes in before it after a +. */
+    private static String ordered(String... groups) {
+        List<List<StoreList.Entry>> all = new ArrayList<List<StoreList.Entry>>();
+        for (String g : groups) {
+            List<StoreList.Entry> one = new ArrayList<StoreList.Entry>();
+            for (String s : g.split("\\+")) one.add(0, dep(s.substring(0, s.indexOf(':')), "1.0", s.substring(s.indexOf(':') + 1)));
+            all.add(one);
+            DepPlan.order(all);
+        }
+        StringBuilder out = new StringBuilder();
+        for (List<StoreList.Entry> g : all) {
+            out.append(out.length() > 0 ? " " : "");
+            for (int i = 0; i < g.size(); i++) out.append(i > 0 ? "+" : "").append(g.get(i).id);
+        }
+        return out.toString();
     }
 
     private static void wholeCatalogState() {

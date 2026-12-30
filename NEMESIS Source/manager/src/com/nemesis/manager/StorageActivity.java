@@ -87,7 +87,7 @@ public class StorageActivity extends Page {
     /** Not while something is installed: its download can be in the cache. */
     private void button() {
         ((Btn) findViewById(R.id.btn_clear)).usable(now.space != null && now.space.cache[Space.DATA] > 0
-                && Jobs.count(this)[0] == 0);
+                && Jobs.ids(this, false).isEmpty());
     }
 
     /** One at a time, and once more after it when asked meanwhile. What stands stays until then, and the answer is

@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,6 +14,11 @@ final class AutoLaunch {
     private static final String PREFS = "auto_launch";
     private static final String KEY = "packages";
     private static final long GAP_MS = 1500;
+    /** How long a USB drive's question may take to come up, and then to be answered (as long as usb.c waits). */
+    private static final long COMES_MS = 5000, ANSWER_MS = 60000;
+    /** Whether the user said yes to what a USB drive asked since the unit or its screen came on; null while nothing has
+     *  been asked. */
+    private static volatile Boolean drive;
     static final String ACTION_SCREEN_ON = "com.mobis.intent.action.SCREEN_ON";
     static final String ACTION_SCREEN_OFF = "com.mobis.intent.action.SCREEN_OFF";
     private static final String KEY_OFF = "screen_off_at";
@@ -45,7 +51,23 @@ final class AutoLaunch {
         save(c, on);
     }
 
+    /** no: also when the drive has nothing to ask about. */
+    static void drive(boolean yes) {
+        if (yes || drive == null) drive = yes;
+    }
+
+    /** A USB drive's question goes first: these apps would cover it, and one of them may be what the drive is there to
+     *  repair. After a yes they stay closed until the next start. */
+    private static boolean afterDrive() throws InterruptedException {
+        long t = SystemClock.elapsedRealtime();
+        boolean in = new File("/storage/usb0/NEMESIS.data").exists();
+        while (SystemClock.elapsedRealtime() - t < (DialogActivity.visible ? ANSWER_MS : in && drive == null ? COMES_MS : 0))
+            Thread.sleep(250);
+        return !Boolean.TRUE.equals(drive);
+    }
+
     static void markOff(Context c) {
+        drive = null;
         SharedPreferences.Editor e = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         e.putLong(KEY_OFF, SystemClock.elapsedRealtime());
         e.commit();
@@ -72,6 +94,7 @@ final class AutoLaunch {
 
     static void run(Context c) throws InterruptedException {
         List<String> pkgs = load(c);
+        if (pkgs.isEmpty() || !afterDrive()) return;
         for (int i = 0; i < pkgs.size(); i++) {
             if (i > 0) Thread.sleep(GAP_MS);
             String pkg = pkgs.get(i);

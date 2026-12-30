@@ -41,17 +41,8 @@
             android:layout_width="44dp"
             android:layout_height="match_parent" />
     </LinearLayout>
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_online"
-        android:text="@string/tab_online"
-        style="@style/Btn.Tab"
-        android:layout_marginLeft="12dp" />
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_usb"
-        android:text="@string/tab_usb"
-        style="@style/Btn.Tab" />
     <FrameLayout
-        android:layout_marginLeft="12dp"
+        android:layout_marginLeft="2dp"
         android:layout_width="46dp"
         android:layout_height="46dp">
         <com.nemesis.manager.Btn

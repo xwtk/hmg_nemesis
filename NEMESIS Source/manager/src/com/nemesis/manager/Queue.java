@@ -19,6 +19,10 @@ final class Queue {
         String id = "";
         String name = "";
         String state = "";
+        /** The zip it was given, when that is not one of ours. */
+        String from = "";
+        /** The version of that; null from a NEMESIS that does not say. */
+        String version;
         int rc;
         boolean unclean;
 
@@ -52,6 +56,8 @@ final class Queue {
             j.id = or(m.get("id"), "");
             j.name = or(m.get("name"), j.id);
             j.state = or(m.get("state"), "");
+            j.from = or(m.get("from"), "");
+            j.version = m.get("ver");
             j.unclean = "1".equals(m.get("unclean"));
             out.add(j);
         }
@@ -68,6 +74,11 @@ final class Queue {
     static boolean busy(String id) {
         for (Job j : list()) if (j.active() && j.id.equals(id)) return true;
         return false;
+    }
+
+    /** When something was last installed, updated or uninstalled: each changes the folder of the packages. */
+    static long movedAt() {
+        return new File("/data/nemesis/apps").lastModified();
     }
 
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */

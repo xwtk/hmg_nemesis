@@ -71,6 +71,10 @@ final class Row {
     /** The two tags of a Featured card: NEMESIS's own, and patched through LivePatch. */
     boolean ours, livepatch;
     Runnable tap;
+    /** A job's zip on a USB drive: which of the versions there it installs. "" for one from the Store. */
+    String from = "";
+    /** The version of that; null when it is not known. */
+    String version;
     /** What a PICK (Carousel), AREAS or SPACE is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
     Slide slide;

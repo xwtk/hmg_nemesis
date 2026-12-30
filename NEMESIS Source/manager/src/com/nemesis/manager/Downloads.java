@@ -38,6 +38,8 @@ final class Downloads {
         String url = "";
         String sha256 = "";
         String local = "";
+        /** What was asked for; null when the journal does not say. */
+        String version;
         String favicon = "";
         long size = -1;
         volatile int state = DL;
@@ -106,6 +108,7 @@ final class Downloads {
             it.url = e.url == null ? "" : e.url;
             it.sha256 = e.sha256 == null ? "" : e.sha256;
             it.local = e.localZip == null ? "" : e.localZip;
+            it.version = e.version;
             it.favicon = e.favicon;
             it.size = e.size;
             mine.add(it);
@@ -159,9 +162,14 @@ final class Downloads {
      *  shortcut: the version on its way is not compared with what the request needs; a mismatch
      *  fails the install with its "needs these packages" reason. */
     static java.util.Set<String> busy(Context c) {
+        return busy(c, Queue.list());
+    }
+
+    /** The same, with the queue as a page's last poll read it. */
+    static java.util.Set<String> busy(Context c, List<Queue.Job> jobs) {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
-        for (Queue.Job j : Queue.list())
+        for (Queue.Job j : jobs)
             if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)) ids.add(j.id);
         return ids;
     }
@@ -345,6 +353,7 @@ final class Downloads {
             it.sha256 = p[7];
             it.local = p[8];
             it.favicon = p[9];
+            if (p.length > 11 && p[11].length() > 0) it.version = p[11];
             try {
                 if (p.length > 10) it.size = Long.parseLong(p[10]);
             } catch (NumberFormatException e) {
@@ -371,7 +380,8 @@ final class Downloads {
                     .append('\t').append(it.risk ? 1 : 0).append('\t').append(clean(it.id))
                     .append('\t').append(clean(it.name)).append('\t').append(clean(it.url))
                     .append('\t').append(clean(it.sha256)).append('\t').append(clean(it.local))
-                    .append('\t').append(clean(it.favicon)).append('\t').append(it.size).append('\n');
+                    .append('\t').append(clean(it.favicon)).append('\t').append(it.size)
+                    .append('\t').append(clean(it.version)).append('\n');
         }
         File f = new File(c.getFilesDir(), JOURNAL);
         File tmp = new File(c.getFilesDir(), JOURNAL + ".tmp");

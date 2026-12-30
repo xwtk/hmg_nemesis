@@ -97,7 +97,7 @@ final class Catalog {
     /** What is installed and what this unit can run, for all rows in two calls of the CLI. */
     static void applyUnit(Context c, List<StoreList.Entry> rows) {
         String list = Cli.run("pkg-list");
-        // Also has Icons know the installed ones' pictures, for a stick's rows
+        // Also has Icons know the installed ones' pictures, for rows without one of their own
         Installed.parse(list);
         StoreList.applyInstalled(rows, list);
         List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
@@ -187,13 +187,19 @@ final class Catalog {
         return one;
     }
 
-    /** What the zip on the stick says, onto e. */
-    static void resolveUsb(StoreList.Entry e, String root) throws IOException {
+    /** What the zip on the stick says, onto e. said: its pkg-info answer from before, or null to ask. Returns the answer. */
+    static String resolveUsb(StoreList.Entry e, String root, String said) throws IOException {
         e.localZip = root + "/" + e.path;
-        Cli.Result r = Cli.exec("pkg-info", e.localZip);
-        // Damaged, or pulled out since: not a package that does not fit.
-        if (r.rc != 0) throw new IOException(Queue.lastLine(r.out));
-        Map<String, String> m = Cli.fields(r.out);
+        // The picture it named is a copy, which may be gone by now.
+        String fav = said == null ? null : Cli.fields(said).get("favicon");
+        if (fav != null && fav.length() > 0 && !new File(fav).isFile()) said = null;
+        if (said == null) {
+            Cli.Result r = Cli.exec("pkg-info", e.localZip);
+            // Damaged, or pulled out since: not a package that does not fit.
+            if (r.rc != 0) throw new IOException(Queue.lastLine(r.out));
+            said = r.out;
+        }
+        Map<String, String> m = Cli.fields(said);
         installed(e, m);
         e.id = or(m.get("id"), "");
         e.version = or(m.get("package-version"), "");
@@ -202,13 +208,14 @@ final class Catalog {
         e.detailedDesc = text(m, "detailed-desc");
         e.changelog = text(m, "changelog");
         e.depends = or(m.get("depends"), "");
-        e.reasons = StoreList.reasons(r.out);
+        e.reasons = StoreList.reasons(said);
         // A single-package stick has no list to name it: the zip does.
         if (e.name.length() == 0) e.name = or(m.get("name"), e.id);
         if (e.shortDesc.length() == 0) e.shortDesc = text(m, "short-desc");
         e.favicon = or(m.get("favicon"), "");
         e.size = new File(e.localZip).length();
         Icons.remember(e.id, e.favicon);
+        return said;
     }
 
     private static String text(Map<String, String> m, String key) {
