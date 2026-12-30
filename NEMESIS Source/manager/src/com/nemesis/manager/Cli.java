@@ -1,5 +1,8 @@
 package com.nemesis.manager;
 
+import android.content.Context;
+import android.content.Intent;
+
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
@@ -77,6 +80,21 @@ public class Cli {
 
     /** As much as is shown of what a script printed. */
     private static final int SAID = 4000;
+
+    /** Launch. When all it does is open a screen of an app Android has, the screen is opened from here, without
+     *  pkg-launch and the start of am; anything else, and a screen this app may not open, goes through pkg-launch. */
+    static Result launch(Context c, String id) {
+        Intent screen = AppList.screen(c, id);
+        if (screen != null) {
+            try {
+                c.startActivity(screen);
+                return new Result(0, "");
+            } catch (RuntimeException e) {
+                // Not exported, say: am opens it as root.
+            }
+        }
+        return launch(id);
+    }
 
     /** pkg-launch, with only what the package's script printed, or why it did not launch: without nemesis's own ok
      *  line and am's word that the app was open already. am ends well also when there is no such screen. */

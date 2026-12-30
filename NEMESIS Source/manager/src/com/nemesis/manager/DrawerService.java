@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -48,6 +49,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private Map<String, String[]> pkgs;
     private String applied;
     private boolean running, listing;
+    /** For 5 s after HOME, Android holds back a screen opened by an app that is not in front; am, run as root, is
+     *  not held back. homeAt: when HOME was last pressed. */
+    private static final long HOME_HOLD = 5000;
+    private long homeAt = -HOME_HOLD;
 
     private final Runnable idle = new Runnable() {
         public void run() {
@@ -58,6 +63,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private final BroadcastReceiver sys = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
+            if ("homekey".equals(i.getStringExtra("reason"))) homeAt = SystemClock.uptimeMillis();
             if (shadeShown) shade.snapClosed();
         }
     };
@@ -420,25 +426,43 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     /** A tile's; for the Manager button, the Manager's own app. */
     public void open(String id) {
         shade.closeNow();
-        if (id.startsWith(DrawerConfig.APP)) openApp(id.substring(DrawerConfig.APP.length()));
-        else launch(getApplicationContext(), id);
+        boolean held = SystemClock.uptimeMillis() - homeAt < HOME_HOLD;
+        if (id.startsWith(DrawerConfig.APP)) openApp(getApplicationContext(), id.substring(DrawerConfig.APP.length()), held);
+        else launch(getApplicationContext(), id, held);
     }
 
-    /** As Auto-launch opens an app. */
-    private void openApp(String pkg) {
+    /** As Auto-launch opens an app; when held, right after HOME, the same intent goes through am. */
+    private static void openApp(final Context app, final String pkg, boolean held) {
+        final Intent i;
         try {
-            Intent i = AutoLaunch.launchIntent(this, pkg);
-            if (i != null) startActivity(i);
+            i = AutoLaunch.launchIntent(app, pkg);
+            if (i == null) return;
+            if (!held) {
+                app.startActivity(i);
+                return;
+            }
         } catch (Throwable t) {
             CrashLog.note("drawer.log", "open " + pkg + ": " + t);
+            return;
         }
-    }
-
-    /** A tile: the package's launch entry, as Launch in the Manager does. A message from pkg-launch is shown. */
-    static void launch(final Context app, final String id) {
         new Thread(new Runnable() {
             public void run() {
-                final String text = Cli.launch(id).out;
+                try {
+                    // Without NEMESIS's root, Android opens it once the hold is over.
+                    if (Cli.runRc("root", "-c", "am start '" + i.toUri(Intent.URI_INTENT_SCHEME) + "'") != 0) app.startActivity(i);
+                } catch (Throwable t) {
+                    CrashLog.note("drawer.log", "open " + pkg + ": " + t);
+                }
+            }
+        }).start();
+    }
+
+    /** A tile: the package's launch entry, as Launch in the Manager does, through pkg-launch when held: right after
+     *  HOME. A message from pkg-launch is shown. */
+    static void launch(final Context app, final String id, final boolean held) {
+        new Thread(new Runnable() {
+            public void run() {
+                final String text = (held ? Cli.launch(id) : Cli.launch(app, id)).out;
                 if (text.length() == 0) return;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     public void run() {
