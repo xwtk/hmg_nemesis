@@ -51,6 +51,7 @@
 #define MOVED_NOTE    NEMESIS_TMP "/usb-moved"          /* a start moved the stick's files and did not finish */
 #define WAIT_USB_SECS 180                               /* bounded wait for the stick (mounts are fast normally) */
 #define SHOW_SECS     15                                /* a result stays on screen this long before the Installer goes */
+#define REFUSED_SECS  60                                /* a refusal has more to read */
 
 static const char *const USB_ROOTS[] = {USB0, USB0_MNT};
 
@@ -78,7 +79,7 @@ static int on_screen(void) {
  * a whole VM, so not while it is. */
 static void status(const char *state, const char *detail, const char *note) {
     static char boot[64];
-    char buf[512];
+    char buf[1024]; /* what the Installer reads at most */
     if (!boot[0]) boot_id(boot, sizeof(boot));
     snprintf(buf, sizeof(buf), "%s\n%s\n%s\n%s\n", state, detail ? detail : "", boot, note ? note : "");
     write_file(STATUS_FILE, buf, 0644);
@@ -321,6 +322,18 @@ int cmd_usb_install(int argc, char **argv) {
         sleep(SHOW_SECS);
         remove_installer();
         return 0;
+    }
+    if (rc == 12) {
+        /* The update's own check refused this unit before anything changed: another start would only
+         * refuse it again, so the reason stays up, then the installer goes. */
+        status("failed", update_refusal(),
+               is_file(MOVED_NOTE) ? "Nothing was changed. To try again, move the files in NEMESIS-used back to the "
+                                     "top of the stick, insert it, wait a minute and restart."
+                                   : "Nothing was changed. To try again, insert the stick, wait a minute and restart.");
+        clear_trigger();
+        sleep(REFUSED_SECS);
+        remove_installer();
+        return rc;
     }
     /* Any real failure (bad verify, remount, apply) leaves the unit as it was; the trigger stays so
      * a retry (stick still in, next boot) re-pokes. */
