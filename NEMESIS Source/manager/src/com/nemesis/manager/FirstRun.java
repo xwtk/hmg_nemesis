@@ -58,7 +58,9 @@ final class FirstRun {
     /** Whether the question still makes sense on this unit; one that is already done is answered "yes". */
     private static boolean applies(Context c, String key) {
         if ("ota".equals(key)) {
-            if (!"on".equals(Cli.run("ota-block", "status").trim())) return true;
+            String s = Cli.run("ota-block", "status").trim();
+            if ("none".equals(s)) return false; // the unit has no online updates
+            if (!"on".equals(s)) return true;
         } else if ("selinux".equals(key)) {
             // Settings shows the toggle only on a unit that boots enforcing.
             if (!"enforcing".equals(Cli.run("selinux", "cmdline").trim())) return false;

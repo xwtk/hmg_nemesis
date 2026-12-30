@@ -9,7 +9,8 @@
 /* The alarm receiver is only the periodic check: EventReceiver (boot, ACC on, login) starts
  * OTAConnection, which runs its own server check 45 s after boot. All four keep OTAClient from
  * starting; USB updates go through DMClient. */
-#define OTA_PKG "com.hkmc.system.app.OTAClient/com.hkmc.system.app.OTAClient."
+#define OTA_APP "com.hkmc.system.app.OTAClient"
+#define OTA_PKG OTA_APP "/" OTA_APP "."
 static const char *const ota_comps[] = {"OTAClientAlarmReceiver", "mof.EventReceiver", "OTAConnection",
                                         "mof.TAppService"};
 #define OTA_FLAG NEMESIS_ROOT "/ota_blocked"
@@ -96,16 +97,19 @@ static int ota_wipe_downloads(void) {
     return 0;
 }
 
-/* Every component is tried; non-zero if any pm call failed. */
+/* Every component is tried; how many pm switched. pm crashes on one the unit's OTAClient does not have, and exits 0
+ * when it cannot reach Android: only its "new state" line counts. */
 static int ota_set_component(int enable) {
-    char cmd[256];
+    char cmd[256], out[512];
     size_t i;
-    int rc = 0;
+    int n = 0;
     for (i = 0; i < sizeof(ota_comps) / sizeof(ota_comps[0]); i++) {
         snprintf(cmd, sizeof(cmd), "/system/bin/pm %s %s%s", enable ? "enable" : "disable", OTA_PKG, ota_comps[i]);
-        if (run_cmd(cmd) != 0) rc = 1;
+        run_cmd_capture(cmd, out, sizeof(out));
+        if (strstr(out, "new state:")) n++;
+        else log_msg("ota-block: %s not %s: %.200s", ota_comps[i], enable ? "enabled" : "disabled", out);
     }
-    return rc;
+    return n;
 }
 
 static int ota_block_is_on(void) {
@@ -115,17 +119,23 @@ static int ota_block_is_on(void) {
 int cmd_ota_block(int argc, char **argv) {
     const char *sub = argc > 0 ? argv[0] : "status";
     if (!strcmp(sub, "status")) {
-        printf("%s\n", ota_block_is_on() ? "on" : "off");
+        /* none: a unit without online updates. The Manager then does not offer to turn them off. */
+        printf("%s\n", ota_block_is_on() ? "on" : app_listed(OTA_APP) == 0 ? "none" : "off");
         return 0;
     }
     if (!strcmp(sub, "on")) {
-        if (ota_set_component(0) != 0) {
+        int n;
+        if (app_listed(OTA_APP) == 0) {
+            fprintf(stderr, "This head unit has no online updates to disable.\n");
+            return 1;
+        }
+        if ((n = ota_set_component(0)) == 0) {
             fprintf(stderr, "ota-block: pm disable failed\n");
             return 1;
         }
         ota_wipe_downloads();
         write_file(OTA_FLAG, OTA_ALL, 0644);
-        log_msg("ota-block on: disabled OTAClient check, alarm, connection and TAppService");
+        log_msg("ota-block on: disabled %d of %d OTAClient components", n, (int)(sizeof(ota_comps) / sizeof(ota_comps[0])));
         printf("ok\n");
         return 0;
     }
@@ -420,7 +430,7 @@ void host_state_restore(void) {
 }
 
 /* With Android up (pm needs it): a block set by NEMESIS 1.17.1 or earlier covered only the alarm
- * receiver. Forked so the watchdog loop does not wait on four pm runs; once they all went through,
+ * receiver. Forked so the watchdog loop does not wait on four pm runs; once they went through,
  * the flag says so and later boots run none. */
 void host_state_android_up(void) {
     char was[8];
@@ -429,7 +439,7 @@ void host_state_android_up(void) {
         fork() != 0)
         return;
     alarm(60);
-    if (ota_set_component(0) != 0) _exit(1);
+    if (ota_set_component(0) == 0) _exit(1);
     /* No O_CREAT: an ota-block off meanwhile removed the flag, and it stays removed. */
     if ((fd = open(OTA_FLAG, O_WRONLY | O_TRUNC | O_CLOEXEC)) >= 0) {
         if (write(fd, OTA_ALL, sizeof(OTA_ALL) - 1) < 0) _exit(1);

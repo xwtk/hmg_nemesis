@@ -247,6 +247,7 @@ int pkg_remove(const char *id);
 void pkg_logs_sweep(void);
 size_t pkg_apks(const char *id, char *out, size_t cap);
 void pkg_android_apps(char *out, size_t cap);
+int app_listed(const char *apkid);
 int pkg_app_is(unsigned long uid, const char *id);
 void modem_tick(void);
 int svc_list_load(svc_rec **out, int *n);

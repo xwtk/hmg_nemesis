@@ -1,6 +1,6 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
@@ -12,6 +12,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `update_host_test.c` | A NEMESIS update cut off at every step, and the start after it cut off at every step as well: the unit ends up with all of the new version or all of the old one (`make test-update`) |
 | `space_host_test.c` | `nemesis storage`: what counts for which package, that no file counts twice, clearing the cache, and storage that is not mounted (`make test-space`) |
 | `setting_host_test.c` | A package's settings: what its `NEMESIS.data` may declare, which values fit, the values file over an update, and what is told when one changes: its script, services, app and `nemesis setting watch` (`make test-setting`) |
+| `ota_host_test.c` | Disable OTA system updates: a unit without the factory update app, one whose app lacks a part, and a `pm` that fails (`make test-ota`) |
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
