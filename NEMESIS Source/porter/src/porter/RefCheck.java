@@ -185,6 +185,23 @@ final class RefCheck {
         }
     }
 
+    /**
+     * The .ref keys that accept all of bad, each with the member it is of; null when something in bad is not a
+     * member that differs, which no .ref accepts.
+     */
+    static Map<String, String> doubts(List<String> bad, Map<String, Smali.Cls> A, Map<String, Smali.Cls> T, Names names) {
+        Map<String, String> keys = new java.util.LinkedHashMap<String, String>();
+        for (String b : bad) {
+            int ar = b.indexOf("->");
+            List<String> tm = ar < 0 || !b.endsWith(" differs") ? null
+                    : targetMember(A, T, names, b.substring(0, ar), b.substring(ar + 2, b.lastIndexOf(' ')));
+            if (tm == null)
+                return null;
+            keys.put(refHash(tm), b.substring(0, b.lastIndexOf(' ')));
+        }
+        return keys;
+    }
+
     /** member c->k (reference names) as the target has it, or null */
     static List<String> targetMember(Map<String, Smali.Cls> A, Map<String, Smali.Cls> T, Names names, String c, String k) {
         Smali.Cls ac = A.get(c), tc = T.get(Names.get(names.cls, c));

@@ -424,6 +424,9 @@ public class DialogActivity extends Activity {
         } else if ("confirm_risk".equals(mode) || "confirm_update_risk".equals(mode)) {
             say(R.string.confirm_risk);
             confirm = true;
+        } else if ("confirm_try".equals(mode)) {
+            say(about(R.string.confirm_try, name));
+            confirm = true;
         } else if ("confirm_update".equals(mode)) {
             say(core(R.string.confirm_update, name));
             confirm = true;
@@ -581,6 +584,9 @@ public class DialogActivity extends Activity {
             look = Btn.RISK;
         } else if ("confirm_risk".equals(mode) || "confirm_update_risk".equals(mode)) {
             text = R.string.install_anyway;
+            look = Btn.RISK;
+        } else if ("confirm_try".equals(mode)) {
+            text = R.string.try_anyway;
             look = Btn.RISK;
         }
         if ("confirm_settings_reset".equals(mode)) text = R.string.reset;
@@ -854,6 +860,10 @@ public class DialogActivity extends Activity {
         }
         if ("confirm_selinux_off".equals(mode)) {
             runFirstRunYes("selinux", "selinux", "off");
+            return;
+        }
+        if ("confirm_try".equals(mode)) {
+            runHostToggle("queue", "resume", getIntent().getStringExtra("nemesis_seq"), "--try-anyway");
             return;
         }
         if ("confirm_clear_cache".equals(mode)) {

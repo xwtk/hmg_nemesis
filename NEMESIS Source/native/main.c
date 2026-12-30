@@ -40,7 +40,7 @@ static int lacks_mount_cap(const char *op) {
 
 static void usage(void) {
     fprintf(stderr,
-            "nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n"
+            "nemesis install [--update] [--core] [--force] [--accept-risk] [--try-anyway] <zip>\n"
             "nemesis uninstall [--force] <package-id>\n"
             "nemesis restore <package-id>\n"
             "nemesis ui status|progress|error|clear ...\n"

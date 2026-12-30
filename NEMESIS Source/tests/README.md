@@ -1,6 +1,6 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-usb-install test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-usb-install test-try test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
@@ -8,6 +8,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `zip_host_test.c` | Package zips: every member unpacks to the size and checksum the zip gives, and a damaged one (a changed byte or bit, wrong sizes or checksum, stored or deflated, with or without a data descriptor) is refused by every reader of it and named; a reader of one file unpacks only that file, and the /system-write scan reads binary files only up to their first NUL (`make test-zip`) |
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
 | `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved; a failed job's last line (`make test-log`) |
+| `try_host_test.c` | Try Anyway: a port the porter is not sure of is asked about, not cached before the answer, accepted for its app alone and forgotten by an uninstall (`make test-try`) |
 | `verify_host_test.c` | Reading from an odex which classes Android's verifier turned down and which libraries it was made with, on made-up and damaged files (`make test-verify`) |
 | `update_host_test.c` | A NEMESIS update cut off at every step, and the start after it cut off at every step as well: the unit ends up with all of the new version or all of the old one (`make test-update`) |
 | `space_host_test.c` | `nemesis storage`: what counts for which package, that no file counts twice, clearing the cache, and storage that is not mounted (`make test-space`) |

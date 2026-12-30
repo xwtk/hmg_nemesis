@@ -322,7 +322,9 @@ int stock_app_process(const char *path);
 int lp_wrapper_remove(void);
 int lp_check(const ini_file *ini, const char *id);
 #define LP_AGAIN 2 /* lp_prepare: an uninstall came in behind this one that takes steps off it: take it along, call again */
+#define LP_UNSURE 3 /* lp_prepare: all of it is built, but uses factory code that differs here: the user decides (lp_try) */
 int lp_prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage);
+void lp_try(const char *id, int accept);
 int lp_commit(const char *id);
 void lp_swap_flush(void);
 void lp_finish_remove(const char *id);

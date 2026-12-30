@@ -175,6 +175,10 @@ public class RefCheckTest {
             Port.Result r2 = Port.port(A, P2, tree(tgt), new HashMap<String, String>(), names());
             r2.accepted.add(key);
             check("with the .ref, h() is the same", RefCheck.check(A, P2, tree(tgt), names(), r2).isEmpty(), "");
+            check("Try Anyway accepts it by the same key", Collections.singletonMap(key, "Lx/Foo;->h()V")
+                    .equals(RefCheck.doubts(bad, A, tree(tgt), names())), RefCheck.doubts(bad, A, tree(tgt), names()));
+            for (String x : new String[] {"Lx/Foo;->g()V missing", "class Lx/Bar; missing"})
+                check("not what the build lacks: " + x, RefCheck.doubts(Arrays.asList(bad.get(0), x), A, tree(tgt), names()) == null, "");
             Port.Result r3 = Port.port(A, P2, tree(cls(A_STOCK + method("h()V", "return-void") + G)), new HashMap<String, String>(), names());
             r3.accepted.add(key);
             check("the .ref is for that body only",

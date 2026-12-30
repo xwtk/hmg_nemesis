@@ -482,7 +482,7 @@ public final class Main {
 
     /**
      * request: port app pack stockOdex input apk outDex pos belowNames belowDir base span report [userOverrides [belowPacks
-     * [own]]]
+     * [own [ask]]]]
      * input: stockOdex itself, the plain dex of the dex step below, or an odex. outDex is written as a plain dex.
      * base span: not used any more.
      * belowNames: the packages below in the chain, nearest first, joined by "\u001f" (one name from older units).
@@ -490,6 +490,9 @@ public final class Main {
      * userOverrides: the unit's own overrides for this package (<dir>/<app>/<key>.smali); the templates a
      * failure leaves go to <report dir>/overrides/<its last name>/<app>/.
      * own: 0 when the job is another package's; then a port that works leaves this package's templates there.
+     * ask: 1 when the user can be asked (Try Anyway). Then members that differ on this build do not fail a port that
+     * has nothing else wrong: it is built, "D <how many>" says so, and the .ref files that accept them are left in
+     * <userOverrides>/.try/<app>/, where nothing reads them until the user says yes.
      */
     static String serveOne(String[] q, List<String> dirs) throws IOException {
         boolean chain = !q[3].equals(q[4]);
@@ -662,8 +665,13 @@ public final class Main {
             if (fail == null || rank(f) < rank(fail))
                 fail = f;
         }
-        if (fail == null && !bad.isEmpty())
-            fail = "other refs differ: " + bad.get(0);
+        Map<String, String> doubts = null;
+        if (fail == null && !bad.isEmpty()) {
+            if (!part && userOv != null && q.length > 16 && q[16].equals("1"))
+                doubts = RefCheck.doubts(bad, A, ct, nm);
+            if (doubts == null)
+                fail = "other refs differ: " + bad.get(0);
+        }
         boolean ok = fail == null;
         if (part && !ok)
             return whole(fail);
@@ -671,9 +679,20 @@ public final class Main {
             keep(cache, namesText(cls, mem, used));
         if (tplDir != null && (!ok || q.length < 16 || !q[15].equals("0")))
             clearTemplates(tplDir);
-        if (!ok && tplDir != null && !r.templates.isEmpty()) {
+        if ((!ok || doubts != null) && tplDir != null && !r.templates.isEmpty()) {
             writeTemplates(tplDir, r.templates, new File(userOv, app));
             System.out.println("  override templates for this build: " + tplDir);
+        }
+        if (doubts != null) {
+            File d = new File(userOv, ".try/" + app);
+            if (!d.isDirectory() && !d.mkdirs())
+                throw new IOException("mkdir " + d);
+            for (Map.Entry<String, String> e : doubts.entrySet()) {
+                System.out.println("  not the same on this build: " + e.getValue());
+                Py.writeText(new File(d, e.getKey() + ".ref"), TRIED + e.getValue()
+                        + " is not the same on this build; accepted by the user.\n# Uninstalling the package removes this file.\n");
+            }
+            proto("D " + doubts.size());
         }
         if (ok) {
             phase("building");
@@ -691,6 +710,9 @@ public final class Main {
                 + " deodex " + (ta - t0) + " names " + (tl - ta) + " port " + (tq - tl) + " build " + (t3 - tq) + " ms");
         return ok ? "ok " + how : "fail " + fail;
     }
+
+    /** how a .ref made for Try Anyway begins: livepatch.c (TRY_MARK) tells it from one a developer wrote */
+    static final String TRIED = "# Try Anyway: ";
 
     private static String whole(String why) {
         System.out.println("  " + uiApp + ": comparing the whole app (" + why + ")");

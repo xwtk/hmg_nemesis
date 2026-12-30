@@ -895,30 +895,24 @@ void lp_outputs(void (*each)(const char *path, const char *const *ids, int n)) {
 static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 static int cmp_ptr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-/* The unit's own overrides of package id (LP_USER_OV/<id>/<app>/<key>.smali and .ref) as a short SHA-1 of their
- * names and md5s, so adding, changing or removing one re-ports. 0 when there are none. */
-static int user_ov_sig(const char *id, char *out, size_t cap) {
+/* The unit's own overrides of package id for app (LP_USER_OV/<id>/<app>/<key>.smali and .ref) as a short SHA-1 of
+ * their names and md5s, so adding, changing or removing one re-ports that app. 0 when there are none. */
+static int user_ov_sig(const char *id, const char *app, char *out, size_t cap) {
     static char names[256][MAX_NAME + 40];
-    char dir[MAX_PATH], sub[MAX_PATH], f[MAX_PATH], m[33], hex[41];
-    DIR *d, *a;
-    struct dirent *e, *x;
+    char dir[MAX_PATH], f[MAX_PATH], m[33], hex[41];
+    DIR *d;
+    struct dirent *x;
     sha1_ctx c;
     int n = 0, i;
-    snprintf(dir, sizeof(dir), "%s/%s", LP_USER_OV, id);
+    snprintf(dir, sizeof(dir), "%s/%s/%s", LP_USER_OV, id, app);
     if (!(d = opendir(dir))) return 0;
-    while ((e = readdir(d)) && n < 256) {
-        if (e->d_name[0] == '.') continue;
-        snprintf(sub, sizeof(sub), "%s/%s", dir, e->d_name);
-        if (!(a = opendir(sub))) continue;
-        while ((x = readdir(a)) && n < 256) {
-            size_t l = strlen(x->d_name);
-            if (!(l > 6 && !strcmp(x->d_name + l - 6, ".smali")) && !(l > 4 && !strcmp(x->d_name + l - 4, ".ref")))
-                continue;
-            snprintf(f, sizeof(f), "%s/%s", sub, x->d_name);
-            md5_file_hex(f, m);
-            snprintf(names[n++], sizeof(names[0]), "%.60s/%.60s %s", e->d_name, x->d_name, m);
-        }
-        closedir(a);
+    while ((x = readdir(d)) && n < 256) {
+        size_t l = strlen(x->d_name);
+        if (!(l > 6 && !strcmp(x->d_name + l - 6, ".smali")) && !(l > 4 && !strcmp(x->d_name + l - 4, ".ref")))
+            continue;
+        snprintf(f, sizeof(f), "%s/%s", dir, x->d_name);
+        md5_file_hex(f, m);
+        snprintf(names[n++], sizeof(names[0]), "%.60s/%.60s %s", app, x->d_name, m);
     }
     closedir(d);
     if (!n) return 0;
@@ -1118,7 +1112,7 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
                 pkg_sig(ch[i - 1].dir, NULL, so + 4, sizeof(so) - 4);
             }
             /* the unit's own overrides only when there are some */
-            if (user_ov_sig(ch[i].id, ov, sizeof(ov)))
+            if (user_ov_sig(ch[i].id, ch[i].app, ov, sizeof(ov)))
                 snprintf(line, sizeof(line), "%s pack %s%s porter %s ov %s\n", ch[i].id, ps, so, ev, ov);
             else
                 snprintf(line, sizeof(line), "%s pack %s%s porter %s\n", ch[i].id, ps, so, ev);
@@ -2365,6 +2359,8 @@ static FILE *por_w, *por_r;
 static char wtmp[MAX_PATH] = LP_TMP; /* the worker's own temp dir: step files, the dexopt zip */
 enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
 static int wk_mode; /* the worker's job */
+static int wk_unsure; /* what it builds is for the user to accept first (Try Anyway) */
+#define WK_UNSURE 3 /* its exit code then */
 
 /* What this worker begins to do, one of says: for the job's line and time estimate (wk_parts). */
 static int wk_step;
@@ -2481,7 +2477,8 @@ static int porter_fault(char *why, size_t cap) {
     return 0;
 }
 
-/* Sends one request; handles P (a part begins), H (cache hit), C (new cache file), N (rename) until R. */
+/* Sends one request; handles P (a part begins), H (cache hit), C (new cache file), N (rename), D (members differ) until
+ * R. */
 static int porter_port(const char *req, char *res, size_t rcap, char *detail, size_t dcap) {
     char line[2048];
     if (fputs(req, por_w) < 0 || fflush(por_w) != 0) goto dead;
@@ -2492,6 +2489,7 @@ static int porter_port(const char *req, char *res, size_t rcap, char *detail, si
         if (!a) continue;
         *a++ = 0;
         if (!strcmp(line, "P")) part_begin(a);
+        else if (!strcmp(line, "D")) wk_unsure = 1;
         else if (!strcmp(line, "H") || !strcmp(line, "C")) {
             char *f = strchr(a, ' ');
             if (!f) continue;
@@ -2738,9 +2736,9 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
         snprintf(tpl, sizeof(tpl), "%s/overrides/%s/%s", NEMESIS_LOGS, s->id, s->app);
         if (porter_start(logf) != 0) return -1;
         log_msg("livepatch: %s: porting %s (dex %s)", s->app, s->id, sig);
-        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t0\t100\t%s/porter-%s-%s.json\t%s\t%s\t%d\n",
+        snprintf(req, sizeof(req), "port\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t0\t100\t%s/porter-%s-%s.json\t%s\t%s\t%d\t%d\n",
                  s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, NEMESIS_LOGS, s->id, s->app, uov, bpk,
-                 !strcmp(s->id, id));
+                 !strcmp(s->id, id), !strcmp(s->id, id) && wk_mode == MODE_INSTALL);
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL, *c, by[MAX_NAME + 4], who[4 * MAX_NAME + 64],
                  line[5 * MAX_NAME + MAX_PATH + 128];
@@ -2908,7 +2906,8 @@ static int build_target(const char *id, const char *target, const char *stockp, 
                 return -1;
             chain_key(ch, k + 1, smd5, key, sizeof(key), ver, sizeof(ver));
             fsync_path(dx); /* on storage before its index line */
-            if (!key0[0] || (chain_key(ch, n, smd5, kn, sizeof(kn), kv, sizeof(kv)), !strcmp(kn, key0)))
+            if (wk_unsure) {} /* found in the cache, it would go in unasked */
+            else if (!key0[0] || (chain_key(ch, n, smd5, kn, sizeof(kn), kv, sizeof(kv)), !strcmp(kn, key0)))
                 cache_add("dex", dx, key, ver, 0, NULL);
             else log_msg("livepatch: %s: a file in input= changed during the port; its dex is not cached", target);
             snprintf(cur, sizeof(cur), "%s", opt ? nxt : dx);
@@ -3430,15 +3429,16 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         porter_stop(NULL);
         snprintf(path, sizeof(path), "%s/detail", w->dir);
         if (rc == 0) write_file(path, detail, 0600);
-        _exit(rc ? 1 : 0);
+        _exit(rc ? 1 : wk_unsure ? WK_UNSURE : 0);
     }
     setpgid(pid, pid);
     w->pid = pid;
     return 0;
 }
 
-/* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported. room >= 0: -1 once a
- * target of that size has room beside the running ones. -2 when an uninstall came in behind this one. */
+/* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported (2: the user has to be
+ * asked). room >= 0: -1 once a target of that size has room beside the running ones. -2 when an uninstall came in
+ * behind this one. */
 static int wk_wait(int mode, int *ok, long long room) {
     for (;;) {
         int i, st;
@@ -3447,7 +3447,7 @@ static int wk_wait(int mode, int *ok, long long room) {
             if (wk[i].pid <= 0) continue;
             while ((r = waitpid(wk[i].pid, &st, WNOHANG)) < 0 && errno == EINTR) {}
             if (r == 0) continue;
-            *ok = r > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+            *ok = r <= 0 || !WIFEXITED(st) ? 0 : WEXITSTATUS(st) == WK_UNSURE ? 2 : WEXITSTATUS(st) == 0;
             if (r > 0 && WIFSIGNALED(st)) { /* it could not say why, nor stop its porter */
                 char p[MAX_PATH], line[MAX_PATH + 40];
                 kill(-wk[i].pid, SIGKILL);
@@ -3553,7 +3553,7 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
         for (k = 0; detail[k]; k++)
             if (detail[k] == '\t' || detail[k] == '\n') detail[k] = ' ';
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
-        snprintf(l->state, sizeof(l->state), "done");
+        snprintf(l->state, sizeof(l->state), ok == 2 ? "unsure" : "done"); /* unsure: neither cached nor taken by a retry */
     } else {
         /* the rest of the chain does not build on stock: stock is mounted */
         fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
@@ -4039,6 +4039,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         rc = LP_AGAIN;
     } else if (nt) ui_bar(99); /* the files still have to be put in place */
     pace_save();
+    for (j = 0; j < pn && rc == 0; j++)
+        if (!strcmp(plan[j].state, "unsure")) rc = LP_UNSURE;
+    if (rc == LP_UNSURE)
+        fprintf(stderr, "LivePatch completed the changes, but is not confident they will work on this head unit "
+                "(run it again with --try-anyway to install them)\n");
 out:
     wk_kill(logf);
     lower_off();
@@ -4047,6 +4052,62 @@ out:
 
 int lp_prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage) {
     return prepare(id, ini, name, version, stage, ini ? MODE_INSTALL : MODE_UNINSTALL, 0);
+}
+
+/* ---- Try Anyway ---- */
+
+#define TRY_MARK "# Try Anyway: " /* how a .ref the porter made for it begins (Main.TRIED); one without is a developer's */
+
+/* Each <dir>/<app>/<key>.ref: moved to the same place under to, or with to NULL deleted if it has TRY_MARK. The
+ * folders this leaves empty go. */
+static void try_refs(const char *dir, const char *to) {
+    char sub[MAX_PATH], f[MAX_PATH], t[MAX_PATH], b[sizeof(TRY_MARK)];
+    struct dirent *e, *x;
+    DIR *d = opendir(dir), *a;
+    size_t l;
+    while (d && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(sub, sizeof(sub), "%s/%s", dir, e->d_name);
+        if (!(a = opendir(sub))) continue;
+        while ((x = readdir(a))) {
+            if ((l = strlen(x->d_name)) < 5 || strcmp(x->d_name + l - 4, ".ref")) continue;
+            snprintf(f, sizeof(f), "%s/%s", sub, x->d_name);
+            if (to) {
+                snprintf(t, sizeof(t), "%s/%s", to, e->d_name);
+                mkdir_p(t, 0755);
+                snprintf(t, sizeof(t), "%s/%s/%s", to, e->d_name, x->d_name);
+                if (rename(f, t) != 0) log_msg("livepatch: cannot keep %s errno=%d", t, errno);
+            } else if (read_file(f, b, sizeof(b)) > 0 && !strcmp(b, TRY_MARK))
+                unlink(f);
+        }
+        closedir(a);
+        rmdir(sub);
+    }
+    if (d) closedir(d);
+    rmdir(dir);
+}
+
+/* An install of id begins. accept: the user said Try Anyway to what the last one found to differ, so those become
+ * overrides of this unit, each for that one member as it is now. Else they are forgotten, and found again. */
+void lp_try(const char *id, int accept) {
+    char dir[MAX_PATH], tr[MAX_PATH];
+    snprintf(dir, sizeof(dir), "%s/%s", LP_USER_OV, id);
+    snprintf(tr, sizeof(tr), "%s/.try", dir);
+    if (!is_dir(tr)) return;
+    if (accept) {
+        log_msg("livepatch: %s: the user tries it anyway", id);
+        try_refs(tr, dir);
+    }
+    rm_rf(tr);
+    rmdir(dir); /* unless the unit has overrides in it */
+}
+
+/* id is gone: what the user accepted for it goes too, a developer's own overrides stay. */
+static void try_drop(const char *id) {
+    char dir[MAX_PATH];
+    lp_try(id, 0);
+    snprintf(dir, sizeof(dir), "%s/%s", LP_USER_OV, id);
+    try_refs(dir, NULL);
 }
 
 /* The packages on their way out get their mark; "off" in it: these outputs leave steps of it out, so one that stays
@@ -4217,6 +4278,7 @@ void lp_finish_remove(const char *id) {
     rm_rf(p);
     snprintf(p, sizeof(p), "%s/%s", LP_WORK, id);
     rm_rf(p);
+    try_drop(id);
     lp_swap_flush();
 }
 
@@ -4295,6 +4357,7 @@ int lp_discard(const char *id) {
                                    * go first, while pkg/<id> still names what to restart */
         lp_props_remove(id);
         rm_rf(p);
+        try_drop(id);
     } else {
         off = lp_is_off(id);
         snprintf(p, sizeof(p), "%s/%s/removing", LP_PKG, id); /* an interrupted uninstall is cancelled */
