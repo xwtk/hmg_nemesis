@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Host driver for UpdateRule, StoreList, DepPlan and Space. Not packaged into the Manager APK. */
+/** Host driver for UpdateRule, StoreList, DepPlan, Space and ShotRule. Not packaged into the Manager APK. */
 public class StoreLogicRun {
     private static int failed;
     private static final long DAY = UpdateRule.PERIOD_MS;
@@ -30,11 +30,31 @@ public class StoreLogicRun {
         wholeCatalogState();
         installedNames();
         space();
+        screenshots();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " store logic checks");
             System.exit(1);
         }
         System.out.println("ALL STORE LOGIC TESTS PASSED");
+    }
+
+    private static void screenshots() {
+        check(ShotRule.shown(true, false), "a page from the Store has the screenshots");
+        check(!ShotRule.shown(false, false), "a page from My Packages, Services or Storage does not");
+        check(!ShotRule.shown(false, true) && !ShotRule.shown(true, true), "nor one of a package on a USB drive");
+        check(ShotRule.divide(1920, 720) == 1 && ShotRule.divide(1280, 720) == 1 && ShotRule.divide(960, 360) == 1, "whole at the size of a screen");
+        check(ShotRule.divide(1922, 720) == 2 && ShotRule.divide(1280, 1500) == 4, "a larger one is read smaller");
+        try {
+            check(ShotRule.read(new java.io.ByteArrayInputStream(new byte[20000]), 20000).length == 20000, "a file up to the limit");
+        } catch (java.io.IOException e) {
+            check(false, "a file up to the limit");
+        }
+        try {
+            ShotRule.read(new java.io.ByteArrayInputStream(new byte[20001]), 20000);
+            check(false, "one over the limit is given up");
+        } catch (java.io.IOException e) {
+            check(true, "one over the limit is given up");
+        }
     }
 
     private static void newYear() {

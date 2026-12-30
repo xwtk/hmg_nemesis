@@ -63,6 +63,9 @@
             android:theme="@style/Hkmc"
             android:windowSoftInputMode="adjustNothing" />
         <activity
+            android:name=".ShotActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".ServiceActivity"
             android:theme="@style/Hkmc" />
         <activity

@@ -25,6 +25,7 @@ import android.text.style.ReplacementSpan;
  */
 final class Glyph extends Drawable {
     static final String BACK = "M 15 4.5 L 7.5 12 15 19.5";
+    static final String NEXT = "M 9 4.5 L 16.5 12 9 19.5";
     static final String MORE = "M 9.5 6 L 15.5 12 9.5 18";
     static final String UP = "M 6 14.5 L 12 8.5 18 14.5";
     static final String DOWN = "M 6 9.5 L 12 15.5 18 9.5";

@@ -70,6 +70,11 @@
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
     </style>
+    <!-- Over a screenshot -->
+    <style name="Btn.Shot" parent="Btn.Icon">
+        <item name="android:layout_width">60dp</item>
+        <item name="android:layout_height">60dp</item>
+    </style>
     <!-- Under a package's icon: where it stands -->
     <style name="Pill">
         <item name="android:layout_width">wrap_content</item>

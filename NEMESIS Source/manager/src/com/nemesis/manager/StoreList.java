@@ -72,6 +72,10 @@ final class StoreList {
         boolean livepatch;
         /** The source's address; "" when the package names none. */
         String repository = "";
+        /** Screenshots for this unit's screen, or the other one's when it has none for this: large, and the same ones
+         *  small. From a 10.25-inch unit: wideShots. */
+        String[] shots = {}, smallShots = {};
+        boolean wideShots;
         /** "1 app, 2 services", from the descriptor. */
         String holds = "";
         /** Installed, with something to open. */
