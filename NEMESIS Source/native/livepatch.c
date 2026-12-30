@@ -4335,12 +4335,29 @@ int cmd_livepatch(int argc, char **argv) {
         return r;
     }
     if (!strcmp(op, "safe") && argc > 1) {
+        char to[8];
+        int on, unsaved;
+        snprintf(to, sizeof(to), "%s", argv[1]);
+        to[strcspn(to, "\r")] = 0; /* a stick's script saved on Windows */
+        on = !strcmp(to, "on");
+        if (!on && strcmp(to, "off")) {
+            fprintf(stderr, "nemesis livepatch safe on|off\n");
+            return 1;
+        }
         mkdir_p(LP_DIR, 0711);
-        if (!strcmp(argv[1], "on")) {
-            write_file(LP_SAFE, "1\n", 0600);
-            lp_unmount_all();
-        } else unlink(LP_SAFE);
-        return 0;
+        if (on) write_file(LP_SAFE, "1\n", 0600);
+        else unlink(LP_SAFE);
+        /* On the storage before this returns: a unit that keeps restarting may be gone in a second. */
+        unsaved = on && fsync_path(LP_SAFE) != 0;
+        unsaved |= fsync_path(LP_DIR) != 0;
+        if (path_exists(LP_SAFE) != on) {
+            fprintf(stderr, "livepatch: cannot turn safe mode %s\n", to);
+            return 1;
+        }
+        log_msg("livepatch: safe mode turned %s%s", to, unsaved ? ", but not saved to the storage" : "");
+        if (on) lp_unmount_all();
+        if (unsaved) fprintf(stderr, "livepatch: safe mode is %s, but a power cut may undo it: could not save it\n", to);
+        return unsaved;
     }
     if (!strcmp(op, "repair") && argc > 1) {
         /* --all: every output from stock, also for a package that names its inputs */
