@@ -149,6 +149,7 @@ static int move_one(const char *rel, mode_t mode, int keep, int try_move) {
                 rm_rf(part);
                 return -1;
             }
+            sync(); /* the copies on disk before the link points at them and the originals go */
             rm_rf(dst);
             if (rename(part, dst) != 0) return -1;
         }

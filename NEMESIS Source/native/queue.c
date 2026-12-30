@@ -719,7 +719,7 @@ static int queue_run(int detach) {
 
 static int queue_add(int argc, char **argv) {
     const char *zip = NULL;
-    int i, move = 0, risk = 0, seq;
+    int i, move = 0, moved, risk = 0, seq;
     ini_file ini;
     pkg_meta m;
     struct stat st;
@@ -750,14 +750,40 @@ static int queue_add(int argc, char **argv) {
         return 1;
     }
     job_path(dst, sizeof(dst), seq, "zip");
-    if (!(move && rename(zip, dst) == 0)) {
-        if (copy_file(zip, dst, 0644) != 0) {
-            fprintf(stderr, "queue: could not copy %s\n", zip);
-            job_remove(seq);
+    moved = move && rename(zip, dst) == 0;
+    /* On disk before the job is saved and before a moved zip's original goes: a power cut soon after queueing would
+     * leave an empty zip. */
+    if ((!moved && copy_file(zip, dst, 0644) != 0) || fsync_path(dst) != 0) {
+        fprintf(stderr, "queue: could not copy %s\n", zip);
+        /* A moved zip is the caller's only copy: it goes back, or out of the job names, where the next job would take
+         * its place. If neither works, its job slot stays taken. */
+        if (moved && rename(dst, zip) != 0) {
+            char kept[MAX_PATH];
+            int k, fd = -1;
+            /* Its name taken with O_EXCL first, as job slots are: rename() would replace a zip an earlier job kept. */
+            for (k = 0; k < 100 && fd < 0; k++) {
+                if (k) snprintf(kept, sizeof(kept), "%s/kept-%08d-%d.zip", QUEUE_ZIPS, seq, k);
+                else snprintf(kept, sizeof(kept), "%s/kept-%08d.zip", QUEUE_ZIPS, seq);
+                fd = open(kept, O_CREAT | O_EXCL | O_WRONLY, 0644);
+                if (fd < 0 && errno != EEXIST) break;
+            }
+            if (fd >= 0) {
+                close(fd);
+                if (rename(dst, kept) == 0) {
+                    job_path(dst, sizeof(dst), seq, "job");
+                    unlink(dst);
+                    snprintf(dst, sizeof(dst), "%s", kept);
+                } else {
+                    unlink(kept);
+                }
+            }
+            fprintf(stderr, "queue: the zip is left at %s\n", dst);
             return 1;
         }
-        if (move) unlink(zip);
+        job_remove(seq);
+        return 1;
     }
+    if (move && !moved) unlink(zip);
     chmod(dst, 0644);
     memset(&j, 0, sizeof(j));
     j.seq = seq;
