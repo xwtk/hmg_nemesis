@@ -1104,7 +1104,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         return rc;
     }
     if (!again && lp_check(ini, id) != 0) return 25;
-    if (lp_prepare(id, ini, name, version, stage) != 0) return 26;
+    if ((rc = lp_prepare(id, ini, name, version, stage)) != 0) return rc == LP_UNSURE && !again ? 28 : 26;
     ui_say("Copying files");
     rm_rf(dest);
     mkdir_p(dest, 0755);
@@ -1242,7 +1242,7 @@ int package_root(const char *stage, char *out, size_t cap) {
 }
 
 int cmd_install(int argc, char **argv) {
-    int update = 0, i, locked_exist = 0, accept_risk = 0, compat, core = 0, force = 0;
+    int update = 0, i, locked_exist = 0, accept_risk = 0, compat, core = 0, force = 0, try = 0;
     const char *zip = NULL;
     char stage[MAX_PATH], stage_top[MAX_PATH], reasons[1024], line[160];
     const char *id;
@@ -1256,10 +1256,11 @@ int cmd_install(int argc, char **argv) {
         else if (!strcmp(argv[i], "--accept-risk")) accept_risk = 1;
         else if (!strcmp(argv[i], "--core")) core = 1;
         else if (!strcmp(argv[i], "--force")) force = 1;
+        else if (!strcmp(argv[i], "--try-anyway")) try = 1;
         else if (argv[i][0] != '-') zip = argv[i];
     }
     if (!zip) {
-        fprintf(stderr, "usage: nemesis install [--update] [--core] [--force] [--accept-risk] <zip>\n");
+        fprintf(stderr, "usage: nemesis install [--update] [--core] [--force] [--accept-risk] [--try-anyway] <zip>\n");
         return 1;
     }
     if (!is_file(zip)) {
@@ -1427,6 +1428,7 @@ int cmd_install(int argc, char **argv) {
         rm_rf(oldroot);
         log_msg("update replacing %s", id);
     }
+    lp_try(id, try);
     i = do_fresh_install(stage, &ini, id, meta.name, meta.pkg_ver, meta.types, core, 0);
     /* Copied in but not recorded, the new version is not in either: it comes off, as when its copy fails. */
     if (i != 0 && unrecorded && have_existing) {

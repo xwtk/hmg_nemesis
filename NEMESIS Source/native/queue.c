@@ -18,7 +18,7 @@
  * queued, does the one reboot the jobs asked for.
  *
  * Job files are key=value lines, world-readable for the Manager:
- * action id name zip from ver risk state boot rc unclean. from is the file the user picked, and ver
+ * action id name zip from ver risk try state boot rc unclean. from is the file the user picked, and ver
  * its version, for the Manager: a stick can hold several of one package, and get another file by
  * the same name.
  */
@@ -42,7 +42,7 @@ typedef struct {
     char ver[32];
     char state[16];
     char boot[40];
-    int risk, rc, unclean;
+    int risk, try, rc, unclean;
 } qjob;
 
 static void job_path(char *out, size_t cap, int seq, const char *ext) {
@@ -73,6 +73,9 @@ static int job_load(int seq, qjob *j) {
         kv_copy(num, sizeof(num), line, "risk");
         if (num[0]) j->risk = atoi(num);
         num[0] = 0;
+        kv_copy(num, sizeof(num), line, "try");
+        if (num[0]) j->try = atoi(num);
+        num[0] = 0;
         kv_copy(num, sizeof(num), line, "rc");
         if (num[0]) j->rc = atoi(num);
         num[0] = 0;
@@ -91,9 +94,9 @@ static int job_save(const qjob *j) {
     job_path(p, sizeof(p), j->seq, "job");
     snprintf(tmp, sizeof(tmp), "%s.tmp", p);
     snprintf(buf, sizeof(buf),
-             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
+             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\ntry=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
              j->from, j->ver,
-             j->action, j->id, j->name, j->zip, j->risk, j->state, j->boot, j->rc, j->unclean);
+             j->action, j->id, j->name, j->zip, j->risk, j->try, j->state, j->boot, j->rc, j->unclean);
     if (write_file(tmp, buf, 0644) == 0) {
         chmod(tmp, 0644);
         if (rename(tmp, p) == 0) return 0;
@@ -621,9 +624,10 @@ static int unsaved; /* the job that failed and could not be marked so: the runne
 
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
-    int list[512], n, i, fd, full;
+    int list[512], n, i, fd, full, try = j->try;
     pid_t pid;
     int st, rc = 1;
+    j->try = 0; /* the answer is for this run: another may find more to ask about */
     snprintf(seqs, sizeof(seqs), "%d", j->seq);
     snprintf(j->state, sizeof(j->state), "running");
     boot_token(j->boot, sizeof(j->boot));
@@ -642,7 +646,7 @@ static int run_job(qjob *j) {
     }
     pid = full ? -1 : fork();
     if (pid == 0) {
-        char *argv[8];
+        char *argv[9];
         int n = 0;
         if (fd >= 0) {
             dup2(fd, 1);
@@ -662,6 +666,7 @@ static int run_job(qjob *j) {
             /* Installed by now (an update, or a resumed install): replace in place. */
             if (pkg_find(j->id, NULL) == 0) argv[n++] = (char *)"--update";
             if (j->risk) argv[n++] = (char *)"--accept-risk";
+            if (try) argv[n++] = (char *)"--try-anyway";
             argv[n++] = j->zip;
         }
         argv[n++] = NULL;
@@ -942,10 +947,11 @@ int queue_installed(const char *action, const char *id) {
 /* seq, or "all" for every interrupted job. Failed jobs may be retried one by one. */
 static int queue_resume(int argc, char **argv) {
     const char *which = NULL;
-    int i, risk = 0, seqs[512], n, hit = 0;
+    int i, risk = 0, try = 0, seqs[512], n, hit = 0;
     qjob j;
     for (i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--accept-risk")) risk = 1;
+        else if (!strcmp(argv[i], "--try-anyway")) try = 1;
         else which = argv[i];
     }
     if (!which) return 1;
@@ -960,6 +966,7 @@ static int queue_resume(int argc, char **argv) {
         j.rc = 0;
         j.unclean = 0;
         if (risk) j.risk = 1;
+        j.try = try;
         job_save(&j);
         hit++;
     }

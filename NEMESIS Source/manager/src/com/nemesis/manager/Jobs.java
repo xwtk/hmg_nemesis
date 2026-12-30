@@ -15,6 +15,8 @@ import java.util.Set;
 final class Jobs {
     /** Why a failed job failed, by its output file: the rows are made with each look, so it is read once. */
     private static final Map<String, String> WHY = new HashMap<String, String>();
+    /** nemesis install: LivePatch built it all and waits for a Try Anyway. */
+    private static final int UNSURE = 28;
 
     private Jobs() {
     }
@@ -174,10 +176,13 @@ final class Jobs {
             r.tall = !j.active();
         }
         if (!j.active()) {
-            final boolean risk = j.rc == 20;
-            r.act(p.getString(risk ? R.string.install_anyway : R.string.retry), risk ? Btn.RISK : Btn.PLAIN, new Runnable() {
+            final boolean risk = j.rc == 20, unsure = j.rc == UNSURE;
+            r.act(p.getString(unsure ? R.string.try_anyway : risk ? R.string.install_anyway : R.string.retry),
+                    risk || unsure ? Btn.RISK : Btn.PLAIN, new Runnable() {
                 public void run() {
-                    if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
+                    if (unsure) p.startActivity(new Intent(p, DialogActivity.class).putExtra("nemesis_mode", "confirm_try")
+                            .putExtra("nemesis_name", j.name).putExtra("nemesis_seq", seq));
+                    else if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
                     else p.cli(key, R.string.result_fail, null, "queue", "resume", seq);
                 }
             });
@@ -218,6 +223,7 @@ final class Jobs {
 
     /** What failed, then why in a few words (the popups say it in full). had: the package was installed before. */
     private static String failReason(Page p, Queue.Job j, String out, boolean had) {
+        if (j.rc == UNSURE) return p.getString(R.string.row_unsure);
         String what = p.getString("uninstall".equals(j.action) ? R.string.failed_uninstall
                 : "restore".equals(j.action) ? R.string.failed_restore : had ? R.string.failed_update : R.string.failed_install);
         List<String> deps = InstallPlan.names(out, "dependent "), conflicts = InstallPlan.names(out, "conflict "),

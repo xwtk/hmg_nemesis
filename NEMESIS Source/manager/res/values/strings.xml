@@ -88,6 +88,7 @@
     <string name="failed_uninstall">Uninstall failed</string>
     <string name="failed_restore">Restore failed</string>
     <string name="row_risk">Not marked as compatible with this head unit</string>
+    <string name="row_unsure">Modification completed, but LivePatch is not confident it will work on this head unit.</string>
     <string name="row_needed_by">Needed by %s</string>
     <string name="row_conflict">Conflicts with %s</string>
     <string name="row_blocked">Not compatible with %s</string>
@@ -141,6 +142,8 @@
     <string name="confirm_update">Update NEMESIS to %s?\n\nThe head unit restarts when the update is done.</string>
     <string name="up_to_date">NEMESIS is up to date.</string>
     <string name="confirm_risk">This package is not marked by its developer as compatible with this head unit. Install it anyway?\n\nIt may stop the head unit from working.</string>
+    <string name="try_anyway">Try Anyway</string>
+    <string name="confirm_try">LivePatch completed the modification for \"%s\", but is not confident it will work on this head unit. Try it anyway?\n\nLivePatch can reverse this. If something goes wrong, uninstall the package to bring the original files back. If the head unit cannot start, LivePatch turns the changes off by itself.</string>
     <string name="confirm_uninstall">Uninstall \"%s\"?</string>
     <string name="confirm_stop">Stop \"%s\"?</string>
     <string name="title">NEMESIS</string>
