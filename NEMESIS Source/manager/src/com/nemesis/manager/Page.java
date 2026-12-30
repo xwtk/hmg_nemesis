@@ -402,6 +402,7 @@ abstract class Page extends Activity {
         boolean was = online;
         online = Portal.connected(this);
         if (online != was) connection();
+        if (online) Feedback.sync(this);
         long now = SystemClock.elapsedRealtime();
         services = Watch.services();
         if (healthAt == 0 || !services.equals(healthOf) || health == null && now - healthAt >= HEALTH_MS) loadHealth();

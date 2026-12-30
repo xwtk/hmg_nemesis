@@ -45,6 +45,7 @@ final class Portal {
     static final String PATH_UPDATE = "/update/latest";
     static final String PATH_CATALOG = "/store/catalog";
     static final String PATH_PACKAGE = "/store/packages/";
+    static final String PATH_FEEDBACK = "/feedback";
     private static final int CONNECT_MS = 15000;
     private static final int READ_MS = 30000;
     private static final int MAX_JSON = 2 * 1024 * 1024;
@@ -259,6 +260,36 @@ final class Portal {
                 bos.write(buf, 0, n);
             }
             return bos.toString("UTF-8");
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    /** POST /feedback with Feedback.sync's JSON; 200 is the only answer that counts. */
+    static void sendFeedback(Context c, String body) throws Exception {
+        HttpURLConnection h = open(c, BASE_URL + PATH_FEEDBACK);
+        try {
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            byte[] data = (body == null ? "" : body).getBytes("UTF-8");
+            h.setFixedLengthStreamingMode(data.length);
+            OutputStream os = h.getOutputStream();
+            try {
+                os.write(data);
+            } finally {
+                os.close();
+            }
+            int code = h.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code);
+            InputStream in = h.getInputStream();
+            try {
+                byte[] buf = new byte[4096];
+                while (in.read(buf) > 0) {
+                }
+            } finally {
+                in.close();
+            }
         } finally {
             h.disconnect();
         }

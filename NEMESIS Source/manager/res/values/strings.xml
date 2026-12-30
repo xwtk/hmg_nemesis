@@ -389,4 +389,30 @@
     <string name="new_year">Happy new year!</string>
     <string name="new_year_from">Best wishes from the NEMESIS team</string>
     <string name="new_year_thanks">Thank you!</string>
+    <!-- Feedback -->
+    <string name="feedback">Feedback</string>
+    <plurals name="feedback_note">
+        <item quantity="one">Leave feedback on %d package you installed</item>
+        <item quantity="other">Leave feedback on %d packages you installed</item>
+    </plurals>
+    <string name="feedback_off">Feedback is off</string>
+    <string name="feedback_off_sum">Turn it on in Settings.</string>
+    <string name="empty_feedback">No packages to review yet. You can leave feedback 5 hours after installing a package.</string>
+    <string name="feedback_up">Thumbs Up</string>
+    <string name="feedback_down">Thumbs Down</string>
+    <string name="feedback_saved">Saved. Undo for %d s.</string>
+    <string name="feedback_undo">Undo</string>
+    <string name="feedback_skip">Skip</string>
+    <string name="feedback_write_own">Write your own</string>
+    <string name="feedback_reason_not_working">It did not work</string>
+    <string name="feedback_reason_crashed">It crashed or froze</string>
+    <string name="feedback_reason_hard_to_use">It was hard to use</string>
+    <string name="feedback_reason_not_expected">Not what I expected</string>
+    <string name="feedback_how">How was \"%s\"?</string>
+    <string name="feedback_what_wrong">What went wrong with \"%s\"?</string>
+    <string name="feedback_choose">Choose what fits best, or skip.</string>
+    <string name="feedback_tell_more">Tell us more about \"%s\"</string>
+    <string name="feedback_sum">Thumbs up or down on packages you installed. Off deletes stored feedback.</string>
+    <string name="confirm_feedback_off">Turn off feedback?\n\nFeedback not sent yet and the record of packages you reviewed will be deleted.</string>
+    <string name="feedback_turn_off">Turn Off</string>
 </resources>
