@@ -174,6 +174,21 @@ final class Portal {
         if (!tmp.renameTo(out)) throw new IOException("rename failed");
     }
 
+    /** One screenshot. No disconnect() here either. */
+    static byte[] picture(Context c, String url) throws Exception {
+        HttpURLConnection h = open(c, url);
+        if (h.getResponseCode() != 200) {
+            h.disconnect();
+            throw new IOException("HTTP " + h.getResponseCode());
+        }
+        InputStream in = h.getInputStream();
+        try {
+            return ShotRule.read(in, ShotRule.MAX_BYTES);
+        } finally {
+            in.close();
+        }
+    }
+
     /** Descriptors read since the last catalog, by id. */
     private static final Map<String, JSONObject> KEPT = new ConcurrentHashMap<String, JSONObject>();
 

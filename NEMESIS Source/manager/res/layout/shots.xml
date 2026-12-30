@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ShotActivity: the screenshots on the whole screen, and the buttons over them -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="@android:color/black"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <view
+        class="com.nemesis.manager.ShotActivity$Pages"
+        android:id="@+id/shots_pages"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:fillViewport="true"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <LinearLayout
+            android:id="@+id/shots"
+            android:orientation="horizontal"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent" />
+    </view>
+    <TextView
+        android:id="@+id/shot_count"
+        style="@style/Text"
+        android:textColor="@android:color/white"
+        android:background="#99000000"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="14dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/shot_close"
+        style="@style/Btn.Shot"
+        android:layout_gravity="top|right"
+        android:layout_margin="14dp" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/shot_prev"
+        style="@style/Btn.Shot"
+        android:layout_gravity="left|center_vertical"
+        android:layout_marginLeft="14dp" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/shot_next"
+        style="@style/Btn.Shot"
+        android:layout_gravity="right|center_vertical"
+        android:layout_marginRight="14dp" />
+</FrameLayout>

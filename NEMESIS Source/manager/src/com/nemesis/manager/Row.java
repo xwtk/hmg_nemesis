@@ -6,8 +6,8 @@ import java.util.List;
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
     /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading,
-     *  the Store's order and filter, pull areas of the drawer, how full the storages are, or a slider. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7, SLIDE = 8;
+     *  the Store's order and filter, pull areas of the drawer, how full the storages are, a slider, or screenshots. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7, SLIDE = 8, SHOTS = 9;
 
     static final class Act {
         final CharSequence text;
@@ -66,6 +66,8 @@ final class Row {
     Boolean box, radio;
     /** A sign on the right: more to open, or a warning. */
     boolean more, warn;
+    /** SHOTS from a 10.25-inch unit, whose screen is wider. */
+    boolean wide;
     /** On a ground of the warning's colour. */
     boolean banner;
     /** The two tags of one of the Store's cards: NEMESIS's own, and patched through LivePatch. */
@@ -79,7 +81,7 @@ final class Row {
     String from = "";
     /** The version of that; null when it is not known. */
     String version;
-    /** What a PICK (Carousel), AREAS or SPACE is made of: cards side by side, each with its own tap. */
+    /** What a PICK (Carousel), AREAS, SPACE or SHOTS is made of: cards side by side, each with its own tap. */
     Row[] cards = {};
     Slide slide;
     /** Under a slider's bar, in summaryColor: what comes and goes. Over it, it would move the bar away from the finger. */

@@ -96,6 +96,7 @@ public class PackageActivity extends Page {
             return;
         }
         remade = savedInstanceState != null;
+        if (store()) Shots.open(this, id);
         if (remade) {
             said = savedInstanceState.getString("said", "");
             saidBad = savedInstanceState.getBoolean("said_bad");
@@ -240,6 +241,12 @@ public class PackageActivity extends Page {
         super.onPause();
     }
 
+    @Override
+    protected void onDestroy() {
+        Shots.close(this, isChangingConfigurations());
+        super.onDestroy();
+    }
+
     private StoreList.Entry onStick() {
         return have == null || root != null ? null : Stick.copy(id, damaged() ? null : or(have.get("installed-version"), ""));
     }
@@ -295,6 +302,7 @@ public class PackageActivity extends Page {
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
                     if (root != null) text = unread(or(t.getMessage(), ""));
                 }
+                Shots.again();
                 final boolean fail = bad;
                 final String cause = text;
                 post(g, new Runnable() {
@@ -448,6 +456,7 @@ public class PackageActivity extends Page {
             launch = null;
             out.add(Row.head(getString(R.string.details)));
         }
+        if (e != null && e.shots.length > 0 && store()) out.add(shots(e));
         String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
                 : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
         if (in) about = StoreList.unescape(about);
@@ -612,6 +621,26 @@ public class PackageActivity extends Page {
         Row r = Row.tall(getString(title), text);
         r.titleColor = R.color.warn;
         r.warn = true;
+        return r;
+    }
+
+    /** Opened from the Store: then it has the package's screenshots. */
+    private boolean store() {
+        return ShotRule.shown(section == STORE, root != null);
+    }
+
+    private Row shots(final StoreList.Entry e) {
+        Row r = new Row(Row.SHOTS, "", getString(R.string.screenshots), "");
+        r.wide = e.wideShots;
+        r.cards = new Row[e.shots.length];
+        for (int i = 0; i < r.cards.length; i++) {
+            final int at = i;
+            r.cards[i] = new Row(Row.ROW, e.smallShots[i], getString(R.string.screenshot_n).replace("%s", String.valueOf(i + 1)), "").tap(new Runnable() {
+                public void run() {
+                    startActivity(ShotActivity.intent(PackageActivity.this, e, at));
+                }
+            });
+        }
         return r;
     }
 

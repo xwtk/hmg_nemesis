@@ -348,6 +348,10 @@
     <string name="community">Community package</string>
     <string name="about">About</string>
     <string name="details">Details</string>
+    <string name="screenshots">Screenshots</string>
+    <string name="screenshot_n" formatted="false">Screenshot %s</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
     <string name="whats_new">What\'s new</string>
     <string name="whats_new_in">What\'s new in %s</string>
     <string name="published">Published</string>

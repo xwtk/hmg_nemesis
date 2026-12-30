@@ -1,0 +1,193 @@
+package com.nemesis.manager;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.util.AttributeSet;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+/** A package's screenshots on the whole screen. A finger or the arrows go from one to the next; a tap on the picture
+ *  takes the buttons away, and brings them back. */
+public class ShotActivity extends Activity {
+    /** The pictures side by side, each as wide as the screen: it comes to rest on one, not between two. */
+    public static class Pages extends HorizontalScrollView {
+        private ShotActivity of;
+        private boolean flung, placed;
+
+        public Pages(Context c, AttributeSet a) {
+            super(c, a);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            ViewGroup row = (ViewGroup) getChildAt(0);
+            for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).getLayoutParams().width = MeasureSpec.getSize(w);
+            super.onMeasure(w, h);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (!placed) scrollTo(of.at * getWidth(), 0);
+            placed = true;
+        }
+
+        /** speed: more than 0 toward the next one. */
+        @Override
+        public void fling(int speed) {
+            flung = true;
+            float now = (float) getScrollX() / getWidth();
+            of.go((int) (speed > 0 ? Math.floor(now) + 1 : Math.ceil(now) - 1));
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            flung = false;
+            boolean took = super.onTouchEvent(e);
+            int kind = e.getActionMasked();
+            if ((kind == MotionEvent.ACTION_UP || kind == MotionEvent.ACTION_CANCEL) && !flung)
+                of.go(Math.round((float) getScrollX() / getWidth()));
+            return took;
+        }
+    }
+
+    private String[] urls, small;
+    private int at;
+    private Pages pages;
+    private ViewGroup row;
+    private boolean bare;
+    private final Runnable came = new Runnable() {
+        public void run() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    fill();
+                }
+            });
+        }
+    };
+
+    static Intent intent(Context c, StoreList.Entry e, int at) {
+        return new Intent(c, ShotActivity.class).putExtra("urls", e.shots).putExtra("small", e.smallShots).putExtra("at", at);
+    }
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        urls = getIntent().getStringArrayExtra("urls");
+        small = getIntent().getStringArrayExtra("small");
+        if (urls == null || small == null || !Ui.setLayout(this, R.layout.shots)) {
+            Ui.close(this);
+            return;
+        }
+        at = saved != null ? saved.getInt("at") : getIntent().getIntExtra("at", 0);
+        pages = (Pages) findViewById(R.id.shots_pages);
+        pages.of = this;
+        row = (ViewGroup) findViewById(R.id.shots);
+        Shots.again();
+        for (int i = 0; i < urls.length; i++) {
+            ImageView v = new ImageView(this);
+            v.setContentDescription(getString(R.string.screenshot_n).replace("%s", String.valueOf(i + 1)));
+            v.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    bare = !bare;
+                    buttons();
+                }
+            });
+            row.addView(v, 0, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        button(R.id.shot_close, Glyph.CLOSE, R.string.close, new View.OnClickListener() {
+            public void onClick(View v) {
+                Ui.close(ShotActivity.this);
+            }
+        });
+        step(R.id.shot_prev, Glyph.BACK, R.string.previous, -1);
+        step(R.id.shot_next, Glyph.NEXT, R.string.next, 1);
+        fill();
+        buttons();
+    }
+
+    private void step(int id, String glyph, int says, final int by) {
+        button(id, glyph, says, new View.OnClickListener() {
+            public void onClick(View v) {
+                go(at + by);
+            }
+        });
+    }
+
+    private void button(int id, String glyph, int says, View.OnClickListener tap) {
+        Btn b = (Btn) findViewById(id);
+        b.setText(Glyph.text(this, glyph, 26, ""));
+        b.setContentDescription(getString(says));
+        b.setOnClickListener(tap);
+    }
+
+    private void go(int to) {
+        at = Math.max(0, Math.min(urls.length - 1, to));
+        pages.smoothScrollTo(at * pages.getWidth(), 0);
+        fill();
+        buttons();
+    }
+
+    /** This one large. The others stay small until it is their turn, which saves memory and downloads. */
+    private void fill() {
+        for (int i = 0; i < urls.length; i++) Shots.set((ImageView) row.getChildAt(i), i == at ? urls[i] : small[i], small[i]);
+    }
+
+    private void buttons() {
+        boolean many = urls.length > 1;
+        show(R.id.shot_close, true);
+        show(R.id.shot_count, many);
+        show(R.id.shot_prev, many);
+        show(R.id.shot_next, many);
+        ((TextView) findViewById(R.id.shot_count)).setText((at + 1) + " / " + urls.length);
+        ((Btn) findViewById(R.id.shot_prev)).usable(at > 0);
+        ((Btn) findViewById(R.id.shot_next)).usable(at < urls.length - 1);
+    }
+
+    private void show(int id, boolean on) {
+        findViewById(id).setVisibility(on && !bare ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        StoreIcons.changed = came;
+        if (row != null) fill();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (StoreIcons.changed == came) StoreIcons.changed = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (!isChangingConfigurations()) Shots.small();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        Ui.close(this);
+    }
+
+    /** As from page to page. */
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("at", at);
+    }
+}

@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -21,7 +22,7 @@ import java.util.Map;
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
     private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
-            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row};
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row_shots, R.layout.row};
     private static final int TALL = LAYOUTS.length - 1;
 
     private final Context c;
@@ -200,6 +201,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             slide(v, r);
             return v;
         }
+        if (kind == Row.SHOTS) {
+            shots((ViewGroup) v.findViewById(R.id.shots), v, r);
+            return v;
+        }
         if (kind == Row.HEAD) {
             // Beside a button the name stands level with it, else low, over its rows.
             boolean has = !r.acts.isEmpty();
@@ -313,6 +318,25 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         step(v, R.id.slide_more, Glyph.PLUS, R.string.more, r, 1);
         float alpha = r.faint ? 0.55f : 1f;
         for (int id : new int[] {R.id.row_title, R.id.row_summary, R.id.row_value, R.id.slide, R.id.row_under}) v.findViewById(id).setAlpha(alpha);
+    }
+
+    private void shots(ViewGroup in, View row, Row r) {
+        while (in.getChildCount() > r.cards.length) in.removeViewAt(in.getChildCount() - 1);
+        int high = c.getResources().getDimensionPixelSize(R.dimen.shot_h), wide = r.wide ? high * 8 / 3 : high * 16 / 9;
+        for (int i = 0; i < r.cards.length; i++) {
+            if (i == in.getChildCount()) {
+                ImageView v = new ImageView(c);
+                v.setBackgroundColor(color(R.color.track));
+                nthCard(v, row, i);
+                in.addView(v);
+            }
+            ImageView v = (ImageView) in.getChildAt(i);
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(wide, high);
+            at.leftMargin = i == 0 ? 0 : Ui.dp(c, 12);
+            v.setLayoutParams(at);
+            v.setContentDescription(r.cards[i].title);
+            Shots.set(v, r.cards[i].key, r.cards[i].key);
+        }
     }
 
     /** One place down or up. */

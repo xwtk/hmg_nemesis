@@ -156,11 +156,26 @@ final class Catalog {
         e.models = Portal.text(d, "models", "any");
         e.community = d.optBoolean("community", e.community);
         e.repository = Portal.text(d, "repository", "");
+        shots(d.optJSONObject("screenshots"), e, !Ui.narrow(c));
         e.holds = holds(c.getResources(), count(d.optJSONArray("apps")), count(d.optJSONArray("services")));
         String verdict = Cli.run("compat-check", e.os, e.models, e.depends);
         e.compat = StoreList.compatOf(Cli.fields(verdict).get("compat"));
         e.reasons = StoreList.reasons(verdict);
         e.needsDescriptor = false;
+    }
+
+    /** s: by screen, "wide" and "narrow"; null for none. */
+    private static void shots(JSONObject s, StoreList.Entry e, boolean wide) {
+        if (s == null) return;
+        e.wideShots = count(s.optJSONArray(wide ? "wide" : "narrow")) > 0 ? wide : !wide;
+        JSONArray a = s.optJSONArray(e.wideShots ? "wide" : "narrow");
+        e.shots = new String[count(a)];
+        e.smallShots = new String[count(a)];
+        for (int i = 0; i < e.shots.length; i++) {
+            JSONObject o = a.optJSONObject(i);
+            e.shots[i] = o == null ? "" : Portal.text(o, "url", "");
+            e.smallShots[i] = o == null ? "" : Portal.text(o, "thumb", e.shots[i]);
+        }
     }
 
     /** pkg-info's answer: installed, and not damaged. Installing a damaged one again repairs it, so here and for

@@ -10,6 +10,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A package's page | `PackageActivity` |
 | A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
+| A package's screenshots | `Row.SHOTS`, `layout/row_shots.xml`; on the whole screen `ShotActivity`, `layout/shots.xml`. They come from the portal with the package's details, for this unit's screen. Only a page opened from the Store has them (`ShotRule`) |
 | About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
 | What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, looking again | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
@@ -40,6 +41,7 @@ What the pages show comes from classes without a screen:
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
+| `Shots`, `ShotRule` | Screenshots from the Store: only in memory, never a file, and gone when the package's page closes; when a page has them |
 | `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
 | `Health` | Safe mode, for the bar, and stopped services |
 | `Feedback`, `FeedbackRule` | Package feedback: who may be asked (in the Store and not newer than its version, also when installed from a USB drive; installed over 5 hours, not reviewed for that version, not dismissed with the X until it is uninstalled; they are listed in My Packages under a bar that can be closed for good), the local queue, and the upload to xwtk.Portal |
