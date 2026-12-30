@@ -32,6 +32,7 @@ jobs:
 
       - name: Head-unit scripts (mksh, unit commands only)
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq mksh > /dev/null
           python3 "NEMESIS Source/tests/hu_script_check.py"
 

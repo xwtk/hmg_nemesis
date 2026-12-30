@@ -52,16 +52,21 @@ Handler only reacts to `/storage/usb0/NEMESIS.data`.
 
 ## Using USB
 
-| `type` | `path` | Android up | Android down |
+| `type` | `path` | Android up | Android down, stick with `NEMESIS.emergency` |
 |--------|--------|------------|--------------|
 | `open` | optional | starts Manager | skipped (no UI) |
 | `execute` | required | Yes/No, then run script | **auto-run** (recovery) |
 | `install` | required | Yes/No, then install zip | **auto-install** (recovery) |
+| `update` | required | Yes/No, then update NEMESIS (newer only) | **auto-update** |
+| `list` | not used | opens the Package Store on the stick | waits for Android |
 
-Bare `NEMESIS.sh` is ignored by USB Handler; Manager can still run it when the
-framework is up. Same package `id` already installed → update Yes/No when
-Android is up, or auto-update when it is down. `usb-handler` cannot be updated
-or uninstalled except via Wipe NEMESIS.
+With Android down, a stick without `NEMESIS.emergency` is left alone until
+Android is up, then handled as in the "Android up" column. NEMESIS mounts the
+stick itself once Android has been down for about 20 s.
+
+Bare `NEMESIS.sh` is ignored by USB Handler. Same package `id` already
+installed → update Yes/No when Android is up, or auto-update when it is down.
+`usb-handler` cannot be updated or uninstalled except via Wipe NEMESIS.
 
 ## Uninstall / wipe
 

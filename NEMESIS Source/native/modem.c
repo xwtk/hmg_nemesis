@@ -1,7 +1,5 @@
 #include "nemesis.h"
 
-#include <time.h>
-
 /* Manager's "Use built-in modem for network services", for apps: while it is off, the Android apps
  * that NEMESIS packages installed, and the Manager itself, get REJECT on the modem's interfaces.
  * Wi-Fi and hotspots are not touched. The watchdog calls modem_tick() every loop; it acts every
@@ -29,12 +27,6 @@ static const char *const sim_ifaces[] = { "rmnet", "ccmni", "pdp", "ppp", "wwan"
 #define N_IFACES ((int)(sizeof(sim_ifaces) / sizeof(sim_ifaces[0])))
 
 static const char *const ipt_bin[2] = { IPT4, IPT6 };
-
-static long mono_now(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec;
-}
 
 /* uid of an Android package in packages.list ("name uid ..."), or -1 */
 static int app_uid(const char *list, const char *pkg) {
@@ -87,8 +79,9 @@ static int count_lines(const char *out, const char *line) {
 }
 
 /* 1 when the chains and the OUTPUT jump hold n app rules; 0 when they hold something else;
- * -1 when NEM_MODEM does not exist. One listing of the whole table: one process every MODEM_SEC, not a
- * shell and three. A table too big for the buffer is read chain by chain, as before. */
+ * -1 when NEM_MODEM does not exist; -2 when the table could not be read. One listing of the whole
+ * table: one process every MODEM_SEC, not a shell and three. A table too big for the buffer is read
+ * chain by chain, as before. */
 static int rules_state(int v6, int n) {
     static char out[65536];
     char cmd[256];
@@ -99,6 +92,7 @@ static int rules_state(int v6, int n) {
                  ipt_bin[v6], ipt_bin[v6], ipt_bin[v6]);
         run_cmd_capture(cmd, out, sizeof(out));
     }
+    if (!count_lines(out, "-P OUTPUT ")) return -2; /* any good listing has OUTPUT's policy */
     if (!count_lines(out, "-N NEM_MODEM\n")) return -1;
     return count_lines(out, "-A OUTPUT -j NEM_MODEM\n") == 1
            && count_lines(out, "-A NEM_MODEM -o ") == N_IFACES
@@ -140,6 +134,7 @@ static void rules_up(int v6, const int *uids, int n) {
 void modem_tick(void) {
     static long next, retry_at[2];
     static char applied[2][MODEM_MAX_UIDS * 8 + 8];
+    static int gone[2]; /* nothing to keep off and no NEM_MODEM left: no need to list the table */
     int uids[MODEM_MAX_UIDS], n = 0, v6, i;
     char want[sizeof(applied[0])];
     long now = mono_now();
@@ -155,15 +150,20 @@ void modem_tick(void) {
     want[0] = 0;
     for (i = 0; i < n; i++) o += snprintf(want + o, sizeof(want) - o, "%d,", uids[i]);
     for (v6 = 0; v6 < 2; v6++) {
-        int st = rules_state(v6, n);
+        int st;
+        if (!n && gone[v6]) continue;
+        st = rules_state(v6, n);
         if (!n) {
             if (st >= 0) {
                 rules_down(v6);
                 log_msg("modem: apps may use the built-in modem (%s)", v6 ? "ipv6" : "ipv4");
+            } else if (st == -1) {
+                gone[v6] = 1;
             }
             applied[v6][0] = 0;
             continue;
         }
+        gone[v6] = 0;
         if (st == 1 && !strcmp(applied[v6], want)) continue;
         if (!strcmp(applied[v6], want) && now < retry_at[v6]) continue;
         rules_up(v6, uids, n);
