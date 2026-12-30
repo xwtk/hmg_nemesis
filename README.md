@@ -78,9 +78,9 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ### 1.18.1
 
-- **Feedback on installed packages.** NEMESIS Manager has a Feedback tab under My Packages. It lists packages you installed more than 5 hours ago, with Thumbs Up and Thumbs Down. A Thumbs Down can add a reason, your own note up to 256 characters, or nothing. A Thumbs Up can be undone for 10 seconds. My Packages tells you when feedback is waiting, and uninstalling an eligible package asks for feedback once.
-- **Feedback is sent to xwtk.Portal when it is connected.** Until then it stays on the head unit. After it is sent, only the package version you reviewed is kept, so that version is not asked about again. A newer version is asked about after it has been installed for 5 hours.
-- **Feedback can be turned off in Manager > Settings.** Turning it off stops feedback prompts and deletes all feedback stored on the head unit.
+- **Package feedback.** Five hours after a package is installed, My Packages asks how it works for you. Answer with thumbs up or thumbs down, or press X and that package is not asked about again until it is reinstalled. A thumbs up asks you to confirm it. A thumbs down asks what went wrong: choose a reason, describe it in up to 256 characters, or skip. Uninstalling a package that still waits for an answer asks once. Only packages that are in the Store are asked about, also when they were installed from a USB drive.
+- **Answers are sent to xwtk.Portal when it is connected.** Until then they stay on the head unit. A newer version is asked about after it has been installed for 5 hours.
+- **Package feedback can be turned off**, from the bar over My Packages or in Manager > Settings. Answers not sent yet are then deleted. The X on the bar hides only the bar, for good.
 
 ### 1.18.0
 

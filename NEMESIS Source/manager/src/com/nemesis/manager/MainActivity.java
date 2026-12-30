@@ -4,7 +4,6 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.View;
 
@@ -17,24 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** My Packages, the Manager's first page, in three tabs. Installed: what is stuck, installs in progress, updates, and
- *  what is installed. Every install, update and uninstall shows here; there are no progress popups. USB: what a USB
- *  drive holds, its updates first. Feedback: the installed packages that can be rated. */
+/** My Packages, the Manager's first page, in two halves. Installed: what is stuck, installs in progress, updates, what
+ *  can be rated, and what is installed. Every install, update and uninstall shows here; there are no progress popups.
+ *  USB: what a USB drive holds, its updates first. */
 public class MainActivity extends Page {
-    private static final int INSTALLED = 0, USB = 1, FEEDBACK = 2;
-    private static final int[] TABS = {R.id.tab_installed, R.id.tab_usb, R.id.tab_feedback};
+    private static final int INSTALLED = 0, USB = 1;
+    private static final int[] TABS = {R.id.tab_installed, R.id.tab_usb};
     /** In "open": View in the popup about a USB drive. */
     private static final String SHOW_USB = "usb_updates";
 
     private int tab;
     /** How many packages are installed, as last seen: this page made again says it at once. */
     private static int count;
-    /** What the buttons say: that, the updates on a USB drive, and what can be rated. -1 before they were first drawn. */
-    private int saidCount = -1, saidUsb = -1, saidFeedback = -1;
+    /** What the buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
+    private int saidCount = -1, saidUsb = -1;
     /** The installed packages that can be rated now. */
     private List<Feedback.Pending> toRate = new ArrayList<Feedback.Pending>();
-    /** Thumbs Up rows kept for their undo window, by package id. */
-    private final Map<String, Undo> undo = new HashMap<String, Undo>();
     private boolean started;
     /** The USB side is open and not stopped. Something else may still be in front: see usbShown(). */
     private static volatile boolean usbOpen;
@@ -45,16 +42,6 @@ public class MainActivity extends Page {
     private CharSequence none;
     private String jobSig;
     private String focusId;
-
-    private static final class Undo {
-        final Feedback.Pending item;
-        final long until;
-
-        Undo(Feedback.Pending item, long until) {
-            this.item = item;
-            this.until = until;
-        }
-    }
 
     /** The CLI gave no list: it is asked again after a while. */
     private static final int AGAIN_MS = 5000;
@@ -132,7 +119,7 @@ public class MainActivity extends Page {
         started = usbOpen = false;
     }
 
-    /** The tab to show, from its start. */
+    /** The half to show, from its start. */
     private void tab(int to) {
         if (to != tab) list.setSelection(0);
         tab = to;
@@ -265,6 +252,8 @@ public class MainActivity extends Page {
                     public void run() {
                         installed = next;
                         versions = vers;
+                        // Not while a job may have one of them out for a moment
+                        if (!vers.isEmpty() && jobs.isEmpty()) Feedback.installed(MainActivity.this, vers.keySet());
                         count = next.size();
                         // No rows at all is an error from the CLI, not an empty unit: show it.
                         boolean failed = vers.isEmpty() && out.trim().length() > 0;
@@ -319,23 +308,24 @@ public class MainActivity extends Page {
         });
     }
 
-    /** What can be rated, until its tab is open. */
+    /** Over the rows that ask for a rating: what that is, a way to turn it off, and an X for good. */
     @Override
     void bars(List<Bar> out) {
         super.bars(out);
-        int n = toRate.size();
-        if (n > 0 && tab != FEEDBACK) out.add(new Bar(getResources().getQuantityString(R.plurals.feedback_note, n, n), false,
-                new Runnable() {
+        if (toRate.isEmpty() || tab != INSTALLED || Feedback.barClosed(this)) return;
+        out.add(new Bar(getString(R.string.feedback_bar), false, null, new Runnable() {
             public void run() {
-                tab(FEEDBACK);
-                rebuild();
+                Feedback.closeBar(MainActivity.this);
+                bars();
             }
-        }, null));
+        }).button(getString(R.string.feedback_turn_off), new Runnable() {
+            public void run() {
+                ask("confirm_feedback_off");
+            }
+        }));
     }
 
     private void rebuild() {
-        toRate = Feedback.pending(this, installed, versions);
-        bars();
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
         Jobs.rows(this, versions.keySet(), progress, stopped);
         Set<String> busy = new HashSet<String>();
@@ -346,13 +336,12 @@ public class MainActivity extends Page {
             }
         wrong.keySet().removeAll(busy);
         busy.addAll(OVER);
+        toRate = Feedback.pending(this, installed, versions);
+        for (Iterator<Feedback.Pending> it = toRate.iterator(); it.hasNext(); ) if (busy.contains(it.next().id)) it.remove();
+        bars();
         sayTabs();
         if (tab == USB) {
             usb(progress, stopped);
-            return;
-        }
-        if (tab == FEEDBACK) {
-            feedback();
             return;
         }
         empty(none);
@@ -381,6 +370,8 @@ public class MainActivity extends Page {
         next.addAll(progress);
         if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, R.string.sec_updates, newer.size(), newer, true, false));
         next.addAll(ups);
+        if (!toRate.isEmpty()) next.add(Row.head(getString(R.string.sec_feedback) + " (" + toRate.size() + ")"));
+        for (Feedback.Pending p : toRate) next.add(rateRow(p));
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())
             next.add(Row.head(installedText(installed.size())));
@@ -403,72 +394,30 @@ public class MainActivity extends Page {
         focusId = null;
     }
 
-    private void feedback() {
-        List<Row> out = new ArrayList<Row>();
-        if (!Feedback.enabled(this)) {
-            undo.clear();
-            out.add(Row.tall(getString(R.string.feedback_off), getString(R.string.feedback_off_sum)).more(new Runnable() {
-                public void run() {
-                    go(SETTINGS, null);
-                }
-            }));
-            rows.show(out);
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        pruneUndo(now);
-        Map<String, Feedback.Pending> rate = new HashMap<String, Feedback.Pending>();
-        for (Feedback.Pending p : toRate) rate.put(p.id, p);
-        for (String[] p : installed) {
-            if (rate.containsKey(p[0])) out.add(feedbackRow(rate.get(p[0])));
-            else if (undo.containsKey(p[0])) out.add(undoRow(undo.get(p[0]), now));
-        }
-        // The seconds left to undo go by the clock.
-        if (!undo.isEmpty()) Watch.again(1000);
-        empty(none == null ? null : getString(R.string.empty_feedback));
-        rows.show(out);
-    }
-
-    private Row feedbackRow(final Feedback.Pending p) {
-        Row r = new Row(Row.ROW, p.id, p.name, p.shortDesc).icon(p.icon).value(p.version, 0);
-        r.act(getString(R.string.feedback_up), Btn.PLAIN, new Runnable() {
+    private Row rateRow(final Feedback.Pending p) {
+        CharSequence ask = !p.updated ? getString(R.string.feedback_ask)
+                : Ui.tint(this, getString(R.string.feedback_ask_updated).replace("%s", p.version), p.version, R.color.accent);
+        // Its own key: a caller that asks for the package means the row with its version (focusId).
+        return new Row(Row.ROW, "rate/" + p.id, p.name, ask).icon(p.icon).tap(page(p.id))
+                .act(Glyph.THUMB_UP, getString(R.string.feedback_up), new Runnable() {
             public void run() {
-                Feedback.up(MainActivity.this, p, true);
-                undo.put(p.id, new Undo(p, SystemClock.elapsedRealtime() + FeedbackRule.UNDO_MS));
+                rate("feedback_up", p);
+            }
+        }).act(Glyph.THUMB_DOWN, getString(R.string.feedback_down), new Runnable() {
+            public void run() {
+                rate("feedback_down", p);
+            }
+        }).act(Glyph.CLOSE, getString(R.string.feedback_dismiss), new Runnable() {
+            public void run() {
+                Feedback.dismiss(MainActivity.this, p.id);
                 rebuild();
             }
         });
-        r.act(getString(R.string.feedback_down), Btn.PLAIN, new Runnable() {
-            public void run() {
-                Intent i = new Intent(MainActivity.this, DialogActivity.class);
-                i.putExtra("nemesis_mode", "feedback_down");
-                i.putExtra("nemesis_id", p.id);
-                i.putExtra("nemesis_name", p.name);
-                i.putExtra("nemesis_version", p.version);
-                startActivity(i);
-            }
-        });
-        return r;
     }
 
-    private Row undoRow(final Undo u, long now) {
-        final Feedback.Pending p = u.item;
-        int secs = (int) ((u.until - now + 999) / 1000);
-        Row r = new Row(Row.ROW, p.id, p.name, p.shortDesc).icon(p.icon).value(p.version, 0);
-        r.summary = getString(R.string.feedback_saved, secs);
-        r.act(getString(R.string.feedback_undo), Btn.PLAIN, new Runnable() {
-            public void run() {
-                Feedback.undoUp(MainActivity.this, p.id, p.version);
-                undo.remove(p.id);
-                rebuild();
-            }
-        });
-        return r;
-    }
-
-    private void pruneUndo(long now) {
-        Iterator<Undo> it = undo.values().iterator();
-        while (it.hasNext()) if (it.next().until <= now) it.remove();
+    private void rate(String mode, Feedback.Pending p) {
+        startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", mode).putExtra("nemesis_id", p.id)
+                .putExtra("nemesis_name", p.name).putExtra("nemesis_version", p.version));
     }
 
     private void attention(List<Row> out, List<Row> stopped) {
@@ -476,17 +425,13 @@ public class MainActivity extends Page {
         out.addAll(stopped);
     }
 
-    /** On the buttons: how many packages are installed, how many of the USB drive's updates wait, and how many can be
-     *  rated. */
+    /** On the buttons: how many packages are installed, and how many of the USB drive's updates wait. */
     private void sayTabs() {
         int n = usbUpdates().size(), have = installed.isEmpty() ? count : installed.size();
         if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));
         if (n != saidUsb) ((Btn) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
-        if (toRate.size() != saidFeedback)
-            ((Btn) findViewById(R.id.tab_feedback)).setText(Glyph.badge(this, getString(R.string.feedback), toRate.size()));
         saidCount = have;
         saidUsb = n;
-        saidFeedback = toRate.size();
     }
 
     private String installedText(int n) {

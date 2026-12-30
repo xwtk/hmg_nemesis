@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- My Packages' title bar: its tabs -->
+<!-- My Packages' title bar: its two halves -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="right|center_vertical"
@@ -12,9 +12,5 @@
     <com.nemesis.manager.Btn
         android:id="@+id/tab_usb"
         android:text="@string/tab_usb"
-        style="@style/Btn.Tab" />
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_feedback"
-        android:text="@string/feedback"
         style="@style/Btn.Tab" />
 </LinearLayout>

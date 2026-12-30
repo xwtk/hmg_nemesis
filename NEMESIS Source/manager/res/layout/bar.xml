@@ -18,6 +18,11 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/bar_act"
+        style="@style/Btn.Small"
+        android:visibility="gone"
+        android:layout_marginLeft="@dimen/gap" />
     <ImageView
         android:id="@+id/bar_sign"
         android:scaleType="center"

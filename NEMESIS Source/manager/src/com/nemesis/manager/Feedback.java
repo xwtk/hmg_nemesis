@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +32,8 @@ final class Feedback {
     static final class Pending {
         String id = "", name = "", shortDesc = "", icon = "", version = "";
         long installedAt;
+        /** An earlier version was rated. */
+        boolean updated;
     }
 
     private static FeedbackRule.State load(Context c) {
@@ -50,6 +53,12 @@ final class Feedback {
     private static long installedAt(String id) {
         if (id == null || id.length() == 0) return 0;
         return new File(new File(APPS, id), "NEMESIS.data").lastModified();
+    }
+
+    /** False too while the Store's list is not here: it comes with the first connection. */
+    private static boolean inStore(String id, String version) {
+        StoreList.Entry e = Catalog.known(id);
+        return e != null && FeedbackRule.inStore(version, e.version);
     }
 
     static boolean enabled(Context c) {
@@ -86,7 +95,7 @@ final class Feedback {
                 if (version == null) version = "";
                 boolean damaged = p[4] != null && p[4].length() > 0;
                 long at = installedAt(id);
-                if (!s.eligible(id, version, damaged, at, now)) continue;
+                if (!s.eligible(id, version, damaged, at, now) || !inStore(id, version)) continue;
                 Pending f = new Pending();
                 f.id = id;
                 f.name = p[1] != null ? p[1] : id;
@@ -94,6 +103,7 @@ final class Feedback {
                 f.icon = p[3] != null ? p[3] : "";
                 f.version = version;
                 f.installedAt = at;
+                f.updated = s.given.containsKey(id);
                 out.add(f);
             }
         }
@@ -111,7 +121,7 @@ final class Feedback {
         long at = installedAt(id);
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
-            if (!load(c).eligible(id, version, false, at, now)) return null;
+            if (!load(c).eligible(id, version, false, at, now) || !inStore(id, version)) return null;
         }
         Pending p = new Pending();
         p.id = id;
@@ -134,13 +144,13 @@ final class Feedback {
         return p;
     }
 
-    static void up(Context c, Pending p, boolean undoable) {
+    static void up(Context c, Pending p) {
         if (p == null) return;
         boolean gave;
         synchronized (LOCK) {
             FeedbackRule.State s = load(c);
             gave = s.give(p.id, p.name, p.version, FeedbackRule.UP, "", "",
-                    System.currentTimeMillis(), undoable) != null;
+                    System.currentTimeMillis()) != null;
             if (gave) {
                 save(c, s);
                 retryAt = 0;
@@ -156,7 +166,7 @@ final class Feedback {
         synchronized (LOCK) {
             FeedbackRule.State s = load(c);
             gave = s.give(p.id, p.name, p.version, FeedbackRule.DOWN, reason, comment,
-                    System.currentTimeMillis(), false) != null;
+                    System.currentTimeMillis()) != null;
             if (gave) {
                 save(c, s);
                 retryAt = 0;
@@ -166,14 +176,36 @@ final class Feedback {
         if (gave) sync(c);
     }
 
-    static void undoUp(Context c, String id, String version) {
+    static void dismiss(Context c, String id) {
         synchronized (LOCK) {
             FeedbackRule.State s = load(c);
-            if (s.undo(id, version)) save(c, s);
+            if (s.dismissed.add(id)) save(c, s);
         }
     }
 
-    /** Cheap enough for the UI poll: starts one background upload only when due work can be sent. */
+    /** What pkg-list gave, with no job under way. */
+    static void installed(Context c, Collection<String> ids) {
+        synchronized (LOCK) {
+            FeedbackRule.State s = load(c);
+            if (s.installed(ids)) save(c, s);
+        }
+    }
+
+    static boolean barClosed(Context c) {
+        synchronized (LOCK) {
+            return load(c).barClosed;
+        }
+    }
+
+    static void closeBar(Context c) {
+        synchronized (LOCK) {
+            FeedbackRule.State s = load(c);
+            s.barClosed = true;
+            save(c, s);
+        }
+    }
+
+    /** Cheap enough for the UI poll: starts one background upload only when there is something to send. */
     static void sync(final Context context) {
         if (context == null) return;
         final Context c = context.getApplicationContext() != null
@@ -183,14 +215,13 @@ final class Feedback {
         synchronized (LOCK) {
             FeedbackRule.State s = load(c);
             if (!s.enabled || syncing) return;
-            List<FeedbackRule.Item> due = s.due(System.currentTimeMillis());
-            if (due.isEmpty()) return;
+            if (s.pending.isEmpty()) return;
             if (SystemClock.elapsedRealtime() < retryAt) return;
             if (!Portal.connected(c)) return;
             gen = generation;
-            items = new ArrayList<FeedbackRule.Item>(due.size());
-            for (int i = 0; i < due.size(); i++) {
-                FeedbackRule.Item it = due.get(i);
+            items = new ArrayList<FeedbackRule.Item>(s.pending.size());
+            for (int i = 0; i < s.pending.size(); i++) {
+                FeedbackRule.Item it = s.pending.get(i);
                 FeedbackRule.Item copy = new FeedbackRule.Item();
                 copy.key = it.key;
                 copy.id = it.id;
@@ -199,9 +230,7 @@ final class Feedback {
                 copy.rating = it.rating;
                 copy.reason = it.reason;
                 copy.comment = it.comment;
-                copy.prevVersion = it.prevVersion;
                 copy.at = it.at;
-                copy.undoable = it.undoable;
                 items.add(copy);
             }
             syncing = true;

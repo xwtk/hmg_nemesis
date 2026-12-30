@@ -80,7 +80,7 @@ final class Row {
     Slide slide;
     /** Under a slider's bar, in summaryColor: what comes and goes. Over it, it would move the bar away from the finger. */
     CharSequence under = "";
-    /** At most two with text and two with an icon. */
+    /** At most two with text and three with an icon. */
     final List<Act> acts = new ArrayList<Act>(3);
 
     Row(int type, String key, CharSequence title, CharSequence summary) {

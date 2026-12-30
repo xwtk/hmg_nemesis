@@ -232,12 +232,21 @@ abstract class Page extends Activity {
         final boolean warn;
         /** What a tap on it and on its X do; null for none. */
         final Runnable tap, close;
+        /** A button before the X; null for none. */
+        CharSequence button;
+        Runnable press;
 
         Bar(CharSequence text, boolean warn, Runnable tap, Runnable close) {
             this.text = text;
             this.warn = warn;
             this.tap = tap;
             this.close = close;
+        }
+
+        Bar button(CharSequence text, Runnable press) {
+            button = text;
+            this.press = press;
+            return this;
         }
     }
 
@@ -287,6 +296,16 @@ abstract class Page extends Activity {
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View w) {
                     b.tap.run();
+                }
+            });
+        }
+        if (b.button != null) {
+            Btn act = (Btn) v.findViewById(R.id.bar_act);
+            act.setVisibility(View.VISIBLE);
+            act.setText(b.button);
+            act.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View w) {
+                    b.press.run();
                 }
             });
         }

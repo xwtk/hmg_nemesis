@@ -3,32 +3,43 @@ package com.nemesis.manager;
 import java.io.ByteArrayOutputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Who may leave feedback, the local queue and its line format. No Android. */
 final class FeedbackRule {
     static final long WAIT_MS = 5L * 60 * 60 * 1000;
-    static final long UNDO_MS = 10000L;
     static final int MAX_CUSTOM = 256;
     static final String UP = "up", DOWN = "down";
-    static final String[] REASONS = {"not_working", "crashed", "hard_to_use", "not_expected"};
+    static final String[] REASONS = {"not_working", "crashed", "hard_to_use", "unit_issues"};
 
     private FeedbackRule() {
     }
 
+    /** Whether version is one of the Store's, however it was installed; store: the version there now, null for a package
+     *  it does not have. A newer one is a build that was never published. */
+    static boolean inStore(String version, String store) {
+        return store != null && store.length() > 0 && UpdateRule.compare(version, store) <= 0;
+    }
+
     static final class Item {
-        String key, id, name, version, rating, reason = "", comment = "", prevVersion = "";
+        String key, id, name, version, rating, reason = "", comment = "";
         long at;
-        boolean undoable;
     }
 
     static final class State {
         boolean enabled = true;
         Map<String, String> given = new LinkedHashMap<String, String>(); // id -> last reviewed version
         List<Item> pending = new ArrayList<Item>();
+        /** Not asked about again, in any version, until they are uninstalled. */
+        Set<String> dismissed = new LinkedHashSet<String>();
+        /** The bar over the packages was closed: it never comes back. */
+        boolean barClosed;
 
         boolean canReview(String id, String version) {
             if (!enabled) return false;
@@ -38,13 +49,13 @@ final class FeedbackRule {
         }
 
         boolean eligible(String id, String version, boolean damaged, long installedAt, long now) {
-            return canReview(id, version) && !damaged
+            return canReview(id, version) && !dismissed.contains(id) && !damaged
                     && UpdateRule.clockSane(now) && UpdateRule.clockSane(installedAt)
                     && installedAt > 0 && now >= installedAt && now - installedAt >= WAIT_MS;
         }
 
         Item give(String id, String name, String version, String rating, String reason,
-                String comment, long now, boolean undoable) {
+                String comment, long now) {
             if (!enabled) return null;
             if (id == null || id.length() == 0 || version == null || version.length() == 0) return null;
             if (!UP.equals(rating) && !DOWN.equals(rating)) return null;
@@ -63,35 +74,9 @@ final class FeedbackRule {
             it.reason = r;
             it.comment = c;
             it.at = now;
-            it.undoable = undoable;
-            it.prevVersion = seen == null ? "" : seen;
             pending.add(it);
             given.put(id, version);
             return it;
-        }
-
-        boolean undo(String id, String version) {
-            if (id == null || version == null) return false;
-            for (int i = pending.size() - 1; i >= 0; i--) {
-                Item p = pending.get(i);
-                if (UP.equals(p.rating) && p.undoable && id.equals(p.id) && version.equals(p.version)) {
-                    pending.remove(i);
-                    if (p.prevVersion == null || p.prevVersion.length() == 0) given.remove(id);
-                    else given.put(id, p.prevVersion);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        List<Item> due(long now) {
-            List<Item> out = new ArrayList<Item>();
-            if (!enabled) return out;
-            for (int i = 0; i < pending.size(); i++) {
-                Item p = pending.get(i);
-                if (!p.undoable || now - p.at >= UNDO_MS) out.add(p);
-            }
-            return out;
         }
 
         void sent(String key) {
@@ -101,6 +86,11 @@ final class FeedbackRule {
             }
         }
 
+        /** What is installed now: one that is gone may be asked about when it is installed again. */
+        boolean installed(Collection<String> ids) {
+            return dismissed.retainAll(ids);
+        }
+
         int pendingCount() {
             return pending.size();
         }
@@ -108,12 +98,15 @@ final class FeedbackRule {
         void erase() {
             given.clear();
             pending.clear();
+            dismissed.clear();
         }
 
         String encode() {
             StringBuilder sb = new StringBuilder();
             sb.append("v1\n");
             sb.append(enabled ? "enabled=1\n" : "enabled=0\n");
+            if (barClosed) sb.append("bar=0\n");
+            for (String id : dismissed) sb.append("d=").append(esc(id)).append('\n');
             for (Map.Entry<String, String> e : given.entrySet()) {
                 sb.append("g=").append(esc(e.getKey())).append('\t').append(esc(e.getValue())).append('\n');
             }
@@ -126,9 +119,7 @@ final class FeedbackRule {
                         .append(esc(p.rating)).append('\t')
                         .append(esc(p.reason)).append('\t')
                         .append(esc(p.comment)).append('\t')
-                        .append(p.at).append('\t')
-                        .append(p.undoable ? '1' : '0').append('\t')
-                        .append(esc(p.prevVersion)).append('\n');
+                        .append(p.at).append('\n');
             }
             return sb.toString();
         }
@@ -143,6 +134,8 @@ final class FeedbackRule {
                 if (line.length() == 0) continue;
                 if ("enabled=1".equals(line)) s.enabled = true;
                 else if ("enabled=0".equals(line)) s.enabled = false;
+                else if ("bar=0".equals(line)) s.barClosed = true;
+                else if (line.startsWith("d=")) decodeDismissed(s, line.substring(2));
                 else if (line.startsWith("g=")) decodeGiven(s, line.substring(2));
                 else if (line.startsWith("p=")) decodeItem(s, line.substring(2));
             }
@@ -152,6 +145,11 @@ final class FeedbackRule {
 
     private static String stripCr(String line) {
         return line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
+    }
+
+    private static void decodeDismissed(State s, String rest) {
+        String id = unesc(rest);
+        if (id != null && id.length() > 0) s.dismissed.add(id);
     }
 
     private static void decodeGiven(State s, String rest) {
@@ -164,14 +162,12 @@ final class FeedbackRule {
 
     private static void decodeItem(State s, String rest) {
         String[] f = rest.split("\t", -1);
-        if (f.length != 10) return;
+        if (f.length != 8) return;
         String[] v = new String[7];
         for (int i = 0; i < 7; i++) {
             v[i] = unesc(f[i]);
             if (v[i] == null) return;
         }
-        String prev = unesc(f[9]);
-        if (prev == null) return;
         if (v[0].length() == 0 || v[1].length() == 0 || v[3].length() == 0) return;
         if (!UP.equals(v[4]) && !DOWN.equals(v[4])) return;
         long at;
@@ -180,10 +176,6 @@ final class FeedbackRule {
         } catch (NumberFormatException e) {
             return;
         }
-        boolean undoable;
-        if ("1".equals(f[8])) undoable = true;
-        else if ("0".equals(f[8])) undoable = false;
-        else return;
         Item it = new Item();
         it.key = v[0];
         it.id = v[1];
@@ -193,8 +185,6 @@ final class FeedbackRule {
         it.reason = knownReason(v[5]);
         it.comment = limit(v[6], MAX_CUSTOM);
         it.at = at;
-        it.undoable = undoable;
-        it.prevVersion = prev;
         s.pending.add(it);
     }
 

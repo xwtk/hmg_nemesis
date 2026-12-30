@@ -235,6 +235,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
+        bind((Btn) v.findViewById(R.id.row_icon3), v, r, "", 2);
         mark(v, R.id.row_box, r.box);
         v.findViewById(R.id.row_box).setAlpha(alpha);
         mark(v, R.id.row_radio, r.radio);
@@ -270,7 +271,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
-        if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, false);
+        if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, 1);
         if (kind != Row.ROW && kind != TALL) return v;
         TextView sum = text(v, R.id.row_summary);
         if (kind == TALL) {
@@ -409,7 +410,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         b.look(a.look);
         b.usable(a.run != null);
         b.setMaxWidth(r.whole ? Ui.dp(c, 200) : Integer.MAX_VALUE);
-        press(b, row, icons, n == 0);
+        press(b, row, icons, n);
     }
 
     /** The nth with an icon, or the nth with text. */
@@ -418,11 +419,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         return null;
     }
 
-    private void press(View b, final View row, final String icons, final boolean first) {
+    private void press(View b, final View row, final String icons, final int n) {
         b.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 Row r = of(row);
-                Row.Act a = r == null ? null : nth(r, icons != null, first ? 0 : 1);
+                Row.Act a = r == null ? null : nth(r, icons != null, n);
                 if (a != null && a.run != null) Rows.this.run(a.run);
             }
         });

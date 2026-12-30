@@ -41,7 +41,7 @@ What the pages show comes from classes without a screen:
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
 | `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
 | `Health` | Safe mode, for the bar, and stopped services |
-| `Feedback`, `FeedbackRule` | Package feedback: who may be asked (installed over 5 hours, not reviewed for that version; a bar over My Packages counts them), the local queue and its 10 s undo, and the upload to xwtk.Portal |
+| `Feedback`, `FeedbackRule` | Package feedback: who may be asked (in the Store and not newer than its version, also when installed from a USB drive; installed over 5 hours, not reviewed for that version, not dismissed with the X until it is uninstalled; they are listed in My Packages under a bar that can be closed for good), the local queue, and the upload to xwtk.Portal |
 | `UpdateService` | NEMESIS's own update: the check and the download |
 
 ## How a page works
@@ -145,10 +145,10 @@ successful answer. The endpoint is `POST /nemesis/v1/feedback`.
 }
 ```
 
-`rating` is `up` or `down`. `reason` is empty or one of `not_working`, `crashed`, `hard_to_use`, `not_expected`;
+`rating` is `up` or `down`. `reason` is empty or one of `not_working`, `crashed`, `hard_to_use`, `unit_issues`;
 `comment` is empty or up to 256 characters; `at` is Unix seconds. `id` lets the server discard a retried item.
 Manager removes pending items only after HTTP 200 and keeps the reviewed package version locally so that version is
 not asked about again. Feedback is stored on the head unit until it can be sent, and turning feedback off in
-Manager > Settings erases the pending items and reviewed versions.
+Manager > Settings erases the pending items, the reviewed versions and the dismissed packages.
 
 Build: `Makefile` here. Host tests: `NEMESIS Source/tests/`.

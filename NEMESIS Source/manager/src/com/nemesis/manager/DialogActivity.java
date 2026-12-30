@@ -350,6 +350,8 @@ public class DialogActivity extends Activity {
         final TextView yes = (TextView) findViewById(R.id.button1);
         final TextView no = (TextView) findViewById(R.id.button2);
         if (yes == null || no == null) return;
+        // Set for thumbs, which have no text
+        yes.setContentDescription(null);
         progressing = false;
         confirm = false;
         stopTracking();
@@ -385,6 +387,9 @@ public class DialogActivity extends Activity {
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
+            confirm = true;
+        } else if ("feedback_up".equals(mode)) {
+            say(about(R.string.feedback_confirm_up, name));
             confirm = true;
         } else if ("confirm_feedback_off".equals(mode)) {
             say(R.string.confirm_feedback_off);
@@ -570,8 +575,11 @@ public class DialogActivity extends Activity {
             look = Btn.RISK;
         } else if ("confirm_clear_cache".equals(mode)) {
             text = R.string.clear_cache;
+        } else if ("feedback_up".equals(mode)) {
+            text = R.string.feedback_send;
         } else if ("confirm_feedback_off".equals(mode)) {
             text = R.string.feedback_turn_off;
+            look = Btn.RISK;
         } else if ("wipe2".equals(mode)) {
             text = R.string.wipe_short;
             look = Btn.RISK;
@@ -832,6 +840,11 @@ public class DialogActivity extends Activity {
             close();
             return;
         }
+        if ("feedback_up".equals(mode)) {
+            Feedback.up(this, Feedback.of(targetId, targetName, getIntent().getStringExtra("nemesis_version")));
+            close();
+            return;
+        }
         if ("confirm_feedback_off".equals(mode)) {
             Feedback.setEnabled(this, false);
             close();
@@ -921,7 +934,7 @@ public class DialogActivity extends Activity {
         close();
     }
 
-    /** Feedback questions: after an uninstall, or from the Feedback tab. Only a button saves; close does not. */
+    /** Feedback questions: after an uninstall, or from My Packages. Closing one sends nothing. */
     private void bindFeedback(final Intent intent, final TextView yes, final TextView no) {
         answered = false;
         final String name = intent.getStringExtra("nemesis_name");
@@ -930,19 +943,19 @@ public class DialogActivity extends Activity {
         final Btn third = (Btn) findViewById(R.id.button3);
         final View bar = findViewById(R.id.btn_bar);
         if ("feedback_prompt".equals(mode)) {
-            say(about(R.string.feedback_how, name));
+            say(about(R.string.feedback_uninstalled, name));
             if (bar != null) bar.setVisibility(View.VISIBLE);
             yes.setVisibility(View.VISIBLE);
             no.setVisibility(View.VISIBLE);
-            yes.setText(R.string.feedback_up);
+            thumb(yes, Glyph.THUMB_UP, R.string.feedback_up);
             no.setText(R.string.feedback_skip);
-            btnLook(yes, Btn.MAIN);
+            btnLook(yes, Btn.PLAIN);
             btnLook(no, Btn.PLAIN);
             yes.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     if (answered) return;
                     answered = true;
-                    Feedback.up(DialogActivity.this, p, false);
+                    Feedback.up(DialogActivity.this, p);
                     close();
                 }
             });
@@ -955,7 +968,7 @@ public class DialogActivity extends Activity {
             });
             if (third == null) return;
             third.setVisibility(View.VISIBLE);
-            third.setText(R.string.feedback_down);
+            thumb(third, Glyph.THUMB_DOWN, R.string.feedback_down);
             btnLook(third, Btn.PLAIN);
             third.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -968,7 +981,7 @@ public class DialogActivity extends Activity {
         }
         final LinearLayout choices = (LinearLayout) findViewById(R.id.feedback_choices);
         if ("feedback_down".equals(mode)) {
-            say(about(R.string.feedback_what_wrong, name) + "\n\n" + getString(R.string.feedback_choose));
+            say(about(R.string.feedback_what_wrong, name));
             if (bar != null) bar.setVisibility(View.GONE);
             yes.setOnClickListener(null);
             no.setOnClickListener(null);
@@ -992,7 +1005,7 @@ public class DialogActivity extends Activity {
             return;
         }
         // feedback_custom
-        say(about(R.string.feedback_tell_more, name));
+        say(about(R.string.feedback_what_wrong, name));
         if (bar != null) bar.setVisibility(View.VISIBLE);
         if (third != null) third.setVisibility(View.GONE);
         final View customBox = findViewById(R.id.feedback_custom);
@@ -1004,12 +1017,12 @@ public class DialogActivity extends Activity {
         customBox.setVisibility(View.VISIBLE);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setFilters(new InputFilter[] {SettingPane.atMost(FeedbackRule.MAX_CUSTOM)});
-        field.setHint(getString(R.string.chars_most).replace("%b", String.valueOf(FeedbackRule.MAX_CUSTOM)));
+        field.setHint(R.string.feedback_own_hint);
         field.setText("");
         yes.setVisibility(View.VISIBLE);
         no.setVisibility(View.VISIBLE);
-        yes.setText(R.string.save);
-        no.setText(R.string.feedback_skip);
+        yes.setText(R.string.feedback_send);
+        no.setText(R.string.feedback_back);
         btnLook(yes, Btn.MAIN);
         btnLook(no, Btn.PLAIN);
         yes.setOnClickListener(new View.OnClickListener() {
@@ -1024,8 +1037,7 @@ public class DialogActivity extends Activity {
             public void onClick(View v) {
                 if (answered) return;
                 answered = true;
-                Feedback.down(DialogActivity.this, p, "", "");
-                close();
+                go("feedback_down", null);
             }
         });
     }
@@ -1074,7 +1086,12 @@ public class DialogActivity extends Activity {
         if ("not_working".equals(reason)) return R.string.feedback_reason_not_working;
         if ("crashed".equals(reason)) return R.string.feedback_reason_crashed;
         if ("hard_to_use".equals(reason)) return R.string.feedback_reason_hard_to_use;
-        return R.string.feedback_reason_not_expected;
+        return R.string.feedback_reason_unit_issues;
+    }
+
+    private void thumb(TextView v, String glyph, int says) {
+        v.setText(Glyph.text(this, glyph, 28, ""));
+        v.setContentDescription(getString(says));
     }
 
     private static void btnLook(TextView v, int look) {
