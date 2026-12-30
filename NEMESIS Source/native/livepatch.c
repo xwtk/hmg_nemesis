@@ -2668,18 +2668,25 @@ static int dex_opt(const char *id, const char *app, const char *target, const ch
 /* What the chain starts from: the factory file, or the package file that replaces it. */
 static const char *first_file(const lp_step *ch, const char *stockp) { return ch[0].kind == 0 ? ch[0].path : stockp; }
 
-/* For a step's failure line. by: "" for the job's own package, else `the patch by "<its name>" ` (a step of another
- * package is built again in this job). below: the packages that changed the file first, nearest first, `"A", "B"`. */
+/* For a step's failure line, which the Manager puts after "Install failed: " and the like. by: "" for the job's own
+ * package, else `"<its name>"` (a step of another package is built again in this job). below: the packages that
+ * changed the file first, nearest first, `"A", "B"`. */
 static void clash_names(const char *id, const lp_step *ch, int k, char *by, size_t bycap, char *below, size_t bcap) {
     size_t o = 0;
     int j, r;
     by[0] = below[0] = 0;
-    if (strcmp(ch[k].id, id)) snprintf(by, bycap, "the patch by \"%s\" ", ch[k].name);
+    if (strcmp(ch[k].id, id)) snprintf(by, bycap, "\"%s\"", ch[k].name);
     for (j = k - 1; j >= 0; j--) {
         r = snprintf(below + o, bcap - o, "%s\"%s\"", j == k - 1 ? "" : ", ", ch[j].name);
         if (r < 0 || (size_t)r >= bcap - o) break;
         o += (size_t)r;
     }
+}
+
+/* `Could not patch "F"`, or `"X" could not patch "F"`, then ` on top of "A", "B"` when packages changed it first. */
+static void not_patched(char *out, size_t cap, const char *by, const char *f, const char *below) {
+    snprintf(out, cap, "%s%s patch \"%s\"%s%s", by, by[0] ? " could not" : "Could not", f, below[0] ? " on top of " : "",
+             below);
 }
 
 /* One dex step: in (an odex, or the plain dex of the dex step below) -> dexp, the plain dex, and when odex is set
@@ -2717,7 +2724,8 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
                  s->app, s->path, stockp, in, apk, dexp, k + 1, below, bdir, NEMESIS_LOGS, s->id, s->app, uov, bpk,
                  !strcmp(s->id, id));
         if (porter_port(req, res, sizeof(res), detail, dcap) != 0 || !is_file(dexp)) {
-            char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL, *c, by[MAX_NAME + 24], who[4 * MAX_NAME + 64];
+            char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL, *c, by[MAX_NAME + 4], who[4 * MAX_NAME + 64],
+                 line[5 * MAX_NAME + MAX_PATH + 128];
             const char *f = base_of(target);
             int clash = msg && (!strncmp(t + 1, "chain ", 6) || !strncmp(t + 1, "clash ", 6));
             clash_names(id, ch, k, by, sizeof(by), who, sizeof(who));
@@ -2730,14 +2738,13 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
                 *c = 0;
                 snprintf(who, sizeof(who), "\"%s\"", msg + 16);
             }
+            not_patched(line, sizeof(line), by, f, who);
             if (msg && !strncmp(t + 1, "jvm ", 4))
-                fprintf(stderr, "%s: the porter %s, see livepatch-%s.log\n", s->app, msg + 1, id);
-            else if (clash && by[0]) fprintf(stderr, "%s: %sconflicts with changes by %s\n", f, by, who);
-            else if (clash) fprintf(stderr, "%s: conflicting changes by %s\n", f, who);
+                fprintf(stderr, "%s: the porter %s, see livepatch-%s.log\n", line, msg + 1, id);
+            else if (clash && who[0] && by[0]) fprintf(stderr, "%s conflicts with %s in \"%s\"\n", by, who, f);
+            else if (clash && who[0]) fprintf(stderr, "Conflicting changes in \"%s\" from %s\n", f, who);
             else if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
-            else if (k > 0) fprintf(stderr, "%s: %sdid not port on top of changes by %s, see livepatch-%s.log\n", f, by, who, id);
-            else if (by[0]) fprintf(stderr, "%s: %sdid not port, see livepatch-%s.log\n", f, by, id);
-            else fprintf(stderr, "%s: porting failed, see livepatch-%s.log\n", s->app, id);
+            else fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
             return -1;
         }
         {
@@ -2855,13 +2862,12 @@ static int build_target(const char *id, const char *target, const char *stockp, 
             rc = run_cmd(cmd);
             if (rc == 10) continue; /* already patched: pass-through */
             if (rc != 0 || !is_file(nxt)) {
-                char why[300], by[MAX_NAME + 24], who[4 * MAX_NAME + 64], on[4 * MAX_NAME + 96] = "";
+                char why[300], by[MAX_NAME + 4], who[4 * MAX_NAME + 64], line[5 * MAX_NAME + MAX_PATH + 128];
                 log_reason(logf, off, why, sizeof(why));
                 clash_names(id, ch, k, by, sizeof(by), who, sizeof(who));
-                if (who[0]) snprintf(on, sizeof(on), " on top of changes by %s", who);
-                if (!by[0]) snprintf(by, sizeof(by), "patching ");
-                if (why[0]) fprintf(stderr, "%s: %sfailed%s: %s\n", name, by, on, why);
-                else fprintf(stderr, "%s: %sfailed%s, see livepatch-%s.log\n", name, by, on, id);
+                not_patched(line, sizeof(line), by, name, who);
+                if (why[0]) fprintf(stderr, "%s: %s\n", line, why);
+                else fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
                 return -1;
             }
             snprintf(cur, sizeof(cur), "%s", nxt);

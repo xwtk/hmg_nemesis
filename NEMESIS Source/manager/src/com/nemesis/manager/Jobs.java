@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.content.Intent;
+import android.text.TextUtils;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -143,9 +144,10 @@ final class Jobs {
             s = p.getString(j.unclean ? R.string.interrupted_unclean : R.string.interrupted);
         } else if ("failed".equals(j.state)) {
             File f = Queue.out(j);
-            String key = f.getPath() + f.lastModified() + j.rc;
+            boolean had = have.contains(j.id);
+            String key = f.getPath() + f.lastModified() + j.rc + had;
             s = WHY.get(key);
-            if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536)));
+            if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536), had));
         } else if (!running) {
             s = p.getString(uninstall ? R.string.queued_uninstall : R.string.queued);
         } else {
@@ -214,22 +216,37 @@ final class Jobs {
         }
     }
 
-    /** What the failed install or uninstall printed, in the words of the popups. */
-    private static String failReason(Page p, Queue.Job j, String out) {
-        if (j.rc == 20) return p.getString(R.string.risk_note);
-        String deps = InstallPlan.namesAfter(out, "dependent ");
-        if (j.rc == 4 && deps != null) return p.getString(R.string.uninstall_blocked).replace("%s", deps);
-        String conflicts = InstallPlan.namesAfter(out, "conflict ");
-        if (conflicts != null) return named(p, R.string.install_conflict, j.name, conflicts);
-        if (deps != null) return named(p, R.string.update_blocked, j.name, deps);
-        if (j.rc == 22) return named(p, R.string.deps_unmet, j.name, InstallPlan.bullets(DepPlan.unmet(out)));
-        String last = Queue.lastLine(out);
-        return last.length() > 0 ? last : p.getString(R.string.result_fail);
+    /** What failed, then why in a few words (the popups say it in full). had: the package was installed before. */
+    private static String failReason(Page p, Queue.Job j, String out, boolean had) {
+        String what = p.getString("uninstall".equals(j.action) ? R.string.failed_uninstall
+                : "restore".equals(j.action) ? R.string.failed_restore : had ? R.string.failed_update : R.string.failed_install);
+        List<String> deps = InstallPlan.names(out, "dependent "), conflicts = InstallPlan.names(out, "conflict "),
+                unmet = DepPlan.unmet(out);
+        String why;
+        if (j.rc == 20) why = p.getString(R.string.row_risk);
+        else if (j.rc == 4 && !deps.isEmpty()) why = p.getString(R.string.row_needed_by).replace("%s", quoted(deps));
+        else if (!conflicts.isEmpty()) why = p.getString(R.string.row_conflict).replace("%s", quoted(conflicts));
+        else if (!deps.isEmpty()) why = p.getString(R.string.row_blocked).replace("%s", quoted(deps));
+        else if (j.rc == 22 && !unmet.isEmpty()) why = p.getString(R.string.row_needs).replace("%s", TextUtils.join(", ", unmet));
+        else why = Queue.lastLine(out);
+        return why.length() > 0 ? what + ": " + unbroken(why) : what;
     }
 
-    private static String named(Page p, int res, String name, String list) {
-        // On a row the text has no room for the popup's blank line.
-        return InstallPlan.named(p, res, name, list).replace("\n\n", "\n");
+    /** Where the row wraps, a quoted name stays in one piece. */
+    private static String unbroken(String s) {
+        StringBuilder sb = new StringBuilder(s);
+        boolean in = false;
+        for (int i = 0; i < sb.length(); i++) {
+            if (sb.charAt(i) == '"') in = !in;
+            else if (in && sb.charAt(i) == ' ') sb.setCharAt(i, '\u00a0');
+        }
+        return sb.toString();
+    }
+
+    private static String quoted(List<String> names) {
+        StringBuilder sb = new StringBuilder();
+        for (String n : names) sb.append(sb.length() > 0 ? ", \"" : "\"").append(n).append('"');
+        return sb.toString();
     }
 
     /** An installed package's page, opened from the section on screen. */
