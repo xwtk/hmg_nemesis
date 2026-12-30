@@ -109,7 +109,7 @@ public class UpdateService extends IntentService {
             startActivity(i);
             return true;
         } catch (Throwable t) {
-            CrashLog.note("update.log", "check failed: " + t);
+            if (!Portal.blocked(t)) CrashLog.note("update.log", "check failed: " + t);
             return false;
         }
     }

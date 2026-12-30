@@ -185,7 +185,14 @@ final class Portal {
 
     /** The one gate for all of Manager's traffic: Wi-Fi or a hotspot, or Use built-in modem for network services. */
     private static void checkNetwork(Context c) throws IOException {
-        if (!connected(c)) throw new IOException("blocked by network policy");
+        if (!connected(c)) throw new IOException(BLOCKED);
+    }
+
+    private static final String BLOCKED = "blocked by network policy";
+
+    /** t only says no connection may be used: network.log has that already. */
+    static boolean blocked(Throwable t) {
+        return t instanceof IOException && BLOCKED.equals(t.getMessage());
     }
 
     /** There is a connection this traffic may use. The modem does not say, so with it allowed this is true. */
