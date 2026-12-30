@@ -63,9 +63,7 @@ public class StoreActivity extends Page {
         if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.list)) return;
         if (saved != null) {
             sort = saved.getInt("sort");
-            most = saved.getInt("most", STEP);
             compatible = saved.getBoolean("compatible", true);
-            if (saved.getStringArrayList("whole") != null) whole.addAll(saved.getStringArrayList("whole"));
         }
         bindTools();
     }
@@ -142,6 +140,14 @@ public class StoreActivity extends Page {
         out.putInt("most", most);
         out.putBoolean("compatible", compatible);
         out.putStringArrayList("whole", new ArrayList<String>(whole));
+    }
+
+    /** Not in onCreate: the search field gets its text back here, which starts the list anew (top). */
+    @Override
+    protected void onRestoreInstanceState(Bundle saved) {
+        super.onRestoreInstanceState(saved);
+        most = saved.getInt("most", STEP);
+        if (saved.getStringArrayList("whole") != null) whole.addAll(saved.getStringArrayList("whole"));
     }
 
     /** Back from an install or uninstall popup too: installed state changed. */
