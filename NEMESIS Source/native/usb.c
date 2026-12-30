@@ -222,18 +222,24 @@ static int spawn_manager(void) {
     return spawn_am(argv);
 }
 
-static int am_dialog(const char *mode, const char *path, const char *id, const char *name) {
-    char m[64], pth[MAX_PATH], pidv[MAX_ID], nm[MAX_NAME];
-    char *argv[24];
+/* ver and have: the drive's version and the installed one, for an installed package's question; else NULL. */
+static int am_dialog(const char *mode, const char *path, const char *id, const char *name,
+                     const char *ver, const char *have) {
+    char m[64], pth[MAX_PATH], pidv[MAX_ID], nm[MAX_NAME], v[32], h[32];
+    char *argv[32];
     int n = 0;
     snprintf(m, sizeof(m), "%s", mode ? mode : "");
     snprintf(pth, sizeof(pth), "%s", path ? path : "");
     snprintf(pidv, sizeof(pidv), "%s", id ? id : "");
     snprintf(nm, sizeof(nm), "%s", name ? name : "");
+    snprintf(v, sizeof(v), "%s", ver ? ver : "");
+    snprintf(h, sizeof(h), "%s", have ? have : "");
     sanitize_extra(m);
     sanitize_extra(pth);
     sanitize_extra(pidv);
     sanitize_extra(nm);
+    sanitize_extra(v);
+    sanitize_extra(h);
     log_msg("usb prompt %s", m);
     chmod(SESSION_DIR, 0777);
     argv[n++] = (char *)"am";
@@ -244,6 +250,8 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
     add_es(argv, &n, "nemesis_path", pth);
     add_es(argv, &n, "nemesis_id", pidv);
     add_es(argv, &n, "nemesis_name", nm);
+    add_es(argv, &n, "nemesis_version", v);
+    add_es(argv, &n, "nemesis_installed", h);
     add_es(argv, &n, "session_dir", SESSION_DIR);
     argv[n++] = NULL;
     return spawn_am(argv);
@@ -297,16 +305,21 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
 
 /* Manager Yes/No when Android is up. If the framework is down, execute/install
  * still run so a USB stick can recover the HU without Activity Manager. */
-static int usb_confirm(const char *mode, const char *path, const char *id,
-                       const char *name, char *reply, size_t cap) {
+static int usb_ask(const char *mode, const char *path, const char *id, const char *name,
+                   const char *ver, const char *have, char *reply, size_t cap) {
     if (!framework_up()) {
         snprintf(reply, cap, "recovery");
         log_msg("android down; auto-confirm %s", mode);
         return 1;
     }
-    am_dialog(mode, path, id, name);
+    am_dialog(mode, path, id, name, ver, have);
     if (wait_reply(reply, cap, USB_PROMPT_SEC) != 0) return 0;
     return reply_yes(reply);
+}
+
+static int usb_confirm(const char *mode, const char *path, const char *id,
+                       const char *name, char *reply, size_t cap) {
+    return usb_ask(mode, path, id, name, NULL, NULL, reply, cap);
 }
 
 static void usb_notify(const char *mode, const char *path, const char *id,
@@ -316,7 +329,7 @@ static void usb_notify(const char *mode, const char *path, const char *id,
         log_msg("android down; skip UI %s", mode);
         return;
     }
-    am_dialog(mode, path, id, name);
+    am_dialog(mode, path, id, name, NULL, NULL);
     wait_reply(reply, cap, USB_PROMPT_SEC);
 }
 
@@ -412,9 +425,18 @@ static void do_install(const char *full, char *reply, size_t cap) {
                    nreply, sizeof(nreply));
         return;
     }
-    /* Installed, Android up: replace in place, so packages depending on this one stay valid. */
+    /* Installed, Android up: replace in place, so packages depending on this one stay valid. The question
+     * names both versions, as the drive's may be older. */
     if (inst) {
-        if (!usb_confirm("confirm_reinstall", full, info_id, info_name, reply, cap)) return;
+        char have[32] = "", path[MAX_PATH];
+        ini_file iini;
+        snprintf(path, sizeof(path), "%s/%s/NEMESIS.data", NEMESIS_APPS, info_id);
+        if (ini_load(&iini, path) == 0) {
+            const char *v = ini_get(&iini, "nemesis", "package-version");
+            snprintf(have, sizeof(have), "%s", v ? v : "");
+        }
+        ini_free(&iini);
+        if (!usb_ask("confirm_reinstall", full, info_id, info_name, info_ver, have, reply, cap)) return;
     } else if (!usb_confirm("confirm_install", full, info_id, info_name, reply, cap)) {
         return;
     }
@@ -478,7 +500,7 @@ static void do_update(const char *full, char *reply, size_t cap) {
     rc = run_cmd(cmd);
     if (rc == 20 && framework_up()) {
         char rreply[128];
-        am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver);
+        am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver, NULL, NULL);
         if (wait_reply(rreply, sizeof(rreply), USB_PROMPT_SEC) != 0 || !reply_yes(rreply)) {
             log_msg("usb update: compatibility risk declined");
             return;
