@@ -183,10 +183,14 @@ static int wait_pkg(char *out, size_t cap) {
 
 /* clear_trigger: the ON poke set swverify=nemesis (persists and would re-fire this service) and
  * turned QuickBoot off. The 11-char misc arg clears the trigger; then make sure the property is
- * really gone, and put QuickBoot back as the Installer noted it (on without a note). */
+ * really gone, and put QuickBoot back as the Installer noted it (on without a note). With the
+ * trigger off and no note there is nothing to undo: a second call must not turn QuickBoot on.
+ * The value is kept for a later call: a poke that began during this one sets the trigger again
+ * after the note is gone, and the app, having seen the note, wrote no new one. */
 static void clear_trigger(void) {
-    char note[64];
-    const char *qb = "true";
+    static const char *qb = "true";
+    char note[64], set[PROP_VALUE_MAX];
+    if (__system_property_get(TRIGGER_PROP, set) <= 0 && !is_file(QB_NOTE)) return;
     run_sh("service call com.hkmc.misc 6 s16 " MISC_OFF " >/dev/null 2>&1");
     __system_property_set(TRIGGER_PROP, "");
     if (read_file(QB_NOTE, note, sizeof(note)) > 0 && !strncmp(note, "was=", 4)) {
@@ -196,15 +200,22 @@ static void clear_trigger(void) {
             qb = "false";
         else if (!*v)
             qb = "";
+        else
+            qb = "true";
     }
     __system_property_set(QB_PROP, qb);
     unlink(QB_NOTE);
 }
 
-/* remove_installer: done, or nothing to do. A stick with the tars put back brings it back. */
+/* remove_installer: done, or nothing to do. A stick with the tars put back brings it back.
+ * The app pokes at every start broadcast. A start that began from a trigger left set runs ahead of
+ * that broadcast, so the poke can land after clear_trigger, while the result is on screen: clear
+ * again once the app is gone, and keep the staged binary until then, for a start cut off here. */
 static void remove_installer(void) {
     run_sh("pm uninstall " INSTALLER_PKG " >/dev/null 2>&1");
     unlink(INSTALLER_APK);
+    sleep(1); /* a poke the app had already sent */
+    clear_trigger();
     unlink(STAGE_SELF); /* running from it is fine */
     unlink(NOSTICK_NOTE);
     unlink(MOVED_NOTE);
