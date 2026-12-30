@@ -2,7 +2,8 @@
 # Host check of the troubleshooter stick's script (USB OTA troubleShooter path/make_troubleshooter_tar.py),
 # built from stand-in payload files and run as the unit's updater runs it, in a private root (user+mount
 # namespace) with stand-ins for the unit's am, mount and reboot, and a cp and cat that can fall short.
-# A clean install places NEMESIS, adds the QuickBoot hook and restarts. The QuickBoot script's copy is
+# A clean install places NEMESIS, adds the QuickBoot hook and restarts. Every file is staged before any is
+# put in place, so a step that fails leaves an earlier install as it was. The QuickBoot script's copy is
 # named only once it is whole, a write that falls short is put back, and a script a run left cut short
 # (power off) is put back from its copy before anything else, also when the hook's marker was already
 # written. 1.17.4's qb_runtime.bak can be short, so it is never used.
@@ -23,8 +24,9 @@ if [ "${NEMESIS_TS_NS:-}" != 1 ]; then
     mkdir -p "$P"
     # the "ELF" is a script, so the run test and cacerts-install are logged; /bad-bin makes it fail
     printf '#!/system/bin/sh\n[ -e /bad-bin ] && exit 1\necho "nemesis $*" >> /log\n' > "$P/nemesis.bin"
+    # sizes for every slice the script cuts: under one 4 KB block, blocks and a rest, whole blocks only
     head -c 20000 /dev/urandom > "$P/NEMESIS.apk"
-    head -c 5000 /dev/urandom > "$P/porter.jar"
+    head -c 8192 /dev/urandom > "$P/porter.jar"
     echo 7 > "$P/porter.out"
     python3 - "$ROOT/../USB OTA troubleShooter path/make_troubleshooter_tar.py" "$P" > /dev/null << 'EOF'
 import importlib.util, sys, tarfile
@@ -68,13 +70,14 @@ ln -s "$UNIT_SH" "$B/sh"
 for t in rm mkdir chmod cmp sync grep kill ls dd touch mv; do ln -s "/usr/bin/$t" "$B/$t"; done
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$B/$1"; chmod 755 "$B/$1"; }
 for t in reboot chown am mount; do stub "$t" "echo \"$t \$*\" >> /log; exit 0"; done
-# /short-bak: the QuickBoot script's copy comes out short
-stub cp '/usr/bin/cp "$@"; rc=$?
-for a; do last=$a; done
+# /short-bak: the QuickBoot script's copy comes out short; /fail-apk: the Manager cannot be copied
+stub cp 'for a; do last=$a; done
+[ -e /fail-apk ] && case $last in */NEMESIS.apk.new) exit 1 ;; esac
+/usr/bin/cp "$@"; rc=$?
 [ -e /short-bak ] && case $last in */qb_runtime.orig.new) printf stock > "$last" ;; esac
 exit $rc'
 # /cut-qb-1, /cut-qb-2: the first or the second write into the QuickBoot script stops after the bytes
-# the file names
+# the file names; /cut-rec: the boot script stops after 10 bytes
 stub cat 'case $(/usr/bin/readlink /proc/$$/fd/1 2>/dev/null) in
 /system/etc/qb_runtime.sh)
     for f in /cut-qb-1 /cut-qb-2; do
@@ -82,6 +85,8 @@ stub cat 'case $(/usr/bin/readlink /proc/$$/fd/1 2>/dev/null) in
         n=$(/usr/bin/cat $f); /usr/bin/rm -f $f
         exec /usr/bin/head -c "$n" "$@"
     done ;;
+/system/etc/install-recovery.sh.new)
+    [ -e /cut-rec ] && exec /usr/bin/head -c 10 "$@" ;;
 esac
 exec /usr/bin/cat "$@"'
 stub sleep 'exec /usr/bin/sleep 0.02'
@@ -100,7 +105,7 @@ no_copies() { [ ! -e "$D/qb_runtime.orig" -a ! -e "$D/qb_runtime.orig.new" -a ! 
 
 reset() {
     rm -rf "$r/system/xbin" "$r/system/app" "$r/system/etc" "$r/data" "$r/storage" "$r/cache" \
-        "$r/short-bak" "$r/cut-qb-1" "$r/cut-qb-2" "$r/bad-bin"
+        "$r/short-bak" "$r/cut-qb-1" "$r/cut-qb-2" "$r/bad-bin" "$r/fail-apk" "$r/cut-rec"
     mkdir -p "$r/system/xbin" "$r/system/app" "$r/system/etc" "$D/livepatch/engine" "$r/storage/upgrade" "$r/cache"
     printf 'stock line\n' > "$r/system/etc/qb_runtime.sh"
     : > "$r/log"
@@ -123,6 +128,7 @@ installed() { # a finished install, restarted, the QuickBoot script hooked once 
     check "$1: restarted" logged "reboot"
     check "$1: the stick's files removed" [ ! -e "$r/storage/upgrade/troubleShooter" ]
     check "$1: no QuickBoot copies left" no_copies
+    check "$1: nothing staged left" no_staged
     if [ -f "$TS_T/qb-hooked" ]; then
         check "$1: QuickBoot script as a clean install leaves it" cmp -s "$TS_T/qb-hooked" "$r/system/etc/qb_runtime.sh"
     fi
@@ -131,6 +137,29 @@ installed() { # a finished install, restarted, the QuickBoot script hooked once 
 not_installed() { # $1 case, $2 the reason told
     check "$1: told why" told "$2"
     check "$1: not restarted" not logged "reboot"
+}
+
+old_install() { # an earlier NEMESIS in place, its QuickBoot hook lost
+    echo old-bin > "$r/system/xbin/nemesis"
+    echo old-apk > "$r/system/app/NEMESIS.apk"
+    echo old-rec > "$r/system/etc/install-recovery.sh"
+    echo old-porter > "$D/livepatch/engine/porter.jar"
+    echo 6 > "$D/livepatch/engine/porter.out"
+}
+is() { [ "$(cat "$1")" = "$2" ]; }
+no_staged() {
+    [ ! -e "$r/system/xbin/nemesis.new" -a ! -e "$r/system/app/NEMESIS.apk.new" -a \
+      ! -e "$r/system/etc/install-recovery.sh.new" -a ! -e "$D/livepatch/engine/porter.jar.new" ] &&
+        ! ls "$D"/.extract.* > /dev/null 2>&1
+}
+as_before() { # $1 case: nothing in place changed and nothing staged is left
+    check "$1: binary as it was" is "$r/system/xbin/nemesis" old-bin
+    check "$1: Manager as it was" is "$r/system/app/NEMESIS.apk" old-apk
+    check "$1: boot script as it was" is "$r/system/etc/install-recovery.sh" old-rec
+    check "$1: LivePatch engine as it was" is "$D/livepatch/engine/porter.jar" old-porter
+    check "$1: engine version as it was" is "$D/livepatch/engine/porter.out" 6
+    check "$1: QuickBoot script as it was" [ "$(qb)" = "stock line" ]
+    check "$1: nothing staged left" no_staged
 }
 
 reset; run
@@ -185,6 +214,27 @@ installed "cut while the QuickBoot copy was made"
 reset; echo sto > "$D/qb_runtime.bak"; cp "$TS_T/qb-hooked" "$D/qb_runtime.new"; run
 installed "1.17.4's short copy"
 check "1.17.4's short copy: left as it is" [ "$(cat "$D/qb_runtime.bak")" = sto ]
+
+# A step that fails part-way leaves an earlier install as it was: nothing is put in place until every
+# file is staged. The next run installs it all.
+fails_over_old() { # fails_over_old <case> <reason told> <trigger file>...
+    local name=$1 why=$2
+    shift 2
+    reset; old_install
+    for t; do echo 20 > "$r/$t"; done
+    run
+    not_installed "$name" "$why"
+    as_before "$name"
+    rm -f "$r/bad-bin" "$r/fail-apk" "$r/cut-rec" "$r/short-bak" "$r/cut-qb-1"
+    : > "$r/log"; run
+    installed "$name, then a run"
+}
+fails_over_old "new binary will not run" "the new binary will not run on this unit" bad-bin
+fails_over_old "Manager not copied" "the Manager APK could not be staged" fail-apk
+fails_over_old "boot script short" "the boot hook did not write fully" cut-rec
+fails_over_old "QuickBoot copy short over an install" \
+    "cannot back up the quickboot script, the quickboot hook was not added" short-bak
+fails_over_old "QuickBoot write short over an install" "the quickboot hook did not write fully, it was restored" cut-qb-1
 
 echo "shell: $UNIT_SH"
 exit "$fail"
