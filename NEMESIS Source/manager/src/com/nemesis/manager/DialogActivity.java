@@ -1090,7 +1090,7 @@ public class DialogActivity extends Activity {
         return b;
     }
 
-    private static int reasonLabel(String reason) {
+    static int reasonLabel(String reason) {
         if ("not_working".equals(reason)) return R.string.feedback_reason_not_working;
         if ("crashed".equals(reason)) return R.string.feedback_reason_crashed;
         if ("hard_to_use".equals(reason)) return R.string.feedback_reason_hard_to_use;

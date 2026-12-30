@@ -99,6 +99,12 @@ final class Portal {
             e.changelog = text(p, "changelog", "");
             e.iconUrl = text(p, "favicon", "");
             e.downloads = p.optLong("downloads", 0);
+            JSONObject f = p.optJSONObject("feedback"), why = f == null ? null : f.optJSONObject("reasons");
+            if (f != null) {
+                e.up = f.optLong("up", 0);
+                e.down = f.optLong("down", 0);
+            }
+            if (why != null) for (int k = 0; k < e.why.length; k++) e.why[k] = why.optLong(FeedbackRule.REASONS[k], 0);
             e.community = p.optBoolean("community", false);
             e.livepatch = p.optBoolean("livepatch", false);
             out.add(e);

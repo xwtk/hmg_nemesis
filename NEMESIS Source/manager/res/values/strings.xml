@@ -399,6 +399,7 @@
     <string name="new_year_thanks">Thank you!</string>
     <!-- Feedback -->
     <string name="feedback">Package feedback</string>
+    <string name="feedback_store">Feedback</string>
     <string name="feedback_sum">Provide your opinion for packages you install via Package Store to improve experience.</string>
     <string name="feedback_bar">Feedback is available. Provide your opinion regarding packages for improved experience.</string>
     <string name="sec_feedback">Waiting for your feedback</string>

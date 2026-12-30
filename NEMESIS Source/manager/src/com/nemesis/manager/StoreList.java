@@ -63,6 +63,9 @@ final class StoreList {
         boolean needsDescriptor;
         /** How often it was downloaded; 0 when the catalog does not say. */
         long downloads;
+        /** Feedback in the Store: thumbs up and down, and how often each of FeedbackRule.REASONS was given. */
+        long up, down;
+        long[] why = new long[FeedbackRule.REASONS.length];
         /** Published by someone other than NEMESIS. */
         boolean community;
         /** The catalog says its patches go through LivePatch. */

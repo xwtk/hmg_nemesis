@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.view.ViewGroup;
@@ -455,6 +456,7 @@ public class PackageActivity extends Page {
         // An update tells its own.
         if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
         depends(in ? have.get("depends") : e == null ? null : e.depends, out);
+        feedback(Catalog.known(id), out);
         if (launch != null) out.add(launch);
         if (loading && e != null) out.add(Row.load());
         rows.show(out);
@@ -629,6 +631,15 @@ public class PackageActivity extends Page {
         }
         if (needs.length() > 0) out.add(Row.tall(getString(R.string.needs), needs));
         if (bad.length() > 0) out.add(Row.tall(getString(R.string.conflicts), bad));
+    }
+
+    /** What people said about it in the Store: thumbs up and down, then what went wrong. e: the Store's, null for none. */
+    private void feedback(StoreList.Entry e, List<Row> out) {
+        if (e == null || e.up + e.down == 0) return;
+        SpannableStringBuilder s = new SpannableStringBuilder(StoreActivity.votes(this, e, 22));
+        for (int i = 0; i < e.why.length; i++) if (e.why[i] > 0) s.append("\n")
+                .append(getString(DialogActivity.reasonLabel(FeedbackRule.REASONS[i]))).append(": ").append(StoreList.count(e.why[i]));
+        out.add(Row.tall(getString(R.string.feedback_store), s));
     }
 
     /** A depends spec in words (the Packages wiki page): ">=1.2" is "1.2 or newer". */
