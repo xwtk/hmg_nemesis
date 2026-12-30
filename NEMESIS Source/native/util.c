@@ -343,11 +343,13 @@ int append_file(const char *path, const char *data) {
 
 /* Copy `path` from `budget` bytes before its end up to EOF into `tmp`: lines a
  * service appends (unlocked) during the copy are kept too, since the caller
- * empties the file next. Returns 0 on success, or the errno of the failing call
- * (EIO for a short write that set no errno). */
+ * empties the file next. Twice the budget at most: a writer faster than the
+ * copy would keep it going until the partition is full. Returns 0 on success,
+ * or the errno of the failing call (EIO for a short write that set no errno). */
 static int copy_tail(const char *path, const char *tmp, size_t budget) {
     char buf[8192];
     struct stat st;
+    size_t left = budget * 2;
     int in, out, err = 0;
     in = open(path, O_RDONLY);
     if (in < 0) return errno;
@@ -369,9 +371,9 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
         close(in);
         return err;
     }
-    for (;;) {
+    while (left) {
         ssize_t n, w;
-        n = read(in, buf, sizeof(buf));
+        n = read(in, buf, left < sizeof(buf) ? left : sizeof(buf));
         if (n < 0) {
             if (errno == EINTR) continue;
             err = errno;
@@ -385,6 +387,7 @@ static int copy_tail(const char *path, const char *tmp, size_t budget) {
             err = w < 0 ? errno : EIO;
             break;
         }
+        left -= (size_t)n;
     }
     close(in);
     close(out);
@@ -432,11 +435,14 @@ static int rotate_prev(const char *path, int fd) {
 /* After a failed rotation, wait before copying again, so a full partition is
  * not asked for a megabyte per line or per Supervisor poll. `now < retry_at`
  * also covers a clock step back. One deadline per process is enough: each
- * writer process, and the Supervisor, is throttled on its own. */
-static void rotate_throttled(const char *path, int fd) {
+ * writer process, and the Supervisor, is throttled on its own. 1: rotated. */
+static int rotate_throttled(const char *path, int fd) {
     static time_t retry_at;
     time_t now = time(NULL);
-    if (now >= retry_at && rotate_prev(path, fd) != 0) retry_at = now + LOG_RETRY_SEC;
+    if (now < retry_at) return 0;
+    if (rotate_prev(path, fd) == 0) return 1;
+    retry_at = now + LOG_RETRY_SEC;
+    return 0;
 }
 
 /* Append a line to a log, rotating it first when it has grown too large. Every
@@ -465,18 +471,19 @@ int log_append(const char *path, const char *data) {
 
 /* Bound a log another process writes with its own fd (a service's stdout, a
  * script's `>>`). Those writers take no lock, so only the Supervisor calls
- * this; truncating in place keeps their append fd usable. */
-void log_bound(const char *path) {
+ * this; truncating in place keeps their append fd usable. 1: it was emptied. */
+int log_bound(const char *path) {
     struct stat st;
-    int fd;
-    if (!path || !*path) return;
-    if (stat(path, &st) != 0 || st.st_size <= LOG_MAX_BYTES) return;
+    int fd, cut = 0;
+    if (!path || !*path) return 0;
+    if (stat(path, &st) != 0 || st.st_size <= LOG_MAX_BYTES) return 0;
     fd = open(path, O_WRONLY | O_APPEND);
-    if (fd < 0) return;
+    if (fd < 0) return 0;
     flock(fd, LOCK_EX);
-    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) rotate_throttled(path, fd);
+    if (fstat(fd, &st) == 0 && st.st_size > LOG_MAX_BYTES) cut = rotate_throttled(path, fd);
     flock(fd, LOCK_UN);
     close(fd);
+    return cut;
 }
 
 int copy_file(const char *src, const char *dst, mode_t mode) {

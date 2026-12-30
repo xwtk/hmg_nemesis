@@ -148,7 +148,7 @@ int write_file(const char *path, const char *data, mode_t mode);
 int fsync_path(const char *path);
 int append_file(const char *path, const char *data);
 int log_append(const char *path, const char *data);
-void log_bound(const char *path);
+int log_bound(const char *path);
 int remount_system(int rw);
 int run_cmd(const char *cmd);
 /* Combined stdout+stderr in out. Returns the process exit status. */
