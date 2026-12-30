@@ -14,6 +14,7 @@
     <color name="risk">#ffc93a2f</color>
     <color name="warn">#ff9a6200</color>
     <color name="warn_ground">#1f9a6200</color>
+    <color name="info_ground">#2600849f</color>
     <color name="good">#ff1d7f45</color>
     <color name="livepatch">#ff2b62b5</color>
     <color name="mark">#ff4f5e63</color>

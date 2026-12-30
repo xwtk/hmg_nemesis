@@ -228,7 +228,7 @@ abstract class Page extends Activity {
     /** A line over the page, for what holds for all of it or has no button or row of its own to show on. */
     static final class Bar {
         final CharSequence text;
-        /** On the ground of a warning. */
+        /** On the ground of a warning, else of something to know. */
         final boolean warn;
         /** What a tap on it and on its X do; null for none. */
         final Runnable tap, close;
@@ -284,7 +284,7 @@ abstract class Page extends Activity {
     private View bar(ViewGroup box, final Bar b) {
         View v = getLayoutInflater().inflate(R.layout.bar, box, false);
         Look.Glow back = new Look.Glow(this, R.color.line);
-        back.banner(b.warn);
+        back.bar(b.warn);
         v.setBackgroundDrawable(back);
         ((TextView) v.findViewById(R.id.bar_text)).setText(b.text);
         ImageView sign = (ImageView) v.findViewById(R.id.bar_sign), close = (ImageView) v.findViewById(R.id.bar_close);
@@ -310,7 +310,7 @@ abstract class Page extends Activity {
             });
         }
         if (b.close != null) {
-            Ui.closeButton(close, 42, false);
+            Ui.closeButton(close, 34, true);
             close.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View w) {
                     b.close.run();

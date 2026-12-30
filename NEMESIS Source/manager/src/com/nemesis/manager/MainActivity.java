@@ -313,7 +313,8 @@ public class MainActivity extends Page {
     void bars(List<Bar> out) {
         super.bars(out);
         if (toRate.isEmpty() || tab != INSTALLED || Feedback.barClosed(this)) return;
-        out.add(new Bar(getString(R.string.feedback_bar), false, null, new Runnable() {
+        out.add(new Bar(Ui.tint(this, getString(R.string.feedback_bar), getString(R.string.feedback_bar_word), R.color.accent),
+                false, null, new Runnable() {
             public void run() {
                 Feedback.closeBar(MainActivity.this);
                 bars();

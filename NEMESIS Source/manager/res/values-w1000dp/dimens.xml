@@ -6,6 +6,7 @@
     <dimen name="rail_text">21sp</dimen>
     <dimen name="brand_text">28sp</dimen>
     <dimen name="page_pad">24dp</dimen>
+    <dimen name="bar_close_pad">15dp</dimen>
     <dimen name="gap">18dp</dimen>
     <dimen name="tab_pad">18dp</dimen>
     <dimen name="card_w">270dp</dimen>

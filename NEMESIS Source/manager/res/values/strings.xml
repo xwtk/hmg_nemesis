@@ -405,7 +405,8 @@
     <string name="feedback">Package feedback</string>
     <string name="feedback_store">Feedback</string>
     <string name="feedback_sum">Provide your opinion for packages you install via Package Store to improve experience.</string>
-    <string name="feedback_bar">Feedback is available. Provide your opinion regarding packages for improved experience.</string>
+    <string name="feedback_bar">Some packages are eligible for feedback. Help us improve the Store experience.</string>
+    <string name="feedback_bar_word">feedback</string>
     <string name="sec_feedback">Waiting for your feedback</string>
     <string name="feedback_ask">How is it working for you?</string>
     <!-- Rated before, and updated since -->
