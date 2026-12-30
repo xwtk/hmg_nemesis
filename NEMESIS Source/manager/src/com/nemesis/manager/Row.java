@@ -70,6 +70,8 @@ final class Row {
     boolean banner;
     /** The two tags of one of the Store's cards: NEMESIS's own, and patched through LivePatch. */
     boolean ours, livepatch;
+    /** That card's thumbs up and down; "" without feedback. */
+    CharSequence votes = "";
     /** That card's place in its section, from 1; 0 where places do not count. */
     int place;
     Runnable tap;
@@ -161,7 +163,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch).append(place)
+                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch).append(place).append(votes)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at)).append('|').append(under);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);

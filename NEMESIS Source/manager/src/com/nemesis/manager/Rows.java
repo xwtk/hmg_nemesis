@@ -374,6 +374,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         TextView value = text(v, R.id.row_value);
         Ui.say(value, r.value);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        Ui.say(text(v, R.id.pick_votes), r.votes);
         Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.good);
         Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
     }

@@ -6,6 +6,7 @@ import android.content.res.Resources;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.view.KeyEvent;
@@ -485,6 +486,7 @@ public class StoreActivity extends Page {
         r.ours = !e.community;
         r.livepatch = e.livepatch;
         if (work.containsKey(e.id)) return underWay(r);
+        r.votes = votes(this, e, 18);
         boolean isNew = "new".equals(kind);
         // Where it is about news, which version and since when; else how popular it is.
         String n = isNew || "updated".equals(kind) ? e.version + ", " + date(this, isNew ? e.added : e.published)
@@ -552,8 +554,16 @@ public class StoreActivity extends Page {
                 .icon(icon(e)).tap(page(e));
         if (work.containsKey(e.id)) return underWay(r);
         r.faint = not;
-        if (e.isInstalled) return r.value(getString(R.string.installed_tag), 0);
-        return r.value(not ? getString(R.string.not_for_unit_short) : e.version, not ? R.color.warn : 0);
+        if (not && !e.isInstalled) return r.value(getString(R.string.not_for_unit_short), R.color.warn);
+        String stands = e.isInstalled ? getString(R.string.installed_tag) : e.version;
+        CharSequence votes = Ui.narrow(this) ? "" : votes(this, e, 20);
+        return r.value(votes.length() == 0 ? stands : TextUtils.concat(votes, "      ", stands), 0);
+    }
+
+    /** Thumbs up and down with their numbers, the icons size dp wide; "" for a package without feedback. */
+    static CharSequence votes(Context c, StoreList.Entry e, int size) {
+        return e.up + e.down == 0 ? "" : TextUtils.concat(Glyph.text(c, Glyph.THUMB_UP, size, StoreList.count(e.up)), "   ",
+                Glyph.text(c, Glyph.THUMB_DOWN, size, StoreList.count(e.down)));
     }
 
     /** What is happening to the package now, in place of its summary. */

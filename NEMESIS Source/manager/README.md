@@ -152,4 +152,14 @@ Manager removes pending items only after HTTP 200 and keeps the reviewed package
 not asked about again. Feedback is stored on the head unit until it can be sent, and turning feedback off in
 Manager > Settings erases the pending items, the reviewed versions and the dismissed packages.
 
+The portal counts one item for each internet connection, package and version, the newer one if there are two, and
+drops items of packages or versions the Store does not have, with HTTP 200. The catalog has the counts of packages
+with feedback, renewed every hour; `reasons` is left out when none was given:
+
+```json
+"feedback": { "up": 51, "down": 12, "reasons": { "hard_to_use": 6, "crashed": 3 } }
+```
+
+Comments are not in the public API. The publisher of a package reads them on its statistics page.
+
 Build: `Makefile` here. Host tests: `NEMESIS Source/tests/`.
