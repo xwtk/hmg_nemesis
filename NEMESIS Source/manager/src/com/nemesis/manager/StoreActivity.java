@@ -20,7 +20,6 @@ import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,14 +28,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** The Store: the updates in it, what is featured, new and recently updated, and the rest. What is on a USB drive is in
- *  My Packages. */
+/** The Store: the updates in it, the sections set up in the portal, and all packages. What is on a USB drive is in My
+ *  Packages. */
 public class StoreActivity extends Page {
     /** By StoreList's orders; the last two are there while the catalog counts downloads. */
     private static final int[] SORTS = {R.string.sort_new, R.string.sort_old, R.string.sort_az, R.string.sort_za,
             R.string.sort_most, R.string.sort_fewest};
 
-    private int sort;
+    /** So many packages are in the list at first, and come in with each Show More, as on the website. */
+    private static final int STEP = 18;
+
+    private int sort, most = STEP;
     private boolean compatible = true;
     private boolean onlineOk;
     private List<StoreList.Entry> onlineRows = new ArrayList<StoreList.Entry>();
@@ -58,6 +60,7 @@ public class StoreActivity extends Page {
         if (!open(STORE, false, getString(R.string.store), R.layout.store_tools, R.layout.list)) return;
         if (saved != null) {
             sort = saved.getInt("sort");
+            most = saved.getInt("most", STEP);
             compatible = saved.getBoolean("compatible", true);
         }
         bindTools();
@@ -132,6 +135,7 @@ public class StoreActivity extends Page {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("sort", sort);
+        out.putInt("most", most);
         out.putBoolean("compatible", compatible);
     }
 
@@ -341,6 +345,7 @@ public class StoreActivity extends Page {
 
     /** Another list: from its start. */
     private void top() {
+        most = STEP;
         show();
         list.setSelection(0);
     }
@@ -368,16 +373,14 @@ public class StoreActivity extends Page {
         });
     }
 
-    /** The updates, then what is featured, new and recently updated, and the rest, each package once. A search leaves
-     *  only the updates and the packages that match. */
+    /** The updates, then the sections set up in the portal, and all packages. A search leaves only the updates and the
+     *  packages that match. */
     private void online(List<Row> out, List<StoreList.Entry> ups, String q) {
         boolean all = q.length() == 0;
-        Set<String> shown = new HashSet<String>();
         List<StoreList.Entry> now = new ArrayList<StoreList.Entry>(), left = new ArrayList<StoreList.Entry>();
         for (StoreList.Entry e : ups) {
             if (!StoreList.matches(e, q)) continue;
             now.add(e);
-            shown.add(e.id);
             if (!work.containsKey(e.id)) left.add(e);
         }
         // Update All takes every update there is, so it is not over a search's few.
@@ -390,18 +393,18 @@ public class StoreActivity extends Page {
             r.acts.clear();
             underWay(r);
         }
-        if (all) {
-            featured(out, shown);
-            section(out, R.string.sec_new, StoreList.newest(onlineRows, shown), shown);
-            section(out, R.string.sec_updated, StoreList.updated(onlineRows, shown), shown);
+        List<StoreList.Section> made = Catalog.sections;
+        // As on the website, a package can be in several of them, and is in the list below as well.
+        if (all && made != null) for (StoreList.Section s : made) {
+            if (s.rows()) section(out, s.title, StoreList.of(s, onlineRows), s.list);
+            else cards(out, s.id, s.title, StoreList.of(s, onlineRows), s.list, "numbers".equals(s.view));
         }
-        // What a search finds has the updates in it too.
-        List<StoreList.Entry> some = rest(q, !compatible, all ? shown : Collections.<String>emptySet());
-        int held = some.isEmpty() && compatible ? rest(q, true, shown).size() : 0;
+        List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort);
+        int held = some.isEmpty() && compatible ? StoreList.view(onlineRows, q, true, sort).size() : 0;
         if (some.isEmpty() && held == 0) return;
         if (all) {
             // Without anything above, the whole list is one and needs no name.
-            if (!out.isEmpty()) out.add(Row.head(getString(R.string.browse)));
+            if (!out.isEmpty()) out.add(Row.head(getString(R.string.all_packages)));
             out.add(bar());
         } else {
             out.add(0, bar());
@@ -412,11 +415,16 @@ public class StoreActivity extends Page {
             return;
         }
         if (!all) out.add(Row.head(getString(R.string.matching).replace("%s", q) + " (" + some.size() + ")"));
-        for (StoreList.Entry e : some) out.add(plain(e));
-    }
-
-    private List<StoreList.Entry> rest(String q, boolean every, Set<String> shown) {
-        return StoreList.without(StoreList.view(onlineRows, q, every, sort), shown);
+        int n = Math.min(most, some.size());
+        for (StoreList.Entry e : some.subList(0, n)) out.add(plain(e));
+        if (n == some.size()) return;
+        out.add(Row.tall(getString(R.string.show_more), "").value(getString(R.string.shown_of)
+                .replace("%a", String.valueOf(n)).replace("%b", String.valueOf(some.size())), 0).tap(new Runnable() {
+            public void run() {
+                most += STEP;
+                show();
+            }
+        }));
     }
 
     /** The order and the filter of the packages under it. */
@@ -437,6 +445,7 @@ public class StoreActivity extends Page {
                         Ui.menu(findViewById(R.id.btn_sort), names, sort, 260, new Ui.Pick() {
                             public void at(int i) {
                                 sort = i;
+                                most = STEP;
                                 show();
                             }
                         });
@@ -448,6 +457,7 @@ public class StoreActivity extends Page {
         return new Runnable() {
             public void run() {
                 compatible = on;
+                most = STEP;
                 show();
             }
         };
@@ -458,35 +468,38 @@ public class StoreActivity extends Page {
         return new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e));
     }
 
-    private void featured(List<Row> out, Set<String> shown) {
-        List<StoreList.Entry> some = StoreList.featured(onlineRows, shown);
+    /** A section as cards. key: its own on the page. kind: what it lists (StoreList.Section.list). */
+    private void cards(List<Row> out, String key, String title, List<StoreList.Entry> some, String kind, boolean numbers) {
         if (some.isEmpty()) return;
-        Row r = new Row(Row.PICK, "", getString(R.string.featured), "");
+        Row r = new Row(Row.PICK, key, title, "");
         r.cards = new Row[some.size()];
         for (int i = 0; i < r.cards.length; i++) {
-            r.cards[i] = card(some.get(i));
-            shown.add(some.get(i).id);
+            r.cards[i] = card(some.get(i), kind);
+            if (numbers) r.cards[i].place = i + 1;
         }
         out.add(r);
     }
 
-    private Row card(StoreList.Entry e) {
+    private Row card(StoreList.Entry e, String kind) {
         Row r = row(e);
         r.ours = !e.community;
         r.livepatch = e.livepatch;
         if (work.containsKey(e.id)) return underWay(r);
-        String n = e.downloads == 0 ? "" : getResources().getQuantityString(R.plurals.downloads,
+        boolean isNew = "new".equals(kind);
+        // Where it is about news, which version and since when; else how popular it is.
+        String n = isNew || "updated".equals(kind) ? e.version + ", " + date(this, isNew ? e.added : e.published)
+                : e.downloads == 0 ? "" : getResources().getQuantityString(R.plurals.downloads,
                 (int) Math.min(e.downloads, Integer.MAX_VALUE), StoreList.count(e.downloads));
         return r.value(!e.isInstalled ? n : n.length() == 0 ? getString(R.string.installed_tag)
                 : getString(R.string.downloads_installed).replace("%s", n), 0);
     }
 
-    /** New or Recently updated: a few packages, each with a button. */
-    private void section(List<Row> out, int head, List<StoreList.Entry> some, Set<String> shown) {
-        if (!some.isEmpty()) out.add(Row.head(getString(head)));
+    /** A section as rows, each with a button. kind: as for cards. */
+    private void section(List<Row> out, String head, List<StoreList.Entry> some, String kind) {
+        if (!some.isEmpty()) out.add(Row.head(head));
         for (final StoreList.Entry e : some) {
-            shown.add(e.id);
             Row r = row(e);
+            if ("updated".equals(kind) && e.changelog.length() > 0) r.summary = e.changelog;
             out.add(r);
             if (work.containsKey(e.id)) {
                 underWay(r);

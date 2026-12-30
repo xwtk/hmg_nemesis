@@ -44,6 +44,7 @@ final class Portal {
     static final String BASE_URL = "https://portal.xwtk.cloud/nemesis/v1";
     static final String PATH_UPDATE = "/update/latest";
     static final String PATH_CATALOG = "/store/catalog";
+    static final String PATH_SECTIONS = "/store/sections";
     static final String PATH_PACKAGE = "/store/packages/";
     static final String PATH_FEEDBACK = "/feedback";
     private static final int CONNECT_MS = 15000;
@@ -97,13 +98,35 @@ final class Portal {
             e.legacy = StoreList.isLegacy(text(p, "descriptor", ""));
             e.changelog = text(p, "changelog", "");
             e.iconUrl = text(p, "favicon", "");
-            e.featured = p.optInt("featured", 0);
             e.downloads = p.optLong("downloads", 0);
             e.community = p.optBoolean("community", false);
             e.livepatch = p.optBoolean("livepatch", false);
             out.add(e);
         }
         KEPT.clear();
+        return out;
+    }
+
+    /** The Store's sections, in their order. None is an answer too: then only the list of all packages is left. */
+    static List<StoreList.Section> sections(Context c) throws Exception {
+        JSONArray a = new JSONObject(getText(c, BASE_URL + PATH_SECTIONS)).getJSONArray("sections");
+        List<StoreList.Section> out = new ArrayList<StoreList.Section>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            JSONObject title = o == null ? null : o.optJSONObject("title");
+            JSONArray ids = o == null ? null : o.optJSONArray("packages");
+            // One bad entry costs that section only.
+            if (title == null || ids == null) continue;
+            StoreList.Section s = new StoreList.Section();
+            s.id = text(o, "id", "");
+            // The Manager is in English.
+            s.title = text(title, "en", "");
+            s.list = text(o, "list", "");
+            s.view = text(o, "view", "");
+            s.count = o.optInt("count", ids.length());
+            for (int k = 0; k < ids.length(); k++) s.packages.add(ids.optString(k));
+            out.add(s);
+        }
         return out;
     }
 

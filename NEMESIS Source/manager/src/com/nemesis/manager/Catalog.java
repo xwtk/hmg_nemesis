@@ -27,6 +27,9 @@ final class Catalog {
     /** When the portal gave it: since the unit started, and by the clock on the wall. */
     private static volatile long at;
     static volatile long checkedAt;
+    /** The Store's sections, asked for together with the rows; null while the portal has never given them: then both are
+     *  asked for again the next time. */
+    static volatile List<StoreList.Section> sections;
     /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
     static volatile boolean noAnswer;
     private static volatile long askedAt;
@@ -50,7 +53,7 @@ final class Catalog {
 
     /** There is none, or the portal is to be asked for a newer one. */
     static boolean old() {
-        return rows == null || SystemClock.elapsedRealtime() - at > KEEP_MS;
+        return rows == null || sections == null || SystemClock.elapsedRealtime() - at > KEEP_MS;
     }
 
     /** It gave no answer, and it is time to ask again. */
@@ -79,7 +82,7 @@ final class Catalog {
         // One at a time: whoever waited here takes what the other one got, also when that is nothing.
         synchronized (FETCH) {
             if (noAnswer && askedAt > asked) throw new IOException("the portal did not answer");
-            if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
+            if (rows != null && sections != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
             List<StoreList.Entry> got;
             try {
                 got = Portal.catalog(c);
@@ -87,6 +90,12 @@ final class Catalog {
                 askedAt = SystemClock.elapsedRealtime();
                 noAnswer = true;
                 throw e;
+            }
+            try {
+                sections = Portal.sections(c);
+            } catch (Exception e) {
+                // The ones from before stay.
+                CrashLog.note("update.log", "sections: " + e);
             }
             noAnswer = false;
             rows = got;

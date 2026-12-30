@@ -61,8 +61,6 @@ final class StoreList {
         String iconUrl = "";
         /** A catalog without "depends": the verdict waits for the row's descriptor. */
         boolean needsDescriptor;
-        /** The catalog's order of what is featured, from 1; 0 for a package that is not. */
-        int featured;
         /** How often it was downloaded; 0 when the catalog does not say. */
         long downloads;
         /** Published by someone other than NEMESIS. */
@@ -416,33 +414,6 @@ final class StoreList {
         return null;
     }
 
-    /** Featured by the catalog, NEMESIS's own when it marks none, and under New and Recently updated each: at most
-     *  this many. */
-    private static final int PICKS = 6, OWN = 4, NEW = 4;
-
-    /** What Featured, New and Recently updated choose from, newest first: what this unit can run, and not what shown
-     *  has, the ids above them. */
-    private static List<Entry> fitting(List<Entry> all, Set<String> shown) {
-        List<Entry> out = new ArrayList<Entry>();
-        for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !shown.contains(e.id)) out.add(e);
-        return out;
-    }
-
-    /** What the catalog marks, in its order. One that marks none has NEMESIS's own packages here, newest first. */
-    static List<Entry> featured(List<Entry> all, Set<String> shown) {
-        List<Entry> out = new ArrayList<Entry>();
-        boolean marked = false;
-        for (Entry e : all) marked |= e.featured > 0;
-        for (Entry e : fitting(all, shown)) if (marked ? e.featured > 0 : !e.community) out.add(e);
-        if (!marked) return first(out, OWN);
-        Collections.sort(out, new Comparator<Entry>() {
-            public int compare(Entry a, Entry b) {
-                return a.featured - b.featured;
-            }
-        });
-        return first(out, PICKS);
-    }
-
     /** 982, 1k, 1.1k, 15.2k, 2.3M: rounded down. */
     static String count(long n) {
         if (n < 1000) return String.valueOf(n);
@@ -457,32 +428,30 @@ final class StoreList {
         return false;
     }
 
-    /** What came to the Store last. By published alone, an update makes a package new again. */
-    static List<Entry> newest(List<Entry> all, Set<String> shown) {
-        List<Entry> out = fitting(all, shown);
-        Collections.sort(out, new Comparator<Entry>() {
-            public int compare(Entry a, Entry b) {
-                return b.added.compareTo(a.added);
-            }
-        });
-        return first(out, NEW);
+    /** A section of the Store as it is set up in the portal: its name, what it lists, how it looks, and its packages in
+     *  their order, all of them: count says how many to show. */
+    static final class Section {
+        String id = "", title = "", list = "", view = "";
+        int count;
+        final List<String> packages = new ArrayList<String>();
+
+        /** Rows; anything else is cards, also a look that is not known here. */
+        boolean rows() {
+            return "list".equals(view);
+        }
     }
 
-    /** What got a new version last, of what was in the Store before it. None while the catalog does not say since
-     *  when a package is there. */
-    static List<Entry> updated(List<Entry> all, Set<String> shown) {
+    /** shortcut: a section's cards are all drawn at once, so at most this many; draw only those near the middle when a
+     *  section needs more. */
+    private static final int CARDS = 20;
+
+    /** What s shows: only what this unit can run, so the ones after it move up. A package may be in several sections. */
+    static List<Entry> of(Section s, List<Entry> all) {
+        Map<String, Entry> by = new HashMap<String, Entry>();
+        for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !by.containsKey(e.id)) by.put(e.id, e);
         List<Entry> out = new ArrayList<Entry>();
-        for (Entry e : fitting(all, shown)) if (e.published.compareTo(e.added) > 0) out.add(e);
-        return first(out, NEW);
-    }
-
-    private static List<Entry> first(List<Entry> rows, int n) {
-        return rows.size() > n ? rows.subList(0, n) : rows;
-    }
-
-    static List<Entry> without(List<Entry> rows, Set<String> ids) {
-        List<Entry> out = new ArrayList<Entry>();
-        for (Entry e : rows) if (!ids.contains(e.id)) out.add(e);
+        int most = s.rows() ? s.count : Math.min(s.count, CARDS);
+        for (String id : s.packages) if (out.size() < most && by.containsKey(id)) out.add(by.get(id));
         return out;
     }
 

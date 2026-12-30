@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One of the Store's Featured cards. Two lines of text at all times: it keeps its height while a job goes on -->
+<!-- One of the Store's cards, with its place in a section that counts them. Two lines of text at all times: it keeps its height while a job goes on -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:clickable="true"
@@ -48,6 +48,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </LinearLayout>
+        <TextView
+            android:id="@+id/pick_place"
+            android:includeFontPadding="false"
+            android:fontFamily="sans-serif-thin"
+            android:textColor="@color/sub"
+            android:textSize="52sp"
+            android:visibility="gone"
+            android:layout_marginLeft="@dimen/gap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
     </LinearLayout>
     <LinearLayout
         android:orientation="horizontal"
