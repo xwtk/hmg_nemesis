@@ -22,7 +22,7 @@ public class StoreLogicRun {
         searchMatchesNameAndDescription();
         defaultFilterHidesPartialAndNone();
         sorting();
-        featuredNewAndTheRest();
+        portalSections();
         dateSortsToTheSecond();
         reasonsAndInstalled();
         updatesPicksNewest();
@@ -246,35 +246,24 @@ public class StoreLogicRun {
         return sb.toString();
     }
 
-    private static void featuredNewAndTheRest() {
+    private static void portalSections() {
         List<StoreList.Entry> all = sample();
-        for (int i = 1; i < 7; i++) all.add(row("n" + i, "2026-05-0" + i, StoreList.FULL));
-        for (StoreList.Entry e : all) {
-            e.id = e.name;
-            e.community = e.name.startsWith("n");
-        }
-        java.util.Set<String> shown = new java.util.HashSet<String>();
-        check("alpha Beta".equals(names(StoreList.featured(all, shown))), "no marks: NEMESIS's own that fit, newest first");
-        all.get(0).featured = 2; // Beta
-        all.get(3).featured = 1; // Delta, not for this unit
-        all.get(5).featured = 1; // n2
-        check("n2 Beta".equals(names(StoreList.featured(all, shown))), "marked: in the catalog's order, only what fits");
-        shown.add("n2");
-        check("Beta".equals(names(StoreList.featured(all, shown))), "not again what is above");
-        check("n6 n5 n4 n3".equals(names(StoreList.newest(all, shown))), "the four newest");
-        shown.add("n5");
-        all.get(9).locked = true; // n6
-        check("n4 n3 n1 alpha".equals(names(StoreList.newest(all, shown))), "new: neither shown nor locked");
-        for (StoreList.Entry e : all) e.added = "n4".equals(e.name) ? "2020-01-01" : "2026-01-01";
-        check("n3 n1 alpha Beta".equals(names(StoreList.newest(all, shown))), "new: by its first version, not by its last");
-        check("n6 n4 n3 n1 alpha Beta".equals(names(StoreList.without(StoreList.view(all, "", false, StoreList.NEWEST), shown))),
-                "the rest keeps its order");
-        for (StoreList.Entry e : all) e.added = e.published;
-        check("".equals(names(StoreList.updated(all, shown))), "a catalog without first dates: nothing counts as updated");
-        for (StoreList.Entry e : all) if (!"n3".equals(e.name)) e.added = "2020-01-01";
-        check("n4 n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: the last version first, not one with only its first");
-        shown.add("n4");
-        check("n1 alpha Beta".equals(names(StoreList.updated(all, shown))), "updated: not again what is above");
+        for (int i = 1; i < 31; i++) all.add(row("n" + i, "2026-05-01", StoreList.FULL));
+        for (StoreList.Entry e : all) e.id = e.name;
+        all.get(5).locked = true; // n2
+        StoreList.Section s = new StoreList.Section();
+        s.packages.addAll(java.util.Arrays.asList("n3", "gone", "Delta", "n2", "Beta", "n1", "alpha"));
+        s.count = 3;
+        s.view = "list";
+        check("n3 Beta n1".equals(names(StoreList.of(s, all))),
+                "a section: its own order, filled up past what is gone, locked or not for this unit");
+        s.count = 0;
+        check(StoreList.of(s, all).isEmpty(), "a section that shows none");
+        s.count = 30;
+        for (int i = 4; i < 31; i++) s.packages.add("n" + i);
+        check(StoreList.of(s, all).size() == 30, "rows: as many as the section says");
+        s.view = "something new";
+        check(!s.rows() && StoreList.of(s, all).size() == 20, "a look not known here is cards, and those have a limit");
     }
 
     private static void reasonsAndInstalled() {

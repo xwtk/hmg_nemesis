@@ -15,8 +15,8 @@ import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
 import android.widget.TextView;
 
-/** The Store's Featured cards (Rows fills them): one in the middle, those beside it fading away to the edges. They go
- *  round without an end: a finger moves them, and every few seconds they move on by one. */
+/** The cards of one of the Store's sections (Rows fills them): one in the middle, those beside it fading away to the
+ *  edges. They go round without an end: a finger moves them, and every few seconds they move on by one. */
 public class Carousel extends ViewGroup {
     private static final int WAIT_MS = 7000, SLIDE_MS = 1500;
     /** How firmly a card is drawn to its place: nine tenths of the way in about half a second. */
@@ -31,20 +31,33 @@ public class Carousel extends ViewGroup {
         private float at;
     }
 
-    /** In the middle of the row with the section's name: one for each card, the middle one lit. */
+    /** In the middle of the row with the section's name, or after it when it is long: one for each card, the middle one
+     *  lit. */
     public static class Dots extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int apart;
         private Carousel of;
+        /** Where the name ends. */
+        private float from;
 
         public Dots(Context c, AttributeSet a) {
             super(c, a);
+            apart = Ui.dp(c, 16);
+        }
+
+        /** name leaves room for the dots of n cards. */
+        void beside(TextView name, int n) {
+            int pad = name.getPaddingLeft();
+            name.setPadding(pad, name.getPaddingTop(), n > 1 ? pad + n * apart : pad, name.getPaddingBottom());
+            from = pad + name.getPaint().measureText(name.getText().toString());
         }
 
         @Override
         protected void onDraw(Canvas c) {
             if (!of.round()) return;
-            int n = of.getChildCount(), r = Ui.dp(getContext(), 3), apart = Ui.dp(getContext(), 16);
-            float first = (getWidth() - (n - 1) * apart) / 2f;
+            int n = of.getChildCount(), r = Ui.dp(getContext(), 3), wide = (n - 1) * apart;
+            float first = Math.min(Math.max((getWidth() - wide) / 2f, from + apart),
+                    getWidth() - getResources().getDimensionPixelSize(R.dimen.page_pad) - wide);
             for (int i = 0; i < n; i++) {
                 p.setColor(getResources().getColor(i == of.lit ? R.color.accent : R.color.log_handle));
                 // Level with the middle of the name's small letters (row_head.xml)
@@ -109,7 +122,12 @@ public class Carousel extends ViewGroup {
 
     /** The cards are in; ids says which. */
     void show(Place p, String ids) {
-        now = p;
+        // The list may give this view to another section, also while its cards move.
+        if (p != now) {
+            stop();
+            now = p;
+            p.at = Math.round(p.at);
+        }
         if (!ids.equals(p.ids)) {
             p.ids = ids;
             stop();

@@ -33,7 +33,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     private Map<String, SweepBar.Glide> glides = new HashMap<String, SweepBar.Glide>();
     /** The page was away: its bars start from where things stand now. */
     private boolean anew;
-    private final Carousel.Place picks = new Carousel.Place();
+    /** Where each PICK's cards stand, by its key. */
+    private final Map<String, Carousel.Place> picks = new HashMap<String, Carousel.Place>();
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
     private int at, top;
@@ -169,6 +170,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
             text(v, R.id.row_title).setText(r.title);
+            ((Carousel.Dots) v.findViewById(R.id.pick_dots)).beside(text(v, R.id.row_title), r.cards.length);
             cards((Carousel) v.findViewById(R.id.pick_cards), v, r);
             return v;
         }
@@ -354,7 +356,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             card(v.getChildAt(i), r.cards[i]);
             ids.append(r.cards[i].key).append(' ');
         }
-        v.show(picks, ids.toString());
+        Carousel.Place at = picks.get(r.key);
+        if (at == null) picks.put(r.key, at = new Carousel.Place());
+        v.show(at, ids.toString());
     }
 
     private void card(View v, Row r) {
@@ -366,6 +370,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         v.setTag(looks);
         text(v, R.id.row_title).setText(r.title);
         Ui.say(text(v, R.id.row_summary), r.summary);
+        Ui.say(text(v, R.id.pick_place), r.place == 0 ? "" : String.valueOf(r.place));
         TextView value = text(v, R.id.row_value);
         Ui.say(value, r.value);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));

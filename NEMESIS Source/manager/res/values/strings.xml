@@ -280,12 +280,11 @@
     <string name="number_least" formatted="false">%a or more</string>
     <string name="number_most" formatted="false">%b or less</string>
     <!-- Store -->
-    <string name="featured">Featured</string>
     <string name="livepatch">LivePatch</string>
-    <string name="sec_new">New</string>
-    <string name="sec_updated">Recently updated</string>
     <string name="learn_more">Learn More</string>
-    <string name="browse">Browse</string>
+    <string name="all_packages">All packages</string>
+    <string name="show_more">Show More</string>
+    <string name="shown_of" formatted="false">%a of %b</string>
     <plurals name="downloads">
         <item quantity="one">%s download</item>
         <item quantity="other">%s downloads</item>
