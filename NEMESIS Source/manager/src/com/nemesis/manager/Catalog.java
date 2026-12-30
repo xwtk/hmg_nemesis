@@ -125,7 +125,7 @@ final class Catalog {
         });
     }
 
-    /** There have never been any: asks for them again, now and then. */
+    /** There have never been any: asks for them again, now and then. For a page that is open (poll). */
     static synchronized void findMissing(Context c) {
         if (sections == null && rows != null && SystemClock.elapsedRealtime() - soughtAt > AGAIN_MS) find(c);
     }

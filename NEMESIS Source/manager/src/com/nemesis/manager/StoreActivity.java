@@ -50,6 +50,8 @@ public class StoreActivity extends Page {
     private String workSig = "";
     /** The sections on screen: they can come in after the packages. */
     private List<StoreList.Section> made;
+    /** Where the list of all packages begins: the row of its buttons. */
+    private int listAt;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
     /** Loads asking the portal now. */
@@ -183,6 +185,7 @@ public class StoreActivity extends Page {
     void poll() {
         super.poll();
         if (rows == null) return;
+        if (!offline()) Catalog.findMissing(getApplicationContext());
         spin();
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
@@ -216,7 +219,6 @@ public class StoreActivity extends Page {
         final long hadAt = Catalog.takenAt();
         final boolean ask = force || Catalog.old();
         if (ask) fetches++;
-        else Catalog.findMissing(getApplicationContext());
         if (had != null && !onlineLoaded) {
             onlineLoaded = true;
             onlineOk = true;
@@ -370,11 +372,10 @@ public class StoreActivity extends Page {
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
         // Sections that come in late go in over the packages: one who scrolled down to those keeps their place
-        int first = list.getFirstVisiblePosition(), below = 0, y = 0;
-        if (made == null && Catalog.sections != null && q.length() == 0 && first > ups.size() && list.getChildCount() > 0) {
-            below = list.getCount() - first;
-            y = list.getChildAt(0).getTop() - list.getListPaddingTop();
-        }
+        int first = list.getFirstVisiblePosition(), was = listAt;
+        boolean keep = made == null && Catalog.sections != null && !rows.held() && q.length() == 0 && first > 0 && first >= was - 1
+                && list.getChildCount() > 0;
+        int y = keep ? list.getChildAt(0).getTop() - list.getListPaddingTop() : 0;
         if (!rows.held()) made = Catalog.sections;
         empty(!onlineLoaded ? null : getText(q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
@@ -382,7 +383,7 @@ public class StoreActivity extends Page {
         if (offline() && (onlineLoaded || !online)) out.add(offlineRow());
         else online(out, ups, q);
         rows.show(out);
-        if (below > 0 && !rows.held()) list.setSelectionFromTop(rows.getCount() - below, y);
+        if (keep) list.setSelectionFromTop(first + listAt - was, y);
         spin();
     }
 
@@ -427,6 +428,7 @@ public class StoreActivity extends Page {
         if (all) {
             // Without anything above, the whole list is one and needs no name.
             if (!out.isEmpty()) out.add(Row.head(getString(R.string.all_packages)));
+            listAt = out.size();
             out.add(bar());
         } else {
             out.add(0, bar());
