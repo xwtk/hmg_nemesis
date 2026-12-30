@@ -496,6 +496,12 @@ static void do_update(const char *full, char *reply, size_t cap) {
         return;
     }
     newer = ver_cmp(m.pkg_ver, NEMESIS_VERSION);
+    /* The stick the USB installer has just installed this NEMESIS from: its own screen has said so. */
+    if (newer == 0 && !update_unfinished() && usb_installed_stick(full)) {
+        log_msg("usb update: %s was installed from this stick; nothing to report", m.pkg_ver);
+        snprintf(reply, cap, "installed");
+        return;
+    }
     if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
@@ -711,6 +717,7 @@ int cmd_usb_handler(void) {
     ensure_dirs();
     memset(&last_id, 0, sizeof(last_id));
     log_msg("usb-handler start (android %s)", framework_up() ? "up" : "down");
+    usb_installed_start();
     for (;;) {
         char meta[MAX_PATH];
         usb_ident cur;

@@ -283,6 +283,9 @@ int qb_rewrite(const char *hook);
 void stop_daemons(void);
 int cmd_update(int argc, char **argv);
 int cmd_usb_install(int argc, char **argv); /* USB first-install bootstrap (install.c) */
+/* For the USB handler: its start, and 1 when zip is the stick package the USB installer has just installed. */
+void usb_installed_start(void);
+int usb_installed_stick(const char *zip);
 /* 1: a power cut stopped a NEMESIS update; `nemesis update --finish` sees to it. */
 int update_cut(void);
 /* 1: the last update left a mix that could be neither finished nor put back; the same version may go in again. */

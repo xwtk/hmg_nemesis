@@ -49,6 +49,7 @@
 #define QB_NOTE       RUNTIME_DIR "/NEMESISQB"          /* was=<value>, by the Installer before its first poke */
 #define NOSTICK_NOTE  NEMESIS_TMP "/usb-nostick"        /* the last start found no stick either */
 #define MOVED_NOTE    NEMESIS_TMP "/usb-moved"          /* a start moved the stick's files and did not finish */
+#define DONE_NOTE     UPDATE_DIR "/usb-installed"       /* <boot id>\n<stick package size>\n[next\n] — for the USB handler */
 #define WAIT_USB_SECS 180                               /* bounded wait for the stick (mounts are fast normally) */
 #define SHOW_SECS     15                                /* a result stays on screen this long before the Installer goes */
 #define REFUSED_SECS  60                                /* a refusal has more to read */
@@ -231,6 +232,65 @@ static void installed_version(char *out, size_t cap) {
     if (!ver_valid(out)) out[0] = '\0';
 }
 
+/* ---- the note for the USB handler ----
+ * The stick's NEMESIS.data offers its package as an update too. The NEMESIS installed from it starts
+ * while the result is still on screen, and again at the restart with the stick left in, and its USB
+ * handler would answer the stick with "NEMESIS is up to date" both times. The note names the start
+ * that installed and the size of the stick's package; it holds for that start and once in the next. */
+
+static int read_note(char *boot, long long *size, int *next) {
+    char note[128], mark[8] = "";
+    if (read_file(DONE_NOTE, note, sizeof(note)) <= 0 || sscanf(note, "%63s %lld %7s", boot, size, mark) < 2)
+        return -1;
+    *next = !strcmp(mark, "next");
+    return 0;
+}
+
+static void write_note(const char *boot, long long size, int next) {
+    char note[128];
+    snprintf(note, sizeof(note), "%s\n%lld\n%s", boot, size, next ? "next\n" : "");
+    write_file(DONE_NOTE, note, 0644);
+}
+
+/* note_install: before the install, as the new NEMESIS is running when it returns. */
+static void note_install(const char *zip) {
+    char boot[64] = "";
+    struct stat st;
+    boot_id(boot, sizeof(boot));
+    if (boot[0] && stat(zip, &st) == 0) write_note(boot, (long long)st.st_size, 0);
+}
+
+/* usb_installed_start: the USB handler starts. The first one of a later start than the note's takes
+ * the note over as "next"; a start after that one drops it. */
+void usb_installed_start(void) {
+    char was[64], now[64] = "";
+    long long size;
+    int next;
+    if (!is_file(DONE_NOTE)) return;
+    boot_id(now, sizeof(now));
+    if (read_note(was, &size, &next) != 0 || !now[0] || (next && strcmp(was, now)))
+        unlink(DONE_NOTE);
+    else if (strcmp(was, now))
+        write_note(now, size, 1);
+}
+
+/* usb_installed_stick: 1 when zip is the package this NEMESIS was installed from, in this start or the
+ * one before it. The start after the install is told so once, and only for as long as the installer
+ * itself would wait for a stick: later than that the stick was put in again, and gets its answer. */
+int usb_installed_stick(const char *zip) {
+    char was[64], now[64] = "", up[32];
+    long long size;
+    int next;
+    struct stat st;
+    boot_id(now, sizeof(now));
+    if (read_note(was, &size, &next) != 0 || strcmp(was, now) || stat(zip, &st) != 0 ||
+        (long long)st.st_size != size)
+        return 0;
+    if (!next) return 1;
+    unlink(DONE_NOTE);
+    return read_file("/proc/uptime", up, sizeof(up)) > 0 && atoi(up) < WAIT_USB_SECS;
+}
+
 int cmd_usb_install(int argc, char **argv) {
     char zip[MAX_PATH], local[MAX_PATH], have[64] = "", detail[192];
     ini_file ini;
@@ -323,7 +383,9 @@ int cmd_usb_install(int argc, char **argv) {
         uav[n++] = local;
         if (force) uav[n++] = "--force";
         uav[n++] = "--no-reboot";
+        note_install(zip);
         rc = cmd_update(n, uav);
+        if (rc != 0) unlink(DONE_NOTE);
         snprintf(detail, sizeof(detail), "NEMESIS %s is already installed", m.pkg_ver);
     }
     /* Whatever the result: a cut-off update finishes from its own stage, and a retry copies again. */
