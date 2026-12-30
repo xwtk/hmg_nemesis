@@ -244,6 +244,7 @@ int pkg_find(const char *id, pkg_rec *out);
 int pkg_save_all(pkg_rec *list, int n);
 int pkg_upsert(const pkg_rec *p);
 int pkg_remove(const char *id);
+void pkg_logs_sweep(void);
 size_t pkg_apks(const char *id, char *out, size_t cap);
 void pkg_android_apps(char *out, size_t cap);
 int pkg_app_is(unsigned long uid, const char *id);

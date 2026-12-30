@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -65,7 +66,7 @@ public class LogActivity extends Page {
     /** Why it failed, until a page has said so; 0 for nothing. */
     private static int copyFault;
     /** copy as this page shows it. */
-    private int copyShown = IDLE;
+    private int copyShown = -1;
     /** Package names by id, once read. */
     private Map<String, String> names = new HashMap<String, String>();
 
@@ -90,16 +91,20 @@ public class LogActivity extends Page {
         Btn menu = (Btn) findViewById(R.id.btn_menu);
         menu.setVisibility(small ? View.VISIBLE : View.GONE);
         menu.setText(Glyph.text(this, Glyph.MENU, 24, ""));
-        ((Btn) findViewById(R.id.btn_copy)).setText(Glyph.text(this, Glyph.USB, 22, getString(R.string.copy_usb)));
         View.OnClickListener tools = new View.OnClickListener() {
             public void onClick(View v) {
                 if (v.getId() == R.id.btn_source) sources();
-                else if (v.getId() == R.id.btn_copy) copy();
-                else if (v.getId() == R.id.btn_clear) askClear();
-                else Ui.menu(v, new String[] {getString(R.string.copy_usb), getString(R.string.clear_log)}, -1, 240,
-                        new Ui.Pick() {
+                else if (v.getId() == R.id.btn_copy) Ui.menu(v, new String[] {getString(R.string.copy_all),
+                        getString(R.string.copy_one)}, -1, 240, new Ui.Pick() {
                     public void at(int i) {
-                        if (i == 0) copy();
+                        copy(i == 0);
+                    }
+                });
+                else if (v.getId() == R.id.btn_clear) askClear();
+                else Ui.menu(v, new String[] {getString(R.string.copy_all_usb), getString(R.string.copy_one_usb),
+                        getString(R.string.clear_log)}, -1, 300, new Ui.Pick() {
+                    public void at(int i) {
+                        if (i < 2) copy(i == 0);
                         else askClear();
                     }
                 });
@@ -107,6 +112,7 @@ public class LogActivity extends Page {
         };
         for (int id : new int[] {R.id.btn_source, R.id.btn_copy, R.id.btn_clear, R.id.btn_menu})
             findViewById(id).setOnClickListener(tools);
+        showCopy();
         background(new Runnable() {
             public void run() {
                 final Map<String, String> m = new HashMap<String, String>();
@@ -190,18 +196,20 @@ public class LogActivity extends Page {
                         getString(R.string.confirm_clear_log).replace("%s", label(current, services()))));
     }
 
-    private void copy() {
+    /** all: every log and logcat; else the one on screen. */
+    private void copy(final boolean all) {
         if (copy == COPYING) return;
         copy = COPYING;
+        final String one = all ? null : current;
         note(null, false, true);
         showCopy();
         background(new Runnable() {
             public void run() {
                 int bad = R.string.copy_fail;
                 try {
-                    bad = copyAll();
+                    bad = copyAll(one);
                 } finally {
-                    final int fault = bad;
+                    final int fault = all || bad != R.string.copy_fail ? bad : R.string.copy_one_fail;
                     handler.post(new Runnable() {
                         public void run() {
                             copy = fault == 0 ? COPIED : IDLE;
@@ -242,8 +250,9 @@ public class LogActivity extends Page {
             // The buttons beside it stay where they are.
             b.setMinWidth(b.getWidth());
             b.usable(copy != COPYING);
-            b.setText(Glyph.text(this, copy == COPIED ? Glyph.CHECK : Glyph.USB, 22, getString(
-                    copy == COPYING ? R.string.copying_short : copy == COPIED ? R.string.copied_short : R.string.copy_usb)));
+            b.setText(copy == IDLE ? Glyph.text(this, Glyph.USB, 22, Glyph.after(this, getString(R.string.copy_usb),
+                    Glyph.DOWN, 20)) : Glyph.text(this, copy == COPIED ? Glyph.CHECK : Glyph.USB, 22,
+                    getString(copy == COPYING ? R.string.copying_short : R.string.copied_short)));
             if (Ui.narrow(this)) note(copy == IDLE ? null : getText(copy == COPYING ? R.string.copying : R.string.copied), false, true);
         }
         if (copyFault == 0) return;
@@ -360,14 +369,13 @@ public class LogActivity extends Page {
         return new File(DIR, key + ".log");
     }
 
-    /** 0, or what went wrong. */
-    private static int copyAll() {
-        File dst = new File("/storage/usb0/NEMESIS-logs");
-        int[] n = new int[2];
+    /** Every log, and logcat. */
+    private static void copyEvery(File dst, int[] n) {
         copyTree(DIR, dst, n);
         copyTree(new File("/data/local/tmp/nemesis/logs"), dst, n);
         copyFile(new File("/data/local/tmp/nemesis/nemesis.log"), new File(dst, "nemesis.log.tmp"), n);
         copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"), new File(dst, "nemesis.log.tmp.1"), n);
+        logcat(new File(dst, "logcat.txt"), n);
         /* The live daemon log, its rotated copy, and the package logs sit
          * beside logs/, not under it, so the tree walks above skip them. */
         File[] flat = new File("/data/nemesis").listFiles();
@@ -385,6 +393,29 @@ public class LogActivity extends Page {
             String name = f.getName();
             if (name.endsWith(".out") || name.endsWith(".job")) copyFile(f, new File(dst, "queue/" + name), n);
         }
+    }
+
+    /** The log on screen, under the name Copy All gives it too. */
+    private static void copyOne(String key, File dst, int[] n) {
+        if (LOGCAT.equals(key)) {
+            logcat(new File(dst, "logcat.txt"), n);
+        } else if (NEMESIS.equals(key)) {
+            copyFile(new File("/data/nemesis/nemesis.log"), new File(dst, "nemesis.log"), n);
+            copyFile(new File("/data/nemesis/nemesis.log.1"), new File(dst, "nemesis.log.1"), n);
+            copyFile(new File("/data/local/tmp/nemesis/nemesis.log"), new File(dst, "nemesis.log.tmp"), n);
+            copyFile(new File("/data/local/tmp/nemesis/nemesis.log.1"), new File(dst, "nemesis.log.tmp.1"), n);
+        } else {
+            copyFile(file(key), new File(dst, key + ".log"), n);
+            copyFile(new File(DIR, key + ".log.1"), new File(dst, key + ".log.1"), n);
+        }
+    }
+
+    /** 0, or what went wrong. one: only that log; null: all of them. */
+    private static int copyAll(String one) {
+        File dst = new File("/storage/usb0/NEMESIS-logs");
+        int[] n = new int[2];
+        if (one != null) copyOne(one, dst, n);
+        else copyEvery(dst, n);
         Cli.run("root", "-c", "sync"); // flushes the stick's directory entries and FAT, not just file data
         return n[0] > 0 && n[1] == 0 ? 0 : Stick.mounts().length() == 0 ? R.string.no_usb : R.string.copy_fail;
     }
@@ -414,7 +445,6 @@ public class LogActivity extends Page {
                     byte[] buf = new byte[65536];
                     int got;
                     while ((got = in.read(buf)) > 0) out.write(buf, 0, got);
-                    out.getFD().sync(); // the data must reach the stick, not just this process's buffer
                 } finally {
                     out.close();
                 }
@@ -424,6 +454,39 @@ public class LogActivity extends Page {
             n[0]++;
         } catch (IOException e) {
             n[1]++;
+        }
+    }
+
+    /** What the Logcat page shows, as it is now. Through a root shell like the page: the daemon cuts its answer to
+     *  `nemesis log logcat` at 512 KiB, about logcat's size. */
+    private static void logcat(File dst, int[] n) {
+        dst.getParentFile().mkdirs();
+        Process p = null;
+        try {
+            p = new ProcessBuilder("/system/xbin/nemesis", "root").redirectErrorStream(true).start();
+            p.getOutputStream().write("exec logcat -d -v time\n".getBytes());
+            p.getOutputStream().close();
+            InputStream in = p.getInputStream();
+            FileOutputStream out = new FileOutputStream(dst);
+            long all = 0;
+            try {
+                byte[] buf = new byte[65536];
+                int got;
+                while ((got = in.read(buf)) > 0) {
+                    out.write(buf, 0, got);
+                    all += got;
+                }
+            } finally {
+                out.close();
+            }
+            // Through the daemon the shell's exit code does not come back: nothing at all is a failure too
+            n[p.waitFor() == 0 && all > 0 ? 0 : 1]++;
+        } catch (IOException e) {
+            n[1]++;
+        } catch (InterruptedException e) {
+            n[1]++;
+        } finally {
+            if (p != null) p.destroy();
         }
     }
 }
