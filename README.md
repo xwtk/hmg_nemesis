@@ -81,6 +81,8 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 - **Package feedback.** Five hours after a package is installed, My Packages asks how it works for you. Answer with thumbs up or thumbs down, or press X and that package is not asked about again until it is reinstalled. A thumbs up asks you to confirm it. A thumbs down asks what went wrong: choose a reason, describe it in up to 256 characters, or skip. Uninstalling a package that still waits for an answer asks once. Only packages that are in the Store are asked about, also when they were installed from a USB drive.
 - **Answers are sent to xwtk.Portal when it is connected.** Until then they stay on the head unit. A newer version is asked about after it has been installed for 5 hours.
 - **Package feedback can be turned off**, from the bar over My Packages or in Manager > Settings. Answers not sent yet are then deleted. The X on the bar hides only the bar, for good.
+- **The USB installer says it detected the USB stick as soon as it is mounted.** It used to move the stock files on the stick first, and could even say "The install did not start" while doing so. It also tells a stick without the NEMESIS package from no stick at all.
+- **The USB installer also moves the update files older firmware goes by** (`system_package_*.tar`, `TarList.txt_encrypted`, `.ver`) into `NEMESIS-used`, so the head unit does not offer the same update again after the install.
 
 ### 1.18.0
 
