@@ -4433,7 +4433,11 @@ int cmd_livepatch(int argc, char **argv) {
             if (lp_waits() && read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) > 0) {
                 bid[strcspn(bid, "\n")] = 0;
                 snprintf(line, sizeof(line), "%s 0\n", bid);
-                write_atomic(LP_SAFEBOOT, line);
+                /* Without it nothing would tell that LivePatch is still off: safe mode stays on. */
+                if (write_atomic(LP_SAFEBOOT, line) != 0) {
+                    fprintf(stderr, "livepatch: cannot turn safe mode off: %s\n", strerror(errno));
+                    return 1;
+                }
             }
             unlink(LP_SAFE);
         }

@@ -484,10 +484,6 @@ public class DialogActivity extends Activity {
                         firstRunNo();
                         return;
                     }
-                    if ("health_safe".equals(mode)) {
-                        safeOff();
-                        return;
-                    }
                     if (!usb && "confirm_syswrite".equals(mode))
                         Downloads.drop(DialogActivity.this, getIntent().getLongExtra("nemesis_group", 0));
                     writeReply("no");
@@ -534,9 +530,7 @@ public class DialogActivity extends Activity {
         } else if ("confirm_reboot".equals(mode)) {
             text = R.string.reboot;
         } else if ("health_safe".equals(mode)) {
-            // Both do something: the X leaves it as it is.
-            text = R.string.health_safe_reboot;
-            other = R.string.health_safe_turn_off;
+            text = R.string.health_safe_restart;
         } else if ("health_service".equals(mode)) {
             text = R.string.start;
         } else if ("confirm_stop".equals(mode)) {
@@ -703,13 +697,13 @@ public class DialogActivity extends Activity {
         return Queue.busy() ? getString(R.string.reboot_busy).substring(getString(R.string.reboot_q).length()) : "";
     }
 
-    /** Out of safe mode at once; what LivePatch changes is back after the restart that this asks for next. */
+    /** Out of safe mode, and the restart at once: until then what LivePatch changes stays off, with nothing to say so. */
     private void safeOff() {
-        showProgress(getString(R.string.working));
+        showProgress(getString(R.string.rebooting));
         run(new After() {
             public void ended(Cli.Result r) {
                 Watch.tell();
-                if (r.rc == 0) go("confirm_reboot", getString(R.string.health_safe_off));
+                if (r.rc == 0) runReboot();
                 else go("result_fail", why(r));
             }
         }, "livepatch", "safe", "off");
@@ -750,7 +744,11 @@ public class DialogActivity extends Activity {
             close();
             return;
         }
-        if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
+        if ("health_safe".equals(mode)) {
+            safeOff();
+            return;
+        }
+        if ("confirm_reboot".equals(mode)) {
             showProgress(getString(R.string.rebooting));
             runReboot();
             return;
