@@ -61,6 +61,18 @@ public class SettingsActivity extends Page {
             }
         }));
         out.add(Row.tall(getString(R.string.auto_launch), autoSummary()).more(page(AppsActivity.class)));
+        final boolean feedbackOn = Feedback.enabled(this);
+        out.add(Row.tall(getString(R.string.feedback), getString(R.string.feedback_sum))
+                .box(feedbackOn).tap(new Runnable() {
+            public void run() {
+                if (feedbackOn) {
+                    ask("confirm_feedback_off");
+                    return;
+                }
+                Feedback.setEnabled(SettingsActivity.this, true);
+                show();
+            }
+        }));
 
         out.add(Row.head(getString(R.string.sec_system)));
         final boolean modem = Portal.useTelematics(this);

@@ -43,6 +43,10 @@ final class Glyph extends Drawable {
     static final String USB = "M 12 18.7 L 12 4.5 M 9.6 7 L 12 4.5 14.4 7 M 12 15.5 L 7.5 12.9 7.5 10.4"
             + " M 12 12.5 L 16.5 9.9 16.5 8.1 O 12 20 1.3 R 6.4 8.2 8.6 10.4 O 16.5 7 1.1";
     static final String APP = "R 4 4 10 10 R 14 4 20 10 R 4 14 10 20 R 14 14 20 20";
+    static final String THUMB_UP = "R 3.5 10.5 7.5 20 M 7.5 11 L 11 4 12.8 4 13.7 5.3 12.8 9.5 19 9.5 20.5 11.3 19 18.6"
+            + " 17.3 20 7.5 20";
+    static final String THUMB_DOWN = "R 3.5 4 7.5 13.5 M 7.5 13 L 11 20 12.8 20 13.7 18.7 12.8 14.5 19 14.5 20.5 12.7"
+            + " 19 5.4 17.3 4 7.5 4";
     static final String GEAR = gear();
 
     private final Path path;

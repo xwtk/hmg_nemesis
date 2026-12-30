@@ -5,13 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.util.DisplayMetrics;
 import android.util.SparseArray;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
@@ -41,6 +45,8 @@ public class DialogActivity extends Activity {
     private boolean downgrade;
     private boolean confirm;
     private boolean progressing;
+    /** A feedback card button was pressed: a second tap in the same card does nothing. */
+    private boolean answered;
     /** Nothing has been changed yet: what is in progress may be left, as a slow connection can hold it up. */
     private boolean leave;
     /** Goes up when another question takes this one's place. What the old one was doing goes on without the
@@ -344,10 +350,22 @@ public class DialogActivity extends Activity {
         final TextView yes = (TextView) findViewById(R.id.button1);
         final TextView no = (TextView) findViewById(R.id.button2);
         if (yes == null || no == null) return;
+        // Set for thumbs, which have no text
+        yes.setContentDescription(null);
         progressing = false;
         confirm = false;
         stopTracking();
         showChrome(true);
+        View third = findViewById(R.id.button3);
+        if (third != null) third.setVisibility(View.GONE);
+        View choices = findViewById(R.id.feedback_choices);
+        if (choices != null) choices.setVisibility(View.GONE);
+        View customBox = findViewById(R.id.feedback_custom);
+        if (customBox != null) customBox.setVisibility(View.GONE);
+        if ("feedback_prompt".equals(mode) || "feedback_down".equals(mode) || "feedback_custom".equals(mode)) {
+            bindFeedback(intent, yes, no);
+            return;
+        }
         if ("update_check".equals(mode)) {
             runUpdateCheck();
             return;
@@ -369,6 +387,12 @@ public class DialogActivity extends Activity {
             confirm = true;
         } else if ("confirm_modem".equals(mode)) {
             say(R.string.confirm_modem);
+            confirm = true;
+        } else if ("feedback_up".equals(mode)) {
+            say(about(R.string.feedback_confirm_up, name));
+            confirm = true;
+        } else if ("confirm_feedback_off".equals(mode)) {
+            say(R.string.confirm_feedback_off);
             confirm = true;
         } else if ("confirm_deps".equals(mode) || "confirm_update_all".equals(mode) || "confirm_clear_cache".equals(mode)
                 || "confirm_setting".equals(mode) || "confirm_settings_reset".equals(mode)) {
@@ -545,6 +569,11 @@ public class DialogActivity extends Activity {
             look = Btn.RISK;
         } else if ("confirm_clear_cache".equals(mode)) {
             text = R.string.clear_cache;
+        } else if ("feedback_up".equals(mode)) {
+            text = R.string.feedback_send;
+        } else if ("confirm_feedback_off".equals(mode)) {
+            text = R.string.feedback_turn_off;
+            look = Btn.RISK;
         } else if ("wipe2".equals(mode)) {
             text = R.string.wipe_short;
             look = Btn.RISK;
@@ -809,6 +838,16 @@ public class DialogActivity extends Activity {
             close();
             return;
         }
+        if ("feedback_up".equals(mode)) {
+            Feedback.up(this, Feedback.of(targetId, targetName, getIntent().getStringExtra("nemesis_version")));
+            close();
+            return;
+        }
+        if ("confirm_feedback_off".equals(mode)) {
+            Feedback.setEnabled(this, false);
+            close();
+            return;
+        }
         if ("confirm_ota_block".equals(mode)) {
             runFirstRunYes("ota", "ota-block", "on");
             return;
@@ -891,6 +930,170 @@ public class DialogActivity extends Activity {
             return;
         }
         close();
+    }
+
+    /** Feedback questions: after an uninstall, or from My Packages. Closing one sends nothing. */
+    private void bindFeedback(final Intent intent, final TextView yes, final TextView no) {
+        answered = false;
+        final String name = intent.getStringExtra("nemesis_name");
+        final Feedback.Pending p = Feedback.of(intent.getStringExtra("nemesis_id"), name,
+                intent.getStringExtra("nemesis_version"));
+        final Btn third = (Btn) findViewById(R.id.button3);
+        final View bar = findViewById(R.id.btn_bar);
+        if ("feedback_prompt".equals(mode)) {
+            say(about(R.string.feedback_uninstalled, name));
+            if (bar != null) bar.setVisibility(View.VISIBLE);
+            yes.setVisibility(View.VISIBLE);
+            no.setVisibility(View.VISIBLE);
+            thumb(yes, Glyph.THUMB_UP, R.string.feedback_up);
+            no.setText(R.string.feedback_skip);
+            btnLook(yes, Btn.PLAIN);
+            btnLook(no, Btn.PLAIN);
+            yes.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (answered) return;
+                    answered = true;
+                    Feedback.up(DialogActivity.this, p);
+                    close();
+                }
+            });
+            no.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (answered) return;
+                    answered = true;
+                    close();
+                }
+            });
+            if (third == null) return;
+            third.setVisibility(View.VISIBLE);
+            thumb(third, Glyph.THUMB_DOWN, R.string.feedback_down);
+            btnLook(third, Btn.PLAIN);
+            third.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (answered) return;
+                    answered = true;
+                    go("feedback_down", null);
+                }
+            });
+            return;
+        }
+        final LinearLayout choices = (LinearLayout) findViewById(R.id.feedback_choices);
+        if ("feedback_down".equals(mode)) {
+            say(about(R.string.feedback_what_wrong, name));
+            if (bar != null) bar.setVisibility(View.GONE);
+            yes.setOnClickListener(null);
+            no.setOnClickListener(null);
+            if (third != null) third.setOnClickListener(null);
+            if (choices == null) {
+                close();
+                return;
+            }
+            choices.removeAllViews();
+            choices.setVisibility(View.VISIBLE);
+            for (int i = 0; i < FeedbackRule.REASONS.length; i += 2) {
+                LinearLayout row = choiceRow(choices);
+                row.addView(choice(row, getString(reasonLabel(FeedbackRule.REASONS[i])),
+                        downRun(p, FeedbackRule.REASONS[i], false), false));
+                row.addView(choice(row, getString(reasonLabel(FeedbackRule.REASONS[i + 1])),
+                        downRun(p, FeedbackRule.REASONS[i + 1], false), true));
+            }
+            LinearLayout row = choiceRow(choices);
+            row.addView(choice(row, getString(R.string.feedback_write_own), downRun(p, "", true), false));
+            row.addView(choice(row, getString(R.string.feedback_skip), downRun(p, "", false), true));
+            return;
+        }
+        // feedback_custom
+        say(about(R.string.feedback_what_wrong, name));
+        if (bar != null) bar.setVisibility(View.VISIBLE);
+        if (third != null) third.setVisibility(View.GONE);
+        final View customBox = findViewById(R.id.feedback_custom);
+        final EditText field = (EditText) findViewById(R.id.feedback_text);
+        if (customBox == null || field == null) {
+            close();
+            return;
+        }
+        customBox.setVisibility(View.VISIBLE);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setFilters(new InputFilter[] {SettingPane.atMost(FeedbackRule.MAX_CUSTOM)});
+        field.setHint(R.string.feedback_own_hint);
+        field.setText("");
+        yes.setVisibility(View.VISIBLE);
+        no.setVisibility(View.VISIBLE);
+        yes.setText(R.string.feedback_send);
+        no.setText(R.string.feedback_back);
+        btnLook(yes, Btn.MAIN);
+        btnLook(no, Btn.PLAIN);
+        yes.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (answered) return;
+                answered = true;
+                Feedback.down(DialogActivity.this, p, "", field.getText().toString().trim());
+                close();
+            }
+        });
+        no.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (answered) return;
+                answered = true;
+                go("feedback_down", null);
+            }
+        });
+    }
+
+    private LinearLayout choiceRow(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        parent.addView(row);
+        return row;
+    }
+
+    private Runnable downRun(final Feedback.Pending p, final String reason, final boolean custom) {
+        return new Runnable() {
+            public void run() {
+                if (answered) return;
+                answered = true;
+                if (custom) {
+                    go("feedback_custom", null);
+                    return;
+                }
+                Feedback.down(DialogActivity.this, p, reason, "");
+                close();
+            }
+        };
+    }
+
+    private Btn choice(LinearLayout row, CharSequence text, final Runnable run, boolean second) {
+        Btn b = (Btn) getLayoutInflater().inflate(R.layout.feedback_choice, row, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
+        lp.topMargin = Ui.dp(this, 6);
+        if (second) lp.leftMargin = Ui.dp(this, 10);
+        b.setLayoutParams(lp);
+        b.setText(text);
+        b.look(Btn.PLAIN);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                run.run();
+            }
+        });
+        return b;
+    }
+
+    private static int reasonLabel(String reason) {
+        if ("not_working".equals(reason)) return R.string.feedback_reason_not_working;
+        if ("crashed".equals(reason)) return R.string.feedback_reason_crashed;
+        if ("hard_to_use".equals(reason)) return R.string.feedback_reason_hard_to_use;
+        return R.string.feedback_reason_unit_issues;
+    }
+
+    private void thumb(TextView v, String glyph, int says) {
+        v.setText(Glyph.text(this, glyph, 28, ""));
+        v.setContentDescription(getString(says));
+    }
+
+    private static void btnLook(TextView v, int look) {
+        if (v instanceof Btn) ((Btn) v).look(look);
     }
 
     /** Show another mode in this same popup. */
@@ -1098,15 +1301,43 @@ public class DialogActivity extends Activity {
             return;
         }
         // From a damaged package's row: dropping its repair uninstalls it, and the row goes with it.
-        String repair = getIntent().getStringExtra("nemesis_seq");
-        After after = new After() {
-            public void ended(Cli.Result r) {
-                if (r.rc == 0) done(targetId);
-                else go("result_fail", why(r));
+        final String repair = getIntent().getStringExtra("nemesis_seq");
+        final String id = targetId;
+        final String name = targetName != null ? targetName : "";
+        final int t = turn;
+        final Intent from = getIntent();
+        final String[] args = repair != null ? new String[] {"queue", "delete", repair}
+                : new String[] {"queue", "uninstall", id};
+        Page.background(new Runnable() {
+            public void run() {
+                // Before the package goes, so it can still be reviewed.
+                final Feedback.Pending pre = Feedback.uninstallPrompt(getApplicationContext(), id, name);
+                final Cli.Result r = Cli.exec(args);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!here(t)) {
+                            if (r.rc != 0) end(t, from, "result_fail", why(r));
+                            return;
+                        }
+                        if (r.rc != 0) {
+                            go("result_fail", why(r));
+                            return;
+                        }
+                        if (pre != null) {
+                            Intent i = new Intent(from);
+                            i.putExtra("nemesis_mode", "feedback_prompt");
+                            i.putExtra("nemesis_id", pre.id);
+                            i.putExtra("nemesis_name", pre.name);
+                            i.putExtra("nemesis_version", pre.version);
+                            setIntent(i);
+                            bind(i);
+                        } else {
+                            done(id);
+                        }
+                    }
+                });
             }
-        };
-        if (repair != null) run(after, "queue", "delete", repair);
-        else run(after, "queue", "uninstall", targetId);
+        });
     }
 
     private void runStop() {

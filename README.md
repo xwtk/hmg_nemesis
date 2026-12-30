@@ -76,6 +76,12 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ## Changelog
 
+### 1.18.1
+
+- **Package feedback.** Five hours after a package is installed, My Packages asks how it works for you. Answer with thumbs up or thumbs down, or press X and that package is not asked about again until it is reinstalled. A thumbs up asks you to confirm it. A thumbs down asks what went wrong: choose a reason, describe it in up to 256 characters, or skip. Uninstalling a package that still waits for an answer asks once. Only packages that are in the Store are asked about, also when they were installed from a USB drive.
+- **Answers are sent to xwtk.Portal when it is connected.** Until then they stay on the head unit. A newer version is asked about after it has been installed for 5 hours.
+- **Package feedback can be turned off**, from the bar over My Packages or in Manager > Settings. Answers not sent yet are then deleted. The X on the bar hides only the bar, for good.
+
 ### 1.18.0
 
 - **NEMESIS Manager has a new look.** Every section is one tap away in the left column: My Packages, Store, Services, Storage, Logs, Settings, Advanced and About. It follows the head unit's day and night modes and fits 8-inch and 10.25-inch units. Messages show in the page, where the button was pressed, and stay until they are read.

@@ -105,6 +105,7 @@ test-emu: native packages
 test-hooks:
 	python3 tests/setup_press_test.py
 	python3 tests/store_logic_test.py
+	python3 tests/feedback_logic_test.py
 	python3 tests/drawer_logic_test.py
 	python3 tests/health_logic_test.py
 	python3 tests/check_manager_apk.py

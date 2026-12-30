@@ -95,6 +95,10 @@
             android:id="@+id/row_icon2"
             style="@style/Btn.Icon"
             android:layout_marginLeft="@dimen/gap" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/row_icon3"
+            style="@style/Btn.Icon"
+            android:layout_marginLeft="@dimen/gap" />
     </LinearLayout>
     <com.nemesis.manager.Mark
         android:id="@+id/row_box"

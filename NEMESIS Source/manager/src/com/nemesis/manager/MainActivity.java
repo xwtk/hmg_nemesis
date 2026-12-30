@@ -11,13 +11,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** My Packages, the Manager's first page, in two halves. Installed: what is stuck, installs in progress, updates, and
- *  what is installed. Every install, update and uninstall shows here; there are no progress popups. USB: what a USB
- *  drive holds, its updates first. */
+/** My Packages, the Manager's first page, in two halves. Installed: what is stuck, installs in progress, updates, what
+ *  can be rated, and what is installed. Every install, update and uninstall shows here; there are no progress popups.
+ *  USB: what a USB drive holds, its updates first. */
 public class MainActivity extends Page {
     private static final int INSTALLED = 0, USB = 1;
     private static final int[] TABS = {R.id.tab_installed, R.id.tab_usb};
@@ -27,8 +28,10 @@ public class MainActivity extends Page {
     private int tab;
     /** How many packages are installed, as last seen: this page made again says it at once. */
     private static int count;
-    /** What the two buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
+    /** What the buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
     private int saidCount = -1, saidUsb = -1;
+    /** The installed packages that can be rated now. */
+    private List<Feedback.Pending> toRate = new ArrayList<Feedback.Pending>();
     private boolean started;
     /** The USB side is open and not stopped. Something else may still be in front: see usbShown(). */
     private static volatile boolean usbOpen;
@@ -39,6 +42,7 @@ public class MainActivity extends Page {
     private CharSequence none;
     private String jobSig;
     private String focusId;
+
     /** The CLI gave no list: it is asked again after a while. */
     private static final int AGAIN_MS = 5000;
     private final Runnable again = new Runnable() {
@@ -248,6 +252,8 @@ public class MainActivity extends Page {
                     public void run() {
                         installed = next;
                         versions = vers;
+                        // Not while a job may have one of them out for a moment
+                        if (!vers.isEmpty() && jobs.isEmpty()) Feedback.installed(MainActivity.this, vers.keySet());
                         count = next.size();
                         // No rows at all is an error from the CLI, not an empty unit: show it.
                         boolean failed = vers.isEmpty() && out.trim().length() > 0;
@@ -302,6 +308,23 @@ public class MainActivity extends Page {
         });
     }
 
+    /** Over the rows that ask for a rating: what that is, a way to turn it off, and an X for good. */
+    @Override
+    void bars(List<Bar> out) {
+        super.bars(out);
+        if (toRate.isEmpty() || tab != INSTALLED || Feedback.barClosed(this)) return;
+        out.add(new Bar(getString(R.string.feedback_bar), false, null, new Runnable() {
+            public void run() {
+                Feedback.closeBar(MainActivity.this);
+                bars();
+            }
+        }).button(getString(R.string.feedback_turn_off), new Runnable() {
+            public void run() {
+                ask("confirm_feedback_off");
+            }
+        }));
+    }
+
     private void rebuild() {
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
         Jobs.rows(this, versions.keySet(), progress, stopped);
@@ -313,6 +336,9 @@ public class MainActivity extends Page {
             }
         wrong.keySet().removeAll(busy);
         busy.addAll(OVER);
+        toRate = Feedback.pending(this, installed, versions);
+        for (Iterator<Feedback.Pending> it = toRate.iterator(); it.hasNext(); ) if (busy.contains(it.next().id)) it.remove();
+        bars();
         sayTabs();
         if (tab == USB) {
             usb(progress, stopped);
@@ -344,6 +370,8 @@ public class MainActivity extends Page {
         next.addAll(progress);
         if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, R.string.sec_updates, newer.size(), newer, true, false));
         next.addAll(ups);
+        if (!toRate.isEmpty()) next.add(Row.head(getString(R.string.sec_feedback) + " (" + toRate.size() + ")"));
+        for (Feedback.Pending p : toRate) next.add(rateRow(p));
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())
             next.add(Row.head(installedText(installed.size())));
@@ -364,6 +392,32 @@ public class MainActivity extends Page {
         if (at < 0) return;
         list.setSelection(at);
         focusId = null;
+    }
+
+    private Row rateRow(final Feedback.Pending p) {
+        CharSequence ask = !p.updated ? getString(R.string.feedback_ask)
+                : Ui.tint(this, getString(R.string.feedback_ask_updated).replace("%s", p.version), p.version, R.color.accent);
+        // Its own key: a caller that asks for the package means the row with its version (focusId).
+        return new Row(Row.ROW, "rate/" + p.id, p.name, ask).icon(p.icon).tap(page(p.id))
+                .act(Glyph.THUMB_UP, getString(R.string.feedback_up), new Runnable() {
+            public void run() {
+                rate("feedback_up", p);
+            }
+        }).act(Glyph.THUMB_DOWN, getString(R.string.feedback_down), new Runnable() {
+            public void run() {
+                rate("feedback_down", p);
+            }
+        }).act(Glyph.CLOSE, getString(R.string.feedback_dismiss), new Runnable() {
+            public void run() {
+                Feedback.dismiss(MainActivity.this, p.id);
+                rebuild();
+            }
+        });
+    }
+
+    private void rate(String mode, Feedback.Pending p) {
+        startActivity(new Intent(this, DialogActivity.class).putExtra("nemesis_mode", mode).putExtra("nemesis_id", p.id)
+                .putExtra("nemesis_name", p.name).putExtra("nemesis_version", p.version));
     }
 
     private void attention(List<Row> out, List<Row> stopped) {

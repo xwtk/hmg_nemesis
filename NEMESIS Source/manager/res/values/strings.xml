@@ -387,4 +387,29 @@
     <string name="new_year">Happy new year!</string>
     <string name="new_year_from">Best wishes from the NEMESIS team</string>
     <string name="new_year_thanks">Thank you!</string>
+    <!-- Feedback -->
+    <string name="feedback">Package feedback</string>
+    <string name="feedback_sum">Provide your opinion for packages you install via Package Store to improve experience.</string>
+    <string name="feedback_bar">Feedback is available. Provide your opinion regarding packages for improved experience.</string>
+    <string name="sec_feedback">Waiting for your feedback</string>
+    <string name="feedback_ask">How is it working for you?</string>
+    <!-- Rated before, and updated since -->
+    <string name="feedback_ask_updated" formatted="false">Does version %s work well?</string>
+    <string name="feedback_up">Works well</string>
+    <string name="feedback_down">Does not work well</string>
+    <string name="feedback_dismiss">Do not ask about this package</string>
+    <string name="feedback_confirm_up">Send positive feedback for \"%s\"?</string>
+    <string name="feedback_what_wrong">What went wrong with \"%s\"?</string>
+    <string name="feedback_own_hint">Describe briefly</string>
+    <string name="feedback_reason_not_working">Does not work</string>
+    <string name="feedback_reason_crashed">Crashes or freezes</string>
+    <string name="feedback_reason_hard_to_use">Hard to use</string>
+    <string name="feedback_reason_unit_issues">Causes head unit issues</string>
+    <string name="feedback_write_own">Custom</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_back">Back</string>
+    <string name="feedback_uninstalled">Did \"%s\" work well for you?</string>
+    <string name="feedback_skip">Skip</string>
+    <string name="confirm_feedback_off">Turn off package feedback?\n\nThis will cancel the queued report of your feedback and no longer prompt you to provide your opinion.\n\nYou can turn it on again in Settings.</string>
+    <string name="feedback_turn_off">Turn Off</string>
 </resources>

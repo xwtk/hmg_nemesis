@@ -231,7 +231,7 @@ final class SettingPane {
     }
 
     /** As many characters as nemesis counts: an emoji is one, and two for Android's own filter. */
-    private static InputFilter atMost(final int most) {
+    static InputFilter atMost(final int most) {
         return new InputFilter() {
             public CharSequence filter(CharSequence in, int start, int end, Spanned old, int from, int to) {
                 int room = most - Character.codePointCount(old, 0, from) - Character.codePointCount(old, to, old.length());

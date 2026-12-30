@@ -33,6 +33,7 @@ public class UpdateService extends IntentService {
                 if (!askResume() && (openFirstRun() || NewYearActivity.greet(this))) {
                     // The update popup would take the question's place; the next tick checks.
                     sweep(this);
+                    Feedback.sync(this);
                     return;
                 }
             }
@@ -42,6 +43,7 @@ public class UpdateService extends IntentService {
                 if (NewYearActivity.greet(this)) return;
             }
             sweep(this);
+            Feedback.sync(this);
             if (!backgroundCheck()) packageCheck();
         } catch (Throwable t) {
             CrashLog.note("update.log", "service: " + t);

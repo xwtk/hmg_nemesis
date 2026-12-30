@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One answer of the Feedback card's list (DialogActivity.feedback_down) -->
+<com.nemesis.manager.Btn xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Btn.Small"
+    android:layout_width="match_parent"
+    android:layout_height="46dp" />

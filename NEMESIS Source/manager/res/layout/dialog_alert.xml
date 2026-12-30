@@ -67,6 +67,37 @@
                     android:layout_marginTop="12dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
+                <!-- Feedback reasons (DialogActivity.feedback_down) -->
+                <LinearLayout
+                    android:id="@+id/feedback_choices"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <!-- Feedback custom text (DialogActivity.feedback_custom) -->
+                <LinearLayout
+                    android:id="@+id/feedback_custom"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    android:layout_marginTop="16dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <EditText
+                        android:id="@+id/feedback_text"
+                        android:gravity="center_vertical|left"
+                        android:background="@drawable/field_bg"
+                        android:singleLine="true"
+                        android:inputType="text"
+                        android:imeOptions="actionDone|flagNoExtractUi"
+                        android:textColor="@color/ink"
+                        android:textColorHint="@color/field_hint"
+                        android:textSize="22sp"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
         <TextView
@@ -104,6 +135,14 @@
                 style="@style/Btn"
                 android:minWidth="150dp"
                 android:layout_height="54dp" />
+            <!-- A third answer only where a question has three (feedback_prompt) -->
+            <com.nemesis.manager.Btn
+                android:id="@+id/button3"
+                style="@style/Btn"
+                android:minWidth="150dp"
+                android:layout_height="54dp"
+                android:layout_marginLeft="12dp"
+                android:visibility="gone" />
         </LinearLayout>
         <!-- In place of the buttons while a job runs -->
         <View
