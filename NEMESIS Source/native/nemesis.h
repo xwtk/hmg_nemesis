@@ -306,6 +306,7 @@ int cmd_health(void);
 void svc_health_print(void);
 int cmd_boot_apply(int test);
 void lp_boot_ok(void);
+void lp_boot_asked(void);
 int lp_wrapper_install(void);
 void lp_wrapper_first_start(void);
 int lp_any_bound(void);

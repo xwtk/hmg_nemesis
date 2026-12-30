@@ -331,6 +331,7 @@ void reboot_req_clear(void) {
 void real_reboot(const char *val) {
     const char *arg;
     shim_unbind();
+    lp_boot_asked();
     sync();
     log_msg("reboot %s", val);
     __system_property_set("sys.powerctl", val);
