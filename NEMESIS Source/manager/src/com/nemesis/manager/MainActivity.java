@@ -425,7 +425,7 @@ public class MainActivity extends Page {
         out.addAll(stopped);
     }
 
-    /** On the buttons: how many packages are installed, and how many of the USB drive's updates wait. */
+    /** On the buttons: how many packages are installed, and how many updates and new ones wait on the USB drive. */
     private void sayTabs() {
         int n = usbWaiting(), have = installed.isEmpty() ? count : installed.size();
         if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));

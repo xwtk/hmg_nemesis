@@ -83,6 +83,8 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 - **Package feedback can be turned off**, from the bar over My Packages or in Manager > Settings. Answers not sent yet are then deleted. The X on the bar hides only the bar, for good.
 - **The USB installer says it detected the USB stick as soon as it is mounted.** It used to move the stock files on the stick first, and could even say "The install did not start" while doing so. It also tells a stick without the NEMESIS package from no stick at all.
 - **The USB installer also moves the update files older firmware goes by** (`system_package_*.tar`, `TarList.txt_encrypted`, `.ver`) into `NEMESIS-used`, so the head unit does not offer the same update again after the install.
+- **A failed install, update or uninstall says what went wrong.** Its row in My Packages starts with what failed, then gives the reason in a few words. When two packages change the same part of a file, it names the file and the other package. When a package does not support this head unit's version of a file, it says so.
+- **New packages on a USB drive count in the red number** on My Packages and its USB button. It used to count updates only.
 
 ### 1.18.0
 
