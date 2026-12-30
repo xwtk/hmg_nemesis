@@ -310,6 +310,8 @@ void lp_outputs(void (*each)(const char *path, const char *const *ids, int n));
 int cmd_health(void);
 void svc_health_print(void);
 int cmd_boot_apply(int test);
+int lp_waits(void);
+int lp_uses(const char *id);
 void lp_boot_ok(void);
 void lp_boot_asked(void);
 int lp_wrapper_install(void);

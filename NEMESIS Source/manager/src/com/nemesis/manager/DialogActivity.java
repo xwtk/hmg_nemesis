@@ -407,7 +407,7 @@ public class DialogActivity extends Activity {
             say(R.string.up_to_date);
         } else if ("confirm_reboot".equals(mode)) {
             // Downloads alone are not interrupted by a restart: they start again after it.
-            say(Queue.busy() ? R.string.reboot_busy : R.string.reboot_q);
+            say((custom != null ? custom : getString(R.string.reboot_q)) + cutsOff());
             confirm = true;
         } else if ("reboot_countdown".equals(mode)) {
             confirm = true;
@@ -452,11 +452,7 @@ public class DialogActivity extends Activity {
             say(R.string.wifi_warn);
             confirm = true;
         } else if ("health_safe".equals(mode) || "health_service".equals(mode)) {
-            String text = custom != null ? custom : "";
-            // As confirm_reboot: Restart here cuts off an install or uninstall that is running.
-            if ("health_safe".equals(mode) && Queue.busy())
-                text += getString(R.string.reboot_busy).substring(getString(R.string.reboot_q).length());
-            say(text);
+            say((custom != null ? custom : "") + ("health_safe".equals(mode) ? cutsOff() : ""));
             confirm = true;
         } else if ("first_run_note".equals(mode)) {
             say(custom);
@@ -486,6 +482,10 @@ public class DialogActivity extends Activity {
                     if (!confirm) return;
                     if (firstKey != null) {
                         firstRunNo();
+                        return;
+                    }
+                    if ("health_safe".equals(mode)) {
+                        safeOff();
                         return;
                     }
                     if (!usb && "confirm_syswrite".equals(mode))
@@ -531,8 +531,12 @@ public class DialogActivity extends Activity {
             text = R.string.run;
         } else if ("wifi_warn".equals(mode)) {
             text = R.string.open;
-        } else if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
+        } else if ("confirm_reboot".equals(mode)) {
             text = R.string.reboot;
+        } else if ("health_safe".equals(mode)) {
+            // Both do something: the X leaves it as it is.
+            text = R.string.health_safe_reboot;
+            other = R.string.health_safe_turn_off;
         } else if ("health_service".equals(mode)) {
             text = R.string.start;
         } else if ("confirm_stop".equals(mode)) {
@@ -694,6 +698,23 @@ public class DialogActivity extends Activity {
         });
     }
 
+    /** Under a question about a restart: it cuts off an install or uninstall that is running. */
+    private String cutsOff() {
+        return Queue.busy() ? getString(R.string.reboot_busy).substring(getString(R.string.reboot_q).length()) : "";
+    }
+
+    /** Out of safe mode at once; what LivePatch changes is back after the restart that this asks for next. */
+    private void safeOff() {
+        showProgress(getString(R.string.working));
+        run(new After() {
+            public void ended(Cli.Result r) {
+                Watch.tell();
+                if (r.rc == 0) go("confirm_reboot", getString(R.string.health_safe_off));
+                else go("result_fail", why(r));
+            }
+        }, "livepatch", "safe", "off");
+    }
+
     private void runReboot() {
         run(new After() {
             public void ended(Cli.Result r) {
@@ -729,24 +750,9 @@ public class DialogActivity extends Activity {
             close();
             return;
         }
-        if ("confirm_reboot".equals(mode)) {
+        if ("confirm_reboot".equals(mode) || "health_safe".equals(mode)) {
             showProgress(getString(R.string.rebooting));
             runReboot();
-            return;
-        }
-        if ("health_safe".equals(mode)) {
-            // Safe mode that was turned on stays until it is turned off; the other kinds end with the boot.
-            boolean off = getIntent().getIntExtra("health_safe", 0) == 1;
-            showProgress(getString(R.string.rebooting));
-            if (!off) {
-                runReboot();
-                return;
-            }
-            run(new After() {
-                public void ended(Cli.Result r) {
-                    runReboot();
-                }
-            }, "livepatch", "safe", "off");
             return;
         }
         if ("health_service".equals(mode)) {

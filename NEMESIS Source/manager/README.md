@@ -40,7 +40,7 @@ What the pages show comes from classes without a screen:
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
 | `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |
-| `Health` | Safe mode and broken packages, for the banner |
+| `Health` | Safe mode, for the bar, and stopped services |
 | `UpdateService` | NEMESIS's own update: the check and the download |
 
 ## How a page works
@@ -70,8 +70,9 @@ happened shows where it was pressed:
 | --- | --- |
 | It is under way, or done | The row or button itself: "Queued", "Copying…", "Copied", the number at My Packages |
 | A row's button failed | In that row: put the text in `wrong` under the row's key and draw the row with `trouble(row, key)`. It stays until the button is pressed again |
-| Nothing on the page to say it on | `note(...)`: a line over the page, with an X |
-| What a package's script printed, or why it did not launch | `said(...)`: a row on the package's page, else the line over the page |
+| Nothing on the page to say it on | `note(...)`: a bar over the page, with an X |
+| It holds for the whole page or the unit (safe mode) | `bars(List<Bar>)`: add a `Bar`, with what a tap and its X do. Bars stack, in the order they are added, with the note under them |
+| What a package's script printed, or why it did not launch | `said(...)`: a row on the package's page, else the bar over the page |
 | A question, or something the user must know before going on | A popup |
 
 A toast is for what happens over other apps: what a shortcut in the drawer printed (`DrawerService.launch`).
