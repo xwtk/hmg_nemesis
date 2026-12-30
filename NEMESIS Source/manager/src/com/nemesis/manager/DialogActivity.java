@@ -580,7 +580,8 @@ public class DialogActivity extends Activity {
     /** The question about the only package on a USB drive. A note takes the place of the line that it fits this unit. */
     private String found(String name, String note) {
         String s = getString(R.string.confirm_install_named);
-        return (note.length() == 0 ? s : s.substring(0, s.indexOf("\n\n")) + note).replace("%s", name);
+        int end = s.indexOf("\n\n");
+        return ((note.length() == 0 || end < 0 ? s : s.substring(0, end)) + note).replace("%s", name);
     }
 
     /** A text about NEMESIS's update to version v; it leaves the version out when that is not known. */
