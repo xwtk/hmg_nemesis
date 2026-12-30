@@ -76,9 +76,10 @@ final class Queue {
         return false;
     }
 
-    /** When something was last installed, updated or uninstalled: each changes the folder of the packages. */
-    static long movedAt() {
-        return new File("/data/nemesis/apps").lastModified();
+    /** Another one each time something was installed, updated or uninstalled: that changes the folder of the packages. */
+    static String moved() {
+        return new File("/data/nemesis/apps").lastModified() + " " + new File("/data/nemesis/packages.db").lastModified()
+                + " " + Watch.apps;
     }
 
     /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */

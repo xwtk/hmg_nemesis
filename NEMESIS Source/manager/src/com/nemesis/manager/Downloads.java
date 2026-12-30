@@ -165,7 +165,7 @@ final class Downloads {
         return busy(c, Queue.list());
     }
 
-    /** The same, with the queue as a page's last poll read it. */
+    /** The same, with the queue as a page's last look read it. */
     static java.util.Set<String> busy(Context c, List<Queue.Job> jobs) {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
@@ -203,6 +203,7 @@ final class Downloads {
             public void run() {
                 if (fetch.stop) return;
                 it.started = true;
+                Watch.tell();
                 File f = null;
                 String err = null;
                 try {
@@ -232,6 +233,7 @@ final class Downloads {
                     it.file = f;
                     it.done = true;
                 }
+                Watch.tell();
                 flush(c); // a failed one no longer holds the requests after it
             }
         });
@@ -280,6 +282,7 @@ final class Downloads {
                 if (needsWaiting || asks) {
                     if (asks) {
                         it.state = ASK;
+                        Watch.tell();
                         ask(c, it);
                     }
                     held = it.group;
@@ -364,7 +367,9 @@ final class Downloads {
         }
     }
 
+    /** After each change of the list, or of the state of what is on it. */
     private static void save(Context page) {
+        Watch.tell();
         final Context c = page.getApplicationContext();
         DISK.execute(new Runnable() {
             public void run() {

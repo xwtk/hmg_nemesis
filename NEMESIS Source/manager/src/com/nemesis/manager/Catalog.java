@@ -55,7 +55,10 @@ final class Catalog {
 
     /** It gave no answer, and it is time to ask again. */
     static boolean silent() {
-        return noAnswer && SystemClock.elapsedRealtime() - askedAt > AGAIN_MS;
+        if (!noAnswer) return false;
+        long left = askedAt + AGAIN_MS - SystemClock.elapsedRealtime();
+        if (left >= 0) Watch.again(left + 1);
+        return left < 0;
     }
 
     /** The rows with what the unit and the descriptors said of them, so that is not asked for again; not when

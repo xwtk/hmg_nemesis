@@ -154,7 +154,7 @@ final class PkgSettings {
         if (view != null) view.run();
     }
 
-    /** Twice a second while a page shows them. */
+    /** With each look of a page that shows them. */
     void poll() {
         if (!going.isEmpty()) tell(); // for the dots
         if (list != null && !loading && !working && !text().equals(file)) load(false);
@@ -357,7 +357,10 @@ final class PkgSettings {
 
     /** It is being saved, and that takes a while. */
     boolean slow(String key) {
-        return going.containsKey(key) && SystemClock.uptimeMillis() - since.get(key) > SLOW_MS;
+        if (!going.containsKey(key)) return false;
+        long left = since.get(key) + SLOW_MS - SystemClock.uptimeMillis();
+        if (left >= 0) Watch.again(left + 1);
+        return left < 0;
     }
 
     /** Under one that was changed and does not count yet: when it does. */

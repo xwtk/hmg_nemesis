@@ -1,5 +1,6 @@
 package com.nemesis.manager;
 
+import android.os.FileObserver;
 import android.os.SystemClock;
 
 import java.io.File;
@@ -14,8 +15,14 @@ import java.util.List;
 final class LogFeed implements Runnable {
     /** nemesis starts a log over once it is longer than this, and no page shows more. */
     static final int CAP = 2 * 1024 * 1024;
-    /** How often a file is looked at. */
-    private static final int LOOK_MS = 400;
+    /** A file that grows all the time is read this often; one that Android says nothing of, as often as the second. */
+    private static final int PACE_MS = 400, SAFE_MS = 5000;
+    /** Android has one watch per file and app, and stopping it ends it for all: so there is one, for the feed that
+     *  asked last. */
+    private static FileObserver eye;
+    private static LogFeed eyeOf;
+    /** The file has changed since it was last read; and it is not the watched one any more. */
+    private boolean stirred, lost;
     /** Logcat first brings all that the head unit has kept, some megabytes at most. That is over when less than POUR
      *  bytes came in POUR_MS, and is not waited for longer than POUR_MOST_MS. */
     private static final int POUR = 32 * 1024, POUR_MS = 200, POUR_MOST_MS = 3000;
@@ -23,6 +30,8 @@ final class LogFeed implements Runnable {
     private final File file;
     /** What nemesis prints the log with when this app may not read the file. */
     private final String[] ask;
+    /** Run after rows came in, and once the first ones are there. */
+    private final Runnable news;
     /** Rows that the page has not taken yet, and the characters in them. */
     private ArrayList<String> rows = new ArrayList<String>();
     private int chars;
@@ -38,8 +47,9 @@ final class LogFeed implements Runnable {
     private long since, lookedAt;
     private int got, before;
 
-    LogFeed(File file, String... ask) {
+    LogFeed(File file, Runnable news, String... ask) {
         this.file = file;
+        this.news = news;
         this.ask = ask;
     }
 
@@ -56,6 +66,8 @@ final class LogFeed implements Runnable {
             synchronized (this) {
                 whole = true;
             }
+            unwatch();
+            news.run();
         }
     }
 
@@ -78,6 +90,11 @@ final class LogFeed implements Runnable {
         return over;
     }
 
+    /** Logcat, which does not say when ready() turns true. */
+    boolean pours() {
+        return file == null;
+    }
+
     /** Puts what came since the last time into l; trim: and lets go of l's oldest rows past CAP. False for nothing new. */
     synchronized boolean into(LogLines l, boolean trim) {
         taken = true;
@@ -98,6 +115,39 @@ final class LogFeed implements Runnable {
         for (String s : more) chars += s.length();
         rows.addAll(more);
         if (!taken) chars = trim(rows, chars, CAP);
+        news.run();
+    }
+
+    private void watch() {
+        synchronized (LogFeed.class) {
+            synchronized (this) {
+                if (closed) return;
+                lost = false;
+            }
+            if (eye != null) eye.stopWatching();
+            eyeOf = this;
+            eye = new FileObserver(file.getPath(), FileObserver.MODIFY | FileObserver.ATTRIB | FileObserver.CLOSE_WRITE
+                    | FileObserver.DELETE_SELF | FileObserver.MOVE_SELF) {
+                @Override
+                public void onEvent(int e, String name) {
+                    synchronized (LogFeed.this) {
+                        stirred = true;
+                        lost |= (e & Watch.GONE) != 0;
+                        LogFeed.this.notifyAll();
+                    }
+                }
+            };
+            eye.startWatching();
+        }
+    }
+
+    private void unwatch() {
+        synchronized (LogFeed.class) {
+            if (eyeOf != this) return;
+            eye.stopWatching();
+            eye = null;
+            eyeOf = null;
+        }
     }
 
     /** Takes the oldest rows away until no more than most of their chars characters are left; returns how many are. */
@@ -117,8 +167,16 @@ final class LogFeed implements Runnable {
         long line = 0;
         int open = 0;
         long seen = 0;
+        boolean anew = true, told = true;
         while (true) {
-            long len = file.length();
+            if (anew) watch();
+            // First of all: what is added from here on is for the next time.
+            synchronized (this) {
+                stirred = false;
+            }
+            long readAt = SystemClock.uptimeMillis(), len = file.length();
+            // It changed, and nobody said so: that is another file by now.
+            anew = !told && len != seen;
             // nemesis has started it over. What was added just before that is only in its .1 file.
             if (len < seen) seen = line = open = 0;
             if (len > seen) {
@@ -136,11 +194,20 @@ final class LogFeed implements Runnable {
                 line = from + end;
                 seen = from + b.length;
             }
+            boolean first;
             synchronized (this) {
+                first = !whole;
                 whole = true;
-                if (!closed) wait(LOOK_MS);
+            }
+            if (first) news.run();
+            synchronized (this) {
+                if (!stirred && !anew && !closed) wait(SAFE_MS);
+                told = stirred;
+                anew |= lost;
                 if (closed) return;
             }
+            long rest = readAt + PACE_MS - SystemClock.uptimeMillis();
+            if (rest > 0) SystemClock.sleep(rest);
         }
     }
 

@@ -3,9 +3,12 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Process;
 import android.os.SystemClock;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +16,8 @@ import java.util.List;
 final class AutoLaunch {
     private static final String PREFS = "auto_launch";
     private static final String KEY = "packages";
-    private static final long GAP_MS = 1500;
+    /** The most that the next one waits for an app to be on screen: one that crashes or hangs never is. */
+    private static final long SHOWN_MS = 5000;
     /** How long a USB drive's question may take to come up, and then to be answered (as long as usb.c waits). */
     private static final long COMES_MS = 5000, ANSWER_MS = 60000;
     /** Whether the user said yes to what a USB drive asked since the unit or its screen came on; null while nothing has
@@ -54,15 +58,21 @@ final class AutoLaunch {
     /** no: also when the drive has nothing to ask about. */
     static void drive(boolean yes) {
         if (yes || drive == null) drive = yes;
+        stir();
+    }
+
+    /** A popup came or went, or a USB drive's question is settled (afterDrive). */
+    static synchronized void stir() {
+        AutoLaunch.class.notifyAll();
     }
 
     /** A USB drive's question goes first: these apps would cover it, and one of them may be what the drive is there to
      *  repair. After a yes they stay closed until the next start. */
-    private static boolean afterDrive() throws InterruptedException {
-        long t = SystemClock.elapsedRealtime();
+    static synchronized boolean afterDrive() throws InterruptedException {
+        long t = SystemClock.elapsedRealtime(), left;
         boolean in = new File("/storage/usb0/NEMESIS.data").exists();
-        while (SystemClock.elapsedRealtime() - t < (DialogActivity.visible ? ANSWER_MS : in && drive == null ? COMES_MS : 0))
-            Thread.sleep(250);
+        while ((left = t + (DialogActivity.visible ? ANSWER_MS : in && drive == null ? COMES_MS : 0) - SystemClock.elapsedRealtime()) > 0)
+            AutoLaunch.class.wait(left);
         return !Boolean.TRUE.equals(drive);
     }
 
@@ -96,7 +106,6 @@ final class AutoLaunch {
         List<String> pkgs = load(c);
         if (pkgs.isEmpty() || !afterDrive()) return;
         for (int i = 0; i < pkgs.size(); i++) {
-            if (i > 0) Thread.sleep(GAP_MS);
             String pkg = pkgs.get(i);
             try {
                 Intent launch = launchIntent(c, pkg);
@@ -104,10 +113,39 @@ final class AutoLaunch {
                     CrashLog.note("autolaunch.log", "no main activity: " + pkg);
                     continue;
                 }
-                c.startActivity(launch);
+                show(c, launch);
             } catch (Throwable t) {
                 CrashLog.note("autolaunch.log", pkg + ": " + t);
             }
         }
+    }
+
+    /** Starts it, and returns once it is on screen, as `am start -W` does: the next one then goes over it. */
+    private static void show(final Context c, final Intent launch) throws InterruptedException {
+        Thread t = new Thread() {
+            @Override
+            public void run() {
+                try {
+                    try {
+                        Object am = Class.forName("android.app.ActivityManagerNative").getMethod("getDefault").invoke(null);
+                        for (Method m : am.getClass().getMethods()) {
+                            if (!m.getName().equals("startActivityAndWait") || m.getParameterTypes().length != 12) continue;
+                            m.invoke(am, null, c.getPackageName(), launch, null, null, null, 0, 0, null, null, null,
+                                    Process.myUid() / 100000);
+                            return;
+                        }
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    } catch (Exception e) {
+                        CrashLog.note("autolaunch.log", "cannot wait for an app: " + e);
+                    }
+                    c.startActivity(launch);
+                } catch (Throwable t) {
+                    CrashLog.note("autolaunch.log", launch.getComponent() + ": " + t);
+                }
+            }
+        };
+        t.start();
+        t.join(SHOWN_MS);
     }
 }

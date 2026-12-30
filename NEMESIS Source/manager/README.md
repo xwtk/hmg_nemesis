@@ -11,7 +11,7 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
-| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, polling | `Page`, `layout/page.xml` |
+| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, looking again | `Page`, `layout/page.xml` |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
 | The Store's Featured cards | `Carousel`, `layout/row_pick.xml`, `layout/pick.xml`; their NEMESIS and LivePatch tags `Look.pill`, style `Tag` |
@@ -33,6 +33,7 @@ What the pages show comes from classes without a screen:
 | `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
 | `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a USB drive; the requests; the rows and their order |
 | `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
+| `Watch` | When something may have changed: NEMESIS's files, the USB drives, the connection. It has what is on screen look again |
 | `Stick` | What a USB drive holds, one copy for all pages: read again when another one may be in |
 | `PkgUpdates`, `UpdateRule` | Which updates the Store has |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
@@ -45,8 +46,10 @@ What the pages show comes from classes without a screen:
 ## How a page works
 
 1. `open(...)` in `onCreate` puts the title bar, the left column and the page's layout on screen.
-2. `poll()` runs twice a second while the page shows. It only reads local files; what takes longer it
-   starts in the background.
+2. `poll()` runs while the page shows, each time `Watch` says that something may have changed: at most twice a
+   second, and every 5 s in any case. It reads all that the page shows anew, and only local files; what takes longer
+   it starts in the background. What changes otherwise has to ask for it: `Watch.tell()` after a change,
+   `Watch.again(ms)` for what goes by the clock.
 3. `show()` makes the whole list again as `Row`s and hands it to `rows.show(...)`. Nothing is drawn unless a
    row looks different, so call it whenever something may have changed.
 4. Slow work goes through `background(...)`. Its answer comes back with `post(gen, ...)`, which drops it when

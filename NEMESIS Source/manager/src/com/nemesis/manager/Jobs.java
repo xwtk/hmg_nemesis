@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** Downloads and queued installs as rows: all of them in My Packages, a package's own on its page. */
 final class Jobs {
-    /** Why a failed job failed, by its output file: the rows are made twice a second, so it is read once. */
+    /** Why a failed job failed, by its output file: the rows are made with each look, so it is read once. */
     private static final Map<String, String> WHY = new HashMap<String, String>();
 
     private Jobs() {

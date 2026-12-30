@@ -14,8 +14,6 @@ import java.util.Calendar;
  *  answered. To see it on another day: am start -n com.nemesis.manager/.NewYearActivity, as root. */
 public class NewYearActivity extends Activity {
     private static final String ANSWERED = "new_year";
-    /** For the auto-launched apps, which would cover it. */
-    private static final long DELAY_MS = 3000;
     /** How long a start waits for the unit's real time. */
     private static final int CLOCK_TRIES = 24;
     private static final long CLOCK_MS = 5000;
@@ -26,7 +24,7 @@ public class NewYearActivity extends Activity {
             for (int i = 0; i < CLOCK_TRIES && !UpdateRule.clockSane(System.currentTimeMillis()); i++)
                 SystemClock.sleep(CLOCK_MS);
             if (!due(c)) return false;
-            SystemClock.sleep(DELAY_MS);
+            AutoLaunch.afterDrive(); // the auto-launched apps are on screen by now
             if (DialogActivity.visible) return false;
             c.startActivity(new Intent(c, NewYearActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;
