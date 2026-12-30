@@ -2727,12 +2727,20 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
             char *t = strchr(res, ' '), *msg = t ? strchr(t + 1, ' ') : NULL, *c, by[MAX_NAME + 4], who[4 * MAX_NAME + 64],
                  line[5 * MAX_NAME + MAX_PATH + 128];
             const char *f = base_of(target);
-            int clash = msg && (!strncmp(t + 1, "chain ", 6) || !strncmp(t + 1, "clash ", 6));
+            int clash = msg && (!strncmp(t + 1, "chain ", 6) || !strncmp(t + 1, "clash ", 6)),
+                ovr = msg && !strncmp(t + 1, "override ", 9),
+                /* the factory file is not the one the patch was made for: a body no package below changed, or with
+                 * nothing below, a class or member it lacks or already has, or references that differ */
+                differs = ovr || (msg && k == 0 && !strncmp(t + 1, "other ", 6) &&
+                                  (strstr(msg, " in target") || strstr(msg, ": no target class ") ||
+                                   !strncmp(msg + 1, "refs differ: ", 13)));
             clash_names(id, ch, k, by, sizeof(by), who, sizeof(who));
             /* the job's last line is what the Manager shows: the reason goes after these */
             if (is_dir(tpl))
                 fprintf(stderr, "%s: override templates for this build in %s (see https://github.com/xwtk/hmg_nemesis/wiki/LivePatch)\n", s->app, tpl);
-            if (clash) fprintf(stderr, "%s: %s\n", s->app, msg + 1); /* what it clashes on, for the package's maker */
+            /* what it clashes on or differs in, for the package's maker */
+            if (ovr) fprintf(stderr, "%s\n", msg + 1);
+            else if (clash || differs) fprintf(stderr, "%s: %s\n", s->app, msg + 1);
             if (msg && !strncmp(t + 1, "chain Conflicts with ", 21) && strncmp(msg + 16, "a package below", 15) &&
                 (c = strrchr(msg, ':')) && c > msg + 16) { /* the port found whose change it is */
                 *c = 0;
@@ -2743,6 +2751,7 @@ static int dex_step(const char *id, const lp_step *ch, int k, const char *target
                 fprintf(stderr, "%s: the porter %s, see livepatch-%s.log\n", line, msg + 1, id);
             else if (clash && who[0] && by[0]) fprintf(stderr, "%s conflicts with %s in \"%s\"\n", by, who, f);
             else if (clash && who[0]) fprintf(stderr, "Conflicting changes in \"%s\" from %s\n", f, who);
+            else if (differs) fprintf(stderr, "%s%s support this version of \"%s\"\n", by, by[0] ? " doesn't" : "Doesn't", f);
             else if (msg && strncmp(t + 1, "other", 5)) fprintf(stderr, "%s\n", msg + 1);
             else fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
             return -1;
