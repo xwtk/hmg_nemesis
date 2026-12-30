@@ -497,7 +497,8 @@ static void android_up_tick(void) {
     pid = fork();
     if (pid == 0) {
         alarm(30);
-        execl("/system/bin/am", "am", "broadcast", "-f", "32",
+        /* Foreground queue: not behind what Android sends every app at its start. */
+        execl("/system/bin/am", "am", "broadcast", "-f", "0x10000020",
               "-a", "com.nemesis.manager.ANDROID_UP",
               "-n", MANAGER_EVENTS, (char *)NULL);
         _exit(127);
