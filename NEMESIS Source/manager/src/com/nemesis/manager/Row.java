@@ -68,8 +68,8 @@ final class Row {
     boolean more, warn;
     /** SHOTS from a 10.25-inch unit, whose screen is wider. */
     boolean wide;
-    /** On a ground of the warning's colour. */
-    boolean banner;
+    /** Whose colours it has; null for a row like any other. */
+    Bar.Kind banner;
     /** The two tags of one of the Store's cards: NEMESIS's own, and patched through LivePatch. */
     boolean ours, livepatch;
     /** That card's thumbs up and down; "" without feedback. */
@@ -115,11 +115,12 @@ final class Row {
         return r;
     }
 
-    /** What is wrong with the whole page, over its list. */
-    static Row banner(CharSequence title, CharSequence summary) {
+    /** What holds for the whole page, over its list: a Bar with a summary, which scrolls along. */
+    static Row banner(Bar.Kind kind, CharSequence title, CharSequence summary) {
         Row r = tall(title, summary);
-        r.banner = r.warn = true;
-        r.titleColor = R.color.warn;
+        r.banner = kind;
+        r.warn = kind == Bar.Kind.WARN;
+        r.titleColor = kind.ink;
         return r;
     }
 

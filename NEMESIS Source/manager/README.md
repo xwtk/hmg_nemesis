@@ -12,7 +12,8 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
 | A package's screenshots | `Row.SHOTS`, `layout/row_shots.xml`; on the whole screen `ShotActivity`, `layout/shots.xml`. They come from the portal with the package's details, for this unit's screen. Only a page opened from the Store has them (`ShotRule`) |
 | About | `AboutActivity`, `layout/about_body.xml`; the lines over the version `Waves`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
-| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, banner, message line, looking again | `Page`, `layout/page.xml` |
+| What all pages share: title bar, left column (it scrolls when the sections do not fit), badges, bars, looking again | `Page`, `layout/page.xml` |
+| The bars over a page: safe mode, feedback, messages | `Bar`, `layout/bar.xml`. `new Bar(kind, text)`, with `word`, `tap`, `button` and `close` as needed; a page adds its own in `bars(List)`. A kind is its colours and sign: `INFO`, `WARN`, in `Bar.Kind`, with the colours `info`, `warn` and their `_ground`. `Row.banner` is the same as a row of a list, with a summary |
 | A question, note or progress popup | `DialogActivity`, `layout/dialog_alert.xml` |
 | How a row looks | `Rows`, `layout/row*.xml`; the bar of a slider is `Slider`, a color `Swatch` |
 | The Store's sections | `StoreActivity.online`; which there are, their names and looks come from the portal (`/store/sections`, `Portal.sections`). One shown as rows starts with a few (`StoreList.first`), and Show More adds the rest. Below them all packages, `STEP` more with each Show More |

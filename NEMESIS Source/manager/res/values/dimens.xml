@@ -7,6 +7,8 @@
     <dimen name="rail_text">20sp</dimen>
     <dimen name="brand_text">25sp</dimen>
     <dimen name="page_pad">18dp</dimen>
+    <!-- Right of a bar's X, so that its circle ends where the rows do -->
+    <dimen name="bar_close_pad">9dp</dimen>
     <dimen name="gap">14dp</dimen>
     <dimen name="menu_row">54dp</dimen>
     <dimen name="tab_pad">14dp</dimen>

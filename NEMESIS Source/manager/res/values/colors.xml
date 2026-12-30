@@ -14,8 +14,12 @@
     <color name="brand">#ff62797f</color>
     <color name="section">#ff8aa1a7</color>
     <color name="risk">#ffe2463a</color>
+    <!-- What is wrong, and the ground of a bar or banner that says so (Bar.Kind) -->
     <color name="warn">#ffe9a23b</color>
     <color name="warn_ground">#24e9a23b</color>
+    <!-- Something to know. Its ground is bluer than the accent, which turns green over the dark page -->
+    <color name="info">@color/accent</color>
+    <color name="info_ground">#332196e8</color>
     <color name="good">#ff72d98b</color>
     <color name="livepatch">#ff7db4ff</color>
     <color name="mark">#ffb6c1c8</color>

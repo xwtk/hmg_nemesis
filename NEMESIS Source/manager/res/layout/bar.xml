@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One of the bars over a page (Page.Bar) -->
+<!-- One of the bars over a page (Bar) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"
@@ -21,6 +21,7 @@
     <com.nemesis.manager.Btn
         android:id="@+id/bar_act"
         style="@style/Btn.Small"
+        android:layout_height="38dp"
         android:visibility="gone"
         android:layout_marginLeft="@dimen/gap" />
     <ImageView
@@ -34,8 +35,8 @@
         android:id="@+id/bar_close"
         android:contentDescription="@string/close"
         android:scaleType="center"
-        android:layout_marginLeft="@dimen/gap"
-        android:layout_marginRight="6dp"
+        android:layout_marginLeft="9dp"
+        android:layout_marginRight="@dimen/bar_close_pad"
         android:layout_width="52dp"
-        android:layout_height="52dp" />
+        android:layout_height="48dp" />
 </LinearLayout>
