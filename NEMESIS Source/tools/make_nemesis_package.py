@@ -250,6 +250,21 @@ def validate(meta_path: Path) -> list[str]:
                 warnings.append(f"{key}= is not set")
     elif any(get(k) is not None for k in ("type", "package-version", "short-desc", "depends", "os", "models")):
         warnings.append("1.1 keys present but version is not 1.1")
+    # packages.db, services.db, a queue job and pkg-list keep these on one line, and some split it at bars
+    def one_line(key: str, val: str | None, bar: bool = True) -> None:
+        if val and ("\n" in val or "\r" in val):
+            errors.append(f"{key} must be on one line")
+        elif val and bar and "|" in val:
+            errors.append(f"{key} cannot hold |")
+
+    name = get("name") or ""
+    if "\n" in name or "\r" in name:
+        errors.append('name must be on one line (is its closing " missing?)')
+    one_line("type", (get("type") or get("types")) if v11 else (get("types") or get("type")))
+    one_line("favicon", get("favicon"))
+    for i in range(32):
+        for key in ("name", "kind", "path", "uid", "mode"):
+            one_line(f"[service.{i}] {key}", kv.get((f"service.{i}", key)))
     pv = get("package-version")
     if pv and not VER_RE.match(pv):
         errors.append(f"package-version must be dotted numbers: {pv}")

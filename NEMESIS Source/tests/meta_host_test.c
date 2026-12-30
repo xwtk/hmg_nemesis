@@ -221,6 +221,73 @@ static void test_meta(void) {
     ini_free(&ini);
 }
 
+/* Values that end up on one line of packages.db, services.db, a queue job or pkg-list. */
+static void test_one_line(void) {
+    ini_file ini;
+    pkg_meta m;
+    char err[256];
+    CHECK(parse("[nemesis]\nversion=1.3\nid=my.pkg\nname=\"My\nApp\"\ntype=service\n", &ini, &m, err, sizeof(err)) != 0 &&
+              strstr(err, "name must be on one line"),
+          "a name on two lines is refused: %s", err);
+    ini_free(&ini);
+    /* The open quote takes the lines up to the next quote into the name. */
+    CHECK(parse("[nemesis]\nversion=1.3\nid=my.pkg\nname=\"My App\ntype=service\npackage-version=1.0\n"
+                "short-desc=\"Does things\"\n", &ini, &m, err, sizeof(err)) != 0 && strstr(err, "closing \" missing"),
+          "a name whose closing quote is missing is refused: %s", err);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nid=my.pkg\nname=\"Arabic | UI\"\n", &ini, &m, err, sizeof(err)) == 0 &&
+              !strcmp(m.name, "Arabic | UI"),
+          "a bar in the name stays allowed: %s", err);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nversion=1.1\nid=my.pkg\ntype=\"application,\nservice\"\n", &ini, &m, err, sizeof(err)) != 0 &&
+              strstr(err, "type must be on one line"),
+          "a type on two lines is refused: %s", err);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nversion=1.1\nid=my.pkg\ntype=application|service\n", &ini, &m, err, sizeof(err)) != 0 &&
+              strstr(err, "type cannot hold |"),
+          "a bar in type is refused: %s", err);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nversion=1.0\nid=my.pkg\ntypes=\"service\nx\"\n", &ini, &m, err, sizeof(err)) != 0,
+          "types= of a 1.0 descriptor is checked too");
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nversion=1.2\nid=my.pkg\nfavicon=\"res/a\nb.png\"\n", &ini, &m, err, sizeof(err)) != 0 &&
+              strstr(err, "favicon"),
+          "a favicon on two lines is refused: %s", err);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nversion=1.2\nid=my.pkg\nfavicon=res/a|b.png\n", &ini, &m, err, sizeof(err)) != 0 &&
+              strstr(err, "favicon cannot hold |"),
+          "a bar in favicon is refused: %s", err);
+    ini_free(&ini);
+    /* Lists may wrap: they read the same on one line. */
+    CHECK(parse("[nemesis]\nid=my.pkg\ndepends=\"adb.tcp@>=1.0,\n  !busybox\"\nos=\"26*,\n25*\"\nmodels=\"CN7,\nNE\"\n",
+                &ini, &m, err, sizeof(err)) == 0 &&
+              !strpbrk(m.depends, "\r\n") && !strpbrk(m.os, "\r\n") && !strpbrk(m.models, "\r\n") &&
+              meta_depends_on(m.depends, "adb.tcp") && meta_list_match(m.os, "250101") && meta_list_match(m.models, "NE"),
+          "wrapped lists are read on one line: %s [%s] [%s] [%s]", err, m.depends, m.os, m.models);
+    ini_free(&ini);
+    CHECK(parse("[nemesis]\nid=my.pkg\n[service.0]\nname=main\nkind=sh\npath=bin/run.sh\nuid=root\nmode=background\n",
+                &ini, &m, err, sizeof(err)) == 0,
+          "a plain service: %s", err);
+    ini_free(&ini);
+    {
+        static const char *const bad[] = {
+            "name=\"a\nb\"", "name=a|b", "kind=\"sh\nx\"", "path=bin/a|b.sh", "path=\"bin/a\nuninstall\"",
+            "uid=root|1", "mode=\"background\nx\"", "mode=a|b"};
+        char text[256];
+        size_t i;
+        for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+            snprintf(text, sizeof(text), "[nemesis]\nid=my.pkg\n[service.5]\n%s\n", bad[i]);
+            CHECK(parse(text, &ini, &m, err, sizeof(err)) != 0 && strstr(err, "[service.5]"),
+                  "service field %s is refused: %s", bad[i], err);
+            ini_free(&ini);
+        }
+    }
+    CHECK(parse("[nemesis]\nid=my.pkg\ndetailed-desc=\"Line one\nLine | two\"\nshort-desc=\"a\nb\"\nchangelog=\"x\ny\"\n",
+                &ini, &m, err, sizeof(err)) == 0 && strchr(m.detailed_desc, '\n'),
+          "descriptions keep their lines (pkg-list and pkg-info escape them): %s", err);
+    ini_free(&ini);
+}
+
 static void test_versions(void) {
     CHECK(ver_cmp("1.2", "1.2.0") == 0, "1.2 == 1.2.0");
     CHECK(ver_cmp("1.10", "1.9") > 0, "1.10 > 1.9");
@@ -416,6 +483,7 @@ int main(void) {
     test_blacklist();
     test_ini();
     test_meta();
+    test_one_line();
     test_versions();
     test_compat();
     test_escape();
