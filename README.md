@@ -85,6 +85,7 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 - **The USB installer also moves the update files older firmware goes by** (`system_package_*.tar`, `TarList.txt_encrypted`, `.ver`) into `NEMESIS-used`, so the head unit does not offer the same update again after the install.
 - **A failed install, update or uninstall says what went wrong.** Its row in My Packages starts with what failed, then gives the reason in a few words. When two packages change the same part of a file, it names the file and the other package. When a package does not support this head unit's version of a file, it says so.
 - **Try Anyway.** When LivePatch can make all of a package's changes, but they use parts of a factory app that differ on this head unit, the install no longer just fails: My Packages says that LivePatch is not confident in the result and offers **Try Anyway**. It can be reversed: uninstalling the package brings the original files back, and if the head unit cannot start, LivePatch turns its changes off by itself.
+- **The Store says before the download when an installed package is incompatible with the new one**, also when only the installed package says so. It used to download the package first and then fail to install it. Update All leaves such a package out and names it.
 - **New packages on a USB drive count in the red number** on My Packages and its USB button. It used to count updates only.
 
 ### 1.18.0

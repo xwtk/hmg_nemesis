@@ -97,6 +97,17 @@ final class DepPlan {
         return ids;
     }
 
+    /** Names in the "conflict <id>|<name>" lines of native output, without those of leaving. */
+    static List<String> excluding(String out, Set<String> leaving) {
+        List<String> names = new ArrayList<String>();
+        for (String line : (out == null ? "" : out).split("\n")) {
+            if (!line.startsWith("conflict ")) continue;
+            String[] f = line.substring(9).trim().split("\\|", 2);
+            if (!leaving.contains(f[0])) names.add(f.length > 1 && f[1].length() > 0 ? f[1] : f[0]);
+        }
+        return names;
+    }
+
     private static String describe(String id, String spec, String have) {
         if (have != null) return id + " (have " + (have.length() > 0 ? have : "no version") + ", need " + spec + ")";
         return "any".equals(spec) ? id : id + " (need " + spec + ")";

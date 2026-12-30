@@ -138,7 +138,7 @@ static int daemon_op_ok(const char *op) {
 /* What only reads leaves no line: the Manager asks these on every page, and they change nothing. */
 static int read_op(int argc, char **argv) {
     static const char *const reads[] = {"health", "pkg-list", "pkg-info", "usb-info", "compat", "compat-check",
-                                        "compat-batch", NULL};
+                                        "compat-batch", "conflicts", NULL};
     static const char *const asks[] = {"status", "cmdline", "list", "get", NULL};
     int i;
     for (i = 0; reads[i]; i++)
