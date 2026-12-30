@@ -47,6 +47,10 @@ public class StoreLogicRun {
         check(ShotRule.divide(640, 240, false) == 1 && ShotRule.divide(960, 360, false) == 1, "a small one whole");
         check(ShotRule.divide(1920, 720, false) == 2 && ShotRule.divide(1280, 720, false) == 2, "a large one in its place is read smaller");
         check(ShotRule.MOST * 960 * 360 * 2 <= ShotRule.SMALL_BYTES, "all small ones of a page fit in memory at once");
+        check(3 * 1920 * 720 * 2 <= ShotRule.LARGE_BYTES, "three large ones fit in memory at once");
+        check(ShotRule.ahead(0, 1, 5) == 1 && ShotRule.ahead(3, -1, 5) == 2, "the next one the way they go is loaded early");
+        check(ShotRule.ahead(4, 1, 5) == 3 && ShotRule.ahead(0, -1, 5) == 1, "at an end the one beside it");
+        check(ShotRule.ahead(0, 1, 1) == -1, "nothing with a single one");
         try {
             check(ShotRule.read(new java.io.ByteArrayInputStream(new byte[20000]), 20000).length == 20000, "a file up to the limit");
         } catch (java.io.IOException e) {

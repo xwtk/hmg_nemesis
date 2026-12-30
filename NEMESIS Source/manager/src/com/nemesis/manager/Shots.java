@@ -18,8 +18,7 @@ import java.util.concurrent.TimeUnit;
 /** A package's screenshots from the Store: small in a row of its page, large in ShotActivity. They are only ever in
  *  memory, downloads too: nothing of them is written to the unit's storage, and they go when the page does. */
 final class Shots {
-    /** Five small ones, and apart from them two large ones: the one on the screen and the one before it. */
-    private static final LruCache<String, Bitmap> SMALL = cache(ShotRule.SMALL_BYTES), LARGE = cache(6 << 20);
+    private static final LruCache<String, Bitmap> SMALL = cache(ShotRule.SMALL_BYTES), LARGE = cache(ShotRule.LARGE_BYTES);
     /** Two at a time, the one asked for last first: that is what shows now. */
     private static final ThreadPoolExecutor POOL = new ThreadPoolExecutor(2, 2, 10, TimeUnit.SECONDS,
             new LinkedBlockingDeque<Runnable>() {
@@ -91,6 +90,11 @@ final class Shots {
         Bitmap b = (large ? LARGE : SMALL).get(url);
         if (b == null) want(c.getApplicationContext(), url, large);
         return b;
+    }
+
+    /** Whether the large one is there. It is not asked for. */
+    static boolean ready(String url) {
+        return LARGE.get(url) != null;
     }
 
     static synchronized boolean failed(String url) {

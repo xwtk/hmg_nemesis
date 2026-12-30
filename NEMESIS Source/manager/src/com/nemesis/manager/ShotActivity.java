@@ -58,6 +58,8 @@ public class ShotActivity extends Activity {
 
     private String[] urls, small;
     private int at;
+    /** The way they went last: 1, or -1 for back. */
+    private int way = 1;
     private Pages pages;
     private ViewGroup row;
     private boolean bare;
@@ -129,16 +131,25 @@ public class ShotActivity extends Activity {
 
     private void go(int to) {
         to = Math.max(0, Math.min(urls.length - 1, to));
-        if (to != at) Shots.again();
+        if (to != at) {
+            Shots.again();
+            way = to > at ? 1 : -1;
+        }
         at = to;
         pages.smoothScrollTo(at * pages.getWidth(), 0);
         fill();
         buttons();
     }
 
-    /** This one large. The others stay small until it is their turn, which saves memory and downloads. */
+    /** This one large, and once it is there the next one is loaded too, so that shows at once. The others stay small, which
+     *  saves memory and downloads. */
     private void fill() {
-        for (int i = 0; i < urls.length; i++) ((ShotView) row.getChildAt(i)).show(small[i], i == at ? urls[i] : null);
+        for (int i = 0; i < urls.length; i++) {
+            boolean large = i == at || Math.abs(i - at) == 1 && Shots.ready(urls[i]);
+            ((ShotView) row.getChildAt(i)).show(small[i], large ? urls[i] : null);
+        }
+        int next = ShotRule.ahead(at, way, urls.length);
+        if (next >= 0 && Shots.ready(urls[at])) Shots.get(this, urls[next], true);
     }
 
     private void buttons() {
