@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.SparseArray;
 import android.view.Gravity;
@@ -28,6 +29,10 @@ import java.util.Map;
 public class DialogActivity extends Activity {
     /** Extra: this one comes after a popup that is open, not in its place. */
     static final String WAITS = "nemesis_waits";
+    /** Extra: when the popup came. The USB handler waits a minute for its answer; this leaves room for
+     *  the popup's own start. */
+    private static final String ASKED = "nemesis_asked";
+    private static final long HANDLER_WAITS_MS = 45000;
     private String mode;
     private String sessionDir;
     private String targetId;
@@ -125,6 +130,7 @@ public class DialogActivity extends Activity {
         }
         bindBand();
         sizeAsPopup();
+        stamp(getIntent());
         bind(getIntent());
     }
 
@@ -201,6 +207,7 @@ public class DialogActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        stamp(intent);
         if (isFinishing()) {
             // It came while this popup was closing, which would take it along.
             show(this, intent);
@@ -285,6 +292,10 @@ public class DialogActivity extends Activity {
         String key = confirm ? null : firstKey;
         close();
         if (key != null) FirstRun.next(this);
+    }
+
+    private static void stamp(Intent i) {
+        if (!i.hasExtra(ASKED)) i.putExtra(ASKED, SystemClock.elapsedRealtime());
     }
 
     /** Opens a popup in front. Asked for by an activity that is no longer on top (openPm came before),
@@ -765,7 +776,8 @@ public class DialogActivity extends Activity {
             runClearLog();
             return;
         }
-        if ("confirm_online_update".equals(mode) || (localPath != null && "confirm_update".equals(mode))) {
+        // The USB handler's confirm_update names its zip too, but it waits for the answer and runs the update (below).
+        if ("confirm_online_update".equals(mode) || (!usb && localPath != null && "confirm_update".equals(mode))) {
             showJobProgress(core(R.string.update_running, targetName));
             runUpdate(localPath, false);
             return;
@@ -847,14 +859,25 @@ public class DialogActivity extends Activity {
             onStoreYes();
             return;
         }
+        // What is left from the stick is a NEMESIS update, which the handler runs. Once it has stopped
+        // waiting, or the drive is out, this popup runs it, and the no keeps the handler from running it too.
+        boolean update = "confirm_risk".equals(mode) || "confirm_update".equals(mode);
+        if (update && (SystemClock.elapsedRealtime() - getIntent().getLongExtra(ASKED, 0) > HANDLER_WAITS_MS
+                || localPath == null || !new File(localPath).exists())) {
+            writeReply("no");
+            getIntent().removeExtra("session_dir");
+            usb = false;
+            showJobProgress(core(R.string.update_running, targetName));
+            runUpdate(localPath, "confirm_risk".equals(mode));
+            return;
+        }
         writeReply("yes");
         // A stick's package goes to the queue; the handler opens Package Manager on it.
         if ("confirm_install".equals(mode) || "confirm_reinstall".equals(mode)) {
             close();
             return;
         }
-        // What is left from the stick is a NEMESIS update, which the handler runs.
-        if ("confirm_risk".equals(mode) || "confirm_update".equals(mode)) {
+        if (update) {
             showJobProgress(core(R.string.update_running, targetName));
             return;
         }
