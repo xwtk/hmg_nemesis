@@ -350,6 +350,7 @@
     <string name="details">Details</string>
     <string name="screenshots">Screenshots</string>
     <string name="screenshot_n" formatted="false">Screenshot %s</string>
+    <string name="screenshot_failed">Unable to load screenshot</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="whats_new">What\'s new</string>

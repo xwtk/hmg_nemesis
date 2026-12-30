@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.LruCache;
-import android.widget.ImageView;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -20,7 +19,7 @@ import java.util.concurrent.TimeUnit;
  *  memory, downloads too: nothing of them is written to the unit's storage, and they go when the page does. */
 final class Shots {
     /** Five small ones, and apart from them two large ones: the one on the screen and the one before it. */
-    private static final LruCache<String, Bitmap> SMALL = cache(4 << 20), LARGE = cache(6 << 20);
+    private static final LruCache<String, Bitmap> SMALL = cache(ShotRule.SMALL_BYTES), LARGE = cache(6 << 20);
     /** Two at a time, the one asked for last first: that is what shows now. */
     private static final ThreadPoolExecutor POOL = new ThreadPoolExecutor(2, 2, 10, TimeUnit.SECONDS,
             new LinkedBlockingDeque<Runnable>() {
@@ -87,15 +86,15 @@ final class Shots {
         FAILED.clear();
     }
 
-    /** The picture at url onto v, or its small one until that is there: StoreIcons.changed says when to ask again. */
-    static void set(ImageView v, String url, String small) {
-        Bitmap b = SMALL.get(url);
-        if (b == null) b = LARGE.get(url);
-        if (b == null) {
-            want(v.getContext().getApplicationContext(), url, !url.equals(small));
-            b = SMALL.get(small);
-        }
-        v.setImageBitmap(b);
+    /** The picture at url, or null while it is not there: StoreIcons.changed says when to ask again. */
+    static Bitmap get(Context c, String url, boolean large) {
+        Bitmap b = (large ? LARGE : SMALL).get(url);
+        if (b == null) want(c.getApplicationContext(), url, large);
+        return b;
+    }
+
+    static synchronized boolean failed(String url) {
+        return FAILED.contains(url);
     }
 
     private static synchronized void want(final Context app, final String url, final boolean large) {
@@ -106,7 +105,7 @@ final class Shots {
                 if (!waits(url)) return;
                 Bitmap b = null;
                 try {
-                    b = read(Portal.picture(app, url));
+                    b = read(Portal.picture(app, url), large);
                 } catch (Throwable t) {
                     CrashLog.note("update.log", "screenshot " + url + ": " + t);
                 }
@@ -125,11 +124,11 @@ final class Shots {
         return PENDING.containsKey(url);
     }
 
-    private static Bitmap read(byte[] file) throws IOException {
+    private static Bitmap read(byte[] file, boolean large) throws IOException {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(file, 0, file.length, o);
-        o.inSampleSize = ShotRule.divide(o.outWidth, o.outHeight);
+        o.inSampleSize = ShotRule.divide(o.outWidth, o.outHeight, large);
         o.inJustDecodeBounds = false;
         o.inPreferredConfig = Bitmap.Config.RGB_565; // half the memory
         o.inDither = true;

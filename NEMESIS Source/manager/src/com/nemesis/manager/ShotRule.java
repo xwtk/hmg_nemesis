@@ -8,6 +8,10 @@ import java.io.InputStream;
 final class ShotRule {
     /** Of one file. What xwtk.Portal makes of a screenshot is less. */
     static final int MAX_BYTES = 2 * 1024 * 1024;
+    /** Of one package, as in xwtk.Portal. */
+    static final int MOST = 5;
+    /** For all the small ones of a page together. One that did not fit would be downloaded again each time it is drawn. */
+    static final int SMALL_BYTES = 4 << 20;
 
     private ShotRule() {
     }
@@ -18,10 +22,11 @@ final class ShotRule {
         return store && !usb;
     }
 
-    /** What to divide a picture's sides by, so it is not larger than the 10.25-inch screen. */
-    static int divide(int width, int height) {
-        int by = 1;
-        while (width / by > 1920 || height / by > 720) by *= 2;
+    /** What to divide a picture's sides by, so it is not larger than the 10.25-inch screen, or a small one than half of it:
+     *  without one of its own that is the large one. */
+    static int divide(int width, int height, boolean large) {
+        int by = 1, most = large ? 1 : 2;
+        while (width / by > 1920 / most || height / by > 720 / most) by *= 2;
         return by;
     }
 

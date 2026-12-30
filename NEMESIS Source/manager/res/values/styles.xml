@@ -70,10 +70,10 @@
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
     </style>
-    <!-- Over a screenshot -->
+    <!-- Over a screenshot: 60dp, and shot_room around it for the shadow -->
     <style name="Btn.Shot" parent="Btn.Icon">
-        <item name="android:layout_width">60dp</item>
-        <item name="android:layout_height">60dp</item>
+        <item name="android:layout_width">84dp</item>
+        <item name="android:layout_height">84dp</item>
     </style>
     <!-- Under a package's icon: where it stands -->
     <style name="Pill">
@@ -115,6 +115,10 @@
         <item name="android:fadeScrollbars">false</item>
         <item name="android:scrollbarSize">4dp</item>
         <item name="android:scrollbarThumbVertical">@drawable/scroll_thumb</item>
+    </style>
+    <!-- Sideways -->
+    <style name="Scroll.Across">
+        <item name="android:requiresFadingEdge">horizontal</item>
     </style>
     <style name="List" parent="Scroll">
         <item name="android:divider">@null</item>

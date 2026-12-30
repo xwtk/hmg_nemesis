@@ -9,7 +9,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 /** A package's screenshots on the whole screen. A finger or the arrows go from one to the next; a tap on the picture
@@ -91,7 +90,7 @@ public class ShotActivity extends Activity {
         row = (ViewGroup) findViewById(R.id.shots);
         Shots.again();
         for (int i = 0; i < urls.length; i++) {
-            ImageView v = new ImageView(this);
+            ShotView v = new ShotView(this, true);
             v.setContentDescription(getString(R.string.screenshot_n).replace("%s", String.valueOf(i + 1)));
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -122,13 +121,16 @@ public class ShotActivity extends Activity {
 
     private void button(int id, String glyph, int says, View.OnClickListener tap) {
         Btn b = (Btn) findViewById(id);
+        b.overPicture();
         b.setText(Glyph.text(this, glyph, 26, ""));
         b.setContentDescription(getString(says));
         b.setOnClickListener(tap);
     }
 
     private void go(int to) {
-        at = Math.max(0, Math.min(urls.length - 1, to));
+        to = Math.max(0, Math.min(urls.length - 1, to));
+        if (to != at) Shots.again();
+        at = to;
         pages.smoothScrollTo(at * pages.getWidth(), 0);
         fill();
         buttons();
@@ -136,7 +138,7 @@ public class ShotActivity extends Activity {
 
     /** This one large. The others stay small until it is their turn, which saves memory and downloads. */
     private void fill() {
-        for (int i = 0; i < urls.length; i++) Shots.set((ImageView) row.getChildAt(i), i == at ? urls[i] : small[i], small[i]);
+        for (int i = 0; i < urls.length; i++) ((ShotView) row.getChildAt(i)).show(small[i], i == at ? urls[i] : null);
     }
 
     private void buttons() {
