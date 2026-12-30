@@ -440,8 +440,8 @@ public class StoreActivity extends Page {
 
     /** Under the first n of a list of all. */
     private Row more(int n, int all, Runnable tap) {
-        return Row.tall(getString(R.string.show_more), "").value(getString(R.string.shown_of)
-                .replace("%a", String.valueOf(n)).replace("%b", String.valueOf(all)), 0).tap(tap);
+        return new Row(Row.ROW, "", "", "").value(getString(R.string.shown_of).replace("%a", String.valueOf(n))
+                .replace("%b", String.valueOf(all)), 0).act(getString(R.string.show_more), Btn.PLAIN, tap);
     }
 
     /** The order and the filter of the packages under it. */
