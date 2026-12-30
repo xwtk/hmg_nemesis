@@ -21,6 +21,12 @@ import java.util.Set;
  *        porter serve <class path dir>...   LivePatch: one "port\t..." request per stdin line, protocol on stdout
  *        porter device <pack dir> <app> <odex> <apk> <out.dz> <report.json> <class path dir>...
  *               on the unit: port one stock odex; exit 1 (report kept) on conflicts or unresolved refs
+ *
+ * porter.out is the output version: LivePatch keys every port it keeps with it, so a port made by an older porter stays
+ * in use while the number stays. Raise it with a change that makes a port that worked come out different: each unit
+ * then ports its patched apps again, once, at the next job that touches them. A change that only lets a failing port
+ * through needs none, as a failed port keeps nothing; nor does one that only refuses what used to port: the unit keeps
+ * the port it has, where a raise would make it port again and fail. Learn's cached names have their own version (namesFile).
  */
 public final class Main {
     static final String[] APPS = {"HKMC_DiPO", "Iap2ServerApp", "Bluetooth", "PhoneProjection", "HKMC_GPM", "HKMC_Navi_ExSL"};

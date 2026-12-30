@@ -123,6 +123,8 @@ final class Port {
                 r.bad("other", cname, "", tname, "", cname + ": no target class " + tname);
                 continue;
             }
+            if (!head(ac).equals(head(pc)))
+                r.bad("other", cname, "", tname, "", cname + HEAD_CHANGED);
             Map<String, List<String>> am = ac.methods(), pm = pc.methods(), af = ac.fields(), pf = pc.fields();
             Map<String, Integer> tidx = names.members(tc, tname);
             // an added member collides by its target name, so a name-map rename (LivePatch collisions) clears it
@@ -223,6 +225,19 @@ final class Port {
         for (String x : miss)
             r.bad("other", "", x, "", "", "resource " + x + " has no counterpart in target APK");
         return r;
+    }
+
+    static final String HEAD_CHANGED = ": the patch changes the class's .class, .super or .implements line, which the porter does not port";
+
+    /** a class's .class, .super and .implements lines: the port carries members only, so a patch must keep these */
+    static List<String> head(Smali.Cls c) {
+        List<String> out = new ArrayList<String>();
+        for (Smali.Seg s : c.segs)
+            if (s.kind.equals("raw"))
+                for (String l : s.lines)
+                    if (l.startsWith(".class ") || l.startsWith(".super ") || l.startsWith(".implements "))
+                        out.add(Py.strip(l));
+        return out;
     }
 
     /** the key of the override for a target body (in the reference's names): exact, else without constants' notes */

@@ -108,8 +108,12 @@ final class Names {
         });
     }
 
+    /** const/high16 holds the top half of a number: an id whose other half is not zero needs a plain const */
+    static final Pattern HIGH16 = Pattern.compile("\\s*const/high16 [vp][0-9]+, 0x7f[0-9a-f]{2}(?!0000)[0-9a-f]{4}(?![0-9a-f]).*");
+
     String toTgt(String line) {
-        return tr(line, cls, mem, asup, res);
+        String t = tr(line, cls, mem, asup, res);
+        return t.indexOf("const/high16 ") >= 0 && HIGH16.matcher(t).matches() ? t.replace("const/high16 ", "const ") : t;
     }
 
     String toRef(String line) {
@@ -174,10 +178,115 @@ final class Names {
 
     /** seg_to: first line is a definition, the rest are code */
     List<String> segTo(String cdesc, List<String> lines, boolean ref) {
+        return segTo(cdesc, lines, ref, true);
+    }
+
+    /** keys false: a packed-switch keeps its other keys as they are, as a fingerprint compares it (RefCheck) */
+    List<String> segTo(String cdesc, List<String> lines, boolean ref, boolean keys) {
         List<String> out = new java.util.ArrayList<String>(lines.size());
         out.add(ref ? defToRef(cdesc, lines.get(0)) : defToTgt(cdesc, lines.get(0)));
         for (String l : lines.subList(1, lines.size()))
             out.add(ref ? toRef(l) : toTgt(l));
+        if (keys && !res.isEmpty())
+            switches(lines, out, ref ? rres : res);
         return out;
+    }
+
+    /**
+     * A packed-switch's keys are its first key, +1, +2...; tr maps only the first. When the ids it switches on are not
+     * numbered alike on the other side, it becomes a sparse-switch with every key mapped (smali sorts them). A key
+     * that fills a gap between cases only goes on to the next instruction: it needs no counterpart, and the
+     * sparse-switch leaves it out. The other way round the body then differs from stock, as the switch does.
+     */
+    private void switches(List<String> in, List<String> out, Map<String, String> rs) {
+        Set<String> sparse = new HashSet<String>(); // the labels of the payloads made sparse
+        for (int i = 1; i < in.size(); i++) {
+            String s = in.get(i).indexOf(".packed-switch") < 0 ? "" : code(in.get(i));
+            if (!s.startsWith(".packed-switch 0x7f"))
+                continue;
+            String to0 = rs.get(s.substring(15));
+            int end = i + 1;
+            while (end < in.size() && !code(in.get(end)).equals(".end packed-switch"))
+                end++;
+            if (to0 == null || to0.isEmpty() || end == in.size())
+                continue;
+            Set<String> labels = labels(in, i - 1, -1), gap = gaps(in, labels);
+            long k0 = Long.parseLong(s.substring(17), 16), t0 = Long.parseLong(to0.substring(2), 16), k = 0;
+            String[] rows = new String[end - i - 1]; // null: a line with no key (blank, a comment)
+            boolean apart = false;
+            for (int r = 0; r < rows.length; r++)
+                for (String l : Py.split(code(in.get(i + 1 + r)))) {
+                    String id = "0x" + Long.toHexString(k0 + k), to = rs.get(id), at = "0x" + Long.toHexString(t0 + k);
+                    k++;
+                    rows[r] = rows[r] == null ? "" : rows[r];
+                    if (gap.contains(l))
+                        continue;
+                    if (to == null || to.isEmpty()) {
+                        if (rs == res && resTypes.contains(id.substring(0, 6)))
+                            missingRes.add(id);
+                        to = id;
+                    }
+                    apart |= !to.equals(at);
+                    rows[r] += (rows[r].isEmpty() ? "" : " ") + to + " -> " + l;
+                }
+            if (!apart)
+                continue;
+            out.set(i, lead(in.get(i)) + ".sparse-switch");
+            for (int r = 0; r < rows.length; r++)
+                if (rows[r] != null)
+                    out.set(i + 1 + r, rows[r].isEmpty() ? "" : lead(in.get(i + 1 + r)) + rows[r]);
+            out.set(end, lead(in.get(end)) + ".end sparse-switch");
+            sparse.addAll(labels);
+        }
+        for (int j = 1; j < out.size() && !sparse.isEmpty(); j++)
+            if (sparse.contains(target(out.get(j))))
+                out.set(j, out.get(j).replaceFirst("packed-switch", "sparse-switch"));
+    }
+
+    /** the payload label a packed-switch instruction names, however it is spaced; null for any other line */
+    private static String target(String l) {
+        String c = code(l);
+        int k = c.lastIndexOf(',');
+        return c.startsWith("packed-switch ") && k > 0 ? Py.strip(c.substring(k + 1)) : null;
+    }
+
+    /** the payload's gaps: labels at the instruction after every switch that uses it (its labels given) */
+    private static Set<String> gaps(List<String> in, Set<String> payload) {
+        Set<String> gap = null;
+        for (int j = 1; j < in.size(); j++) {
+            if (payload.contains(target(in.get(j)))) {
+                Set<String> next = labels(in, j + 1, 1);
+                if (gap != null)
+                    next.retainAll(gap);
+                gap = next;
+            }
+        }
+        return gap == null ? new HashSet<String>() : gap;
+    }
+
+    /** the labels from line i on, stepping by step past blank lines, comments and debug lines */
+    private static Set<String> labels(List<String> in, int i, int step) {
+        Set<String> at = new HashSet<String>();
+        for (; i > 0 && i < in.size(); i += step) {
+            String c = code(in.get(i));
+            if (c.startsWith(":"))
+                at.addAll(Py.split(c));
+            else if (!c.isEmpty() && !Smali.startsAny(c, Smali.DEBUG))
+                break;
+        }
+        return at;
+    }
+
+    /** a line without its comment, its spaces one each; switches, their payloads and labels hold no strings */
+    private static String code(String l) {
+        int h = l.indexOf('#');
+        return Py.join(" ", Py.split(h < 0 ? l : l.substring(0, h)));
+    }
+
+    private static String lead(String l) {
+        int n = 0;
+        while (n < l.length() && Character.isWhitespace(l.charAt(n)))
+            n++;
+        return l.substring(0, n);
     }
 }

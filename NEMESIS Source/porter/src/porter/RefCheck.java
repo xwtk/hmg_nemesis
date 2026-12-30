@@ -306,7 +306,7 @@ final class RefCheck {
         for (String ck : all) {
             String c = ck.substring(0, ck.indexOf('\0')), k = ck.substring(ck.indexOf('\0') + 1);
             Smali.Cls tc = T.get(Names.get(names.cls, c));
-            List<String> mine = names.segTo(c, A.get(c).members().get(k), false);
+            List<String> mine = names.segTo(c, A.get(c).members().get(k), false, false);
             String tk = mine.get(0).startsWith(".method") ? Smali.msig(mine.get(0)) : Smali.fsig(mine.get(0));
             Map<String, List<String>> tsegs = tc != null ? tc.members() : Collections.<String, List<String>>emptyMap();
             if (!tsegs.containsKey(tk))
