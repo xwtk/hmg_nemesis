@@ -117,7 +117,9 @@ abstract class Page extends Activity {
     private volatile boolean drawing;
     /** The note on screen, or null. */
     private CharSequence noted;
-    private boolean notedBad;
+    private boolean notedBad, notedPassing;
+    /** The bars on screen, as text. */
+    private String barred = "";
     private final Runnable draw = new Runnable() {
         public void run() {
             drawing = false;
@@ -146,8 +148,7 @@ abstract class Page extends Activity {
             jobs = Queue.list();
             bindBar(title, tools != 0);
             bindRail();
-            bindAlert();
-            bindNote();
+            bars();
         } catch (Throwable t) {
             CrashLog.record(t);
             Ui.close(this);
@@ -224,56 +225,93 @@ abstract class Page extends Activity {
         });
     }
 
-    private void bindAlert() {
-        View bar = findViewById(R.id.alert);
-        Look.Glow back = new Look.Glow(this, R.color.line);
-        back.banner(true);
-        bar.setBackgroundDrawable(back);
-        ((TextView) findViewById(R.id.alert_text)).setText(Ui.tint(this, getString(R.string.health_safe_bar),
-                getString(R.string.health_safe), R.color.warn));
-        ((ImageView) findViewById(R.id.alert_sign)).setImageDrawable(
-                new Glyph(this, Glyph.WARN, 28, getResources().getColor(R.color.warn), 2));
-        bar.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+    /** A line over the page, for what holds for all of it or has no button or row of its own to show on. */
+    static final class Bar {
+        final CharSequence text;
+        /** On the ground of a warning. */
+        final boolean warn;
+        /** What a tap on it and on its X do; null for none. */
+        final Runnable tap, close;
+
+        Bar(CharSequence text, boolean warn, Runnable tap, Runnable close) {
+            this.text = text;
+            this.warn = warn;
+            this.tap = tap;
+            this.close = close;
+        }
+    }
+
+    /** What the page says over its content, the first on top. The note comes under these. Every look asks again. */
+    void bars(List<Bar> out) {
+        if (health == null || health.kind != Health.SAFE) return;
+        out.add(new Bar(Ui.tint(this, getString(R.string.health_safe_bar), getString(R.string.health_safe), R.color.warn),
+                true, new Runnable() {
+            public void run() {
                 if (health != null) askHealth(health);
             }
-        });
-        alert();
+        }, null));
     }
 
-    /** Safe mode shows over every page, and a tap asks about leaving it. */
-    private void alert() {
-        boolean on = health != null && health.kind == Health.SAFE;
-        View bar = findViewById(R.id.alert);
-        if (on == (bar.getVisibility() == View.VISIBLE)) return;
-        bar.setVisibility(on ? View.VISIBLE : View.GONE);
-        alerted(on);
+    /** Draws them, when one came, went or says something else. */
+    final void bars() {
+        ViewGroup box = (ViewGroup) findViewById(R.id.bars);
+        if (box == null) return;
+        List<Bar> all = new ArrayList<Bar>();
+        bars(all);
+        if (noted != null) all.add(new Bar(noted, notedBad, null, new Runnable() {
+            public void run() {
+                note(null, false, false);
+            }
+        }));
+        StringBuilder now = new StringBuilder();
+        for (Bar b : all) now.append(b.warn).append(b.text).append('\n');
+        if (now.toString().equals(barred)) return;
+        barred = now.toString();
+        box.removeAllViews();
+        for (Bar b : all) box.addView(bar(box, b));
+        alerted(!all.isEmpty());
     }
 
-    /** That bar came or went, and the page is lower or higher by it. */
+    private View bar(ViewGroup box, final Bar b) {
+        View v = getLayoutInflater().inflate(R.layout.bar, box, false);
+        Look.Glow back = new Look.Glow(this, R.color.line);
+        back.banner(b.warn);
+        v.setBackgroundDrawable(back);
+        ((TextView) v.findViewById(R.id.bar_text)).setText(b.text);
+        ImageView sign = (ImageView) v.findViewById(R.id.bar_sign), close = (ImageView) v.findViewById(R.id.bar_close);
+        sign.setVisibility(b.tap == null ? View.GONE : View.VISIBLE);
+        close.setVisibility(b.close == null ? View.GONE : View.VISIBLE);
+        if (b.tap != null) {
+            sign.setImageDrawable(new Glyph(this, b.warn ? Glyph.WARN : Glyph.MORE, 28,
+                    getResources().getColor(b.warn ? R.color.warn : R.color.sub), 2));
+            v.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View w) {
+                    b.tap.run();
+                }
+            });
+        }
+        if (b.close != null) {
+            Ui.closeButton(close, 42, false);
+            close.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View w) {
+                    b.close.run();
+                }
+            });
+        }
+        return v;
+    }
+
+    /** The first bar came or the last one went, and the page is lower or higher by it. */
     void alerted(boolean on) {
     }
 
-    private void bindNote() {
-        findViewById(R.id.note).setBackgroundDrawable(new Look.Glow(this, R.color.line));
-        ImageView close = (ImageView) findViewById(R.id.note_close);
-        Ui.closeButton(close, 42, false);
-        close.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                note(null, false, false);
-            }
-        });
-    }
-
-    /** A line over the page, for what has no button or row of its own to show on; null takes it away. passing: it is
-     *  not brought back when the page is made again. */
+    /** A bar with an X, for what has no button or row of its own to show on; null takes it away. passing: it is not
+     *  brought back when the page is made again. */
     void note(CharSequence text, boolean bad, boolean passing) {
-        noted = passing ? null : text;
+        noted = text;
         notedBad = bad;
-        View bar = findViewById(R.id.note);
-        ((Look.Glow) bar.getBackground()).banner(bad);
-        ((TextView) findViewById(R.id.note_text)).setText(text);
-        bar.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        notedPassing = passing;
+        bars();
     }
 
     /** r, with what went wrong with its button in place of its summary. */
@@ -340,12 +378,12 @@ abstract class Page extends Activity {
             ask.putExtra("nemesis_id", name);
             ask.putExtra("nemesis_message", getString(R.string.health_service_q).replace("%s", name));
         } else {
-            String text = getString(s.safe == 1 ? R.string.health_safe_manual
-                    : s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
+            String text = getString(R.string.health_safe_q);
+            // Turned on by hand needs no reason.
+            if (s.safe != 1) text += "\n\n" + getString(s.safe == 3 ? R.string.health_safe_restarts : R.string.health_safe_boot);
             if (s.safe != 1 && s.lastName.length() > 0)
                 text += "\n\n" + getString(R.string.health_safe_last).replace("%s", s.lastName);
             ask.putExtra("nemesis_mode", "health_safe");
-            ask.putExtra("health_safe", s.safe);
             ask.putExtra("nemesis_message", text);
         }
         startActivity(ask);
@@ -367,7 +405,7 @@ abstract class Page extends Activity {
         long now = SystemClock.elapsedRealtime();
         services = Watch.services();
         if (healthAt == 0 || !services.equals(healthOf) || health == null && now - healthAt >= HEALTH_MS) loadHealth();
-        alert();
+        bars();
         List<Queue.Job> had = jobs;
         jobs = Queue.list();
         moved = moved();
@@ -733,7 +771,7 @@ abstract class Page extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putSerializable("wrong", wrong);
-        out.putCharSequence("note", noted);
+        out.putCharSequence("note", notedPassing ? null : noted);
         out.putBoolean("note_bad", notedBad);
         if (list == null || list.getChildCount() == 0) return;
         out.putInt("list_at", list.getFirstVisiblePosition());
@@ -746,7 +784,7 @@ abstract class Page extends Activity {
         // Closed since that was saved: it starts from the top (MainActivity.anew)
         if (this instanceof MainActivity && away()) return;
         super.onRestoreInstanceState(b);
-        if (findViewById(R.id.note) != null && b.containsKey("wrong")) {
+        if (findViewById(R.id.bars) != null && b.containsKey("wrong")) {
             wrong.putAll((HashMap<String, String>) b.getSerializable("wrong"));
             if (b.getCharSequence("note") != null) note(b.getCharSequence("note"), b.getBoolean("note_bad"), false);
         }

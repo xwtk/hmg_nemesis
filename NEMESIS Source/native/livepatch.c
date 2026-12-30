@@ -1936,7 +1936,7 @@ void lp_step_back(const char *why) {
 /* Why LivePatch is off: 0 it is on, 1 safe mode was turned on (stays until `safe off`), 2 Android failed to
  * start more than twice, 3 the framework restarted more than three times, or the unit kept restarting soon
  * after its start. 2 and 3 last for this boot only.
- * `safe off` answers 0 at once, though what `safe on` unmounted comes back at the next zygote start. */
+ * `safe off` answers 0 at once, though what was unmounted comes back at the next zygote start (lp_waits). */
 static int lp_safe_state(void) {
     char buf[200], bid[64] = "", old[64] = "";
     int why = 0;
@@ -1945,6 +1945,24 @@ static int lp_safe_state(void) {
     if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
     bid[strcspn(bid, "\n")] = 0;
     return !strcmp(old, bid) && (why == 2 || why == 3) ? why : 0;
+}
+
+/* Is what LivePatch puts in place off right now: in safe mode, and after `safe off` until the next zygote start.
+ * boot-apply takes LP_SAFEBOOT away when it puts everything back. */
+int lp_waits(void) {
+    char buf[200], bid[64] = "", old[64] = "";
+    if (path_exists(LP_SAFE)) return 1;
+    if (read_file(LP_SAFEBOOT, buf, sizeof(buf)) <= 0 || sscanf(buf, "%63s", old) != 1) return 0;
+    if (read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) <= 0) return 0;
+    bid[strcspn(bid, "\n")] = 0;
+    return !strcmp(old, bid);
+}
+
+/* Does the installed package id change anything through LivePatch: files, patches or properties. */
+int lp_uses(const char *id) {
+    char p[MAX_PATH];
+    snprintf(p, sizeof(p), "%s/%s/entries", LP_PKG, id);
+    return is_file(p);
 }
 
 /* Runs as root from the app_process wrapper, before the zygote. Never fails the boot. */
@@ -4399,7 +4417,7 @@ int cmd_livepatch(int argc, char **argv) {
         return r;
     }
     if (!strcmp(op, "safe") && argc > 1) {
-        char to[8];
+        char to[8], bid[64] = "", line[80];
         int on, unsaved;
         snprintf(to, sizeof(to), "%s", argv[1]);
         to[strcspn(to, "\r")] = 0; /* a stick's script saved on Windows */
@@ -4410,7 +4428,19 @@ int cmd_livepatch(int argc, char **argv) {
         }
         mkdir_p(LP_DIR, 0711);
         if (on) write_file(LP_SAFE, "1\n", 0600);
-        else unlink(LP_SAFE);
+        else {
+            /* The boot's own safe mode ends too. 0: nothing is back in place before the next zygote start. */
+            if (lp_waits() && read_file("/proc/sys/kernel/random/boot_id", bid, sizeof(bid)) > 0) {
+                bid[strcspn(bid, "\n")] = 0;
+                snprintf(line, sizeof(line), "%s 0\n", bid);
+                /* Without it nothing would tell that LivePatch is still off: safe mode stays on. */
+                if (write_atomic(LP_SAFEBOOT, line) != 0) {
+                    fprintf(stderr, "livepatch: cannot turn safe mode off: %s\n", strerror(errno));
+                    return 1;
+                }
+            }
+            unlink(LP_SAFE);
+        }
         /* On the storage before this returns: a unit that keeps restarting may be gone in a second. */
         unsaved = on && fsync_path(LP_SAFE) != 0;
         unsaved |= fsync_path(LP_DIR) != 0;

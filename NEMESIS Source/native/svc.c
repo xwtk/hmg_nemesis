@@ -118,6 +118,15 @@ static int svc_locked(const char *qname) {
                      !strncmp(qname, MONITOR_ID "/", (int)strlen(MONITOR_ID) + 1));
 }
 
+/* Safe mode: a package's services stay off with the changes it makes through LivePatch. One that runs once is a step of
+ * its install, not something that keeps running. */
+static int svc_waits(const svc_rec *s) {
+    char id[MAX_ID], local[MAX_NAME];
+    if (svc_locked(s->qname) || !strcmp(s->mode, "once") || !lp_waits()) return 0;
+    qname_split(s->qname, id, sizeof(id), local, sizeof(local));
+    return lp_uses(id);
+}
+
 static int svc_proc_ok(const svc_rec *s) {
     char p[MAX_PATH], local[MAX_NAME];
     const char *base, *slash;
@@ -156,6 +165,19 @@ int svc_stop(const char *qname) {
     return 0;
 }
 
+/* svcmgr's look at a service in safe mode: 1 when it has to stay off. One that runs is stopped, and starts again by
+ * itself (.deferred) once LivePatch is back. */
+static int svc_hold(const svc_rec *s) {
+    if (!svc_waits(s)) return 0;
+    if (svc_proc_ok(s)) {
+        log_msg("safe mode: stopping %s", s->qname);
+        svc_stop(s->qname);
+        svc_mark(s->qname, ".stopped", 0);
+        svc_mark(s->qname, ".deferred", 1);
+    }
+    return 1;
+}
+
 /* manual: started by the user. A service that hit the restart limit gets
  * one more run; svcmgr clears the count if it stays up for SVC_STABLE_SEC. */
 int svc_start_ex(const char *qname, int manual) {
@@ -172,6 +194,16 @@ int svc_start_ex(const char *qname, int manual) {
         return 1;
     }
     if (svc_proc_ok(&s)) return 0;
+    if (svc_waits(&s)) {
+        if (manual) {
+            fprintf(stderr, "off in safe mode: it starts again after safe mode is turned off and the unit restarts\n");
+            return 1;
+        }
+        log_msg("safe mode: %s waits", qname);
+        svc_mark(qname, ".stopped", 0);
+        svc_mark(qname, ".deferred", 1);
+        return 0;
+    }
     svc_mark(qname, ".stopped", 0);
     if (!svc_locked(qname) && svc_fails(qname) >= RESTART_LIMIT && !strcmp(s.mode, "restart")) {
         if (!manual) {
@@ -380,6 +412,7 @@ int cmd_svcmgr(void) {
         cut = bound_svc_logs(list, n);
         for (i = 0; i < n; i++) {
             if (!strcmp(list[i].mode, "once")) continue;
+            if (svc_hold(&list[i])) continue;
             if (svc_proc_ok(&list[i])) {
                 /* A crash loop can look alive between two polls. Only a
                  * process that stayed up clears the count. */
