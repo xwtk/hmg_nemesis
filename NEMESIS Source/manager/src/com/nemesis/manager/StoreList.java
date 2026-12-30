@@ -462,6 +462,14 @@ final class StoreList {
         return out;
     }
 
+    /** Rows a section starts with. */
+    private static final int FIRST = 4;
+
+    /** How many of a section's n rows show before Show More, which would take as much room as one row left out. */
+    static int first(int n) {
+        return n <= FIRST + 1 ? n : FIRST;
+    }
+
     static boolean matches(Entry e, String query) {
         if (query == null || query.trim().length() == 0) return true;
         String q = query.trim().toLowerCase(Locale.US);
