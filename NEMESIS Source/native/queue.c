@@ -217,6 +217,15 @@ int queue_running(const char *id) {
     return 0;
 }
 
+/* id has a job in the queue, in any state: one to resume or delete. */
+int queue_has(const char *id) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++)
+        if (job_load(seqs[i], &j) == 0 && !strcmp(j.id, id)) return 1;
+    return 0;
+}
+
 /* The queue's job that this process is, when that is id's uninstall. Else 0: run from a shell, or by another job's hook. */
 int queue_uninstalling(const char *id) {
     const char *s = getenv("NEMESIS_JOB");
