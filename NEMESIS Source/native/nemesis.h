@@ -354,6 +354,7 @@ int cmd_queue(int argc, char **argv);
 int cmd_reboot(int argc, char **argv);
 /* Takes the job tunnel for this process unless it already runs inside a job. */
 void job_guard(const char *tag);
+void queue_hold(int on);
 void real_reboot(const char *val);
 void reboot_req_clear(void);
 int drain_reboot(void);
