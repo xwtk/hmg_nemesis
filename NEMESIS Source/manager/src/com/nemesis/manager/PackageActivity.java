@@ -329,6 +329,7 @@ public class PackageActivity extends Page {
                         known.offer = drive ? stick.copy() : e;
                         known.details = fail && !drive ? PkgState.Details.FAILED : PkgState.Details.KNOWN;
                         unread = cause;
+                        if (silent(cause)) unheard = true;
                         // A stick's zip names its package only now.
                         if (named) {
                             known.id = e.id;
@@ -347,9 +348,15 @@ public class PackageActivity extends Page {
     /** said: pkg-info's reason. */
     private String unread(String said) {
         if (Stick.mounts().length() == 0) return getString(R.string.stick_out);
+        if (silent(said)) return said;
         if (said.startsWith("missing zip")) return getString(R.string.stick_no_file).replace("%s", path);
         String wrong = StoreList.invalid(said);
         return wrong == null ? getString(R.string.invalid) : getString(R.string.stick_invalid).replace("%s", wrong);
+    }
+
+    /** nemesis's own word that it did not get to look at all. */
+    private static boolean silent(String said) {
+        return said.startsWith("nemesis: ");
     }
 
     @Override
