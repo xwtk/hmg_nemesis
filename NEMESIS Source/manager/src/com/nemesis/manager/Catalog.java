@@ -33,7 +33,10 @@ final class Catalog {
     /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
     static volatile boolean noAnswer;
     private static volatile long askedAt;
-    private static final long AGAIN_MS = 30000;
+    /** So long after one try the next one begins: soon at first, and then less and less often. */
+    private static final long SOON_MS = 4000, AGAIN_MS = 30000;
+    /** When the last try without an answer began, and the first in a row; 0 while there was no connection. */
+    private static volatile long triedAt, vainSince;
 
     private Catalog() {
     }
@@ -63,7 +66,7 @@ final class Catalog {
     /** It gave no answer, and it is time to ask again. */
     static boolean silent() {
         if (!noAnswer) return false;
-        long left = askedAt + AGAIN_MS - SystemClock.elapsedRealtime();
+        long left = triedAt == 0 ? -1 : triedAt + Math.max(SOON_MS, Math.min(AGAIN_MS, triedAt - vainSince)) - SystemClock.elapsedRealtime();
         if (left >= 0) Watch.again(left + 1);
         return left < 0;
     }
@@ -88,9 +91,12 @@ final class Catalog {
             if (noAnswer && askedAt > asked) throw new IOException("the portal did not answer");
             if (rows != null && sections != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
             List<StoreList.Entry> got;
+            long began = SystemClock.elapsedRealtime();
             try {
                 got = Portal.catalog(c);
             } catch (Exception e) {
+                if (!noAnswer || triedAt == 0) vainSince = began;
+                triedAt = Portal.blocked(e) ? 0 : began;
                 askedAt = SystemClock.elapsedRealtime();
                 noAnswer = true;
                 throw e;

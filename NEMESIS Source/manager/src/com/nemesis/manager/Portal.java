@@ -27,6 +27,7 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -49,6 +50,8 @@ final class Portal {
     static final String PATH_FEEDBACK = "/feedback";
     private static final int CONNECT_MS = 15000;
     private static final int READ_MS = 30000;
+    /** For all but a download: the portal has long begun to answer by then. */
+    private static final int ASK_MS = 10000;
     private static final int MAX_JSON = 2 * 1024 * 1024;
 
     static final class Update {
@@ -146,7 +149,7 @@ final class Portal {
 
     /** One catalog icon into `out`. No disconnect() after a good read, so the next reuses the connection. */
     static void icon(Context c, String url, File out) throws Exception {
-        HttpURLConnection h = open(c, url);
+        HttpURLConnection h = ask(c, url);
         if (h.getResponseCode() != 200) {
             h.disconnect();
             throw new IOException("HTTP " + h.getResponseCode());
@@ -176,7 +179,7 @@ final class Portal {
 
     /** One screenshot. No disconnect() here either. */
     static byte[] picture(Context c, String url) throws Exception {
-        HttpURLConnection h = open(c, url);
+        HttpURLConnection h = ask(c, url);
         if (h.getResponseCode() != 200) {
             h.disconnect();
             throw new IOException("HTTP " + h.getResponseCode());
@@ -258,7 +261,40 @@ final class Portal {
             lastNetwork = seen;
             CrashLog.note("network.log", seen);
         }
+        String now = ok ? String.valueOf(iface) : "", was = over;
+        over = now;
+        if (!now.equals(was) && was.length() > 0) drop();
         return ok;
+    }
+
+    /** The interface that traffic goes over, "" for none. */
+    private static volatile String over = "";
+    /** For what is asked for with ask. */
+    private static Lines lines;
+
+    /** All but a download, which can live through a short gap: what waits for an answer when the connection goes ends
+     *  with it (drop). */
+    private static HttpURLConnection ask(Context c, String url) throws Exception {
+        HttpsURLConnection h = (HttpsURLConnection) open(c, url);
+        h.setConnectTimeout(ASK_MS);
+        h.setReadTimeout(ASK_MS);
+        synchronized (Portal.class) {
+            if (lines == null) lines = new Lines(socketFactory(c));
+            h.setSSLSocketFactory(lines);
+        }
+        return h;
+    }
+
+    /** The connection is gone. An answer that was still to come over it would only fail after its whole timeout, and all
+     *  who wait for the same one with it. Nor is a line that Android kept open for the next request used again. */
+    private static synchronized void drop() {
+        final Lines old = lines;
+        lines = null;
+        if (old != null) new Thread(new Runnable() {
+            public void run() {
+                old.end();
+            }
+        }).start();
     }
 
     private static volatile String lastNetwork;
@@ -292,7 +328,7 @@ final class Portal {
     }
 
     private static String getText(Context c, String url) throws Exception {
-        HttpURLConnection h = open(c, url);
+        HttpURLConnection h = ask(c, url);
         try {
             if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
             InputStream in = h.getInputStream();
@@ -486,8 +522,37 @@ final class Portal {
         }
     }
 
+    /** Knows its connections, to end them all. */
+    private static final class Lines extends Tls12Factory {
+        private final Map<Socket, Boolean> open = new WeakHashMap<Socket, Boolean>();
+        private boolean ended;
+
+        Lines(SSLSocketFactory d) {
+            super(d);
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            synchronized (this) {
+                if (ended) throw new IOException("the connection is gone");
+                open.put(s, true);
+            }
+            return super.createSocket(s, host, port, autoClose);
+        }
+
+        synchronized void end() {
+            ended = true;
+            for (Socket s : open.keySet()) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
     /** KitKat supports TLS 1.2 but leaves it off by default. */
-    private static final class Tls12Factory extends SSLSocketFactory {
+    private static class Tls12Factory extends SSLSocketFactory {
         private final SSLSocketFactory d;
 
         Tls12Factory(SSLSocketFactory d) {

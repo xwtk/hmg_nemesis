@@ -45,6 +45,8 @@ public class StoreActivity extends Page {
     private final Set<String> whole = new HashSet<String>();
     private boolean onlineOk;
     private List<StoreList.Entry> onlineRows = new ArrayList<StoreList.Entry>();
+    /** Catalog.takenAt of those. */
+    private long shownAt;
     /** Packages on their way in or out, by id: their rows in My Packages, or null for one that waits for an answer. */
     private Map<String, Row> work = new HashMap<String, Row>();
     private String workSig = "";
@@ -65,6 +67,7 @@ public class StoreActivity extends Page {
             sort = saved.getInt("sort");
             compatible = saved.getBoolean("compatible", true);
         }
+        StoreIcons.again();
         bindTools();
     }
 
@@ -173,8 +176,12 @@ public class StoreActivity extends Page {
     @Override
     void connection() {
         if (rows == null) return;
-        if (online) load(false);
-        else show();
+        if (online) {
+            StoreIcons.again();
+            load(false);
+        } else {
+            show();
+        }
     }
 
     @Override
@@ -188,6 +195,8 @@ public class StoreActivity extends Page {
         super.poll();
         if (rows == null) return;
         spin();
+        // Someone else has got a list meanwhile, like the count of the updates: also when this page was told there is none
+        if (!busy && Catalog.takenAt() != shownAt) load(false);
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
@@ -220,7 +229,8 @@ public class StoreActivity extends Page {
         final long hadAt = Catalog.takenAt();
         final boolean ask = force || Catalog.old();
         if (ask) fetches++;
-        if (had != null && !onlineLoaded) {
+        shownAt = hadAt;
+        if (had != null && !onlineOk) {
             onlineLoaded = true;
             onlineOk = true;
             onlineRows = had;
@@ -233,7 +243,7 @@ public class StoreActivity extends Page {
                     if (rows != null) {
                         Catalog.applyUnit(StoreActivity.this, rows);
                         Catalog.keep(rows, hadAt);
-                        showOnline(g, rows);
+                        showOnline(g, rows, hadAt);
                     }
                     if (ask) {
                         try {
@@ -241,11 +251,11 @@ public class StoreActivity extends Page {
                             long at = Catalog.takenAt();
                             Catalog.applyUnit(StoreActivity.this, got);
                             Catalog.keep(got, at);
-                            showOnline(g, got);
+                            showOnline(g, got, at);
                             rows = got;
                         } catch (Throwable t) {
                             CrashLog.note("update.log", "catalog: " + t);
-                            if (rows == null) showOnline(g, null);
+                            if (rows == null) showOnline(g, null, hadAt);
                         }
                     }
                     if (rows != null) {
@@ -274,12 +284,13 @@ public class StoreActivity extends Page {
     }
 
     /** null: the portal could not be reached and there is nothing cached. */
-    private void showOnline(int g, final List<StoreList.Entry> rows) {
+    private void showOnline(int g, final List<StoreList.Entry> rows, final long at) {
         post(g, new Runnable() {
             public void run() {
                 onlineLoaded = true;
                 onlineOk = rows != null;
                 onlineRows = onlineOk ? rows : new ArrayList<StoreList.Entry>();
+                shownAt = at;
                 show();
             }
         });
@@ -313,6 +324,7 @@ public class StoreActivity extends Page {
         onlineLoaded = true;
         PkgUpdates.saw(updates());
         show();
+        Icons.came();
     }
 
     private List<StoreList.Entry> updates() {

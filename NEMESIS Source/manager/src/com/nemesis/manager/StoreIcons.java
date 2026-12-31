@@ -58,6 +58,11 @@ final class StoreIcons {
         if (have != null) for (File f : have) if (!keep.contains(f.getName())) f.delete();
     }
 
+    /** Those that failed may be asked for again. */
+    static synchronized void again() {
+        FAILED.clear();
+    }
+
     static synchronized void want(final Context app, final String url) {
         if (FAILED.contains(url) || !PENDING.add(url)) return;
         POOL.execute(new Runnable() {
