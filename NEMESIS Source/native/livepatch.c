@@ -63,6 +63,7 @@
 #define CACHE_CAP (100 * MB)
 #define NAMES_CAP (10 * MB)
 #define DATA_FLOOR (100 * MB)
+#define PORT_TEMP(size) (4 * (size)) /* storage for the temp files of a target this size, an estimate */
 
 /* Only the zygote start does any work; am, pm and friends run app_process too. Stock app_process
  * execs /system/bin/app_process once more with NO_ADDR_COMPAT_LAYOUT_FIXUP=1: that pass skips. */
@@ -3315,16 +3316,16 @@ static long wk_grow(const lp_worker *w) {
 }
 
 /* Room for one more port of a target this size: memory for its porter and what the running ones may still take,
- * storage for its temp files and theirs (about 4x a target, an estimate). */
+ * storage for its temp files and theirs. */
 static int wk_room(long long size, int say) {
     char buf[2048], *p;
     long kb = 0, need = WK_MEM_MB * 1024L;
-    long long disk = DATA_FLOOR + 4 * size;
+    long long disk = DATA_FLOOR + PORT_TEMP(size);
     int i;
     for (i = 0; i < LP_WORKERS; i++)
         if (wk[i].pid > 0) {
             need += wk_grow(&wk[i]);
-            disk += 4 * wk[i].g->size;
+            disk += PORT_TEMP(wk[i].g->size);
         }
     if (read_file("/proc/meminfo", buf, sizeof(buf)) <= 0) kb = need;
     if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
@@ -3564,7 +3565,8 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
         snprintf(l->state, sizeof(l->state), ok == 2 ? "unsure" : "done"); /* unsure: neither cached nor taken by a retry */
     } else {
         /* the rest of the chain does not build on stock: stock is mounted */
-        fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
+        if (data_free() < PORT_TEMP(w->g->size)) fprintf(stderr, "%s stays stock: not enough space to build it\n", l->target);
+        else fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
         snprintf(l->nkey, sizeof(l->nkey), "-");
         snprintf(l->state, sizeof(l->state), "done");
         snprintf(l->detail, sizeof(l->detail), "failed on %s", l->target);
