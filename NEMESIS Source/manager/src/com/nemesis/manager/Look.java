@@ -76,11 +76,12 @@ final class Look {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path outer = new Path(), inner = new Path(), frame = new Path();
         private final RectF r = new RectF();
-        private final int top, bottom, edge, light, press, tint, line, accent;
+        private final int top, bottom, light, press, tint, line, accent;
         private final int[] keyFill;
         private final float dp, radius, edgeW;
         private Shader fill, keyShade;
         private boolean left = true, right = true, key, pressed, chosen;
+        private int edge, shadow;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -105,6 +106,13 @@ final class Look {
             right = rt;
             onBoundsChange(getBounds());
             return this;
+        }
+
+        /** For one over a picture: a shadow, which a light one shows, and an edge for a dark one. Android 4.4 draws the
+         *  shadow only in a software layer. */
+        void standOut(int shadow, int edge) {
+            this.shadow = shadow;
+            this.edge = edge;
         }
 
         /** One of a switch, in use or not. */
@@ -151,7 +159,9 @@ final class Look {
             p.setShader(null);
             if ((edge >>> 24) != 0 && !on) {
                 p.setColor(edge);
+                if (shadow != 0) p.setShadowLayer(9 * dp, 0, 2 * dp, shadow);
                 c.drawPath(outer, p);
+                p.clearShadowLayer();
             }
             p.setColor(0xFF000000);
             p.setShader(key ? keyShade : fill);

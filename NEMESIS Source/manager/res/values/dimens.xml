@@ -20,6 +20,7 @@
     <dimen name="fact_text">16sp</dimen>
     <!-- One of its screenshots -->
     <dimen name="shot_h">120dp</dimen>
+    <dimen name="shot_room">12dp</dimen>
     <!-- A Featured package's card -->
     <dimen name="pick_pad">12dp</dimen>
     <dimen name="pick_margin">14dp</dimen>

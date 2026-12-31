@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ShotActivity: the screenshots on the whole screen, and the buttons over them -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:background="@android:color/black"
+    android:background="@color/shot_ground"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <view
@@ -21,8 +21,8 @@
     <TextView
         android:id="@+id/shot_count"
         style="@style/Text"
-        android:textColor="@android:color/white"
-        android:background="#99000000"
+        android:textColor="@color/shot_ink"
+        android:background="@color/shot_note"
         android:paddingLeft="12dp"
         android:paddingRight="12dp"
         android:paddingTop="6dp"
@@ -35,15 +35,15 @@
         android:id="@+id/shot_close"
         style="@style/Btn.Shot"
         android:layout_gravity="top|right"
-        android:layout_margin="14dp" />
+        android:layout_margin="2dp" />
     <com.nemesis.manager.Btn
         android:id="@+id/shot_prev"
         style="@style/Btn.Shot"
         android:layout_gravity="left|center_vertical"
-        android:layout_marginLeft="14dp" />
+        android:layout_marginLeft="2dp" />
     <com.nemesis.manager.Btn
         android:id="@+id/shot_next"
         style="@style/Btn.Shot"
         android:layout_gravity="right|center_vertical"
-        android:layout_marginRight="14dp" />
+        android:layout_marginRight="2dp" />
 </FrameLayout>

@@ -9,7 +9,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 /** A package's screenshots on the whole screen. A finger or the arrows go from one to the next; a tap on the picture
@@ -59,6 +58,8 @@ public class ShotActivity extends Activity {
 
     private String[] urls, small;
     private int at;
+    /** The way they went last: 1, or -1 for back. */
+    private int way = 1;
     private Pages pages;
     private ViewGroup row;
     private boolean bare;
@@ -91,7 +92,7 @@ public class ShotActivity extends Activity {
         row = (ViewGroup) findViewById(R.id.shots);
         Shots.again();
         for (int i = 0; i < urls.length; i++) {
-            ImageView v = new ImageView(this);
+            ShotView v = new ShotView(this, true);
             v.setContentDescription(getString(R.string.screenshot_n).replace("%s", String.valueOf(i + 1)));
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -122,21 +123,33 @@ public class ShotActivity extends Activity {
 
     private void button(int id, String glyph, int says, View.OnClickListener tap) {
         Btn b = (Btn) findViewById(id);
+        b.overPicture();
         b.setText(Glyph.text(this, glyph, 26, ""));
         b.setContentDescription(getString(says));
         b.setOnClickListener(tap);
     }
 
     private void go(int to) {
-        at = Math.max(0, Math.min(urls.length - 1, to));
+        to = Math.max(0, Math.min(urls.length - 1, to));
+        if (to != at) {
+            Shots.again();
+            way = to > at ? 1 : -1;
+        }
+        at = to;
         pages.smoothScrollTo(at * pages.getWidth(), 0);
         fill();
         buttons();
     }
 
-    /** This one large. The others stay small until it is their turn, which saves memory and downloads. */
+    /** This one large, and once it is there the next one is loaded too, so that shows at once. The others stay small, which
+     *  saves memory and downloads. */
     private void fill() {
-        for (int i = 0; i < urls.length; i++) Shots.set((ImageView) row.getChildAt(i), i == at ? urls[i] : small[i], small[i]);
+        for (int i = 0; i < urls.length; i++) {
+            boolean large = i == at || Math.abs(i - at) == 1 && Shots.ready(urls[i]);
+            ((ShotView) row.getChildAt(i)).show(small[i], large ? urls[i] : null);
+        }
+        int next = ShotRule.ahead(at, way, urls.length);
+        if (next >= 0 && Shots.ready(urls[at])) Shots.get(this, urls[next], true);
     }
 
     private void buttons() {

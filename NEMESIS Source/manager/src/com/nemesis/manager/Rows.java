@@ -325,17 +325,17 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         int high = c.getResources().getDimensionPixelSize(R.dimen.shot_h), wide = r.wide ? high * 8 / 3 : high * 16 / 9;
         for (int i = 0; i < r.cards.length; i++) {
             if (i == in.getChildCount()) {
-                ImageView v = new ImageView(c);
+                ShotView v = new ShotView(c, false);
                 v.setBackgroundColor(color(R.color.track));
                 nthCard(v, row, i);
                 in.addView(v);
             }
-            ImageView v = (ImageView) in.getChildAt(i);
+            ShotView v = (ShotView) in.getChildAt(i);
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(wide, high);
             at.leftMargin = i == 0 ? 0 : Ui.dp(c, 12);
             v.setLayoutParams(at);
             v.setContentDescription(r.cards[i].title);
-            Shots.set(v, r.cards[i].key, r.cards[i].key);
+            v.show(r.cards[i].key, null);
         }
     }
 

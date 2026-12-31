@@ -321,6 +321,8 @@ public class PackageActivity extends Page {
                             reload();
                         } else {
                             show();
+                            // Screenshots that came in behind another page, or may be asked for again
+                            if (e.shots.length > 0) rows.redraw();
                         }
                     }
                 });

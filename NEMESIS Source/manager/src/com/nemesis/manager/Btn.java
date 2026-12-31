@@ -1,6 +1,7 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.graphics.drawable.InsetDrawable;
 import android.util.AttributeSet;
 import android.widget.TextView;
 
@@ -29,6 +30,14 @@ public class Btn extends TextView {
 
     void ends(boolean left, boolean right) {
         back.ends(left, right);
+    }
+
+    /** Stands out from any picture. Its shadow takes shot_room of the button's size at each side. */
+    void overPicture() {
+        int room = getResources().getDimensionPixelSize(R.dimen.shot_room);
+        back.standOut(getResources().getColor(R.color.shot_shadow), getResources().getColor(R.color.field_edge));
+        setLayerType(LAYER_TYPE_SOFTWARE, null);
+        setBackgroundDrawable(new InsetDrawable(back, room));
     }
 
     /** Off: shown faint. It still takes the tap, so that does not reach the row under it. */

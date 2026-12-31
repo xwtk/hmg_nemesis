@@ -169,8 +169,8 @@ final class Catalog {
         if (s == null) return;
         e.wideShots = count(s.optJSONArray(wide ? "wide" : "narrow")) > 0 ? wide : !wide;
         JSONArray a = s.optJSONArray(e.wideShots ? "wide" : "narrow");
-        e.shots = new String[count(a)];
-        e.smallShots = new String[count(a)];
+        e.shots = new String[Math.min(ShotRule.MOST, count(a))];
+        e.smallShots = new String[e.shots.length];
         for (int i = 0; i < e.shots.length; i++) {
             JSONObject o = a.optJSONObject(i);
             e.shots[i] = o == null ? "" : Portal.text(o, "url", "");

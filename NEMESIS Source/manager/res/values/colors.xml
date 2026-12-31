@@ -66,6 +66,12 @@
     <color name="log_bg">#ff0a0e0f</color>
     <color name="log_ink">#ffb9c6cb</color>
     <color name="log_handle">#cc7f8c91</color>
+    <!-- Screenshots on the whole screen, the same by day and by night: around them, behind what is
+         written over them, that, and the shadow of the buttons -->
+    <color name="shot_ground">#ff000000</color>
+    <color name="shot_note">#99000000</color>
+    <color name="shot_ink">#ffffffff</color>
+    <color name="shot_shadow">#e6000000</color>
     <!-- Popups and the shortcut drawer -->
     <color name="popup">#ff1a1d1e</color>
     <color name="popup_edge">#ff2c3437</color>
