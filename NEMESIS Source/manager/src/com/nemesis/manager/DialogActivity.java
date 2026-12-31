@@ -182,10 +182,10 @@ public class DialogActivity extends Activity {
         return !waiting.isEmpty();
     }
 
-    /** Whether i is StickService's question about a USB drive that went in. */
+    /** Whether i is StickService's question about a USB drive that went in: about its packages, or its only one. */
     private static boolean ofDrive(Intent i) {
-        return i.getBooleanExtra("nemesis_usb", false)
-                && (is(i, "pkg_updates") || is(i, "confirm_store_install") || is(i, "confirm_store_update"));
+        String kind = String.valueOf(i.getStringExtra("nemesis_mode"));
+        return i.getBooleanExtra("nemesis_usb", false) && (kind.equals("pkg_updates") || kind.startsWith("confirm_store_"));
     }
 
     /** Whether i is about the USB drive that is in: StickService's question, or the USB handler's popup. */
