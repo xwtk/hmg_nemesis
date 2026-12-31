@@ -23,7 +23,7 @@ public class DrawerActivity extends Page {
             R.string.drawer_part_right, R.string.drawer_part_full};
 
     private boolean picking;
-    /** id to {id, name, icon}, for what there is to open: packages (Installed.withApp), then the
+    /** id to {id, name, icon}, for what there is to open: packages (PkgList.withApp), then the
      *  Android apps in /data (DrawerConfig.APP). */
     private Map<String, String[]> pkgs;
     /** As DrawerConfig.offers takes it; read with pkgs. */
@@ -33,13 +33,8 @@ public class DrawerActivity extends Page {
     private static final Map<String, String[]> KNOWN = new HashMap<String, String[]>();
     /** A read runs, and another was asked for meanwhile. */
     private boolean listing, again;
-    /** NEMESIS gave no list and there is none yet: it is asked again after a while. */
-    private static final int RETRY_MS = 5000;
-    private final Runnable retry = new Runnable() {
-        public void run() {
-            read();
-        }
-    };
+    /** The packages it went by, or the one before; null while NEMESIS has given none. */
+    private PkgList listed;
     /** What a ticked one that is missing says while NEMESIS has package work queued or running, as of the page's
      *  last look (0: none runs). An update takes a package's Android app away until it has installed the new one,
      *  so the app is Updating meanwhile, not Not installed. */
@@ -81,19 +76,18 @@ public class DrawerActivity extends Page {
         super.onPause();
         if (listening) unregisterReceiver(apps);
         listening = false;
-        handler.removeCallbacks(retry);
     }
 
     /** Package work starting relabels a ticked app that is missing; its end reads the list again, which also unticks
-     *  what it uninstalled. */
+     *  what it uninstalled, and so does whatever else changed the packages. */
     @Override
     void poll() {
         super.poll();
         int was = working;
         working = working(Unit.jobs);
-        if (working == was || rows == null) return;
-        if (working != 0) show();
-        else read();
+        if (rows == null) return;
+        if (working != 0 && working != was) show();
+        else if (working != was || !listing && Installed.fault() == null && Installed.now() != listed) read();
     }
 
     /** Uninstalling while only uninstalls are queued or run, Updating with anything else (an install over an
@@ -108,7 +102,7 @@ public class DrawerActivity extends Page {
         return s;
     }
 
-    /** pkg-list and the Android apps, off the main thread; then the ticked ones uninstalled since are unticked. */
+    /** The packages and the Android apps, off the main thread; then the ticked ones uninstalled since are unticked. */
     private void read() {
         if (listing) {
             again = true;
@@ -118,13 +112,12 @@ public class DrawerActivity extends Page {
         again = false;
         new Thread(new Runnable() {
             public void run() {
-                String out = Cli.run("pkg-list");
-                final Set<String> installed = DrawerConfig.installed(out);
+                final PkgList installed = Installed.get();
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
                 // Android apps installed in /data, after the packages; the key is also the icon.
                 List<String[]> found = AppList.load(DrawerActivity.this, false);
                 final Map<String, String> same = new HashMap<String, String>();
-                for (String[] p : Installed.withApp(out)) {
+                if (installed != null) for (String[] p : installed.withApp()) {
                     next.put(p[0], p);
                     for (String a : AppList.opened(DrawerActivity.this, p[0], p[1], found)) same.put(DrawerConfig.APP + a, p[0]);
                 }
@@ -137,10 +130,8 @@ public class DrawerActivity extends Page {
                         listing = false;
                         if (again) read();
                         // A failed read (NEMESIS still starting) keeps the rows shown, as the drawer does.
-                        if (installed == null) {
-                            if (pkgs == null && listening) handler.postDelayed(retry, RETRY_MS);
-                            return;
-                        }
+                        if (installed == null) return;
+                        listed = installed;
                         pkgs = next;
                         twins = same;
                         KNOWN.putAll(next);
@@ -149,7 +140,7 @@ public class DrawerActivity extends Page {
                 });
                 if (installed == null) return;
                 final Set<String> gone = DrawerService.uninstalled(DrawerActivity.this,
-                        DrawerService.load(DrawerActivity.this).shortcuts, installed);
+                        DrawerService.load(DrawerActivity.this).shortcuts, installed.ids());
                 if (gone.isEmpty()) return;
                 runOnUiThread(new Runnable() {
                     public void run() {

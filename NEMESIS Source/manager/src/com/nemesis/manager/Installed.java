@@ -106,17 +106,6 @@ final class Installed {
         return sb.toString();
     }
 
-    static java.util.List<String[]> parse(String pkgList) {
-        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
-        for (PkgList.Pkg p : new PkgList(pkgList).shown)
-            out.add(new String[] {p.id, p.name, p.shortDesc, p.favicon, p.damaged ? "1" : ""});
-        return out;
-    }
-
-    static java.util.List<String[]> withApp(String pkgList) {
-        return new PkgList(pkgList).withApp();
-    }
-
     /** Names and pictures, for pages and questions that only know an id. */
     private static void remember(PkgList l) {
         for (String id : l.ids()) StoreList.rememberName(id, l.of(id).name);

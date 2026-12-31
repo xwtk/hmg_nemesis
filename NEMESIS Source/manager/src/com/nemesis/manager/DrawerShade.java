@@ -172,7 +172,7 @@ final class DrawerShade extends FrameLayout {
         return bottom;
     }
 
-    /** pkgs as Installed.withApp gives them; with none, the card says so, or that they are loading. */
+    /** pkgs as PkgList.withApp gives them; with none, the card says so, or that they are loading. */
     void fill(List<String[]> pkgs, boolean loading, String area, boolean isBottom) {
         Context c = getContext();
         if (isBottom != bottom) {
