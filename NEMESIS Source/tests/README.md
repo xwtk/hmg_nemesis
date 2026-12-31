@@ -20,6 +20,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `wake_host_test.c` | What the USB handler, `svcmgr` and the watchdog sleep on: files, mounts, the end of a child or the parent, each told once, the sockets of the root channel, and no spinning when a source is gone (`make test-wake`) |
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
+| `package_state_test.py` | A package's page in the Manager: what it shows and what its buttons do in each state (needs a JDK) |
 | `feedback_logic_test.py` | Feedback Manager rules: Store packages only, 5 h wait, version lock, dismissals and state encoding (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
