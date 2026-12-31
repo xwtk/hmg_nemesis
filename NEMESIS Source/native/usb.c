@@ -185,15 +185,64 @@ int cmd_log(int argc, char **argv) {
     return 1;
 }
 
-/* NEMESIS clears sys.boot_completed for every APK install (pm_install_apk): an Android that was up still is, for as long
- * as its system_server runs. */
-static int server_pid;
+/* ---- Whether Android is there ----
+ * sys.boot_completed alone does not say: NEMESIS clears it for every APK install (pm_install_apk) while Android is up, and
+ * it stays 1 when Android goes down after it was up. */
+
+/* 0: none. When /proc cannot be read, 1, as if it ran. */
+static pid_t system_server_pid(void) {
+    DIR *d = opendir("/proc");
+    struct dirent *de;
+    pid_t pid, found = 0;
+    if (!d) return 1;
+    while (!found && (de = readdir(d)))
+        if ((pid = (pid_t)atoi(de->d_name)) > 0 && proc_cmdline_has(pid, "system_server")) found = pid;
+    closedir(d);
+    return found;
+}
+
+int system_server_running(void) {
+    return system_server_pid() != 0;
+}
+
+static struct {
+    pid_t server;    /* of the Android that is up, 0 = none is */
+    int went;        /* one was up, and went down */
+    long down_since; /* mono_now(), 0 = it is up */
+} android;
+
+/* An Android that starts again is up once its boot animation has ended, or after this long at the latest. */
+#define RESTART_SEC 90
+
+static int restarting(pid_t server) {
+    char anim[PROP_VALUE_MAX] = "";
+    return __system_property_get("service.bootanim.exit", anim) > 0 && anim[0] == '0' && proc_age_sec(server) < RESTART_SEC;
+}
 
 static int android_up(void) {
-    if (server_pid && proc_cmdline_has((pid_t)server_pid, "system_server")) return 1;
-    server_pid = framework_up() ? system_server_running() : 0;
-    return framework_up();
+    if (android.server && proc_cmdline_has(android.server, "system_server")) return 1;
+    if (android.server) {
+        log_msg("usb: Android went down");
+        android.went = 1;
+    }
+    android.server = framework_up() ? system_server_pid() : 0;
+    if (android.went && android.server && restarting(android.server)) android.server = 0;
+    if (android.server) android.down_since = 0;
+    else if (!android.down_since) android.down_since = mono_now();
+    return android.server != 0;
 }
+
+/* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
+ * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
+#define GONE_SEC 20
+
+/* What to make of an android_up() that says no: it is not on its way up either. */
+static int android_gone(void) {
+    return mono_now() - android.down_since >= GONE_SEC && !system_server_running();
+}
+
+/* This drive is handled without Android, as its NEMESIS.emergency asks for: nobody is asked or told. */
+static int recovery;
 
 static void sanitize_extra(char *s) {
     char *p;
@@ -334,11 +383,10 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
     log_append(NEMESIS_LOGS "/usb-session.log", line);
 }
 
-/* Manager Yes/No when Android is up. If the framework is down, execute/install
- * still run so a USB stick can recover the HU without Activity Manager. */
+/* The Manager's Yes/No; in recovery it is a yes. */
 static int usb_ask(const char *mode, const char *path, const char *id, const char *name,
                    const char *ver, const char *have, char *reply, size_t cap) {
-    if (!android_up()) {
+    if (recovery) {
         snprintf(reply, cap, "recovery");
         log_msg("android down; auto-confirm %s", mode);
         return 1;
@@ -355,7 +403,7 @@ static int usb_confirm(const char *mode, const char *path, const char *id,
 
 static void usb_notify(const char *mode, const char *path, const char *id,
                        const char *name, char *reply, size_t cap) {
-    if (!android_up()) {
+    if (recovery) {
         snprintf(reply, cap, "skip-ui");
         log_msg("android down; skip UI %s", mode);
         return;
@@ -434,7 +482,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
         }
     }
     /* The Manager's install_blocked popup says why; install refuses it anyway (exit 27). */
-    if (info_id[0] && android_up() && meta_blacklisted(info_id, info_ver)) {
+    if (info_id[0] && !recovery && meta_blacklisted(info_id, info_ver)) {
         log_msg("usb install %s %s: blacklisted", info_id, info_ver);
         usb_notify("install_blocked", full, info_id, info_name, reply, cap);
         return;
@@ -446,7 +494,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
         return;
     }
     /* Android is down: no dialog, keep the recovery update. */
-    if (inst && !android_up()) {
+    if (inst && recovery) {
         char cmd[MAX_PATH + 64];
         int rc;
         snprintf(cmd, sizeof(cmd), "%s install --update --force '%s'", BIN_PATH, full);
@@ -528,14 +576,14 @@ static void do_update(const char *full, char *reply, size_t cap) {
     if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
-        if (!android_up()) snprintf(reply, cap, "up-to-date");
+        if (recovery) snprintf(reply, cap, "up-to-date");
         return;
     }
     if (!usb_confirm("confirm_update", full, CORE_ID, m.pkg_ver, reply, cap)) return;
     log_msg("usb update: installing %s", m.pkg_ver);
     snprintf(cmd, sizeof(cmd), "%s update '%s'", BIN_PATH, full);
     rc = run_cmd(cmd);
-    if (rc == 20 && android_up()) {
+    if (rc == 20 && !recovery) {
         char rreply[128];
         am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver, NULL, NULL);
         if (wait_reply(rreply, sizeof(rreply), USB_PROMPT_SEC) != 0 || !reply_yes(rreply)) {
@@ -632,14 +680,10 @@ int cmd_usb_info(int list) {
 
 /* ---- Android down: NEMESIS mounts the stick itself ----
  * vold mounts usb0 only when system_server asks, so with the zygote dead an emergency stick was never
- * mounted. Once Android has been down SELF_MOUNT_SEC and system_server is gone, the handler puts the
- * port back in host mode and mounts the stick at USB0 as vold would; a stick without
- * NEMESIS.emergency is unmounted at once.
+ * mounted. Once Android is gone, the handler puts the port back in host mode and mounts the stick at USB0
+ * as vold would; a stick without NEMESIS.emergency is unmounted at once.
  * shortcut: if Android comes up while NEMESIS holds the stick, vold may fsck and mount over it;
  * emergency sticks end in a reboot, revisit if one is meant to run while Android boots. */
-/* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
- * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
-#define SELF_MOUNT_SEC 20
 
 /* How long a stick that is only at USB0_MNT is given to show up at USB0, where the Manager can read it too. */
 #define PUBLIC_MOUNT_SEC 3
@@ -717,18 +761,6 @@ static void usb_self_release(void) {
     self_dev[0] = 0;
 }
 
-/* MountService lives in system_server. Its pid, 0 when there is none. */
-int system_server_running(void) {
-    DIR *d = opendir("/proc");
-    struct dirent *de;
-    int pid, found = 0;
-    if (!d) return 1;
-    while (!found && (de = readdir(d)))
-        if ((pid = atoi(de->d_name)) > 0 && proc_cmdline_has((pid_t)pid, "system_server")) found = pid;
-    closedir(d);
-    return found;
-}
-
 /* ---- What is on the drive, and what comes of it ---- */
 
 /* How long a descriptor without type= counts as a copy that is not finished. */
@@ -753,19 +785,14 @@ static struct {
     long long first_no_type;
 } seen;
 
-/* Mounted by vold, or by NEMESIS itself once Android is down for good. */
+/* Mounted by vold, or by NEMESIS itself once Android is gone. */
 static int drive_mounted(void) {
-    static long down_since = -1; /* when sys.boot_completed last stopped being 1 */
-    int mounted;
+    int up = android_up(); /* at every look: it says since when Android is down */
     usb_self_release();
-    mounted = usb0_mounted();
-    if (android_up()) down_since = -1;
-    else if (down_since < 0) down_since = mono_now();
-    if (!mounted && down_since >= 0 && mono_now() - down_since >= SELF_MOUNT_SEC && !system_server_running()) {
-        usb_self_mount();
-        mounted = usb0_mounted();
-    }
-    return mounted;
+    if (usb0_mounted()) return 1;
+    if (up || !android_gone()) return 0;
+    usb_self_mount();
+    return usb0_mounted();
 }
 
 static int drive_gone(int what, const char *why) {
@@ -806,8 +833,11 @@ static int drive_look(drive *d) {
      * Anything else waits for Android and is then prompted as usual, so a
      * stick left plugged in does not run again on the next boot.
      */
-    if (!android_up() && !usb_emergency(d->root))
+    recovery = !android_up();
+    if (recovery && !usb_emergency(d->root))
         return drive_waits("android down, no NEMESIS.emergency; waiting for Android");
+    /* It was up, so it may be back in a moment, and the drive's question is then asked. */
+    if (recovery && android.went && !android_gone()) return drive_waits("Android went down; waiting for it");
     d->type = d->rel = "";
     /* Read at USB0_MNT if it is there: written there, it would keep its old size at USB0 for up to 10 s. */
     if (ini_load(&d->ini, USB0_MNT "/NEMESIS.data") == 0 || ini_load(&d->ini, d->meta) == 0) {
@@ -823,9 +853,9 @@ static int drive_look(drive *d) {
         seen.first_no_type = 0;
     }
     /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
-    if (!android_up() && !type_has(d->type, "update") && type_has(d->type, "list"))
+    if (recovery && !type_has(d->type, "update") && type_has(d->type, "list"))
         return drive_waits("type=list waits for Android");
-    if (seen.waiting) log_msg("usb: %s; handling stick", android_up() ? "android up" : "NEMESIS.emergency found");
+    if (seen.waiting) log_msg("usb: %s; handling stick", recovery ? "NEMESIS.emergency found" : "android up");
     seen.waiting = 0;
     return DRIVE_NEW;
 }
@@ -841,7 +871,7 @@ static int drive_kind(const drive *d) {
 }
 
 static void do_open(char *reply, size_t cap) {
-    if (!android_up()) {
+    if (recovery) {
         snprintf(reply, cap, "skip-ui");
         log_msg("android down; cannot open Manager");
         return;
@@ -907,7 +937,7 @@ int cmd_usb_handler(void) {
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     ensure_dirs();
-    log_msg("usb-handler start (android %s)", android_up() ? "up" : "down");
+    log_msg("usb-handler start (android %s)", framework_up() ? "up" : "down");
     usb_installed_start();
     wake_mounts();
     for (;;) {

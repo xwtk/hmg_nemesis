@@ -7,6 +7,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <sys/mount.h>
+#include <sys/system_properties.h>
 #include <sys/wait.h>
 
 #undef USB0
@@ -20,7 +21,8 @@
 #define NEMESIS_LOGS OUT "/logs"
 
 static long long now;  /* ms */
-static int android, raw, fuse, server;
+static int booted, raw, fuse, server; /* booted: sys.boot_completed. server: system_server runs */
+static int boot_anim, syswrite;
 static int told, deaf, unsure, looks; /* deaf: nothing is told */
 static int answer_in;  /* ms from a question to the file with its answer, 0: nobody answers */
 static const char *answer;
@@ -35,7 +37,7 @@ static void note(const char *what) {
 
 /* ---- What happens, by the clock ---- */
 
-enum { RAW, FUSE, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, AGAIN, FORGET, BACK, END };
+enum { RAW, FUSE, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, DIES, STARTS, AGAIN, FORGET, BACK, END };
 typedef struct {
     int at, what; /* at: ms. AGAIN: a file on the drive is written, and every 50 ms from then on. FORGET: the kernel drops
                    * what it had read of it, and a file on FAT that is not watched gets another inode number. BACK: the
@@ -44,6 +46,7 @@ typedef struct {
 } step;
 
 static const step *script;
+static long long server_from; /* when system_server last started */
 static long long again;
 
 /* A folder that is not mounted has another name. */
@@ -105,8 +108,13 @@ static int happen(const step *s) {
         places = 2;
         return raw;
     case FLAG: put("NEMESIS.emergency", ""); return raw || fuse;
-    case UP: android = 1; return 0;
-    case DOWN: android = 0; return 0;
+    case UP: booted = 1; boot_anim = 0; return 0;
+    case DOWN: booted = 0; return 0;
+    case DIES: server = 0; return 0; /* sys.boot_completed stays */
+    case STARTS:
+        server = boot_anim = 1;
+        server_from = now;
+        return 0;
     case AGAIN: again = now; return 1;
     case FORGET: other_numbers(0); return 0;
     case BACK: other_numbers(1); return 1;
@@ -173,7 +181,7 @@ int log_msg(const char *fmt, ...) {
     strcat(logged, "\n");
     return 0;
 }
-int framework_up(void) { return android; }
+int framework_up(void) { return booted; }
 int usb0_mounted(void) { return raw || fuse; }
 int is_file(const char *p) {
     struct stat st;
@@ -204,6 +212,7 @@ int log_append(const char *p, const char *line) {
 long mono_now(void) { return (long)(now / 1000); }
 long long mono_ms(void) { return now; }
 int ensure_dirs(void) { return 0; }
+long proc_age_sec(pid_t pid) { (void)pid; return (long)((now - server_from) / 1000); }
 int proc_cmdline_has(pid_t pid, const char *w) { (void)pid; (void)w; return server; }
 int run_script(const char *s, const char *cwd, const char *uid) { (void)s; (void)cwd; (void)uid; note("run"); return 0; }
 int run_cmd(const char *c) { (void)c; note("update"); return 0; }
@@ -223,7 +232,7 @@ int load_zip_meta(const char *z, ini_file *i, pkg_meta *m) {
     return 0;
 }
 int pkg_find(const char *id, pkg_rec *r) { (void)id; (void)r; return -1; }
-int zip_syswrite(const char *z, const char *v) { (void)z; (void)v; return 0; }
+int zip_syswrite(const char *z, const char *v) { (void)z; (void)v; return syswrite; }
 int update_unfinished(void) { return 0; }
 int usb_installed_stick(const char *z) { (void)z; return 0; }
 void usb_installed_start(void) {}
@@ -233,6 +242,11 @@ void lp_step_aside(const char *w) { (void)w; }
 void lp_step_back(const char *w) { (void)w; }
 int qname_split(const char *q, char *a, size_t n, char *b, size_t m) { (void)q; (void)a; (void)n; (void)b; (void)m; return -1; }
 int __system_property_set(const char *n, const char *v) { (void)n; (void)v; return 0; }
+static int prop_get(const char *n, char *v) {
+    if (strcmp(n, "service.bootanim.exit")) return __system_property_get(n, v);
+    strcpy(v, boot_anim ? "0" : "1");
+    return 1;
+}
 
 /* `am`: the question it was to show, by its nemesis_mode, or what else it starts. */
 static int ran(char *const av[]) {
@@ -245,12 +259,14 @@ static int ran(char *const av[]) {
     return 0;
 }
 
+#define __system_property_get(n, v) prop_get(n, v)
 #define fork() (setjmp(am_over) ? 4711 : 0)
 #define alarm(s) ((void)0)
 #define execv(p, av) (ran(av), longjmp(am_over, 1))
 #define waitpid(p, st, f) ((void)(st))
 #define opendir(p) (strcmp(p, "/proc") ? NULL : opendir(p))
 #include "../native/usb.c"
+#undef __system_property_get
 #undef fork
 #undef alarm
 #undef execv
@@ -267,15 +283,16 @@ static void run(const char *name, int up, const step *s, const char *want, const
     now = 1000;
     raw = fuse = 0;
     server = 1;
-    android = up;
+    booted = up;
+    boot_anim = 0;
     answer = say;
     answer_in = say ? 3400 : 0;
     answer_at = again = 0;
     told = unsure = looks = 0;
     seen_text[0] = logged[0] = 0;
-    server_pid = 0;
     memset(&seen, 0, sizeof(seen));
     memset(&pace, 0, sizeof(pace));
+    memset(&android, 0, sizeof(android));
     script = s;
     if (!setjmp(over)) cmd_usb_handler();
     ok = !strcmp(seen_text, want) && (!log || (*log == '!' ? !strstr(logged, log + 1) : !!strstr(logged, log)));
@@ -324,7 +341,13 @@ int main(void) {
     static const step emergency[] = {{1000, DATA, EXEC}, {1000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, END, 0}};
     static const step elist[] = {{1000, DATA, "[nemesis]\ntype=list\n"}, {1000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0},
                                  {12300, UP, 0}, {30000, END, 0}};
-    static const step pm[] = {{4000, DOWN, 0}, {5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {8300, UP, 0}, {20000, END, 0}};
+    static const step pm[] = {{4000, DOWN, 0}, {5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {20000, UP, 0},
+                              {30000, END, 0}};
+    static const step pm_between[] = {{5000, DATA, INST}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, DOWN, 0}, {20000, UP, 0}, {30000, END, 0}};
+    static const step restarts[] = {{4000, DIES, 0}, {5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {9000, STARTS, 0},
+                                    {21300, UP, 0}, {40000, END, 0}};
+    static const step no_anim[] = {{4000, DIES, 0}, {5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {9000, STARTS, 0}, {120000, END, 0}};
+    static const step dies[] = {{4000, DIES, 0}, {5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {90000, END, 0}};
     static const step idle[] = {{601000, END, 0}};
     static const step stays_in[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {21000, AGAIN, 0}, {81000, END, 0}};
     static const step forgot[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, FORGET, 0}, {60000, END, 0}};
@@ -362,8 +385,16 @@ int main(void) {
     run("an emergency drive with Android down: no question", 0, emergency, "5.7 " DONE("execute", "a.sh", "recovery"), 0);
     run("an emergency drive with type=list still waits for Android", 0, elist, "12.9 StickService > 12.9 " DONE("list", "", "manager"),
         "!NEMESIS.emergency found");
-    run("while an app is installed Android is still up", 1, pm,
-        "5.7 confirm_execute > 9.2 result_fail > 12.7 " DONE("execute", "a.sh", "yes"), 0);
+    run("while an app is installed Android is still up: an emergency drive asks as well", 1, pm, "5.7 " RUNS, "!auto-confirm");
+    syswrite = 1;
+    run("an app is installed between two questions: the second is asked too", 1, pm_between, "5.7 confirm_install > 9.2 confirm_syswrite > "
+        "12.7 queue > 12.7 PackageManagerActivity > 12.7 " DONE("install", "p/a.zip", "yes"), "!auto-confirm");
+    syswrite = 0;
+    run("Android restarts: the drive's question comes after it", 1, restarts,
+        "21.7 confirm_execute > 25.2 result_fail > 28.7 " DONE("execute", "a.sh", "yes"), "Android went down; waiting for it");
+    run("Android restarts and never says that its animation has ended", 1, no_anim,
+        "99.7 confirm_execute > 103.2 result_fail > 106.7 " DONE("execute", "a.sh", "yes"), 0);
+    run("Android is gone after it was up: an emergency drive runs", 1, dies, "25.7 " DONE("execute", "a.sh", "recovery"), 0);
     run("type=install", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
     run("type=list", 1, list, "5.7 StickService > 5.7 " DONE("list", "", "manager"), 0);
     run("type=open", 1, open, "5.7 MainActivity > 5.7 " DONE("open", "", "opened"), 0);
