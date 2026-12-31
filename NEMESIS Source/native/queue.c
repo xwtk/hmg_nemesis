@@ -645,6 +645,21 @@ static void report_job(int seq, const char *action, const char *id, int ok, int 
 
 static int unsaved; /* the job that failed and could not be marked so: the runner stops rather than run it again */
 
+/* A failed job for what j has just tried again goes, with its row: j has done it, or says now why not. One for a newer
+ * version stays. */
+static void drop_older(const qjob *j, int rc) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob k;
+    for (i = 0; i < n; i++) {
+        if (seqs[i] == j->seq || job_load(seqs[i], &k) != 0 || strcmp(k.state, "failed") || strcmp(k.action, j->action) ||
+            strcmp(k.id, j->id))
+            continue;
+        if (!strcmp(k.ver, j->ver) ||
+            (rc == 0 && ver_valid(j->ver) && (!k.ver[0] || (ver_valid(k.ver) && ver_cmp(k.ver, j->ver) < 0))))
+            job_remove(seqs[i]);
+    }
+}
+
 static int run_job(qjob *j) {
     char seqs[16], out[MAX_PATH], ui[160];
     int list[512], n, i, fd, full, try = j->try;
@@ -721,6 +736,7 @@ static int run_job(qjob *j) {
         j->rc = rc;
         if (job_save(j) != 0) unsaved = j->seq;
     }
+    drop_older(j, rc);
     /* Its result saved first: a wipe that takes job.lock next takes a job still "running" for one that never started.
      * What it prints after: the reader of a pipe it writes to may have stopped. */
     tunnel_leave();
