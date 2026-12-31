@@ -333,7 +333,12 @@ abstract class Page extends Activity {
     /** Looks at all that can change by itself: each time Watch says so, and after something the page did. */
     private void look() {
         Unit.look(this);
+        due();
         poll();
+    }
+
+    /** At each look: asks for what only this page shows, when that has changed (Unit.due). */
+    void due() {
     }
 
     /** nemesis has said something new, which need not wait for the next look: for the page on screen, or the one under a

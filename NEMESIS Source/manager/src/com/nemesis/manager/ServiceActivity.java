@@ -53,15 +53,19 @@ public class ServiceActivity extends Page {
         super.onResume();
         if (rows == null) return;
         // The first time there is nothing to show yet: not only at the look, which comes after the page is drawn
-        if (LIST.now() == null) Unit.due(LIST);
+        if (LIST.now() == null) due();
         show();
+    }
+
+    @Override
+    void due() {
+        Unit.due(LIST);
     }
 
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
-        Unit.due(LIST);
         if (!LIST.owed()) {
             starting.removeAll(done);
             done.clear();

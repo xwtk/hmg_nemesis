@@ -103,13 +103,16 @@ final class Unit {
 
     private static void read(final Kept<?> k) {
         k.claim();
-        final List<String> over = k == Installed.KEPT ? new ArrayList<String>(OVER) : null;
+        final List<String> over = k == Installed.KEPT ? new ArrayList<String>(OVER) : new ArrayList<String>();
+        final Object was = k.now();
+        final boolean failed = k.failed();
         Page.background(new Runnable() {
             public void run() {
                 try {
                     k.get();
                 } finally {
-                    told(over);
+                    // Without anything new there is nothing to draw, and the next look comes all the same
+                    if (k.now() != was || k.failed() != failed || !over.isEmpty()) told(over);
                 }
             }
         });
