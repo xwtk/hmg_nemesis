@@ -68,9 +68,13 @@ final class Look {
                 .dress(R.color.icon_top, R.color.icon_bottom, R.color.icon_edge_top, R.color.icon_edge_bottom);
     }
 
-    /** What stands on the page: rows that belong together, a Featured package, a pull area of the drawer, a storage. */
+    /** What stands on the page: rows that belong together, a card of the Store, a pull area of the drawer, a storage. */
     static Bevel card(Context c) {
-        return new Bevel(c, CARD).dress(R.color.card_top, R.color.card_bottom, R.color.card_edge_top, R.color.card_edge_bottom);
+        return card(c, CARD);
+    }
+
+    static Bevel card(Context c, int radius) {
+        return new Bevel(c, radius).dress(R.color.card_top, R.color.card_bottom, R.color.card_edge_top, R.color.card_edge_bottom);
     }
 
     static Bevel popup(Context c, int radius) {
@@ -95,6 +99,15 @@ final class Look {
         t.setTextColor(c.getResources().getColor(color));
         t.setTypeface(face(c, MEDIUM));
         Ui.say(t, text);
+    }
+
+    /** The two tags of a package in the Store, in `in`. ours: null when it is not known whose it is. */
+    static void tags(View in, Boolean ours, boolean livepatch) {
+        Context c = in.getContext();
+        boolean own = Boolean.TRUE.equals(ours);
+        pill((TextView) in.findViewById(R.id.tag_ours), ours == null ? "" : c.getString(own ? R.string.app_name : R.string.community),
+                own ? R.color.ours : R.color.sub);
+        pill((TextView) in.findViewById(R.id.tag_livepatch), livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
     }
 
     /** That ground: the colour itself, see-through; by day a light plate with an edge of it. */

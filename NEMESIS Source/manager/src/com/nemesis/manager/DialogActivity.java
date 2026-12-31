@@ -22,6 +22,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,10 @@ public class DialogActivity extends Activity {
      *  the popup's own start. */
     private static final String ASKED = "nemesis_asked";
     private static final long HANDLER_WAITS_MS = 45000;
+    /** The questions about one package, whose nemesis_id is that package's. */
+    private static final List<String> ABOUT_ONE = Arrays.asList("confirm_store_install", "confirm_store_update",
+            "confirm_store_downgrade", "confirm_install", "confirm_reinstall", "confirm_risk", "confirm_syswrite", "confirm_try",
+            "confirm_uninstall");
     private String mode;
     private String sessionDir;
     private String targetId;
@@ -337,8 +342,18 @@ public class DialogActivity extends Activity {
                 || "confirm_store_update".equals(m));
     }
 
+    /** The icon of the package a question is about; none for null, or where the Manager has not seen it. */
+    private void who(String id) {
+        ImageView v = (ImageView) findViewById(R.id.who);
+        if (v == null) return;
+        String icon = id == null ? "" : Icons.forId(id);
+        v.setVisibility(icon.length() > 0 ? View.VISIBLE : View.GONE);
+        if (icon.length() > 0) Icons.set(v, icon);
+    }
+
     private void bind(Intent intent) {
-        mode = intent.getStringExtra("nemesis_mode");
+        who(null);
+        mode =intent.getStringExtra("nemesis_mode");
         if (mode == null) mode = "invalid";
         usb = intent.hasExtra("session_dir");
         downgrade = "confirm_store_downgrade".equals(mode) || "confirm_reinstall".equals(mode) && replaced(intent) < 0;
@@ -505,6 +520,7 @@ public class DialogActivity extends Activity {
             say(err != null && err.length() > 0 ? base + "\n" + err : base);
             clearUiFiles();
         }
+        who(ABOUT_ONE.contains(mode) ? targetId : null);
         if (confirm) {
             label(yes, no);
             yes.setVisibility(View.VISIBLE);

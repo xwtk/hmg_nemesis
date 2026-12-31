@@ -282,11 +282,6 @@ abstract class Page extends Activity {
         barred = now.toString();
         box.removeAllViews();
         for (Bar b : all) box.addView(b.view(box));
-        alerted(!all.isEmpty());
-    }
-
-    /** The first bar came or the last one went, and the page is lower or higher by it. */
-    void alerted(boolean on) {
     }
 
     /** A bar with an X, for what has no button or row of its own to show on; null takes it away. passing: it is not

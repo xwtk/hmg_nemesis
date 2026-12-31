@@ -78,8 +78,6 @@ final class StoreList {
         boolean wideShots;
         /** "1 app, 2 services", from the descriptor. */
         String holds = "";
-        /** Installed, with something to open. */
-        boolean opens;
     }
 
     private StoreList() {
@@ -331,7 +329,6 @@ final class StoreList {
             e.isInstalled = f != null;
             e.installed = f == null ? "" : f[4].trim();
             e.locked = f != null && "1".equals(f[2]);
-            e.opens = f != null && hasWord(f[3], "application");
             e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
         }
     }

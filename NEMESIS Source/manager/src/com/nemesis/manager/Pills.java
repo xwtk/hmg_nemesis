@@ -5,13 +5,14 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
 
-/** Its children side by side in the middle, the next line taking those that do not fit. */
+/** Its children side by side, the next line taking those that do not fit. android:tag is the gap between them in dp, 6
+ *  without one. */
 public class Pills extends ViewGroup {
     private final int gap;
 
     public Pills(Context c, AttributeSet a) {
         super(c, a);
-        gap = Ui.dp(c, 6);
+        gap = Ui.dp(c, getTag() == null ? 6 : Integer.parseInt(getTag().toString()));
     }
 
     @Override
@@ -45,7 +46,7 @@ public class Pills extends ViewGroup {
             if (high == 0) break;
             if (y > 0) y += gap;
             if (place) {
-                x = (width - x) / 2;
+                x = 0;
                 for (int k = from; k < i; k++) {
                     View v = getChildAt(k);
                     if (v.getVisibility() == GONE) continue;

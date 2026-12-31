@@ -7,9 +7,11 @@ import java.util.List;
 
 /** One line of a list (Rows): what it shows, and what a tap on it or on one of its buttons does. */
 final class Row {
-    /** A row, a section's name, a paragraph, the Store's big picks, that the rest is still loading,
-     *  the Store's order and filter, pull areas of the drawer, how full the storages are, a slider, or screenshots. */
-    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7, SLIDE = 8, SHOTS = 9;
+    /** A row, a section's name, a paragraph, one of the Store's sections as cards, that the rest is still loading, the
+     *  name of the Store's list with its order and filter, pull areas of the drawer, how full the storages are, a slider,
+     *  screenshots, packages of a Store list beside each other, or that such a list goes on. */
+    static final int ROW = 0, HEAD = 1, NOTE = 2, PICK = 3, LOAD = 4, BAR = 5, AREAS = 6, SPACE = 7, SLIDE = 8, SHOTS = 9,
+            PAIR = 10, MORE = 11;
 
     static final class Act {
         final CharSequence text;
@@ -72,18 +74,18 @@ final class Row {
     boolean wide;
     /** Whose colours it has; null for a row like any other. */
     Bar.Kind banner;
-    /** The two tags of one of the Store's cards: NEMESIS's own, and patched through LivePatch. */
-    boolean ours, livepatch;
-    /** That card's thumbs up and down; "" without feedback. */
-    CharSequence votes = "";
-    /** That card's place in its section, from 1; 0 where places do not count. */
+    /** The two tags of a package in the Store: whether it is NEMESIS's own, null for no word of that, and that it is
+     *  patched through LivePatch. */
+    Boolean ours;
+    boolean livepatch;
+    /** A card's place in its section, from 1; 0 where places do not count. */
     int place;
     Runnable tap;
     /** A job's zip on a USB drive: which of the versions there it installs. "" for one from the Store. */
     String from = "";
     /** The version of that; null when it is not known. */
     String version;
-    /** What a PICK (Carousel), AREAS, SPACE or SHOTS is made of: cards side by side, each with its own tap. */
+    /** What a PICK (Strip), AREAS, SPACE, SHOTS or PAIR is made of: side by side, each with its own tap. */
     Row[] cards = {};
     Slide slide;
     /** Under a slider's bar, in summaryColor: what comes and goes. Over it, it would move the bar away from the finger. */
@@ -173,7 +175,7 @@ final class Row {
     String looks() {
         StringBuilder sb = new StringBuilder();
         sb.append(type).append(title).append('|').append(summary).append('|').append(icon).append('|').append(value)
-                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch).append(place).append(votes)
+                .append('|').append(tall).append(whole).append(faint).append(pct).append(dots).append(box).append(radio).append(more).append(warn).append(banner).append(ours).append(livepatch).append(place)
                 .append(tap == null).append(titleColor).append(summaryColor).append(valueColor);
         if (slide != null) sb.append(slide.at).append('/').append(slide.places).append(slide.usable).append(slide.says(slide.at)).append('|').append(under);
         for (Act a : acts) sb.append('|').append(a.text).append(a.glyph).append(a.look).append(a.run == null);

@@ -183,7 +183,7 @@ final class Jobs {
                     risk || unsure ? Btn.RISK : Btn.PLAIN, new Runnable() {
                 public void run() {
                     if (unsure) p.startActivity(new Intent(p, DialogActivity.class).putExtra("nemesis_mode", "confirm_try")
-                            .putExtra("nemesis_name", j.name).putExtra("nemesis_seq", seq));
+                            .putExtra("nemesis_id", j.id).putExtra("nemesis_name", j.name).putExtra("nemesis_seq", seq));
                     else if (risk) p.cli(key, R.string.result_fail, null, "queue", "resume", seq, "--accept-risk");
                     else p.cli(key, R.string.result_fail, null, "queue", "resume", seq);
                 }
