@@ -306,8 +306,6 @@ public class StoreLogicRun {
         check(StoreList.invalid("invalid package metadata: no NEMESIS.data") == null
                 && StoreList.invalid("missing zip or package: /storage/usb0/a.zip") == null && StoreList.invalid(null) == null,
                 "a zip that is missing or no package has nothing wrong in it");
-        java.util.Map<String, String> m = StoreList.parseInstalled("a|A|0|tool|1.2|desc\nb|B|1|tool||\nbad\n");
-        check("1.2".equals(m.get("a")) && "".equals(m.get("b")) && m.size() == 2, "pkg-list versions");
     }
 
     private static StoreList.Entry update(String id, String have, String ver, String zip) {
@@ -456,19 +454,19 @@ public class StoreLogicRun {
         rows.add(dep("b", "1.0", ""));
         rows.add(dep("c", "1.0", ""));
         rows.get(1).os = "A, B";
-        StoreList.applyInstalled(rows, "a|A|1|tool|1.0|d|/data/a.png\nc|C|0|tool|1.0\nnoise\n");
+        new PkgList("a|A|1|tool|1.0|d|/data/a.png\nc|C|0|tool|1.0\nnoise\n").onto(rows, true);
         StoreList.Entry a = rows.get(0);
         check(a.isInstalled && a.locked && "1.0".equals(a.installed) && "/data/a.png".equals(a.favicon), "installed row");
         check(!rows.get(1).isInstalled && rows.get(2).isInstalled && "".equals(rows.get(2).favicon), "other rows");
         List<StoreList.Entry> copy = StoreList.copy(rows);
-        StoreList.applyInstalled(rows, "");
+        PkgList.NONE.onto(rows, true);
         check(!a.isInstalled && "".equals(a.installed) && copy.get(0).isInstalled, "uninstall clears, a copy keeps");
-        String bad = "a|A|0|application|||| 1\nc|C|0|tool|1.0|d||0\n";
-        StoreList.applyInstalled(rows, bad);
+        PkgList bad = new PkgList("a|A|0|application|||| 1\nc|C|0|tool|1.0|d||0\n");
+        bad.onto(rows, true);
         a.compat = StoreList.FULL;
         check(!a.isInstalled && rows.get(2).isInstalled, "a damaged package is to be installed again");
-        check(!StoreList.isUpdate(a) && StoreList.parseInstalled(bad).containsKey("a"), "no update of it is offered, and it stays listed");
-        StoreList.applyInstalled(rows, "");
+        check(!StoreList.isUpdate(a) && bad.of("a") != null, "no update of it is offered, and it stays listed");
+        PkgList.NONE.onto(rows, true);
         rows.get(2).models = "m\t1";
         check("any\tany\tx@>=1, y\nA, B\tany\t\nany\tm 1\t\n".equals(StoreList.batchText(rows)),
                 "one tab-separated line per row, tabs and newlines in values become spaces");
@@ -480,8 +478,8 @@ public class StoreLogicRun {
     }
 
     private static void installedNames() {
-        StoreList.applyInstalled(new ArrayList<StoreList.Entry>(), "pipe|Left%7CRight 100%25|0|tool|1.0\n");
-        check("Left|Right 100%".equals(StoreList.nameOf("pipe")), "pkg-list's name is decoded");
+        StoreList.rememberName("pipe", "Left|Right 100%");
+        check("Left|Right 100%".equals(StoreList.nameOf("pipe")), "a name is remembered by its id");
         check("Plain 50%".equals(StoreList.unescape("Plain 50%")) && "nobody".equals(StoreList.nameOf("nobody")),
                 "a bare % stays, an id without a name stays the id");
     }

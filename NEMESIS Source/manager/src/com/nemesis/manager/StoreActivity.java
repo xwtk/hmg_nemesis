@@ -193,15 +193,16 @@ public class StoreActivity extends Page {
         if (rows != null && fetches == 0) load(false);
     }
 
-    /** An install that came or went changes its row; one that ended, what is installed. */
+    /** An install that came or went changes its row. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
         if (!offline()) Catalog.findMissing(getApplicationContext());
         spin();
-        // Someone else has got a list meanwhile, like the count of the updates: also when this page was told there is none
-        if (!busy && Catalog.takenAt() != shownAt) load(false);
+        // Something was installed or uninstalled, or someone else has got a list, like the count of the updates: also when
+        // this page was told there is none
+        if (!busy && (Catalog.takenAt() != shownAt || Catalog.behind())) load(false);
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
@@ -215,12 +216,10 @@ public class StoreActivity extends Page {
         }
         wrong.keySet().removeAll(next.keySet());
         sig.append(next.keySet()).append(asking).append(wrong);
-        if (!moved && made == Catalog.sections && sig.toString().equals(workSig)) return;
-        boolean ended = moved || !next.keySet().containsAll(work.keySet());
+        if (made == Catalog.sections && sig.toString().equals(workSig)) return;
         work = next;
         workSig = sig.toString();
-        if (ended) load(false);
-        else show();
+        show();
     }
 
     /** Shows what is already known at once. The portal is asked only when there is no
@@ -244,20 +243,14 @@ public class StoreActivity extends Page {
         background(new Runnable() {
             public void run() {
                 try {
-                    List<StoreList.Entry> rows = had == null ? null : StoreList.copy(had);
-                    if (rows != null) {
-                        Catalog.applyUnit(StoreActivity.this, rows);
-                        Catalog.keep(rows, hadAt);
-                        showOnline(g, rows, hadAt);
-                    }
+                    List<StoreList.Entry> rows = had == null ? null : Catalog.filled(StoreActivity.this);
+                    if (rows != null) showOnline(g, rows, hadAt);
                     if (ask) {
                         try {
-                            List<StoreList.Entry> got = Catalog.fetch(getApplicationContext(), force);
+                            Catalog.fetch(getApplicationContext(), force);
                             long at = Catalog.takenAt();
-                            Catalog.applyUnit(StoreActivity.this, got);
-                            Catalog.keep(got, at);
-                            showOnline(g, got, at);
-                            rows = got;
+                            rows = Catalog.filled(StoreActivity.this);
+                            showOnline(g, rows, at);
                         } catch (Throwable t) {
                             CrashLog.note("update.log", "catalog: " + t);
                             if (rows == null) showOnline(g, null, hadAt);

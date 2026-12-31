@@ -296,46 +296,6 @@ final class StoreList {
         return sb.toString();
     }
 
-    /** In a line of pkg-list: installed, but its files are missing or cannot be read. */
-    static boolean damaged(String[] f) {
-        return f.length > 7 && "1".equals(f[7].trim());
-    }
-
-    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon|damaged. */
-    static Map<String, String> parseInstalled(String text) {
-        Map<String, String> out = new HashMap<String, String>();
-        String[] lines = text == null ? new String[0] : text.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) out.put(f[0].trim(), f[4].trim());
-        }
-        return out;
-    }
-
-    /** What is installed, onto rows that did not come from pkg-info: pkg-list's lines (see parseInstalled). */
-    static void applyInstalled(List<Entry> rows, String pkgList) {
-        Map<String, String[]> have = new HashMap<String, String[]>();
-        String[] lines = pkgList == null ? new String[0] : pkgList.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) {
-                have.put(f[0].trim(), f);
-                rememberName(f[0].trim(), unescape(f[1].trim()));
-            }
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            Entry e = rows.get(i);
-            String[] f = have.get(e.id);
-            // To be installed again, which repairs it
-            if (f != null && damaged(f)) f = null;
-            e.isInstalled = f != null;
-            e.installed = f == null ? "" : f[4].trim();
-            e.locked = f != null && "1".equals(f[2]);
-            e.opens = f != null && hasWord(f[3], "application");
-            e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
-        }
-    }
-
     /** The file for `nemesis compat-batch -f`: one os, models, depends line per row. Not arguments:
      *  the Manager's calls go through the root daemon, which takes 32 of them. */
     static String batchText(List<Entry> rows) {

@@ -17,13 +17,18 @@ import java.util.Map;
 /**
  * What there is to install, without any screen: the portal's catalog, kept for the life of the process, and
  * the packages on a USB stick. Rows come from a list; resolveOnline and resolveUsb then fill in what only the
- * package's own descriptor says (its address, whether it fits this unit). Nothing here but known() and
- * last() is for the main thread.
+ * package's own descriptor says (its address, whether it fits this unit). Nothing here but known(),
+ * last() and behind() is for the main thread.
  */
 final class Catalog {
     private static final long KEEP_MS = 30 * 60 * 1000;
-    private static final Object FETCH = new Object();
+    private static final Object FETCH = new Object(), FILL = new Object();
     private static volatile List<StoreList.Entry> rows;
+    /** Those that were given what this unit says of them (filled), what was installed then, and whether nemesis said
+     *  which of them it can run. */
+    private static volatile List<StoreList.Entry> told;
+    private static volatile PkgList toldOf;
+    private static boolean judged;
     /** When the portal gave it: since the unit started, and by the clock on the wall. */
     private static volatile long at;
     static volatile long checkedAt;
@@ -43,10 +48,9 @@ final class Catalog {
     private Catalog() {
     }
 
-    /** A copy of the last one, or null. */
+    /** The last one, or null; not to be changed. */
     static List<StoreList.Entry> last() {
-        List<StoreList.Entry> all = rows;
-        return all == null ? null : StoreList.copy(all);
+        return rows;
     }
 
     static boolean any() {
@@ -73,10 +77,10 @@ final class Catalog {
         return left < 0;
     }
 
-    /** The rows with what the unit and the descriptors said of them, so that is not asked for again; not when
-     *  another catalog has come since theirs (takenAt). */
-    static void keep(List<StoreList.Entry> filled, long takenAt) {
-        if (at == takenAt) rows = filled;
+    /** What is installed has changed since the rows were told, or they have not been yet. */
+    static boolean behind() {
+        List<StoreList.Entry> all = rows;
+        return all != null && (all != told || !Installed.now().equals(toldOf));
     }
 
     static long takenAt() {
@@ -91,7 +95,7 @@ final class Catalog {
         // One at a time: whoever waited here takes what the other one got, also when that is nothing.
         synchronized (FETCH) {
             if (noAnswer && askedAt > asked) throw new IOException("the portal did not answer");
-            if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
+            if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return StoreList.copy(rows);
             find(c);
             List<StoreList.Entry> got;
             long began = SystemClock.elapsedRealtime();
@@ -105,11 +109,13 @@ final class Catalog {
                 throw e;
             }
             noAnswer = false;
-            rows = got;
-            at = SystemClock.elapsedRealtime();
+            synchronized (Catalog.class) {
+                rows = got;
+                at = SystemClock.elapsedRealtime();
+            }
             checkedAt = System.currentTimeMillis();
             StoreIcons.fresh(c, got);
-            return last();
+            return StoreList.copy(got);
         }
     }
 
@@ -140,17 +146,32 @@ final class Catalog {
         if (sections == null && rows != null && SystemClock.elapsedRealtime() - soughtAt > AGAIN_MS) find(c);
     }
 
-    /** What is installed and what this unit can run, for all rows in two calls of the CLI. */
-    static void applyUnit(Context c, List<StoreList.Entry> rows) {
-        String list = Cli.run("pkg-list");
-        // Also has Icons know the installed ones' pictures, for rows without one of their own
-        Installed.parse(list);
-        StoreList.applyInstalled(rows, list);
+    /** The last list with what is installed and what this unit can run; null without one. nemesis is only asked about what
+     *  has changed since the last time. */
+    static List<StoreList.Entry> filled(Context c) {
+        synchronized (FILL) {
+            PkgList got = Installed.get(), have = got == null ? Installed.now() : got;
+            List<StoreList.Entry> was = rows;
+            if (was == null || was == told && judged && have.equals(toldOf)) return was;
+            List<StoreList.Entry> all = StoreList.copy(was);
+            have.onto(all, true);
+            judged = judge(c, all);
+            toldOf = have;
+            told = all;
+            synchronized (Catalog.class) {
+                // Not over a newer one
+                if (rows == was) rows = all;
+            }
+            return all;
+        }
+    }
+
+    /** What this unit can run of all, in one call of the CLI. False when it did not say. */
+    private static boolean judge(Context c, List<StoreList.Entry> all) {
         List<StoreList.Entry> known = new ArrayList<StoreList.Entry>();
-        for (StoreList.Entry e : rows) if (!e.needsDescriptor) known.add(e);
-        if (known.isEmpty()) return;
-        // One file per call: two loads may check at the same time.
-        File f = new File(c.getCacheDir(), "compat-" + Thread.currentThread().getId() + ".txt");
+        for (StoreList.Entry e : all) if (!e.needsDescriptor) known.add(e);
+        if (known.isEmpty()) return true;
+        File f = new File(c.getCacheDir(), "compat.txt");
         try {
             FileOutputStream out = new FileOutputStream(f);
             try {
@@ -162,8 +183,10 @@ final class Catalog {
             Cli.Result r = Cli.exec("compat-batch", "-f", f.getPath());
             if (r.rc != 0) CrashLog.note("update.log", "compat-batch rc=" + r.rc + " " + Queue.lastLine(r.out));
             StoreList.applyVerdicts(known, r.out);
+            return r.rc == 0;
         } catch (Throwable t) {
             CrashLog.note("update.log", "compat-batch: " + t);
+            return false;
         } finally {
             f.delete();
         }
@@ -172,17 +195,11 @@ final class Catalog {
     /** Pictures that fill reads ahead: some two screens of the Store. */
     private static final int AHEAD = 16;
 
-    /** The rows get what applyUnit tells, unless they have it, and the Store's first pictures are read: it then opens with
-     *  all of it, and is not made a second time. */
+    /** Rows that have just come are filled, and the Store's first pictures are read: it then opens with all of it, and is not
+     *  made a second time. */
     static void fill(Context c) {
-        List<StoreList.Entry> was = rows;
-        if (was == null) return;
-        for (StoreList.Entry e : was) if (e.compat != StoreList.UNKNOWN) return;
-        List<StoreList.Entry> all = StoreList.copy(was);
-        applyUnit(c, all);
-        // Not over what the Store found out meanwhile
-        if (rows == was) rows = all;
-        List<StoreList.Entry> first = new ArrayList<StoreList.Entry>();
+        if (rows == null || rows == told) return;
+        List<StoreList.Entry> all = filled(c), first = new ArrayList<StoreList.Entry>();
         if (sections != null) for (StoreList.Section s : sections) first.addAll(StoreList.of(s, all));
         Icons.warm(c, first.subList(0, Math.min(AHEAD, first.size())));
     }
