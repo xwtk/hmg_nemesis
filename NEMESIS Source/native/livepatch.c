@@ -1129,6 +1129,14 @@ static void chain_key(const lp_step *ch, int n, const char *smd5, char *key, siz
     snprintf(over, ocap, "%s", dex ? ev : "-");
 }
 
+/* The version alone, as chain_key gives it. */
+static void chain_ver(const lp_step *ch, int n, char *ver, size_t cap) {
+    char ev[32] = "-";
+    while (n > 0 && ch[n - 1].kind != 2) n--;
+    if (n > 0) engine_ver(ev, sizeof(ev));
+    snprintf(ver, cap, "%s", ev);
+}
+
 /* ---- damaged outputs ---- */
 
 static void lp_damaged_add(const char *id) {
@@ -1384,16 +1392,25 @@ static const struct {
             {"building", -1},          {"optimizing", T_OPT}};
 #define SAYS ((int)(sizeof(says) / sizeof(says[0])))
 
+/* A line of the plan: how far the job is with a target. */
+typedef struct {
+    char target[MAX_PATH], nkey[80], okey[80], state[12], nver[16], over[16], stops[512], restart[128], detail[400];
+} lp_plan;
+
 /* md5: the stock file's, read once ("-" for a new file). For the time estimate: need, the seconds each part of each step
  * usually takes (0: not run), and work, their sum; step and part, the one that runs, say, what its worker said last, and
  * t0, when it began (0: no worker has the target). ports: how many times its app is built, once for each package that
- * changes it. */
+ * changes it. The rest is decide()'s: act, and l, its line for the plan; row, its line in the table; named: a repair may
+ * go by its keys; inputs: a tool of its has files in input=; dex: its last step is a dex step. */
 typedef struct {
     char t[MAX_PATH];
     long long size;
     char md5[33];
     double need[CHAIN_MAX][T_KINDS], work, t0;
     int step, part, say, ports;
+    int act, named, inputs, dex;
+    const lp_row *row;
+    lp_plan l;
 } lp_tgt;
 
 /* ---- time remaining ----
@@ -3190,10 +3207,6 @@ static int ini_targets(const ini_file *ini, lp_tgt *v, int n, int cap, int quiet
 
 /* ---- the job: plan, prepare, commit ---- */
 
-typedef struct {
-    char target[MAX_PATH], nkey[80], okey[80], state[12], nver[16], over[16], stops[512], restart[128], detail[400];
-} lp_plan;
-
 static lp_plan plan[LP_MAX];
 static int pn;
 
@@ -3272,7 +3285,6 @@ typedef struct {
     int pi, n;
     lp_tgt *g;
     off_t seen; /* how far its parts file is taken */
-    long long size;
     char dir[MAX_PATH], log[MAX_PATH];
     lp_step ch[CHAIN_MAX];
 } lp_worker;
@@ -3312,7 +3324,7 @@ static int wk_room(long long size, int say) {
     for (i = 0; i < LP_WORKERS; i++)
         if (wk[i].pid > 0) {
             need += wk_grow(&wk[i]);
-            disk += 4 * wk[i].size;
+            disk += 4 * wk[i].g->size;
         }
     if (read_file("/proc/meminfo", buf, sizeof(buf)) <= 0) kb = need;
     if ((p = strstr(buf, "MemFree:"))) kb += atol(p + 8);
@@ -3373,11 +3385,8 @@ static void wk_parts(void) {
             w->g->say = say;
             if (says[say].part < 0) continue;
             part_end(w->g, t);
-            if (!w->g->need[step][says[say].part]) { /* what it was to start from was no good */
-                ports_all -= w->g->ports;
+            if (!w->g->need[step][says[say].part]) /* what it was to start from was no good */
                 tgt_need(w->g, w->ch, step, w->n);
-                ports_all += w->g->ports;
-            }
             w->g->step = step;
             w->g->part = says[say].part;
             w->g->t0 = t;
@@ -3391,23 +3400,21 @@ static void wk_die(int sig) {
     kill(0, SIGKILL); /* the worker's group: it, its porter, tools and dexopt */
 }
 
-/* Ports one target in a worker; ch is copied for wk_done. Its log is in logs/ until it ends, so an interruption keeps
+/* Ports g, the job's ti-th target, by the chain in w->ch. Its log is in logs/ until it ends, so an interruption keeps
  * it; what it prints waits in its dir. */
-static int wk_start(int slot, int ti, const char *id, const char *t, const char *stockp, int is_new, const lp_step *ch,
-                    int n, const char *smd5, int mode, const char *out, long long size, int pi) {
-    lp_worker *w = &wk[slot];
-    char path[MAX_PATH], detail[400] = "";
+static int wk_start(lp_worker *w, lp_tgt *g, int ti, const char *id, int mode, int pi) {
+    char path[MAX_PATH], sv[MAX_PATH], out[MAX_PATH], detail[400] = "";
     pid_t pid, job = getpid();
-    int fd;
+    int fd, is_new;
+    stock_view(g->t, sv, sizeof(sv));
+    is_new = !is_file(sv);
+    work_out(id, g->t, out, sizeof(out));
     snprintf(w->dir, sizeof(w->dir), "%s/t%d", LP_TMP, ti);
     snprintf(w->log, sizeof(w->log), "%s/livepatch-%s.t%d.log", NEMESIS_LOGS, id, ti);
     rm_rf(w->dir);
     unlink(w->log);
     if (mkdir_p(w->dir, 0700) != 0) return -1;
     w->pi = pi;
-    w->n = n;
-    w->size = size;
-    memcpy(w->ch, ch, n * sizeof(*ch));
     fflush(stdout);
     fflush(stderr);
     if ((pid = fork()) < 0) return -1;
@@ -3425,7 +3432,8 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
         }
         snprintf(wtmp, sizeof(wtmp), "%s", w->dir);
         wk_mode = mode;
-        rc = build_target(id, t, stockp, is_new, ch, n, smd5, mode != MODE_REPAIR, out, w->log, detail, sizeof(detail));
+        rc = build_target(id, g->t, is_new ? "" : sv, is_new, w->ch, w->n, g->md5, mode != MODE_REPAIR, out, w->log, detail,
+                          sizeof(detail));
         porter_stop(NULL);
         snprintf(path, sizeof(path), "%s/detail", w->dir);
         if (rc == 0) write_file(path, detail, 0600);
@@ -3433,6 +3441,10 @@ static int wk_start(int slot, int ti, const char *id, const char *t, const char 
     }
     setpgid(pid, pid);
     w->pid = pid;
+    w->g = g;
+    w->seen = 0;
+    g->t0 = mono_sec();
+    g->say = g->ports > 0; /* a port begins by reading */
     return 0;
 }
 
@@ -3513,13 +3525,9 @@ static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
 
 /* A file the chain names in input= changed while its tool ran: the output may be for either state. */
 static int inputs_moved(const lp_worker *w, const char *nkey) {
-    char smd5[33], key[80], ver[16];
-    const char *dot = strrchr(nkey, '.');
-    int k, any = 0;
-    for (k = 0; k < w->n; k++) any |= w->ch[k].kind == 1 && w->ch[k].input[0];
-    if (!any || !dot || dot - nkey > 32) return 0;
-    snprintf(smd5, sizeof(smd5), "%.*s", (int)(dot - nkey), nkey);
-    chain_key(w->ch, w->n, smd5, key, sizeof(key), ver, sizeof(ver));
+    char key[80], ver[16];
+    if (!w->g->inputs) return 0;
+    chain_key(w->ch, w->n, w->g->md5, key, sizeof(key), ver, sizeof(ver));
     return strcmp(key, nkey) != 0;
 }
 
@@ -3645,13 +3653,14 @@ static int step_names(const lp_step *s) {
     return n;
 }
 
-/* Fills in g->need for the steps k to n - 1 of its chain. What this unit did before is in the cache: the app as it was
- * read, and under its checksum the names that an installed patch uses. */
+/* Fills in g->need for the steps k to n - 1 of its chain and counts its ports in. What this unit did before is in the
+ * cache: the app as it was read, and under its checksum the names that an installed patch uses. */
 static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
     char p[MAX_PATH];
     double mb = g->size / (double)MB, mb1 = mb < 1 ? 1 : mb, names;
     lp_step old;
     int seen, cached, i;
+    ports_all -= g->ports;
     g->work = g->ports = 0;
     snprintf(p, sizeof(p), "%s/deodex/%s.dex", LP_CACHE, g->md5);
     seen = cached = is_file(p);
@@ -3671,6 +3680,7 @@ static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
         g->need[k][T_BUILD] = COST_BUILD * mb;
         if (k == n - 1 || ch[k + 1].kind != 2) g->need[k][T_OPT] = COST_OPT * mb1;
     }
+    ports_all += g->ports;
     for (k = 0; k < n; k++)
         for (i = 0; i < T_KINDS; i++) g->work += g->need[k][i];
 }
@@ -3680,47 +3690,23 @@ static int job_chain(const char *t, const char *id, const char *staged, int mode
     return chain_for(t, mode == MODE_REPAIR ? NULL : id, staged, 0, ch, CHAIN_MAX);
 }
 
-/* Target g's chain before (och) and after (nch) the job, and their keys (80 and 16 bytes), as the loop below tests
- * them; the stock md5 is read once, into g. Returns the new chain's length. */
-static int tgt_chains(lp_tgt *g, const lp_row *rows, int nr, const char *id, const char *staged, int mode,
-                      lp_step *och, int *onp, lp_step *nch, char *okey, char *over, char *nkey, char *nver) {
-    char sv[MAX_PATH], ostock[33] = "", okh[41] = "";
-    int on, nn, j;
-    if (!g->md5[0]) {
-        stock_view(g->t, sv, sizeof(sv));
-        if (!is_file(sv)) snprintf(g->md5, sizeof(g->md5), "-");
-        else md5_file_hex(sv, g->md5);
-    }
-    for (j = 0; j < nr; j++)
-        if (!strcmp(rows[j].target, g->t)) {
-            snprintf(ostock, sizeof(ostock), "%s", rows[j].stock);
-            snprintf(okh, sizeof(okh), "%s", rows[j].key);
-        }
-    on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX);
-    nn = job_chain(g->t, id, staged, mode, nch);
-    *onp = on;
-    chain_key(och, ostock[0] ? on : 0, ostock, okey, 80, over, 16);
-    /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
-     * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
-    if (ostock[0] && okh[0] && okh[0] != '+') snprintf(okey, 80, "%s.%s", ostock, okh);
-    else if (ostock[0]) snprintf(okey, 80, "old");
-    chain_key(nch, nn, g->md5, nkey, 80, nver, 16);
-    return nn;
+static lp_plan *plan_line(const char *t) {
+    int j;
+    for (j = 0; j < pn; j++)
+        if (!strcmp(plan[j].target, t)) return &plan[j];
+    return NULL;
 }
 
 /* A plan line left for t by an interrupted attempt is set aside, with its output: this job leaves t as it is. Lines
  * keep their places, as a running port's worker points at its own. */
 static void plan_drop(const char *id, const char *t) {
     char wo[MAX_PATH];
-    int j;
-    for (j = 0; j < pn; j++)
-        if (!strcmp(plan[j].target, t) && strcmp(plan[j].state, "kept")) {
-            work_out(id, t, wo, sizeof(wo));
-            unlink(wo);
-            snprintf(plan[j].state, sizeof(plan[j].state), "kept");
-            plan_save(id);
-            return;
-        }
+    lp_plan *l = plan_line(t);
+    if (!l || !strcmp(l->state, "kept")) return;
+    work_out(id, t, wo, sizeof(wo));
+    unlink(wo);
+    snprintf(l->state, sizeof(l->state), "kept");
+    plan_save(id);
 }
 
 /* A row's output is still what it was committed with, not a copy of stock (older versions kept those), and the file
@@ -3744,10 +3730,143 @@ static int out_intact(const lp_row *r) {
     return 0;
 }
 
-/* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
- * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt from stock, no cache; for a
- * package that names its inputs (unless all), on files whose every tool is from such a package, only those whose key
- * changed or whose output is damaged, and a cached output only when its bytes are the ones recorded for it. */
+/* What becomes of a target: the first of these that holds. One that turns out not to when the target's turn comes (a
+ * damaged file) gives way to the next that does. */
+enum {
+    ACT_KEEP,  /* the job does not change it */
+    ACT_STOCK, /* it is stock and stays so: the cache knows that these steps change nothing in it */
+    ACT_DONE,  /* ported before an interruption */
+    ACT_DROP,  /* no package changes it any more */
+    ACT_PASS,  /* as ACT_STOCK, but it has an output now */
+    ACT_CACHE, /* its output is in the cache */
+    ACT_PORT
+};
+
+typedef struct {
+    const char *id, *staged; /* the new package, staged */
+    int mode, keep;          /* a repair by the keys: every tool of the package names its inputs */
+    const lp_row *rows;
+    int nr;
+} lp_job;
+
+/* Decides what becomes of g, not before from in the list above, by its keys and by which files are there. Whole outputs
+ * are read only at its turn, when the first ports already run. */
+static void decide(const lp_job *jb, lp_tgt *g, int from) {
+    static lp_step och[CHAIN_MAX], nch[CHAIN_MAX];
+    char pass[MAX_PATH], out[MAX_PATH], wo[MAX_PATH], p[MAX_PATH], key[80], ver[16];
+    const lp_plan *was = plan_line(g->t);
+    lp_plan *l = &g->l;
+    int on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX), nn = job_chain(g->t, jb->id, jb->staged, jb->mode, nch), k;
+    if (!g->md5[0]) {
+        stock_view(g->t, p, sizeof(p));
+        if (!is_file(p)) snprintf(g->md5, sizeof(g->md5), "-");
+        else md5_file_hex(p, g->md5);
+    }
+    for (g->row = NULL, k = 0; k < jb->nr; k++)
+        if (!strcmp(jb->rows[k].target, g->t)) g->row = &jb->rows[k];
+    memset(l, 0, sizeof(*l));
+    snprintf(l->target, sizeof(l->target), "%s", g->t);
+    snprintf(l->state, sizeof(l->state), "todo");
+    chain_key(nch, nn, g->md5, l->nkey, sizeof(l->nkey), l->nver, sizeof(l->nver));
+    /* The output in place counts by the key it was built with: the packs on the unit may have changed under it
+     * since. One from before that key was kept matches nothing, so it is ported again and not cached. */
+    if (!g->row || !g->row->stock[0]) on = 0, snprintf(l->okey, sizeof(l->okey), "-");
+    else if (!g->row->key[0] || g->row->key[0] == '+') snprintf(l->okey, sizeof(l->okey), "old");
+    else snprintf(l->okey, sizeof(l->okey), "%s.%s", g->row->stock, g->row->key);
+    chain_ver(och, on, l->over, sizeof(l->over));
+    for (k = 0; k < on; k++) {
+        union_list(l->stops, sizeof(l->stops), och[k].stop);
+        union_list(l->restart, sizeof(l->restart), och[k].restart);
+    }
+    for (g->inputs = 0, k = 0; k < nn; k++) {
+        union_list(l->stops, sizeof(l->stops), nch[k].stop);
+        union_list(l->restart, sizeof(l->restart), nch[k].restart);
+        g->inputs |= nch[k].kind == 1 && nch[k].input[0];
+    }
+    g->named = jb->keep && chain_named(nch, nn);
+    g->dex = nn && nch[nn - 1].kind == 2;
+    cpath("pass", l->nkey, pass, sizeof(pass));
+    cpath("out", l->nkey, out, sizeof(out));
+    work_out(jb->id, g->t, wo, sizeof(wo));
+    if (from <= ACT_KEEP && !strcmp(l->nkey, l->okey) && (jb->mode != MODE_REPAIR || g->named)) g->act = ACT_KEEP;
+    else if (from <= ACT_STOCK && g->named && !strcmp(l->okey, "-") && is_file(pass) && !swap_wait(g->t, 0))
+        g->act = ACT_STOCK;
+    else if (from <= ACT_DONE && was && !strcmp(was->nkey, l->nkey) && !strcmp(was->state, "done") && (!nn || is_file(wo)))
+        g->act = ACT_DONE;
+    else if (!nn) g->act = ACT_DROP;
+    else if (from <= ACT_PASS && g->named && is_file(pass)) g->act = ACT_PASS;
+    else if (from <= ACT_CACHE && (jb->mode != MODE_REPAIR || g->named) && is_file(out)) g->act = ACT_CACHE;
+    else {
+        g->act = ACT_PORT;
+        for (k = jb->mode == MODE_REPAIR ? 0 : nn; k > 0 && !prefix_hit(nch, nn, k, g->md5, key, ver, p); k--) {}
+        memset(g->need, 0, sizeof(g->need));
+        tgt_need(g, nch, k, nn);
+    }
+}
+
+/* The cached output of g's key as wo, its output in this job. Not when its bytes are not the ones it was committed with;
+ * a repair takes only one whose md5 was recorded. */
+static int cache_take(const lp_tgt *g, const char *wo) {
+    char hit[MAX_PATH], dir[MAX_PATH], rec[33] = "", m[33];
+    size_t tl = strlen(g->t);
+    int bad;
+    cpath("out", g->l.nkey, hit, sizeof(hit));
+    if (!is_file(hit)) return 0; /* a port of this job may have pushed it out */
+    bad = tl > 5 && !strcmp(g->t + tl - 5, ".odex") && !dex_whole(hit, g->dex);
+    if (!bad && !cache_touch("out", g->l.nkey, rec)) return 0;
+    if (bad || (rec[0] && (md5_file_hex(hit, m), strcmp(m, rec)))) {
+        log_msg("livepatch: dropped a damaged cache file (out/%s)", g->l.nkey);
+        cache_forget("out", g->l.nkey);
+        return 0;
+    }
+    if (g->named && !rec[0]) return 0;
+    parent_of(wo, dir, sizeof(dir));
+    mkdir_p(dir, 0700);
+    unlink(wo);
+    /* a copy reaches storage before the plan says done, like a port */
+    return link(hit, wo) == 0 || (copy_file(hit, wo, 0) == 0 && fsync_path(wo) == 0);
+}
+
+/* Carries out what was decided for g, up to a port: 0 when it needs one, *pi is its plan line then. */
+static int settle(const lp_job *jb, lp_tgt *g, int *pi) {
+    char wo[MAX_PATH];
+    lp_plan *l = NULL;
+    int first;
+    work_out(jb->id, g->t, wo, sizeof(wo));
+    for (;; decide(jb, g, g->act + 1)) {
+        if (g->act == ACT_DONE) return 1;
+        if (g->act < ACT_DONE) {
+            if (g->act == ACT_KEEP ? g->named && g->row && !out_intact(g->row) : !cache_touch("pass", g->l.nkey, NULL)) continue;
+            if (g->named)
+                log_msg("livepatch: %s %s", g->t,
+                        g->act == ACT_KEEP ? "kept: same key, output intact" : "stays stock: same key as before");
+            plan_drop(jb->id, g->t);
+            return 1;
+        }
+        if ((first = !l) && !(l = plan_line(g->t))) {
+            if (pn >= LP_MAX) return 1;
+            l = &plan[pn++];
+        }
+        *l = g->l;
+        if (first) plan_save(jb->id);
+        *pi = l - plan;
+        if (g->act == ACT_PORT) return 0;
+        if (g->act == ACT_PASS) { /* the commit drops the row */
+            if (!cache_touch("pass", l->nkey, NULL)) continue;
+            unlink(wo);
+            log_msg("livepatch: %s stays stock (known)", g->t);
+            snprintf(l->detail, sizeof(l->detail), "unchanged");
+        } else if (g->act == ACT_CACHE) {
+            if (!cache_take(g, wo)) continue;
+            log_msg("livepatch: %s from cache", g->t);
+            snprintf(l->detail, sizeof(l->detail), "from cache");
+        }
+        snprintf(l->state, sizeof(l->state), "done");
+        plan_save(jb->id);
+        return 1;
+    }
+}
+
 /* The targets of a registered package: those with an output, and those without one (they came out as stock), which this
  * job may change. */
 static int pkg_targets(const char *dir, const lp_row *rows, int nr, lp_tgt *tg, int nt) {
@@ -3765,19 +3884,23 @@ static int pkg_targets(const char *dir, const lp_row *rows, int nr, lp_tgt *tg, 
     return nt;
 }
 
+/* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
+ * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt from stock, no cache; for a
+ * package that names its inputs (unless all), on files whose every tool is from such a package, only those whose key
+ * changed or whose output is damaged, and a cached output only when its bytes are the ones recorded for it. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode,
                    int all) {
     static lp_row rows[LP_MAX];
     static lp_tgt tg[LP_MAX];
-    static lp_step och[CHAIN_MAX], nch[CHAIN_MAX];
-    char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH], wo[MAX_PATH];
-    int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s, keep;
-    const char *staged = has_new && mode == MODE_INSTALL ? sdir : NULL, *w;
+    char oldp[MAX_PATH], sdir[MAX_PATH], wdir[MAX_PATH], logf[MAX_PATH], sv[MAX_PATH];
+    int has_new = ini && has_lp_sections(ini), nr, nt = 0, i, j, k, rc = 0, oi, ord[LP_MAX], ok, s, pi, ran = 0;
+    const char *with;
+    lp_job jb = {id, has_new && mode == MODE_INSTALL ? sdir : NULL, mode, 0, rows, 0};
     int cpus = (int)sysconf(_SC_NPROCESSORS_CONF), nw = cpus > 3 ? LP_WORKERS : cpus > 1 ? 2 : 1;
     nsigs = 0; /* packages may have changed since the last job */
     snprintf(oldp, sizeof(oldp), "%s/%s", LP_PKG, id);
     k = mode == MODE_REPAIR && !all ? names_inputs(oldp) : 0;
-    keep = k == 1;
+    jb.keep = k == 1;
     if (k < 0) log_msg("livepatch: %s has exec steps without input=, full repair", id);
     snprintf(wdir, sizeof(wdir), "%s/%s", LP_WORK, id);
     snprintf(sdir, sizeof(sdir), "%s/pkg", wdir);
@@ -3828,14 +3951,14 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             goto out;
         }
     }
-    nr = lp_load(rows, LP_MAX);
+    jb.nr = nr = lp_load(rows, LP_MAX);
     /* An older version's copy of stock is not checked at boot: its cache links go before any lookup, so a damaged
      * one cannot stand in for another target with the same stock and steps. */
     for (i = 0; i < nr; i++)
         if (!strcmp(rows[i].out_md5, rows[i].stock)) cache_drop_file(rows[i].output);
     nt = pkg_targets(oldp, rows, nr, tg, nt);
-    for (i = 0; mode == MODE_UNINSTALL && (w = uninstall_with(i)); i++) {
-        snprintf(sv, sizeof(sv), "%s/%s", LP_PKG, w);
+    for (i = 0; mode == MODE_UNINSTALL && (with = uninstall_with(i)); i++) {
+        snprintf(sv, sizeof(sv), "%s/%s", LP_PKG, with);
         nt = pkg_targets(sv, rows, nr, tg, nt);
     }
     for (i = 0; i < nt; i++) {
@@ -3848,38 +3971,9 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         for (i = 0; i < nt && strcmp(tg[i].t, plan[j].target); i++) {}
         if (i == nt) plan_drop(id, plan[j].target);
     }
-    /* The time each target takes: the steps that will really run, by the same tests as below and in build_target. */
-    for (i = 0; i < nt; i++) {
-        char nkey[80], okey[80], nver[16], over[16], hit[MAX_PATH];
-        int on, nn = tgt_chains(&tg[i], rows, nr, id, staged, mode, och, &on, nch, okey, over, nkey, nver), skip = 0;
-        int tk = keep && chain_named(nch, nn);
-        if (!strcmp(nkey, "-") || (!strcmp(nkey, okey) && (mode != MODE_REPAIR || tk))) continue;
-        if (tk) { /* known to come out stock (pass), or kept from the cache, as below */
-            cpath("pass", nkey, hit, sizeof(hit));
-            if (is_file(hit)) continue;
-            cpath("out", nkey, hit, sizeof(hit));
-            if (is_file(hit)) skip = 1;
-        }
-        for (j = 0; j < pn; j++)
-            if (!strcmp(plan[j].target, tg[i].t) && !strcmp(plan[j].nkey, nkey) && !strcmp(plan[j].state, "done")) {
-                work_out(id, tg[i].t, wo, sizeof(wo));
-                if (is_file(wo)) skip = 1;
-            }
-        k = 0;
-        if (mode != MODE_REPAIR) {
-            size_t tl = strlen(tg[i].t);
-            cpath("out", nkey, hit, sizeof(hit));
-            if (!skip && is_file(hit) && tl > 5 && !strcmp(tg[i].t + tl - 5, ".odex") &&
-                !dex_whole(hit, nch[nn - 1].kind == 2)) {
-                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
-                cache_forget("out", nkey);
-            }
-            if (is_file(hit)) skip = 1;
-            for (k = nn; k > 0 && !prefix_hit(nch, nn, k, tg[i].md5, okey, over, hit); k--) {}
-        }
-        if (skip) continue;
-        tgt_need(&tg[i], nch, k, nn);
-    }
+    wk_on = -1;
+    ports_all = ports_done = 0;
+    for (i = 0; i < nt; i++) decide(&jb, &tg[i], ACT_KEEP);
     for (i = 0; i < nt; i++) ord[i] = i;
     for (i = 1; i < nt; i++) /* the longest first: the workers end close together */
         for (j = i; j > 0 && tg[ord[j]].work > tg[ord[j - 1]].work; j--) {
@@ -3887,110 +3981,19 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             ord[j] = ord[j - 1];
             ord[j - 1] = k;
         }
-    wk_on = -1;
-    ports_all = ports_done = 0;
-    for (i = 0; i < nt; i++) ports_all += tg[i].ports;
     pace_load();
     eta_tg = tg;
     eta_ord = ord;
     eta_n = nt;
     eta_lanes = nw;
     for (oi = 0; oi < nt; oi++) {
-        const char *t = tg[ord[oi]].t;
-        char nkey[80], okey[80], nver[16], over[16];
-        int on, nn, is_new, pi = -1, jr = -1, tk;
-        lp_plan *l;
-        i = ord[oi];
-        stock_view(t, sv, sizeof(sv));
-        is_new = !is_file(sv);
-        nn = tgt_chains(&tg[i], rows, nr, id, staged, mode, och, &on, nch, okey, over, nkey, nver);
-        for (j = 0; j < nr; j++)
-            if (!strcmp(rows[j].target, t)) jr = j;
-        tk = keep && chain_named(nch, nn);
-        if (!strcmp(nkey, okey) && (mode != MODE_REPAIR || (tk && (jr < 0 || out_intact(&rows[jr]))))) {
-            if (tk) log_msg("livepatch: %s kept: same key, output intact", t);
-            plan_drop(id, t);
-            goto skip;
-        }
-        if (tk && !strcmp(okey, "-") && !swap_wait(t, 0) && cache_touch("pass", nkey, NULL)) {
-            log_msg("livepatch: %s stays stock: same key as before", t);
-            plan_drop(id, t);
-            goto skip;
-        }
-        for (j = 0; j < pn; j++)
-            if (!strcmp(plan[j].target, t)) pi = j;
-        if (pi < 0) {
-            if (pn >= LP_MAX) goto skip;
-            pi = pn++;
-            memset(&plan[pi], 0, sizeof(plan[pi]));
-        }
-        l = &plan[pi];
-        work_out(id, t, wo, sizeof(wo));
-        if (!strcmp(l->target, t) && !strcmp(l->nkey, nkey) && !strcmp(l->state, "done") &&
-            (!strcmp(nkey, "-") || is_file(wo)))
-            goto skip; /* resume: ported before the interruption */
-        memset(l, 0, sizeof(*l));
-        snprintf(l->target, sizeof(l->target), "%s", t);
-        snprintf(l->nkey, sizeof(l->nkey), "%s", nkey);
-        snprintf(l->okey, sizeof(l->okey), "%s", okey);
-        snprintf(l->nver, sizeof(l->nver), "%s", nver);
-        snprintf(l->over, sizeof(l->over), "%s", over);
-        for (k = 0; k < on; k++) {
-            union_list(l->stops, sizeof(l->stops), och[k].stop);
-            union_list(l->restart, sizeof(l->restart), och[k].restart);
-        }
-        for (k = 0; k < nn; k++) {
-            union_list(l->stops, sizeof(l->stops), nch[k].stop);
-            union_list(l->restart, sizeof(l->restart), nch[k].restart);
-        }
-        snprintf(l->state, sizeof(l->state), "todo");
-        plan_save(id);
-        if (!strcmp(nkey, "-")) {
-            snprintf(l->state, sizeof(l->state), "done");
-            plan_save(id);
-            goto skip;
-        }
-        if (mode != MODE_REPAIR || tk) {
-            char hit[MAX_PATH], dir[MAX_PATH], rec[33] = "", m[33];
-            size_t tl = strlen(t);
-            int use;
-            if (tk && cache_touch("pass", nkey, NULL)) { /* known to come out stock: the commit drops the row */
-                unlink(wo);
-                log_msg("livepatch: %s stays stock (known)", t);
-                snprintf(l->detail, sizeof(l->detail), "unchanged");
-                snprintf(l->state, sizeof(l->state), "done");
-                plan_save(id);
-                goto skip;
-            }
-            cpath("out", nkey, hit, sizeof(hit));
-            /* outside a repair the time estimate above has checked it already */
-            if (tk && is_file(hit) && tl > 5 && !strcmp(t + tl - 5, ".odex") && !dex_whole(hit, nch[nn - 1].kind == 2)) {
-                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
-                cache_forget("out", nkey);
-            }
-            use = is_file(hit) && cache_touch("out", nkey, rec);
-            if (use && rec[0] && (md5_file_hex(hit, m), strcmp(m, rec))) { /* not the bytes it was committed with */
-                log_msg("livepatch: dropped a damaged cache file (out/%s)", nkey);
-                cache_forget("out", nkey);
-                use = 0;
-            }
-            if (use && (rec[0] || !tk)) { /* a repair takes only an output whose md5 was recorded */
-                parent_of(wo, dir, sizeof(dir));
-                mkdir_p(dir, 0700);
-                unlink(wo);
-                /* a copy reaches storage before the plan says done, like a port */
-                if (link(hit, wo) == 0 || (copy_file(hit, wo, 0) == 0 && fsync_path(wo) == 0)) {
-                    log_msg("livepatch: %s from cache", t);
-                    snprintf(l->detail, sizeof(l->detail), "from cache");
-                    snprintf(l->state, sizeof(l->state), "done");
-                    plan_save(id);
-                    goto skip;
-                }
-            }
-        }
-        while (wk_busy() >= nw || (wk_busy() && !wk_room(tg[i].size, 1))) {
+        lp_tgt *g = &tg[ord[oi]];
+        lp_worker *w;
+        if (ran && g->inputs) decide(&jb, g, ACT_KEEP); /* a tool may have written one of them since */
+        if (settle(&jb, g, &pi)) goto skip;
+        while (wk_busy() >= nw || (wk_busy() && !wk_room(g->size, 1))) {
             if (wk_busy() < nw) eta_lanes = 1; /* no room for another: count on one at a time */
-            if ((s = wk_wait(mode, &ok, wk_busy() < nw ? tg[i].size : -1)) == -1) break; /* room now */
+            if ((s = wk_wait(mode, &ok, wk_busy() < nw ? g->size : -1)) == -1) break; /* room now */
             if (s == -2) {
                 wk_drop(logf);
                 continue;
@@ -4000,28 +4003,25 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 goto out;
             }
         }
-        if (chain_leaves(nch, nn)) {
+        for (w = wk; w->pid > 0; w++) {}
+        w->n = job_chain(g->t, id, jb.staged, mode, w->ch);
+        if (chain_leaves(w->ch, w->n)) {
             lp_again = 1;
             goto skip;
         }
-        for (s = 0; wk[s].pid > 0; s++) {}
-        if (wk_start(s, i, id, t, is_new ? "" : (stock_view(t, sv, sizeof(sv)), sv), is_new, nch, nn, tg[i].md5, mode,
-                     wo, tg[i].size, pi) != 0) {
+        if (wk_start(w, g, ord[oi], id, mode, pi) != 0) {
             fprintf(stderr, "LivePatch cannot start a port\n");
-            snprintf(l->state, sizeof(l->state), "failed");
+            snprintf(plan[pi].state, sizeof(plan[pi].state), "failed");
             plan_save(id);
             rc = 1;
             goto out;
         }
-        wk[s].g = &tg[i];
-        wk[s].seen = 0;
-        tg[i].t0 = mono_sec();
-        tg[i].say = tg[i].ports > 0; /* a port begins by reading */
+        ran = 1;
         if (wk_busy() > eta_lanes) eta_lanes = wk_busy();
         continue;
     skip:
-        memset(tg[i].need, 0, sizeof(tg[i].need));
-        ports_done += tg[i].ports;
+        memset(g->need, 0, sizeof(g->need));
+        ports_done += g->ports;
         wk_show(mode);
     }
     while (wk_busy()) {
