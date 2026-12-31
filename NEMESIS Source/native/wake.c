@@ -39,8 +39,8 @@ void wake_mounts(void) {
     if (src[MOUNTS] < 0 && (src[MOUNTS] = own(open("/proc/mounts", O_RDONLY))) < 0) wake_unsure("no /proc/mounts");
 }
 
-/* The next change in the folder dir, one only: ask again before each look. One that is not there tells nothing, its
- * parent does. */
+/* The next change in the folder dir (or to the file), one only: ask again before each look. One that is not there tells
+ * nothing, its parent does. */
 void wake_dir(const char *dir) {
     if (src[FILES] < 0 && !unsure && (src[FILES] = own(inotify_init())) < 0) wake_unsure("no inotify");
     if (src[FILES] >= 0 && inotify_add_watch(src[FILES], dir, WAKE_MASK) < 0 && (errno == ENOSPC || errno == ENOMEM))

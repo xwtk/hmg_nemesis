@@ -35,9 +35,11 @@ static void note(const char *what) {
 
 /* ---- What happens, by the clock ---- */
 
-enum { RAW, FUSE, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, AGAIN, END };
+enum { RAW, FUSE, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, AGAIN, FORGET, BACK, END };
 typedef struct {
-    int at, what; /* at: ms. AGAIN: a file on the drive is written, and every 50 ms from then on */
+    int at, what; /* at: ms. AGAIN: a file on the drive is written, and every 50 ms from then on. FORGET: the kernel drops
+                   * what it had read of it, and a file on FAT that is not watched gets another inode number. BACK: the
+                   * drive came out and is in again, all between two looks */
     const char *text;
 } step;
 
@@ -71,6 +73,20 @@ static void put(const char *name, const char *text) {
     }
 }
 
+static ino_t watched;
+
+static void other_numbers(int all) {
+    static const char *const at[] = {USB0_MNT, USB0};
+    int i;
+    for (i = 0; i < 2; i++) {
+        char p[128], cmd[600];
+        struct stat st;
+        snprintf(p, sizeof(p), "%s/NEMESIS.data", at[i]);
+        snprintf(cmd, sizeof(cmd), "cp -p %s %s.new && mv %s.new %s", p, p, p, p);
+        if (stat(p, &st) == 0 && (all || st.st_ino != watched) && system(cmd) != 0) exit(2);
+    }
+}
+
 /* 1: something tells of it, a mount or a file on the drive. */
 static int happen(const step *s) {
     switch (s->what) {
@@ -92,6 +108,8 @@ static int happen(const step *s) {
     case UP: android = 1; return 0;
     case DOWN: android = 0; return 0;
     case AGAIN: again = now; return 1;
+    case FORGET: other_numbers(0); return 0;
+    case BACK: other_numbers(1); return 1;
     default: longjmp(over, 1);
     }
 }
@@ -129,7 +147,11 @@ static void pass(long ms, int stop) {
 
 void rest_ms(long ms) { pass(ms, 0); }
 void wake_mounts(void) {}
-void wake_dir(const char *dir) { looks += !strcmp(dir, USB0); }
+void wake_dir(const char *dir) {
+    struct stat st;
+    looks += !strcmp(dir, USB0);
+    if (stat(dir, &st) == 0 && S_ISREG(st.st_mode)) watched = st.st_ino;
+}
 int wake_sure(void) { return !unsure; }
 void wake_unsure(const char *why) { log_msg("unsure: %s", why); unsure = 1; }
 int wake_wait(long ms) {
@@ -305,6 +327,8 @@ int main(void) {
     static const step pm[] = {{4000, DOWN, 0}, {5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {8300, UP, 0}, {20000, END, 0}};
     static const step idle[] = {{601000, END, 0}};
     static const step stays_in[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {21000, AGAIN, 0}, {81000, END, 0}};
+    static const step forgot[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, FORGET, 0}, {60000, END, 0}};
+    static const step back[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, BACK, 0}, {60000, END, 0}};
 #define ONE(name, text) static const step name[] = {{5000, DATA, text}, {5300, RAW, 0}, {5700, FUSE, 0}, {20000, END, 0}}
     ONE(inst, INST);
     ONE(list, "[nemesis]\ntype=list\n");
@@ -330,6 +354,9 @@ int main(void) {
     run("a descriptor put on a drive that is in, taken off, and put on again", 1, late,
         "30.3 confirm_execute > 33.8 result_fail > 37.3 " DONE("execute", "a.sh", "yes") " > 50.3 confirm_execute > 53.8 result_fail > 57.3 "
         DONE("execute", "a.sh", "yes"), "rearm (descriptor gone)");
+    run("the unit is short of memory: still the same drive", 1, forgot, "5.7 " RUNS, "!rearm");
+    run("the same drive out and in again between two looks: asked about again", 1, back, "5.7 " RUNS " > "
+        "30.0 confirm_execute > 33.5 result_fail > 37.0 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
     run("in at start-up: waits for Android", 0, boot,
         "13.2 confirm_execute > 16.7 result_fail > 20.2 " DONE("execute", "a.sh", "yes"), "android up; handling stick");
     run("an emergency drive with Android down: no question", 0, emergency, "5.7 " DONE("execute", "a.sh", "recovery"), 0);

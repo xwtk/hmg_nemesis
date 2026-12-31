@@ -566,13 +566,17 @@ typedef struct {
     unsigned long mtime;
 } usb_ident;
 
-/* The descriptor at path. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
- * device with other inodes: looked at where it was first, it stays the same one. */
-static int usb_ident_of(const char *path, usb_ident *id) {
+/* The descriptor. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
+ * device with other inodes: looked at where it was first, it stays the same one. FAT has no inode numbers: the kernel
+ * makes one up at each mount, which tells the same stick put in again, and another if it had to forget the file for
+ * lack of memory. It does not forget one that is watched. */
+static int usb_ident_of(usb_ident *id) {
+    const char *at = USB0_MNT "/NEMESIS.data";
     struct stat st;
-    if (!path || !id) return -1;
-    id->first = stat(USB0_MNT "/NEMESIS.data", &st) == 0;
-    if (!id->first && stat(path, &st) != 0) return -1;
+    id->first = is_file(at);
+    if (!id->first) at = USB0 "/NEMESIS.data";
+    wake_dir(at);
+    if (stat(at, &st) != 0) return -1;
     id->dev = (unsigned long long)st.st_dev;
     id->ino = (unsigned long long)st.st_ino;
     id->size = (unsigned long long)st.st_size;
@@ -783,7 +787,7 @@ static int drive_look(drive *d) {
     memset(d, 0, sizeof(*d));
     if (!drive_mounted()) return drive_gone(DRIVE_OUT, "unmounted");
     if (usb_meta_path(d->meta, sizeof(d->meta)) != 0) return drive_gone(DRIVE_PLAIN, "descriptor gone");
-    if (usb_ident_of(d->meta, &cur) == 0) {
+    if (usb_ident_of(&cur) == 0) {
         if (seen.handled && seen.have_ident) {
             if (usb_same(&cur, &seen.last)) return DRIVE_DONE;
             log_msg("usb-handler rearm (descriptor changed)");
@@ -862,7 +866,7 @@ static void drive_handle(const drive *d) {
     else if (kind == K_BAD) usb_notify("invalid", d->meta, "", "", reply, sizeof(reply));
     else if (usb_confirm("confirm_execute", full, "", "", reply, sizeof(reply))) do_execute(full, d->root);
     seen.handled = 1;
-    seen.have_ident = usb_ident_of(d->meta, &seen.last) == 0;
+    seen.have_ident = usb_ident_of(&seen.last) == 0;
     log_handled(type_has(d->type, "update") ? "update" : type_has(d->type, "list") ? "list" : d->type, d->rel, reply);
 }
 
