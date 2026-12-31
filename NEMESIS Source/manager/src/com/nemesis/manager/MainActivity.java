@@ -343,7 +343,7 @@ public class MainActivity extends Page {
         return Row.banner(Bar.Kind.WARN, n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
                 TextUtils.join(", ", s.services)).tap(new Runnable() {
             public void run() {
-                if (n > 1) go(SERVICES, null);
+                if (n > 1) ServiceActivity.open(MainActivity.this);
                 else askHealth(s);
             }
         });

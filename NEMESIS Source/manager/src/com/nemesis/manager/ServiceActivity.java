@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The services installed packages run, each under its package's name. */
+/** Advanced › Services: those installed packages run, each under its package's name. My Packages opens it too, when
+ *  some of them were stopped. */
 public class ServiceActivity extends Page {
     /** One can stop by itself: the list is read again when what it goes by has changed (basis), 5 s after nemesis
      *  said something else, or when it has not come in 30 s. */
@@ -31,10 +32,14 @@ public class ServiceActivity extends Page {
     /** Those that were told to start, until the list has been read again. */
     private final Set<String> starting = new HashSet<String>();
 
+    static void open(Page from) {
+        from.startActivity(new Intent(from, ServiceActivity.class).putExtra("section", from.section));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        open(SERVICES, false, getString(R.string.services), 0, R.layout.list);
+        open(getIntent().getIntExtra("section", TOOLS), true, getString(R.string.services), 0, R.layout.list);
     }
 
     @Override
