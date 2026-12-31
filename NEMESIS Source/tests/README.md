@@ -19,6 +19,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `feedback_logic_test.py` | Feedback Manager rules: Store packages only, 5 h wait, version lock, dismissals and state encoding (needs a JDK) |
+| `link_logic_test.py` | Which certificates the Manager trusts on a right and on a wrong clock, HTTPS to this PC, and what it says when a connection fails (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
 | `pkg_live_snapshot.sh` | `adb.toggle` example hooks and `adbctl.sh`, in a private namespace |

@@ -46,11 +46,15 @@
     <string name="update_running">Updating NEMESIS to %s…</string>
     <string name="update_offline">No NEMESIS update was found on a USB drive, and there was a problem connecting to xwtk.Portal.\n\nConnect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="update_no_answer">No NEMESIS update was found on a USB drive, and xwtk.Portal is not responding.\n\nTry again later.</string>
+    <string name="update_date">No NEMESIS update was found on a USB drive, and xwtk.Portal cannot be reached because the car\'s date is wrong.\n\nSet the right date and try again.</string>
+    <string name="update_no_net">No NEMESIS update was found on a USB drive, and there is no internet connection.\n\nTry again later.</string>
     <string name="update_rebooting">NEMESIS was updated. The head unit is restarting.</string>
     <string name="store">Store</string>
     <string name="store_offline">Unable to reach the Store</string>
     <string name="store_offline_sum">Connect to Wi-Fi or a hotspot, or turn on \"Use built-in modem for network services\" in Settings.</string>
     <string name="store_silent">The Store is not responding. NEMESIS will keep trying.</string>
+    <string name="store_date">The car\'s date is wrong. Set the right date and try again.</string>
+    <string name="store_no_net">There is no internet connection. NEMESIS will keep trying.</string>
     <string name="refresh">Refresh</string>
     <string name="no_connection">No Connection</string>
     <string name="tab_usb">USB</string>

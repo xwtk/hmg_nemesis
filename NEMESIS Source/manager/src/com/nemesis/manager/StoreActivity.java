@@ -407,7 +407,9 @@ public class StoreActivity extends Page {
 
     /** No connection, or one that the Store does not answer on: then it is asked again now and then (askAgain). */
     private Row offlineRow() {
-        Row r = Row.banner(Bar.Kind.WARN, getString(R.string.store_offline), getString(online ? R.string.store_silent : R.string.store_offline_sum));
+        int why = Catalog.why;
+        Row r = Row.banner(Bar.Kind.WARN, getString(R.string.store_offline), getString(!online ? R.string.store_offline_sum
+                : why == LinkRule.DATE ? R.string.store_date : why == LinkRule.NO_NET ? R.string.store_no_net : R.string.store_silent));
         return !online ? r : r.act(getString(R.string.retry), Btn.PLAIN, fetches > 0 ? null : new Runnable() {
             public void run() {
                 load(true);
