@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -24,8 +23,6 @@ import java.util.List;
 public class DialogActivity extends Activity {
     /** Extra: this one comes after a popup that is open, not in its place. */
     static final String WAITS = "nemesis_waits";
-    /** Extra: when the popup came. */
-    static final String ASKED = "nemesis_asked";
     /** What is on the card; null once that is closed. */
     Popup popup;
     /** It works on something: there are no buttons. mayLeave: not even that holds the user, as nothing has been changed yet, and a slow
@@ -38,24 +35,6 @@ public class DialogActivity extends Activity {
     /** Background checks stay quiet while this popup is on screen. */
     static volatile boolean visible;
 
-    /** Install or update `e`. The caller adds nemesis_mode. */
-    static Intent storeIntent(Context c, StoreList.Entry e) {
-        Intent i = new Intent(c, DialogActivity.class);
-        i.putExtra("nemesis_name", e.name);
-        i.putExtra("nemesis_id", e.id);
-        i.putExtra("nemesis_depends", e.depends);
-        i.putExtra("nemesis_version", e.version);
-        if (e.localZip.length() > 0) {
-            i.putExtra("nemesis_path", e.localZip);
-        } else {
-            i.putExtra("nemesis_url", e.url);
-            i.putExtra("nemesis_sha256", e.sha256);
-            i.putExtra("nemesis_size", e.size);
-        }
-        if (e.isInstalled) i.putExtra("nemesis_replace", e.id);
-        return i;
-    }
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -66,7 +45,6 @@ public class DialogActivity extends Activity {
         if (!Ui.setLayout(this, R.layout.dialog_alert)) Ui.fallbackDialog(this);
         wire();
         sizeAsPopup();
-        stamp(getIntent());
         bind(getIntent());
     }
 
@@ -139,7 +117,6 @@ public class DialogActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        stamp(intent);
         if (isFinishing()) {
             // It came while this popup was closing, which would take it along.
             show(this, intent);
@@ -196,10 +173,6 @@ public class DialogActivity extends Activity {
     /** A question that waited is over: its drive is out again, or no longer has anything to ask about. */
     private boolean over(Intent i) {
         return ofDrive(i) ? StickService.over(this) : fromDrive(i) && Popups.of(i).yes != 0 && Stick.mounts().length() == 0;
-    }
-
-    private static void stamp(Intent i) {
-        if (!i.hasExtra(ASKED)) i.putExtra(ASKED, SystemClock.elapsedRealtime());
     }
 
     /** Opens a popup in front. Asked for by an activity that is no longer on top (openPm came before),
@@ -393,36 +366,5 @@ public class DialogActivity extends Activity {
     private void showPart(int id, boolean show) {
         View v = findViewById(id);
         if (v != null) v.setVisibility(show ? View.VISIBLE : View.GONE);
-    }
-
-    /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
-     *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
-    static Intent updateAllIntent(Context c, List<StoreList.Entry> ups, boolean usb) {
-        List<String> lines = new ArrayList<String>();
-        String[] ids = new String[ups.size()], versions = new String[ids.length];
-        boolean[] drive = new boolean[ids.length];
-        for (int k = 0; k < ids.length; k++) {
-            StoreList.Entry e = ups.get(k);
-            lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
-            ids[k] = e.id;
-            versions[k] = e.version;
-            drive[k] = e.localZip.length() > 0;
-        }
-        Intent i = new Intent(c, DialogActivity.class);
-        i.putExtra("nemesis_mode", "confirm_update_all");
-        i.putExtra("nemesis_ids", ids);
-        i.putExtra("nemesis_versions", versions);
-        i.putExtra("nemesis_drive", drive);
-        i.putExtra("nemesis_usb", usb);
-        i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
-                + "\n" + InstallPlan.bullets(lines));
-        return i;
-    }
-
-    static int reasonLabel(String reason) {
-        if ("not_working".equals(reason)) return R.string.feedback_reason_not_working;
-        if ("crashed".equals(reason)) return R.string.feedback_reason_crashed;
-        if ("hard_to_use".equals(reason)) return R.string.feedback_reason_hard_to_use;
-        return R.string.feedback_reason_unit_issues;
     }
 }

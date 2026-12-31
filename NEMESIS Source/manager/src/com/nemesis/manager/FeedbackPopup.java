@@ -28,6 +28,14 @@ class FeedbackPopup extends Popup {
         return Feedback.of(id, name, ask.getStringExtra("nemesis_version"));
     }
 
+    /** One of FeedbackRule.REASONS in words. */
+    static int words(String reason) {
+        if ("not_working".equals(reason)) return R.string.feedback_reason_not_working;
+        if ("crashed".equals(reason)) return R.string.feedback_reason_crashed;
+        if ("hard_to_use".equals(reason)) return R.string.feedback_reason_hard_to_use;
+        return R.string.feedback_reason_unit_issues;
+    }
+
     /** After an uninstall: thumbs up, Skip, thumbs down. */
     static final class Prompt extends FeedbackPopup {
         Prompt() {
@@ -82,7 +90,7 @@ class FeedbackPopup extends Popup {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(on, 46), 1f);
             lp.topMargin = Ui.dp(on, 6);
             lp.leftMargin = Ui.dp(on, 10) * place;
-            b.setText(own ? R.string.feedback_write_own : reason.length() == 0 ? R.string.feedback_skip : DialogActivity.reasonLabel(reason));
+            b.setText(own ? R.string.feedback_write_own : reason.length() == 0 ? R.string.feedback_skip : words(reason));
             b.look(Btn.PLAIN).setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     if (!here()) return; // a second tap

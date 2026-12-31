@@ -1,6 +1,5 @@
 package com.nemesis.manager;
 
-import android.os.SystemClock;
 import android.widget.TextView;
 
 import java.io.File;
@@ -8,8 +7,6 @@ import java.util.Map;
 
 /** NEMESIS's own update, downloaded or on a USB drive: the question, and how far it is. */
 class UpdatePopup extends Popup {
-    /** The USB handler waits a minute for its answer; this leaves room for the popup's own start. */
-    private static final long HANDLER_WAITS_MS = 45000;
     /** Longest status line that fits on one line of the card. */
     private static final int STATUS_MAX = 48;
     /** The user is told of the risk here, and takes it. */
@@ -35,12 +32,10 @@ class UpdatePopup extends Popup {
     void yes() {
         String zip = ask.getStringExtra("nemesis_path");
         if (asked()) {
-            // Once the handler has stopped waiting, or the drive is out, this popup runs it, and the no keeps the handler
-            // from running it too.
-            boolean late = SystemClock.elapsedRealtime() - ask.getLongExtra(DialogActivity.ASKED, 0) > HANDLER_WAITS_MS
-                    || zip == null || !new File(zip).exists();
-            reply(late ? "no" : "yes");
-            if (late) ask.removeExtra("session_dir");
+            // With the drive out nobody waits for the answer any more: the update fails here, and says so.
+            boolean gone = zip == null || !new File(zip).exists();
+            reply(gone ? "no" : "yes");
+            if (gone) ask.removeExtra("session_dir");
         }
         follow();
         if (asked()) return;
@@ -80,7 +75,7 @@ class UpdatePopup extends Popup {
                 TextView last = (TextView) on.findViewById(step ? R.id.detail : R.id.message);
                 if (last != null && last.getText().length() > 0) last.setText(Dots.after(last.getText(), Dots.now()));
                 int[] at = Jobs.progress(ui("progress"));
-                on.bar(at == null ? -1 : at[0], at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2]);
+                on.bar(at == null ? -1 : at[0], Jobs.count(at));
             }
         });
     }

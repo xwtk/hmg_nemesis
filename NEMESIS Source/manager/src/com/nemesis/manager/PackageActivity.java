@@ -685,7 +685,7 @@ public class PackageActivity extends Page {
     private Row feedback(StoreList.Entry e) {
         SpannableStringBuilder s = new SpannableStringBuilder(StoreActivity.votes(this, e, 22));
         for (int i = 0; i < e.why.length; i++) if (e.why[i] > 0) s.append("\n")
-                .append(getString(DialogActivity.reasonLabel(FeedbackRule.REASONS[i]))).append(": ").append(StoreList.count(e.why[i]));
+                .append(getString(FeedbackPopup.words(FeedbackRule.REASONS[i]))).append(": ").append(StoreList.count(e.why[i]));
         return Row.tall(getString(R.string.feedback_store), s);
     }
 
@@ -760,7 +760,7 @@ public class PackageActivity extends Page {
 
     /** The question before an install or update. An incompatible package gets the risk one. */
     static Intent installIntent(Context c, StoreList.Entry e) {
-        Intent i = DialogActivity.storeIntent(c, e);
+        Intent i = InstallPopup.intent(c, e);
         boolean risk = e.compat == StoreList.NONE;
         if (risk) i.putExtra("nemesis_risk", true);
         i.putExtra("nemesis_note", note(c, e));

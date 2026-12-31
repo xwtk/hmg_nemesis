@@ -1,8 +1,10 @@
 package com.nemesis.manager;
 
 import android.content.Context;
+import android.content.Intent;
 import android.util.SparseArray;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Installs and updates that the Manager does itself. A yes works out what else goes in (InstallPlan), before anything is
@@ -15,6 +17,48 @@ class InstallPopup extends Popup {
 
     InstallPopup(int text, int yes, int look) {
         super(text, yes, look);
+    }
+
+    /** Install or update `e`. The caller adds nemesis_mode. */
+    static Intent intent(Context c, StoreList.Entry e) {
+        Intent i = new Intent(c, DialogActivity.class);
+        i.putExtra("nemesis_name", e.name);
+        i.putExtra("nemesis_id", e.id);
+        i.putExtra("nemesis_depends", e.depends);
+        i.putExtra("nemesis_version", e.version);
+        if (e.localZip.length() > 0) {
+            i.putExtra("nemesis_path", e.localZip);
+        } else {
+            i.putExtra("nemesis_url", e.url);
+            i.putExtra("nemesis_sha256", e.sha256);
+            i.putExtra("nemesis_size", e.size);
+        }
+        if (e.isInstalled) i.putExtra("nemesis_replace", e.id);
+        return i;
+    }
+
+    /** Update All's question: which packages, from and to which version. Only those are updated, each from where its
+     *  row has it: the Store, or a USB drive. usb: they are the drive's own updates, not the Store's. */
+    static Intent intentAll(Context c, List<StoreList.Entry> ups, boolean usb) {
+        List<String> lines = new ArrayList<String>();
+        String[] ids = new String[ups.size()], versions = new String[ids.length];
+        boolean[] drive = new boolean[ids.length];
+        for (int k = 0; k < ids.length; k++) {
+            StoreList.Entry e = ups.get(k);
+            lines.add(InstallPlan.named(c, R.string.update_line, e.name, e.version).replace("%i", e.installed));
+            ids[k] = e.id;
+            versions[k] = e.version;
+            drive[k] = e.localZip.length() > 0;
+        }
+        Intent i = new Intent(c, DialogActivity.class);
+        i.putExtra("nemesis_mode", "confirm_update_all");
+        i.putExtra("nemesis_ids", ids);
+        i.putExtra("nemesis_versions", versions);
+        i.putExtra("nemesis_drive", drive);
+        i.putExtra("nemesis_usb", usb);
+        i.putExtra("nemesis_message", c.getString(R.string.confirm_update_all).replace("%d", String.valueOf(ups.size()))
+                + "\n" + InstallPlan.bullets(lines));
+        return i;
     }
 
     @Override
@@ -58,7 +102,7 @@ class InstallPopup extends Popup {
         return InstallPlan.one(app, main, ask.getBooleanExtra("nemesis_risk", false));
     }
 
-    /** The package that DialogActivity.storeIntent asked about. */
+    /** The package that intent() was given. */
     private StoreList.Entry wanted() {
         StoreList.Entry e = new StoreList.Entry();
         e.id = extra("nemesis_id");
@@ -91,7 +135,7 @@ class InstallPopup extends Popup {
         for (List<StoreList.Entry> g : p.groups) Downloads.start(on, g, p.risk);
     }
 
-    /** The packages that DialogActivity.updateAllIntent named. */
+    /** The packages that intentAll() was given. */
     static final class All extends InstallPopup {
         All() {
             super(0, R.string.update, Btn.MAIN);

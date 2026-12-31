@@ -575,7 +575,7 @@ public class StoreActivity extends Page {
         Row head = Row.head(p.getString(title) + " (" + n + ")");
         return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.PLAIN, new Runnable() {
             public void run() {
-                p.startActivity(DialogActivity.updateAllIntent(p, left, usb));
+                p.startActivity(InstallPopup.intentAll(p, left, usb));
             }
         });
     }

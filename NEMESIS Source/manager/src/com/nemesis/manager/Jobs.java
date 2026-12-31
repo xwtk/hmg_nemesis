@@ -162,7 +162,7 @@ final class Jobs {
             moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];
-            count = at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
+            count = count(at);
         }
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
         if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
@@ -221,6 +221,11 @@ final class Jobs {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** Those in words: "40%", or "3/12". */
+    static String count(int[] at) {
+        return at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
     }
 
     /** What failed, then why in a few words (the popups say it in full). had: the package was installed before. */
