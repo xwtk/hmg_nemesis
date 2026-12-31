@@ -551,8 +551,10 @@ public class PackageActivity extends Page {
 
     void open(PkgSetting s) {
         ViewGroup body = (ViewGroup) under(0).getParent();
+        boolean again = remade && have == null;
+        if (!again) turn(Stage.FURTHER, true);
         under(panes.size()).setVisibility(View.GONE);
-        panes.add(new SettingPane(this, settings, s, body, remade && have == null));
+        panes.add(new SettingPane(this, settings, s, body, again));
         body.addView(last().view);
         openedAt = SystemClock.uptimeMillis();
         last().show();
@@ -570,6 +572,7 @@ public class PackageActivity extends Page {
 
     /** The page again: it tells what becomes of what was just pressed. */
     private void home() {
+        if (!panes.isEmpty()) turn(Stage.BACK, true);
         while (!panes.isEmpty()) pop();
     }
 
@@ -589,6 +592,7 @@ public class PackageActivity extends Page {
             super.onBackPressed();
             return;
         }
+        turn(Stage.BACK, true);
         pop();
         show();
     }

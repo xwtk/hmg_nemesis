@@ -10,6 +10,7 @@ import android.text.TextPaint;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.MetricAffectingSpan;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -170,13 +171,48 @@ final class Ui {
                 return t;
             }
         });
-        w.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+        w.show();
+        // Its window is as big as the menu, and nothing shows beyond that: it comes out from under v, and goes back there
+        final View menu = w.getListView().getRootView();
+        final int away = v.getRootView().getHeight() - at[1] - v.getHeight() - gap >= high ? -high : high;
+        final Move in = new Move(menu, 250) {
+            @Override
+            void at(float past) {
+                menu.setTranslationY(away * (1 - Curve.UP.at(past, 0, 250)));
+            }
+        }.start();
+        final Move back = new Move(menu, 230) {
+            @Override
+            void at(float past) {
+                menu.setTranslationY(away * Curve.PUSH.at(past, 0, 230));
+            }
+
+            @Override
+            void over() {
+                // Its page may be gone, and its window with it
+                if (menu.getWindowToken() != null) w.dismiss();
+            }
+        };
+        w.getListView().setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View row, int pos, long id) {
-                w.dismiss();
+                if (back.on()) return;
+                in.stop();
+                back.start();
                 pick.at(pos);
             }
         });
-        w.show();
+        // A touch beside it, before Android closes it at once
+        menu.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View m, MotionEvent e) {
+                boolean out = e.getAction() == MotionEvent.ACTION_OUTSIDE || e.getAction() == MotionEvent.ACTION_DOWN
+                        && (e.getX() < 0 || e.getY() < 0 || e.getX() >= m.getWidth() || e.getY() >= m.getHeight());
+                if (out && !back.on()) {
+                    in.stop();
+                    back.start();
+                }
+                return out;
+            }
+        });
         if (high < all && on > 0) w.getListView().setSelectionFromTop(on, (high - row) / 2);
     }
 

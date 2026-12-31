@@ -125,9 +125,10 @@ final class Look {
         return new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
     }
 
-    private static int middle(int a, int b) {
+    /** From a, at k 0, to b, at 1. */
+    static int mix(int a, int b, float k) {
         int c = 0;
-        for (int s = 0; s < 32; s += 8) c |= ((a >>> s & 255) + (b >>> s & 255)) / 2 << s;
+        for (int s = 0; s < 32; s += 8) c |= Math.round((a >>> s & 255) * (1 - k) + (b >>> s & 255) * k) << s;
         return c;
     }
 
@@ -254,10 +255,11 @@ final class Look {
         @Override
         protected void onBoundsChange(Rect b) {
             if (b.isEmpty()) return;
-            int a = first ? top : middle(top, bottom), z = last ? bottom : middle(top, bottom);
+            int mid = mix(top, bottom, 0.5f), a = first ? top : mid, z = last ? bottom : mid;
             fill.setShader(down(b, a, z));
-            a = first ? edgeTop : middle(edgeTop, edgeBottom);
-            z = last ? edgeBottom : middle(edgeTop, edgeBottom);
+            mid = mix(edgeTop, edgeBottom, 0.5f);
+            a = first ? edgeTop : mid;
+            z = last ? edgeBottom : mid;
             edge.setShader((a | z) >>> 24 == 0 ? null : down(b, a, z));
         }
 
@@ -315,10 +317,14 @@ final class Look {
     /** Behind a section's name. The selected one: a capsule lit from its left end, whose light and outline are gone
      *  before its right one. */
     static final class Lit extends Surface {
+        /** Where its light ends once it has spread, in widths of the capsule, and how long its soft end is. */
+        private static final float FULL = 1.34f, SOFT = 0.34f;
+        private static final float[] STOPS = {0, 0.2f, 0.4f, 0.58f, 0.8f, 1};
         private final int[] ground, outline;
         private final int spot, press;
         private final Paint pool = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean on;
+        /** How bright it is, how far the light has spread, and how bright the outline is, each 0 to 1. */
+        private float on, reach, rim;
 
         Lit(Context c) {
             super(c);
@@ -330,17 +336,34 @@ final class Look {
             press = res.getColor(R.color.row_press);
         }
 
-        void on(boolean v) {
-            if (on == v) return;
-            on = v;
+        /** False when it looks like that already. */
+        boolean on(float on, float reach, float rim) {
+            if (on == this.on && reach == this.reach && rim == this.rim) return false;
+            this.on = on;
+            this.reach = reach;
+            this.rim = rim;
+            spread();
             invalidateSelf();
+            return true;
+        }
+
+        /** The ground's colours, each as far as the light has come to it. */
+        private void spread() {
+            if (r.isEmpty()) return;
+            int[] now = new int[STOPS.length];
+            for (int i = 0; i < now.length; i++) {
+                float at = STOPS[i], seen = Math.max(0, Math.min(1, (reach * FULL - at) / SOFT));
+                int c = at < 0.58f ? mix(ground[0], ground[1], at / 0.58f) : mix(ground[1], ground[2], (at - 0.58f) / 0.42f);
+                now[i] = mix(c & 0xFFFFFF, c, seen);
+            }
+            fill.setShader(new LinearGradient(r.left, 0, r.right, 0, now, STOPS, Shader.TileMode.CLAMP));
         }
 
         @Override
         protected void onBoundsChange(Rect b) {
             if (b.isEmpty()) return;
             r.set(b.left + 7 * dp, b.top + 2 * dp, b.right - 8 * dp, b.bottom - 2 * dp);
-            fill.setShader(new LinearGradient(r.left, 0, r.right, 0, ground, new float[] {0, 0.58f, 1}, Shader.TileMode.CLAMP));
+            spread();
             edge.setShader(new LinearGradient(r.left, 0, r.right, 0, outline, new float[] {0, 0.18f, 0.5f, 0.83f}, Shader.TileMode.CLAMP));
             pool.setShader(oval(r.left + 24 * dp, r.centerY(), 70 * dp, 46 * dp, spot));
         }
@@ -348,9 +371,14 @@ final class Look {
         @Override
         public void draw(Canvas c) {
             float round = r.height() / 2, in = dp / 2;
-            if (on) {
+            if (on > 0 || rim > 0) {
+                int a = Math.round(255 * on);
+                fill.setAlpha(a);
                 c.drawRoundRect(r, round, round, fill);
+                fill.setAlpha(255);
+                pool.setAlpha(Math.round(a * Math.min(1, reach * 2)));
                 c.drawRoundRect(r, round, round, pool);
+                edge.setAlpha(Math.round(255 * rim));
                 r.inset(in, in);
                 c.drawRoundRect(r, round - in, round - in, edge);
                 r.inset(-in, -in);

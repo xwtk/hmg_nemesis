@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.ImageView;
@@ -41,6 +42,11 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     /** A finger is on the list (RowList). late: what is to be shown after it, stale: the same rows again. */
     private boolean held, stale;
     private List<Row> late;
+    /** The list these are in (RowList.fill). */
+    RowList list;
+    /** Rows that come or go push the others to their new places. */
+    boolean folds;
+    private Move fold;
 
     Rows(Context c) {
         this.c = c;
@@ -65,11 +71,62 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             if (r.type == Row.PAIR) for (Row cell : r.cards) glide(cell, had);
         }
         anew = false;
+        boolean same = sb.toString().equals(looks);
+        final Map<String, Integer> was = new HashMap<String, Integer>();
+        if (!same && fold != null) fold.end();
+        // Not while the whole page moves, nor for rows the list has yet to show
+        if (!same && folds && !((Page) c).moving() && !list.isLayoutRequested())
+            for (Map.Entry<String, View> e : seen().entrySet()) was.put(e.getKey(), e.getValue().getTop());
         rows = next;
-        if (sb.toString().equals(looks)) return;
+        if (same) return;
         looks = sb.toString();
         notifyDataSetChanged();
         back();
+        if (!was.isEmpty()) list.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                list.getViewTreeObserver().removeOnPreDrawListener(this);
+                fold(was);
+                return true;
+            }
+        });
+    }
+
+    /** The rows on screen by what they are, whatever number a name has beside it. */
+    private Map<String, View> seen() {
+        Map<String, View> out = new HashMap<String, View>();
+        for (int i = 0; i < list.getChildCount() && list.getFirstVisiblePosition() + i < rows.size(); i++) {
+            Row r = rows.get(list.getFirstVisiblePosition() + i);
+            String id = r.type + "/" + (r.key.length() > 0 ? r.key : r.cards != null && r.cards.length > 0 ? r.cards[0].key
+                    : r.title.toString().replaceAll("[0-9]", ""));
+            // A package may have a row for its job, too
+            while (out.containsKey(id)) id += "+";
+            out.put(id, list.getChildAt(i));
+        }
+        return out;
+    }
+
+    /** was: how high each row was before. It comes from there; what is new fades in. */
+    private void fold(Map<String, Integer> was) {
+        final Map<View, Integer> from = new HashMap<View, Integer>();
+        final List<View> fresh = new ArrayList<View>();
+        boolean known = false;
+        for (Map.Entry<String, View> e : seen().entrySet()) {
+            View v = e.getValue();
+            Integer top = was.get(e.getKey());
+            known |= top != null;
+            if (top == null) fresh.add(v);
+            else if (top != v.getTop()) from.put(v, top - v.getTop());
+        }
+        if (!known || from.isEmpty() && fresh.isEmpty()) return;
+        fold = new Move(list, Page.FOLD_MS) {
+            @Override
+            void at(float past) {
+                float t = Curve.PUSH.at(past, 0, Page.FOLD_MS);
+                for (Map.Entry<View, Integer> e : from.entrySet()) e.getKey().setTranslationY(e.getValue() * (1 - t));
+                for (View v : fresh) v.setAlpha(Curve.TONE.at(past, 0, Page.FOLD_MS));
+            }
+        };
+        fold.start();
     }
 
     private void glide(Row r, Map<String, SweepBar.Glide> had) {
@@ -100,6 +157,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     void hold(boolean on) {
         held = on;
+        if (on && fold != null) fold.end();
         if (on) return;
         List<Row> next = late;
         late = null;
@@ -247,9 +305,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
         bind((Btn) v.findViewById(R.id.row_icon3), v, r, "", 2);
-        mark(v, R.id.row_box, r.box);
+        mark(v, R.id.row_box, r.box, r);
         v.findViewById(R.id.row_box).setAlpha(r.faint ? 0.55f : 1f);
-        mark(v, R.id.row_radio, r.radio);
+        mark(v, R.id.row_radio, r.radio, r);
         ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
         sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
         if (r.more || r.warn) {
@@ -497,10 +555,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         return (TextView) v.findViewById(id);
     }
 
-    private static void mark(View v, int id, Boolean on) {
+    private static void mark(View v, int id, Boolean on, Row r) {
         Mark m = (Mark) v.findViewById(id);
         m.setVisibility(on == null ? View.GONE : View.VISIBLE);
-        if (on != null) m.on(on);
+        if (on != null) m.show(on, r.key + "/" + r.title);
     }
 
     /** The nth button of one sort (see nth) onto b. */

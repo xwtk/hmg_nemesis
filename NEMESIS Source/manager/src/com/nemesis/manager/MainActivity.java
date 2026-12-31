@@ -75,6 +75,7 @@ public class MainActivity extends Page {
         if (savedInstanceState == null) away(false);
         super.onCreate(savedInstanceState);
         if (!open(PACKAGES, false, getString(R.string.my_packages), R.layout.home_tools, R.layout.list)) return;
+        rows.folds = true;
         // Told of once, also when Android starts the page again with what it was first opened for
         if (savedInstanceState != null) getIntent().removeExtra("open");
         boolean took = take(getIntent());
@@ -84,6 +85,7 @@ public class MainActivity extends Page {
             b.setBackgroundDrawable(Look.touch(this, 19));
             b.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
+                    if (to != tab) turn(to > tab ? Stage.FURTHER : Stage.BACK, false);
                     tab(to);
                     rebuild();
                 }

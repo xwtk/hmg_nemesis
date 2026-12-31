@@ -464,9 +464,16 @@ public class StoreActivity extends Page {
         out.add(more(n, some.size(), new Runnable() {
             public void run() {
                 most += STEP;
-                show();
+                unfold();
             }
         }));
+    }
+
+    /** Show More: what is under the new ones makes room for them. */
+    private void unfold() {
+        rows.folds = true;
+        show();
+        rows.folds = false;
     }
 
     /** Under the first n of a list of all. */
@@ -546,7 +553,7 @@ public class StoreActivity extends Page {
         if (n < some.size()) out.add(more(n, some.size(), new Runnable() {
             public void run() {
                 whole.add(key);
-                show();
+                unfold();
             }
         }));
     }
