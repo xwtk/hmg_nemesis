@@ -234,7 +234,11 @@ final class StoreList {
 
     /** The colour a row gets. Stays listed by default, unlike a real PARTIAL. */
     static int shade(Entry e) {
-        return e.legacy && e.compat == FULL ? PARTIAL : e.compat;
+        return shade(e.compat, e.legacy);
+    }
+
+    static int shade(int compat, boolean legacy) {
+        return legacy && compat == FULL ? PARTIAL : compat;
     }
 
     /** Why the unit did not match, readable, from pkg-info or compat-check output. */

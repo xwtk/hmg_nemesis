@@ -206,8 +206,13 @@ final class Catalog {
 
     /** What the portal says of e.id, onto e. */
     static void resolveOnline(Context c, StoreList.Entry e) throws Exception {
+        resolveOnline(c, e, null);
+    }
+
+    /** m: pkg-info's answer for e.id, or null to ask. */
+    static void resolveOnline(Context c, StoreList.Entry e, Map<String, String> m) throws Exception {
         // Local state first: an installed package can still be removed when the portal is out of reach.
-        Map<String, String> m = Cli.fields(Cli.run("pkg-info", e.id));
+        if (m == null) m = Cli.fields(Cli.run("pkg-info", e.id));
         installed(e, m);
         // The installed copy's own text, for when the portal cannot be reached.
         if (e.isInstalled) e.detailedDesc = text(m, "detailed-desc");

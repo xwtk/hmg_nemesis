@@ -86,6 +86,8 @@ public class StoreLogicRun {
         check(StoreList.hiddenCount(java.util.Collections.singletonList(old)) == 0, "legacy stays listed");
         old.compat = StoreList.NONE;
         check(StoreList.shade(old) == StoreList.NONE, "legacy keeps red");
+        check(StoreList.shade(StoreList.FULL, true) == StoreList.PARTIAL && StoreList.shade(StoreList.FULL, false) == StoreList.FULL,
+                "the same without a row");
         check(UpdateRule.networkAllowed(false, 1, null), "Wi-Fi by default");
         check(UpdateRule.networkAllowed(false, 7, "bnep0"), "Bluetooth hotspot by default");
         check(UpdateRule.networkAllowed(false, 9, "usb0"), "USB hotspot by default");
