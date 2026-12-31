@@ -1178,8 +1178,7 @@ public class DialogActivity extends Activity {
                     // The user closed this popup.
                 } catch (Throwable e) {
                     CrashLog.note("update.log", "check failed: " + e);
-                    found("result_fail", getString(Portal.connected(DialogActivity.this) ? R.string.update_no_answer
-                            : R.string.update_offline), null, null);
+                    found("result_fail", getString(Portal.noUpdate(DialogActivity.this, e)), null, null);
                 }
             }
         });

@@ -21,9 +21,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.security.KeyStore;
 import java.security.MessageDigest;
-import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
-import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +74,13 @@ final class Portal {
         u.sha256 = o.getString("sha256");
         if (UpdateRule.compare(u.version, current) <= 0) return null;
         return u;
+    }
+
+    /** What to say when the search for a newer NEMESIS failed with t. */
+    static int noUpdate(Context c, Throwable t) {
+        int why = LinkRule.reason(t);
+        return !connected(c) ? R.string.update_offline : why == LinkRule.DATE ? R.string.update_date
+                : why == LinkRule.NO_NET ? R.string.update_no_net : R.string.update_no_answer;
     }
 
     static List<StoreList.Entry> catalog(Context c) throws Exception {
@@ -602,7 +607,7 @@ final class Portal {
     private static synchronized SSLSocketFactory socketFactory(Context c) throws Exception {
         if (factory != null) return factory;
         SSLContext ctx = SSLContext.getInstance("TLSv1.2");
-        ctx.init(null, new TrustManager[] { new RootsTrust(c) }, null);
+        ctx.init(null, new TrustManager[] { trust(c) }, null);
         factory = new Tls12Factory(ctx.getSocketFactory());
         return factory;
     }
@@ -619,54 +624,40 @@ final class Portal {
 
     /** The system store first, then the roots bundled in the APK: HTTPS works
      *  before cacerts-install has run, and after a stock image restores /system. */
-    private static final class RootsTrust implements X509TrustManager {
-        private final X509TrustManager system;
-        private final X509TrustManager bundled;
+    private static X509TrustManager trust(Context c) throws Exception {
+        KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
+        ks.load(null, null);
+        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+        String[] parts = readRoots(c).split("-----END CERTIFICATE-----");
+        int n = 0;
+        for (int i = 0; i < parts.length; i++) {
+            int at = parts[i].indexOf("-----BEGIN CERTIFICATE-----");
+            if (at < 0) continue;
+            String pem = parts[i].substring(at) + "-----END CERTIFICATE-----\n";
+            ks.setCertificateEntry("root" + n++,
+                    cf.generateCertificate(new ByteArrayInputStream(pem.getBytes("US-ASCII"))));
+        }
+        return new LinkRule.Trust(trustFor(null), trustFor(ks), LinkRule.built(Built.AT)) {
+            private boolean told;
 
-        RootsTrust(Context c) throws Exception {
-            system = trustFor(null);
-            KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
-            ks.load(null, null);
-            CertificateFactory cf = CertificateFactory.getInstance("X.509");
-            String[] parts = readRoots(c).split("-----END CERTIFICATE-----");
-            int n = 0;
-            for (int i = 0; i < parts.length; i++) {
-                int at = parts[i].indexOf("-----BEGIN CERTIFICATE-----");
-                if (at < 0) continue;
-                String pem = parts[i].substring(at) + "-----END CERTIFICATE-----\n";
-                ks.setCertificateEntry("root" + n++,
-                        cf.generateCertificate(new ByteArrayInputStream(pem.getBytes("US-ASCII"))));
+            @Override
+            synchronized void clockWrong() {
+                if (!told) CrashLog.note("network.log", "the car's date is wrong: before this Manager was built (" + Built.AT + ")");
+                told = true;
             }
-            bundled = trustFor(ks);
-        }
+        };
+    }
 
-        private static String readRoots(Context c) throws IOException {
-            InputStream in = c.getResources().openRawResource(R.raw.nemesis_roots);
-            try {
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                return bos.toString("US-ASCII");
-            } finally {
-                in.close();
-            }
-        }
-
-        public void checkClientTrusted(X509Certificate[] chain, String auth) throws CertificateException {
-            system.checkClientTrusted(chain, auth);
-        }
-
-        public void checkServerTrusted(X509Certificate[] chain, String auth) throws CertificateException {
-            try {
-                system.checkServerTrusted(chain, auth);
-            } catch (CertificateException e) {
-                bundled.checkServerTrusted(chain, auth);
-            }
-        }
-
-        public X509Certificate[] getAcceptedIssuers() {
-            return system.getAcceptedIssuers();
+    private static String readRoots(Context c) throws IOException {
+        InputStream in = c.getResources().openRawResource(R.raw.nemesis_roots);
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toString("US-ASCII");
+        } finally {
+            in.close();
         }
     }
 

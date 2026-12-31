@@ -34,6 +34,8 @@ final class Catalog {
     private static long soughtAt;
     /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
     static volatile boolean noAnswer;
+    /** Why not (LinkRule.reason). */
+    static volatile int why;
     private static volatile long askedAt;
     /** So long after one try the next one begins: soon at first, and then less and less often. */
     private static final long SOON_MS = 4000, AGAIN_MS = 30000;
@@ -101,10 +103,12 @@ final class Catalog {
                 if (!noAnswer || triedAt == 0) vainSince = began;
                 triedAt = Portal.blocked(e) ? 0 : began;
                 askedAt = SystemClock.elapsedRealtime();
+                why = LinkRule.reason(e);
                 noAnswer = true;
                 throw e;
             }
             noAnswer = false;
+            why = LinkRule.SILENT;
             rows = got;
             at = SystemClock.elapsedRealtime();
             checkedAt = System.currentTimeMillis();

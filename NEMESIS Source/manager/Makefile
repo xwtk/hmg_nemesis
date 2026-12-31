@@ -31,8 +31,10 @@ res.apk: AndroidManifest.xml $(shell find res -type f)
 # classes named in AndroidManifest (ClassNotFoundException).
 classes.dex: res.apk $(SRC)
 	mkdir -p classes
+	@# A unit whose clock is before this has a wrong date (LinkRule).
+	echo "package com.nemesis.manager; final class Built { static final String AT = \"built:$$(date +%s)\"; }" > gen/Built.java
 	$(JAVAC) -source 1.7 -target 1.7 -bootclasspath $(ANDROID_JAR) \
-		-cp $(ANDROID_JAR) -d classes gen/R.java $(SRC)
+		-cp $(ANDROID_JAR) -d classes gen/R.java gen/Built.java $(SRC)
 	$(D8) --min-api 19 --lib $(ANDROID_JAR) --release --output . `find classes -name '*.class' | sort -u`
 
 unsigned.apk: res.apk classes.dex

@@ -35,6 +35,7 @@ What the pages show comes from classes without a screen:
 | `Cli` | Runs `nemesis <args>` |
 | `Installed` | The installed packages (`pkg-list`), and which of them are damaged |
 | `Catalog`, `Portal`, `StoreList` | What can be installed, from the Store and from a USB drive; the requests; the rows and their order |
+| `LinkRule` | Which certificate a connection trusts, and why one failed. On a clock from before this Manager was built (`gen/Built.java`, written by the Makefile) a certificate's dates do not count, but its issuer and the host's name still do |
 | `PkgSetting`, `PkgSettings` | A package's settings (`nemesis setting list`), one copy for all that shows them; changes go out one after another |
 | `Watch` | When something may have changed: NEMESIS's files, the USB drives, the connection. It has what is on screen look again |
 | `Stick` | What a USB drive holds, one copy for all pages: read again when another one may be in |

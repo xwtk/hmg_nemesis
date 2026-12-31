@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -45,6 +46,10 @@ def main() -> None:
         needle = f"Lcom/nemesis/manager/{stem};"
         if needle not in latin:
             fail(f"classes.dex missing {needle} (Make/d8 skipped a class)")
+    # On a clock before that day the Manager does not go by a certificate's dates: never none, or one from the future.
+    built = re.search(r"built:(\d+)", latin)
+    if not built or not 1798675200 <= int(built.group(1)) <= time.time():
+        fail(f"the day it was built is {built and built.group(0)!r}: not from 2026-12-31 until now")
     dump = subprocess.check_output(
         [AAPT, "dump", "xmltree", str(APK), "AndroidManifest.xml"],
         text=True,
