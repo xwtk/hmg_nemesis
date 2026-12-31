@@ -232,10 +232,10 @@ abstract class Page extends Activity {
                 // On the icon: beside the longest name there is no room.
                 FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) v.findViewById(R.id.rail_badge).getLayoutParams();
                 at.gravity = Gravity.LEFT | Gravity.TOP;
-                at.leftMargin = Ui.dp(this, 28);
-                at.topMargin = Ui.dp(this, 3);
+                at.leftMargin = Ui.dp(this, 29);
+                at.topMargin = Ui.dp(this, 5);
             }
-            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 19,
+            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 22,
                     getResources().getColor(R.color.sub), 1.7f));
             v.setBackgroundDrawable(new Look.Lit(this));
             v.setOnClickListener(new View.OnClickListener() {

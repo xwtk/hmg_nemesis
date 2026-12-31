@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 50dp: all eight sections fit under the title bar -->
+<!-- 58dp: all seven sections fit under the title bar -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="50dp">
+    android:layout_height="58dp">
     <LinearLayout
         android:orientation="horizontal"
         android:gravity="center_vertical"
