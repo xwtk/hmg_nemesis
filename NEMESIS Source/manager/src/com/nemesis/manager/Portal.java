@@ -410,7 +410,6 @@ final class Portal {
         private synchronized void whole(File out) throws IOException {
             if (stop) throw new Cancelled();
             rest(true);
-            out.delete();
             if (!part.renameTo(out)) throw new IOException("rename failed");
             part = null;
         }
@@ -429,8 +428,16 @@ final class Portal {
         return d.isDirectory() && d.canWrite() ? d : c.getCacheDir();
     }
 
-    /** Who writes to which name's half file. */
+    /** Who writes to which half file, by the file's name. */
     private static final Map<String, Fetch> WRITERS = new java.util.HashMap<String, Fetch>();
+
+    /** That half file is being written right now. */
+    static boolean writing(String file) {
+        synchronized (WRITERS) {
+            Fetch w = WRITERS.get(file);
+            return w != null && !w.stop;
+        }
+    }
 
     /** name as an earlier download left it, or null. One that is not whole is deleted. */
     static File whole(Context c, String name, String sha256) throws Exception {
@@ -449,20 +456,18 @@ final class Portal {
     static File download(Context c, String url, String sha256, String name, Fetch watch) throws Exception {
         if (watch == null) watch = new Fetch();
         File dir = downloadDir(c), out = new File(dir, name);
-        boolean mine;
+        boolean mine = true;
+        File part;
         synchronized (WRITERS) {
-            Fetch other = WRITERS.get(name);
-            mine = other == null || other.stop;
-            if (mine) WRITERS.put(name, watch);
+            for (String f : WRITERS.keySet()) if (DownloadRule.partOf(f, name) && writing(f)) mine = false;
+            // A second one at the same time gets a file of its own, for this try only.
+            part = new File(dir, DownloadRule.part(name, mine ? sha256 : String.valueOf(System.nanoTime())));
+            WRITERS.put(part.getName(), watch);
         }
-        // A second one at the same time gets a file of its own, for this try only.
-        File part = new File(dir, DownloadRule.part(name, mine ? sha256 : String.valueOf(System.nanoTime())));
         boolean cut = false;
         try {
             watch.take(part);
-            String[] all = dir.list();
-            if (mine && all != null) for (String f : all)
-                if (DownloadRule.partOf(f, name) && !f.equals(part.getName())) new File(dir, f).delete(); // another version's
+            if (mine) dropParts(c, name); // another version's
             while (true) {
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 long had = part.length();
@@ -470,6 +475,7 @@ final class Portal {
                 receive(c, url, had, mine, md, watch);
                 if (same(md, sha256)) {
                     watch.whole(out);
+                    dropParts(c, name); // of one that was cut off meanwhile
                     return out;
                 }
                 watch.wrong();
@@ -485,18 +491,17 @@ final class Portal {
                 if (!watch.stop) watch.rest(cut && watch.lasts);
             }
             synchronized (WRITERS) {
-                if (WRITERS.get(name) == watch) WRITERS.remove(name);
+                if (WRITERS.get(part.getName()) == watch) WRITERS.remove(part.getName());
             }
         }
     }
 
-    /** name is not wanted any more, so what there is of it goes, unless it is on its way right now. */
+    /** Deletes name's half files, but for those being written right now. */
     static void dropParts(Context c, String name) {
         synchronized (WRITERS) {
-            Fetch w = WRITERS.get(name);
             String[] all = downloadDir(c).list();
-            if (all != null && (w == null || w.stop)) for (String f : all)
-                if (DownloadRule.partOf(f, name)) new File(downloadDir(c), f).delete();
+            if (all != null) for (String f : all)
+                if (DownloadRule.partOf(f, name) && !writing(f)) new File(downloadDir(c), f).delete();
         }
     }
 

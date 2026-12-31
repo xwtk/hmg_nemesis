@@ -142,7 +142,7 @@ public class UpdateService extends IntentService {
     }
 
     /** Leftovers of downloads. Half a NEMESIS update stays as long as a stopped download's files, for the next check to
-     *  go on with. An update popup on screen may own one, so they wait. */
+     *  go on with, or until there is a whole one. An update popup on screen may own that one, so they wait. */
     static void sweep(Context c) {
         Downloads.sweep(c);
         if (DialogActivity.visible) return;
@@ -150,11 +150,14 @@ public class UpdateService extends IntentService {
         File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
         for (File d : dirs) {
             File[] all = d.listFiles();
-            if (all != null) for (File f : all)
-                if (DownloadRule.partOf(f.getName(), ZIP_NAME) && !(DownloadRule.lasting(f.getName())
-                        && DownloadRule.keep(System.currentTimeMillis(), f.lastModified(), d.getUsableSpace()))) f.delete();
+            if (all != null) for (File f : all) {
+                String n = f.getName();
+                if (!DownloadRule.partOf(n, ZIP_NAME) || Portal.writing(n)) continue;
+                if (!DownloadRule.lasting(n) || !DownloadRule.keep(System.currentTimeMillis(), f.lastModified(), d.getUsableSpace()))
+                    f.delete();
+            }
         }
-        held(c);
+        if (held(c) != null) Portal.dropParts(c, ZIP_NAME);
     }
 
     /** The update to offer: the one on disk when the portal has nothing newer or cannot be
