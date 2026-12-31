@@ -81,22 +81,20 @@ final class DrawerShade extends FrameLayout {
         scrim.setAlpha(0f);
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        int brand = c.getResources().getColor(R.color.brand);
         card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         bg = new GradientDrawable();
-        bg.setColor(c.getResources().getColor(R.color.drawer));
-        bg.setStroke(Math.max(1, (int) density), c.getResources().getColor(R.color.drawer_edge));
+        bg.setColor(c.getResources().getColor(R.color.popup_top));
+        bg.setStroke(Math.max(1, (int) density), c.getResources().getColor(R.color.popup_edge));
         card.setBackgroundDrawable(bg);
         card.setClickable(true);
 
         top = new FrameLayout(c);
         TextView title = new TextView(c);
         title.setText(R.string.title);
-        title.setTextColor(brand);
+        title.setTextColor(c.getResources().getColor(R.color.ink));
         title.setTextSize(20);
-        // bold in the theme's own font, as the Manager's title bar (textStyle bold)
-        title.setTypeface(android.graphics.Typeface.create(title.getTypeface(), android.graphics.Typeface.BOLD));
+        title.setTypeface(Look.face(c, Look.BOLD));
         title.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         title.setPadding(Ui.dp(c, 10), 0, 0, 0);
         top.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -133,7 +131,7 @@ final class DrawerShade extends FrameLayout {
 
         handle = new View(c);
         GradientDrawable hd = new GradientDrawable();
-        hd.setColor(brand);
+        hd.setColor(c.getResources().getColor(R.color.log_handle));
         hd.setCornerRadius(Ui.dp(c, 3));
         handle.setBackgroundDrawable(hd);
 
@@ -162,7 +160,7 @@ final class DrawerShade extends FrameLayout {
             hl.topMargin = Ui.dp(c, 10);
             card.addView(handle, hl);
         }
-        float r = Ui.dp(c, 10);
+        float r = Ui.dp(c, Look.CARD);
         bg.setCornerRadii(bottom ? new float[] {r, r, r, r, 0, 0, 0, 0} : new float[] {0, 0, 0, 0, r, r, r, r});
         int end = Ui.dp(c, 5);
         card.setPadding(pad, bottom ? end : 0, pad, bottom ? Ui.dp(c, 10) : end);
@@ -200,7 +198,7 @@ final class DrawerShade extends FrameLayout {
         LinearLayout t = new LinearLayout(c);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
-        t.setBackgroundDrawable(new Look.Glow(c, 0));
+        t.setBackgroundDrawable(Look.touch(c, Look.MENU_ITEM));
         t.setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 12));
         t.setClickable(true);
         t.setContentDescription(p[1]);
@@ -211,6 +209,7 @@ final class DrawerShade extends FrameLayout {
         t.addView(icon);
         TextView label = new TextView(c);
         label.setText(p[1]);
+        label.setTypeface(Look.face(c, Look.REGULAR));
         label.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.tile_text));
         label.setTextColor(c.getResources().getColor(R.color.ink));
         label.setGravity(Gravity.CENTER_HORIZONTAL);

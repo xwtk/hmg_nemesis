@@ -15,7 +15,7 @@
         <ImageView
             android:id="@+id/search_icon"
             android:scaleType="center"
-            android:layout_marginLeft="12dp"
+            android:layout_marginLeft="16dp"
             android:layout_width="26dp"
             android:layout_height="match_parent" />
         <EditText
@@ -27,7 +27,7 @@
             android:imeOptions="actionDone|flagNoExtractUi"
             android:textColor="@color/ink"
             android:textColorHint="@color/field_hint"
-            android:textSize="19sp"
+            android:textSize="18sp"
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
             android:layout_width="0dp"

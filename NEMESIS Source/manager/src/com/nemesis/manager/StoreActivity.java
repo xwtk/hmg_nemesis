@@ -362,8 +362,8 @@ public class StoreActivity extends Page {
         Resources r = getResources();
         icon.setTag(none ? Boolean.TRUE : null);
         icon.setImageDrawable(none ? new NoNetDrawable(Ui.dp(this, 26), r.getColor(R.color.sub), r.getColor(R.color.warn),
-                r.getColor(R.color.btn_bottom))
-                : new Glyph(this, Glyph.REFRESH, 24, r.getColor(R.color.ink), 2));
+                r.getColor(R.color.bg))
+                : new Glyph(this, Glyph.REFRESH, 22, r.getColor(R.color.btn_ink), 1.8f));
         findViewById(R.id.btn_refresh).setContentDescription(getString(none ? R.string.no_connection : R.string.refresh));
     }
 
@@ -456,7 +456,7 @@ public class StoreActivity extends Page {
                     getResources().getQuantityString(R.plurals.empty_hidden_sum, held, held)).tap(filter(false)));
             return;
         }
-        if (!all) out.add(Row.head(getString(R.string.matching).replace("%s", q) + " (" + some.size() + ")"));
+        if (!all) out.add(Row.head(this, getString(R.string.matching).replace("%s", q), some.size()));
         int n = Math.min(most, some.size());
         for (StoreList.Entry e : some.subList(0, n)) out.add(plain(e));
         if (n == some.size()) return;
@@ -574,8 +574,8 @@ public class StoreActivity extends Page {
     /** Over the n updates, here and in My Packages: how many, and one button for all that are left to press when
      *  that is two or more. title: what they are. usb: the USB drive's own, not the Store's. */
     static Row updateHead(final Page p, int title, int n, final List<StoreList.Entry> left, boolean all, final boolean usb) {
-        Row head = Row.head(p.getString(title) + " (" + n + ")");
-        return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.PLAIN, new Runnable() {
+        Row head = Row.head(p, p.getString(title), n);
+        return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.MAIN, new Runnable() {
             public void run() {
                 p.startActivity(DialogActivity.updateAllIntent(p, left, usb));
             }

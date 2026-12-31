@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,8 +80,8 @@ public class MainActivity extends Page {
         boolean took = take(getIntent());
         for (int i = 0; i < TABS.length; i++) {
             final int to = i;
-            Btn b = (Btn) findViewById(TABS[i]);
-            b.ends(i == 0, i == TABS.length - 1);
+            View b = findViewById(TABS[i]);
+            b.setBackgroundDrawable(Look.touch(this, 19));
             b.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     tab(to);
@@ -124,7 +125,7 @@ public class MainActivity extends Page {
         if (to != tab) list.setSelection(0);
         tab = to;
         usbOpen = started && to == USB;
-        for (int i = 0; i < TABS.length; i++) ((Btn) findViewById(TABS[i])).on(i == tab);
+        ((Seg) findViewById(R.id.tabs)).pick(tab);
     }
 
     /** The USB side is on screen, at most under a popup of ours. What a drive that goes in brings is seen there: no popup
@@ -371,7 +372,7 @@ public class MainActivity extends Page {
         next.addAll(progress);
         if (!ups.isEmpty()) next.add(StoreActivity.updateHead(this, R.string.sec_updates, newer.size(), newer, true, false));
         next.addAll(ups);
-        if (!toRate.isEmpty()) next.add(Row.head(getString(R.string.sec_feedback) + " (" + toRate.size() + ")"));
+        if (!toRate.isEmpty()) next.add(Row.head(this, getString(R.string.sec_feedback), toRate.size()));
         for (Feedback.Pending p : toRate) next.add(rateRow(p));
         // With only the installed ones there is nothing to tell them from.
         if (!next.isEmpty() && !installed.isEmpty())
@@ -422,21 +423,22 @@ public class MainActivity extends Page {
     }
 
     private void attention(List<Row> out, List<Row> stopped) {
-        if (!stopped.isEmpty()) out.add(Row.head(getString(R.string.sec_attention) + " (" + stopped.size() + ")"));
+        if (!stopped.isEmpty()) out.add(Row.head(this, getString(R.string.sec_attention), stopped.size()));
         out.addAll(stopped);
     }
 
     /** On the buttons: how many packages are installed, and how many updates and new ones wait on the USB drive. */
     private void sayTabs() {
         int n = usbWaiting(), have = installed.isEmpty() ? count : installed.size();
-        if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));
-        if (n != saidUsb) ((Btn) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
+        if (have != saidCount) text(R.id.tab_installed, installedText(have));
+        // Not text(): the number is a picture, and the characters stay the same
+        if (n != saidUsb) ((TextView) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
         saidCount = have;
         saidUsb = n;
     }
 
-    private String installedText(int n) {
-        return getString(R.string.sec_installed) + (n == 0 ? "" : " (" + n + ")");
+    private CharSequence installedText(int n) {
+        return Ui.count(this, getString(R.string.sec_installed), n);
     }
 
     /** What waits for the user, the drive's updates, and what else it has. */

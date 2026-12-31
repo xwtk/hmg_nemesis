@@ -30,6 +30,7 @@ public class Wait extends TextView {
         p.setStrokeWidth(Ui.dp(c, 4));
         p.setStrokeCap(Paint.Cap.ROUND);
         setGravity(Gravity.CENTER);
+        setTypeface(Look.face(c, Look.REGULAR));
         say(null);
     }
 

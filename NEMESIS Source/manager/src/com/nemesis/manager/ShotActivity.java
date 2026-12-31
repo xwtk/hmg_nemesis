@@ -113,6 +113,13 @@ public class ShotActivity extends Activity {
         buttons();
     }
 
+    /** As Page's. */
+    @Override
+    public View onCreateView(String name, Context c, AttributeSet a) {
+        View v = Look.text(name, c, a);
+        return v != null ? v : super.onCreateView(name, c, a);
+    }
+
     private void step(int id, String glyph, int says, final int by) {
         button(id, glyph, says, new View.OnClickListener() {
             public void onClick(View v) {

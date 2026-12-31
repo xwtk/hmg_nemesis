@@ -1,5 +1,7 @@
 package com.nemesis.manager;
 
+import android.content.Context;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -62,7 +64,7 @@ final class Row {
     /** The summary is a step under way, ending in moving dots: how many show (Dots), so the list is drawn again
      *  as they move; 0 for none. */
     int dots;
-    /** A checkbox on the right, or the round mark of one choice of many on the left; null for none. */
+    /** On the right: a switch, or the tick of the chosen one of many; null for none. */
     Boolean box, radio;
     /** A sign on the right: more to open, or a warning. */
     boolean more, warn;
@@ -94,6 +96,11 @@ final class Row {
         this.key = key;
         this.title = title;
         this.summary = summary == null ? "" : summary;
+    }
+
+    /** With how many there are. */
+    static Row head(Context c, CharSequence title, int n) {
+        return head(Ui.count(c, title, n));
     }
 
     static Row head(CharSequence title) {

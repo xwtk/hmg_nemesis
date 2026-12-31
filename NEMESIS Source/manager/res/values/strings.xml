@@ -22,7 +22,8 @@
     <string name="confirm_modem">Use the built-in modem for network services?\n\nThe manufacturer monitors data usage and may restrict or suspend network access for this vehicle\'s modem.</string>
     <string name="storage">Storage</string>
     <string name="storage_android">Android</string>
-    <string name="storage_used">%1$s used, %2$s free</string>
+    <string name="storage_used">%s used</string>
+    <string name="storage_free">free</string>
     <string name="storage_off">NEMESIS storage is not mounted.</string>
     <string name="storage_packages">Packages</string>
     <string name="storage_other">Other</string>

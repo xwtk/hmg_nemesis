@@ -18,23 +18,28 @@
     </style>
     <!-- What a line says, and the smaller grey beside or under it -->
     <style name="Text">
-        <item name="android:textSize">19sp</item>
+        <item name="android:textSize">18sp</item>
         <item name="android:textColor">@color/ink</item>
         <item name="android:includeFontPadding">false</item>
     </style>
     <style name="Text.Sub">
-        <item name="android:textSize">18sp</item>
+        <item name="android:textSize">17sp</item>
         <item name="android:textColor">@color/sub</item>
+    </style>
+    <!-- What a card, or a row on one, is about -->
+    <style name="Text.Name">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
     <!-- For Btn, which draws its own background -->
     <style name="Btn">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">50dp</item>
+        <item name="android:layout_height">46dp</item>
         <item name="android:minWidth">96dp</item>
-        <item name="android:paddingLeft">22dp</item>
-        <item name="android:paddingRight">22dp</item>
-        <item name="android:textSize">20sp</item>
-        <item name="android:textColor">@color/ink</item>
+        <item name="android:paddingLeft">20dp</item>
+        <item name="android:paddingRight">20dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/btn_ink</item>
         <item name="android:gravity">center</item>
         <item name="android:singleLine">true</item>
         <item name="android:includeFontPadding">false</item>
@@ -44,7 +49,7 @@
     <!-- A long word on a narrow screen goes on a second line -->
     <style name="Btn.Wrap">
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">50dp</item>
+        <item name="android:minHeight">46dp</item>
         <item name="android:paddingTop">6dp</item>
         <item name="android:paddingBottom">6dp</item>
         <item name="android:singleLine">false</item>
@@ -53,19 +58,11 @@
     </style>
     <!-- In rows and in the title bar -->
     <style name="Btn.Small">
-        <item name="android:layout_height">46dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingLeft">18dp</item>
-        <item name="android:paddingRight">18dp</item>
-        <item name="android:textSize">19sp</item>
     </style>
-    <!-- One of several that share a shape (Btn.ends) -->
-    <style name="Btn.Tab" parent="Btn.Small">
-        <item name="android:paddingLeft">@dimen/tab_pad</item>
-        <item name="android:paddingRight">@dimen/tab_pad</item>
-    </style>
-    <!-- Square, an icon in place of text -->
+    <!-- Round, an icon in place of text -->
     <style name="Btn.Icon" parent="Btn.Small">
+        <item name="android:tag">key</item>
         <item name="android:layout_width">46dp</item>
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
@@ -75,26 +72,39 @@
         <item name="android:layout_width">84dp</item>
         <item name="android:layout_height">84dp</item>
     </style>
+    <!-- One of the names in a switch (Seg) -->
+    <style name="Tab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:paddingLeft">@dimen/tab_pad</item>
+        <item name="android:paddingRight">@dimen/tab_pad</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/sub</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
+    </style>
     <!-- Under a package's icon: where it stands -->
     <style name="Pill">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">27dp</item>
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
+        <item name="android:minHeight">26dp</item>
+        <item name="android:paddingLeft">9dp</item>
+        <item name="android:paddingRight">9dp</item>
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">4dp</item>
         <item name="android:gravity">center</item>
         <item name="android:includeFontPadding">false</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
     <!-- At the foot of a Featured card: what kind of package it is -->
     <style name="Tag">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">22dp</item>
         <item name="android:layout_marginLeft">6dp</item>
-        <item name="android:paddingLeft">7dp</item>
-        <item name="android:paddingRight">7dp</item>
+        <item name="android:paddingLeft">9dp</item>
+        <item name="android:paddingRight">9dp</item>
         <item name="android:gravity">center</item>
         <item name="android:singleLine">true</item>
         <item name="android:includeFontPadding">false</item>
@@ -125,11 +135,16 @@
         <item name="android:dividerHeight">0dp</item>
         <item name="android:listSelector">@android:color/transparent</item>
         <item name="android:cacheColorHint">#00000000</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">26dp</item>
+        <item name="android:clipToPadding">false</item>
     </style>
     <!-- Ui.menu's list -->
     <style name="Menu" parent="List">
         <item name="android:scrollbars">vertical</item>
         <item name="android:scrollbarSize">8dp</item>
         <item name="android:scrollbarThumbVertical">@drawable/menu_thumb</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
     </style>
 </resources>

@@ -1,8 +1,6 @@
 package com.nemesis.manager;
 
 import android.content.Context;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,7 +25,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     private final Context c;
     private final LayoutInflater inf;
-    private final int ink, dim;
+    private final int ink, side, under;
     private List<Row> rows = new ArrayList<Row>();
     private String looks = "";
     /** How far each row's bar has got, also of one scrolled out of sight. */
@@ -47,7 +45,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         this.c = c;
         inf = LayoutInflater.from(c);
         ink = color(R.color.ink);
-        dim = color(R.color.dim);
+        side = c.getResources().getDimensionPixelSize(R.dimen.page_pad);
+        under = Ui.dp(c, 12);
     }
 
     /** Draws the list again, where it is scrolled, only when something in it looks different. */
@@ -108,7 +107,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     private void back() {
-        if (place != null && rows.size() > at) place.setSelectionFromTop(at, top);
+        // Before its first layout the list leaves its own padding out.
+        if (place != null && rows.size() > at)
+            place.setSelectionFromTop(at, top + place.getPaddingTop() - place.getListPaddingTop());
     }
 
     /** The page was made again, for day or night: its rows come in little by little, and the list stays at
@@ -175,6 +176,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         v.setTag(pos);
         if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
+            head(((ViewGroup) v.findViewById(R.id.pick_head)).getChildAt(0), pos);
             text(v, R.id.row_title).setText(r.title);
             ((Carousel.Dots) v.findViewById(R.id.pick_dots)).beside(text(v, R.id.row_title), r.cards.length);
             cards((Carousel) v.findViewById(R.id.pick_cards), v, r);
@@ -195,7 +197,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         }
         if (kind == Row.BAR) {
             bind((Btn) v.findViewById(R.id.btn_sort), v, r, null, 0);
-            mark(v, R.id.row_box, r.box);
+            ((Btn) v.findViewById(R.id.btn_compat)).look(r.box ? Btn.MAIN : Btn.PLAIN);
             text(v, R.id.row_value).setText(r.value);
             return v;
         }
@@ -203,6 +205,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         title.setText(r.title);
         if (kind == Row.NOTE) return v;
         if (kind == Row.SLIDE) {
+            piece(v, pos);
             slide(v, r);
             return v;
         }
@@ -211,16 +214,12 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         if (kind == Row.HEAD) {
-            // Beside a button the name stands level with it, else low, over its rows.
-            boolean has = !r.acts.isEmpty();
-            v.getLayoutParams().height = r.whole ? ViewGroup.LayoutParams.WRAP_CONTENT : Ui.dp(c, has ? 66 : 52);
-            v.setMinimumHeight(Ui.dp(c, 52));
+            head(v, pos);
             whole(title, r.whole);
-            title.setGravity(Gravity.LEFT | (has ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
-            title.setPadding(title.getPaddingLeft(), r.whole ? Ui.dp(c, 14) : 0, r.whole ? title.getPaddingLeft() : 0, has ? 0 : Ui.dp(c, 11));
             bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
+        piece(v, pos);
         if (kind == TALL) whole(title, r.whole);
         ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
         icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
@@ -233,9 +232,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
         sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
-        ((Look.Glow) v.getBackground()).ground(r.banner == null ? 0 : r.banner.ground);
         title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, r.icon == null ? 23 : 21);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
         float alpha = r.faint ? 0.55f : 1f;
         title.setAlpha(alpha);
@@ -255,7 +252,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
         if (r.more || r.warn) {
             sign.setImageDrawable(r.warn ? new Glyph(c, Glyph.WARN, 30, color(R.color.warn), 2)
-                    : new Glyph(c, Glyph.MORE, 26, dim, 2));
+                    : new Glyph(c, Glyph.MORE, 24, color(R.color.sub), 1.8f));
         }
         return v;
     }
@@ -277,24 +274,47 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         if (kind == Row.PICK) {
-            v.findViewById(R.id.pick_head).setBackgroundDrawable(new Look.Glow(c, R.color.line));
             v.findViewById(R.id.row_act).setVisibility(View.GONE);
             ((Carousel) v.findViewById(R.id.pick_cards)).dots((Carousel.Dots) v.findViewById(R.id.pick_dots));
             return v;
         }
-        v.setBackgroundDrawable(new Look.Glow(c, R.color.line));
+        if (kind == Row.ROW || kind == TALL || kind == Row.SLIDE) v.setBackgroundDrawable(Look.card(c));
         if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, 1);
         if (kind != Row.ROW && kind != TALL) return v;
         TextView sum = text(v, R.id.row_summary);
         if (kind == TALL) {
-            int pad = Ui.dp(c, 5);
-            v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
             sum.setLineSpacing(0, 1.12f);
         } else {
             sum.setSingleLine(true);
             sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         return v;
+    }
+
+    /** A section's name keeps clear of the rows over it. */
+    private void head(View v, int pos) {
+        int over = pos == 0 ? 0 : Ui.dp(c, 16), foot = Ui.dp(c, 10);
+        v.setPadding(side, over, side, foot);
+        v.setMinimumHeight(over + Ui.dp(c, 46) + foot);
+    }
+
+    /** Rows that follow each other are one card, of which v is a piece. A banner is a card of its own. */
+    private void piece(View v, int pos) {
+        Bar.Kind own = rows.get(pos).banner;
+        Look.Bevel b = (Look.Bevel) v.getBackground();
+        if (own == null) b.dress(R.color.card_top, R.color.card_bottom, R.color.card_edge_top, R.color.card_edge_bottom);
+        else b.dress(own.ground, own.ground, own.edge, own.edge);
+        b.room(side, own == null ? 0 : under).part(own != null || !joins(pos - 1), own != null || !joins(pos + 1));
+        if (rows.get(pos).type == Row.SLIDE) return;
+        int pad = rows.get(pos).tall ? Ui.dp(c, 5) : 0, foot = own == null ? 0 : under;
+        v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad + foot);
+        v.setMinimumHeight(Ui.dp(c, 76) + foot);
+    }
+
+    private boolean joins(int pos) {
+        if (pos < 0 || pos >= rows.size()) return false;
+        Row r = rows.get(pos);
+        return (r.type == Row.ROW || r.type == Row.SLIDE) && r.banner == null;
     }
 
     private static void whole(TextView title, boolean all) {
@@ -404,7 +424,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         Ui.say(value, r.value);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
         Ui.say(text(v, R.id.pick_votes), r.votes);
-        Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.good);
+        Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.ours);
         Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
     }
 

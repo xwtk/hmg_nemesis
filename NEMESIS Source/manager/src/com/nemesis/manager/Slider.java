@@ -31,7 +31,7 @@ public class Slider extends View {
         super(c, a);
         track = getResources().getColor(R.color.track);
         accent = getResources().getColor(R.color.accent);
-        ground = getResources().getColor(R.color.bg);
+        ground = getResources().getColor(R.color.card_top);
         dp = getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
     }

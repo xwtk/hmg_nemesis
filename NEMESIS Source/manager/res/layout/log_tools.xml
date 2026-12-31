@@ -6,6 +6,7 @@
     android:layout_height="match_parent">
     <com.nemesis.manager.Btn
         android:id="@+id/btn_source"
+        android:tag="key"
         style="@style/Btn.Small" />
     <View
         android:layout_width="0dp"

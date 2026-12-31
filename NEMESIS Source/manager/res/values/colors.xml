@@ -1,70 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Night, also used where the unit says neither. Day: values-notnight. The head unit's own
-     display setting picks between them (the uiMode night flag). -->
+     display setting picks between them (the uiMode night flag). A _top and a _bottom are the two ends of
+     a gradient, of a surface or of its outline (Look.Bevel). -->
 <resources>
-    <color name="bg">#ff12181a</color>
-    <color name="rail">#ff0d1214</color>
-    <color name="line">#ff253034</color>
-    <color name="ink">#ffffffff</color>
-    <color name="sub">#ff8d9a9f</color>
-    <color name="dim">#ff5f6c71</color>
-    <color name="accent">#ff85deed</color>
+    <color name="bg">#ff060708</color>
+    <!-- The light that falls on the page from above (Look.Ground) -->
+    <color name="glow">#4d2ec6ff</color>
+    <!-- Between the rows of a card -->
+    <color name="line">#1affffff</color>
+    <color name="ink">#ffeff1f3</color>
+    <color name="soft">#ffc2c7cd</color>
+    <color name="sub">#ffa3a9b1</color>
+    <color name="accent">#ff2ec6ff</color>
     <!-- Behind selected text: the accent, see-through -->
-    <color name="highlight">#5585deed</color>
-    <color name="brand">#ff62797f</color>
-    <color name="section">#ff8aa1a7</color>
-    <color name="risk">#ffe2463a</color>
-    <!-- What is wrong, and the ground of a bar or banner that says so (Bar.Kind) -->
-    <color name="warn">#ffe9a23b</color>
-    <color name="warn_ground">#24e9a23b</color>
-    <!-- Something to know. Its ground is bluer than the accent, which turns green over the dark page -->
+    <color name="highlight">#552ec6ff</color>
+    <!-- What cannot be undone: its words, and its button -->
+    <color name="risk">#ffff7a68</color>
+    <color name="risk_top">#29ff7a68</color>
+    <color name="risk_bottom">#29ff7a68</color>
+    <color name="risk_edge_top">#4dff7a68</color>
+    <color name="risk_edge_bottom">#4dff7a68</color>
+    <!-- What is wrong, and the ground and edge of a bar or banner that says so (Bar.Kind) -->
+    <color name="warn">#ffffc454</color>
+    <color name="warn_ground">#1affc454</color>
+    <color name="warn_edge">#4dffc454</color>
+    <!-- Something to know -->
     <color name="info">@color/accent</color>
-    <color name="info_ground">#332196e8</color>
-    <color name="good">#ff72d98b</color>
+    <color name="info_ground">#1a2ec6ff</color>
+    <color name="info_edge">#4d2ec6ff</color>
+    <color name="good">#ff8ee460</color>
+    <!-- A package's tags: NEMESIS's own, and patched through LivePatch -->
+    <color name="ours">#ff72d98b</color>
     <color name="livepatch">#ff7db4ff</color>
-    <color name="mark">#ffb6c1c8</color>
-    <color name="track">#ff2a3438</color>
-    <!-- Selected section, bluer than the accent: its line and its light -->
-    <color name="section_line">#ff0abddb</color>
-    <color name="glow">#4d0abddb</color>
+    <color name="mark">#ffa3a9b1</color>
+    <color name="track">#1fffffff</color>
     <!-- The lines behind the version in About -->
     <color name="wave">#ff86a3aa</color>
-    <!-- Pressed buttons and rows -->
-    <color name="press">#24ffffff</color>
-    <color name="row_press">#17ffffff</color>
-    <!-- Title bar -->
-    <color name="bar_top">#ff1d2326</color>
-    <color name="bar_bottom">#ff14191b</color>
-    <color name="bar_edge">#ff000000</color>
-    <!-- Buttons -->
-    <color name="btn_top">#ff2e3538</color>
-    <color name="btn_bottom">#ff1d2225</color>
-    <color name="btn_edge">#ff080b0c</color>
-    <color name="btn_light">#12ffffff</color>
-    <!-- A switch, and over the side in use: the accent, see-through, and its frame -->
-    <color name="key_top">#ff3b4347</color>
-    <color name="key_mid">#ff31383c</color>
-    <color name="key_low">#ff22282b</color>
-    <color name="key_foot">#ff0f1314</color>
-    <color name="key_tint">#3d85deed</color>
-    <color name="key_line">#7385deed</color>
-    <!-- The plate behind the generic icon and the drawer's tiles -->
-    <color name="plate_top">#ff272f33</color>
-    <color name="plate_bottom">#ff14191b</color>
-    <color name="plate_edge">#00000000</color>
-    <!-- Search box -->
-    <color name="field">#ff0b1012</color>
-    <color name="field_edge">#ff617177</color>
-    <color name="field_hint">#ffb3bec2</color>
-    <!-- The Store's big pick, and drop-down lists -->
-    <color name="card_top">#ff1f272b</color>
-    <color name="card_bottom">#ff182023</color>
-    <color name="card_edge">#ff2b363a</color>
-    <color name="menu_top">#ff272e31</color>
-    <color name="menu_bottom">#ff1d2326</color>
-    <color name="menu_edge">#ff000000</color>
-    <color name="log_bg">#ff0a0e0f</color>
-    <color name="log_ink">#ffb9c6cb</color>
+    <!-- Over a pressed button, and a pressed row -->
+    <color name="press">#38000000</color>
+    <color name="row_press">#2b2ec6ff</color>
+    <!-- The selected section (Look.Lit): its ground from left to right, the spot of light behind its icon, its
+         outline from left to right, and the icon -->
+    <color name="lit">#1a2ec6ff</color>
+    <color name="lit_far">#082ec6ff</color>
+    <color name="lit_spot">#362ec6ff</color>
+    <color name="lit_edge">#ffffffff</color>
+    <color name="lit_edge_near">#ff2ec6ff</color>
+    <color name="lit_edge_far">#402ec6ff</color>
+    <color name="lit_icon">#ff7cd6fc</color>
+    <!-- An ordinary button -->
+    <color name="btn_top">#ff333b43</color>
+    <color name="btn_bottom">#ff293037</color>
+    <color name="btn_edge_top">#2bffffff</color>
+    <color name="btn_edge_bottom">#0dffffff</color>
+    <color name="btn_ink">#ffeff1f3</color>
+    <!-- What the page is for -->
+    <color name="main_top">#ff24789b</color>
+    <color name="main_bottom">#ff1a5f7e</color>
+    <color name="main_edge_top">#6696defa</color>
+    <color name="main_edge_bottom">#3d96defa</color>
+    <color name="main_ink">#fff3fbff</color>
+    <!-- One that stands on the page itself: round, with an icon -->
+    <color name="key_top">#17ffffff</color>
+    <color name="key_bottom">#17ffffff</color>
+    <color name="key_edge_top">#00ffffff</color>
+    <color name="key_edge_bottom">#00ffffff</color>
+    <!-- A switch of a few names, and the plate behind the one in use -->
+    <color name="seg_top">#0dffffff</color>
+    <color name="seg_bottom">#0dffffff</color>
+    <color name="seg_edge_top">#33ffffff</color>
+    <color name="seg_edge_bottom">#14ffffff</color>
+    <color name="plate_top">#ff2d3238</color>
+    <color name="plate_bottom">#ff23272c</color>
+    <color name="plate_edge_top">#ff5b636c</color>
+    <color name="plate_edge_bottom">#ff343a41</color>
+    <!-- On and off -->
+    <color name="switch_off">#ff26292d</color>
+    <color name="switch_on">#4d8ee460</color>
+    <color name="switch_edge">#998ee460</color>
+    <color name="knob_off">#ff9ba1a8</color>
+    <color name="knob_on">#ffd9ffbf</color>
+    <!-- Behind the generic icon, and that icon -->
+    <color name="icon_top">#ff22252a</color>
+    <color name="icon_bottom">#ff101214</color>
+    <color name="icon_edge_top">#26ffffff</color>
+    <color name="icon_edge_bottom">#00ffffff</color>
+    <color name="icon_ink">#ff96a2b0</color>
+    <!-- A tag's ground under its own colour (Look.pill) -->
+    <color name="tag_top">#00ffffff</color>
+    <color name="tag_bottom">#00ffffff</color>
+    <!-- Text boxes -->
+    <color name="field">#0fffffff</color>
+    <color name="field_edge">#1fffffff</color>
+    <color name="field_hint">#ffa3a9b1</color>
+    <color name="card_top">#ff15171a</color>
+    <color name="card_bottom">#ff0c0d0f</color>
+    <color name="card_edge_top">#2bffffff</color>
+    <color name="card_edge_bottom">#0dffffff</color>
+    <!-- Popups, drop-down lists and the shortcut drawer, and what is behind a popup -->
+    <color name="popup_top">#ff1c1f23</color>
+    <color name="popup_bottom">#ff131518</color>
+    <color name="popup_edge">#21ffffff</color>
+    <color name="popup_dim">#bd060708</color>
+    <color name="log_bg">#ff0f1113</color>
+    <color name="log_ink">#ffc2c7cd</color>
     <color name="log_handle">#cc7f8c91</color>
     <!-- Screenshots on the whole screen, the same by day and by night: around them, behind what is
          written over them, that, and the shadow of the buttons -->
@@ -72,15 +111,6 @@
     <color name="shot_note">#99000000</color>
     <color name="shot_ink">#ffffffff</color>
     <color name="shot_shadow">#e6000000</color>
-    <!-- Popups and the shortcut drawer -->
-    <color name="popup">#ff1a1d1e</color>
-    <color name="popup_edge">#ff2c3437</color>
-    <color name="popup_text">#ff8fa6ac</color>
-    <color name="drawer">#ff1a1d1e</color>
-    <color name="drawer_edge">#ff3a4347</color>
     <!-- Under a night and a day name, as KitKat would else keep the first one it drew when the other comes. -->
-    <item type="drawable" name="title_bg">@drawable/title_shape</item>
-    <item type="drawable" name="popup_bg">@drawable/popup_shape</item>
-    <item type="drawable" name="popup_title_bg">@drawable/popup_title_shape</item>
     <item type="drawable" name="field_bg">@drawable/field_shape</item>
 </resources>

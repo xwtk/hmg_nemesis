@@ -2,125 +2,233 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.content.res.Resources;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.graphics.drawable.shapes.OvalShape;
+import android.util.AttributeSet;
+import android.view.View;
+import android.widget.EditText;
 import android.widget.TextView;
 
-import java.nio.ByteBuffer;
-
-/** The Manager's surfaces, drawn instead of shipped as images: the colours come from the day or night
- *  resources, and nothing with an edge is stretched. */
+/** The Manager's surfaces and its font. The surfaces are drawn instead of shipped as images: the colours come from the
+ *  day or night resources, and nothing with an edge is stretched. All are round rectangles, which Android 4.4 draws
+ *  without keeping a picture of each, as it does for any other path. */
 final class Look {
-    private static final int MENU_ROUND = 8;
+    static final int LIGHT = 0, REGULAR = 1, MEDIUM = 2, BOLD = 3;
+    private static final String[] FILES = {"light", "regular", "medium", "bold"};
+    private static final Typeface[] FACES = new Typeface[FILES.length];
+    /** Corners, in dp. ROUND: half the height. */
+    static final int ROUND = -1, CARD = 22, MENU_ITEM = 14;
 
     private Look() {
     }
 
-    static Bevel button(Context c) {
-        return new Bevel(c, R.color.btn_top, R.color.btn_bottom, R.color.btn_edge, 6);
+    /** The website's font. What it has no letter for, Korean say, comes from the unit's own. */
+    static Typeface face(Context c, int weight) {
+        if (FACES[weight] == null) {
+            try {
+                FACES[weight] = Typeface.createFromAsset(c.getAssets(), "geologica-" + FILES[weight] + ".ttf");
+            } catch (RuntimeException e) {
+                CrashLog.record(e);
+                FACES[weight] = weight == BOLD ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+            }
+        }
+        return FACES[weight];
     }
 
-    /** Behind the X that closes: nothing or, with ring, a faint circle; and a round light while it is pressed. */
-    static Drawable close(Context c, boolean ring) {
-        StateListDrawable d = new StateListDrawable();
-        d.addState(new int[] {android.R.attr.state_pressed}, disc(c, R.color.press));
-        d.addState(new int[0], new ColorDrawable(0));
-        return ring ? new LayerDrawable(new Drawable[] {disc(c, R.color.row_press), d}) : d;
+    /** For Activity.onCreateView: a layout's texts in that font, by their textStyle, or fontFamily sans-serif-light. Any
+     *  other fontFamily stands. null for all else. */
+    static View text(String name, Context c, AttributeSet a) {
+        TextView t = "TextView".equals(name) ? new TextView(c, a) : "EditText".equals(name) ? new EditText(c, a) : null;
+        if (t == null) return null;
+        String family = a.getAttributeValue("http://schemas.android.com/apk/res/android", "fontFamily");
+        boolean light = "sans-serif-light".equals(family);
+        if (family == null || light) {
+            Typeface had = t.getTypeface();
+            t.setTypeface(face(c, light ? LIGHT : had != null && had.isBold() ? BOLD : REGULAR));
+        }
+        return t;
     }
 
-    private static Drawable disc(Context c, int color) {
-        ShapeDrawable s = new ShapeDrawable(new OvalShape());
-        s.getPaint().setColor(c.getResources().getColor(color));
-        return s;
+    /** Behind an icon that has no picture of its own: corners 27% of its width. */
+    static Bevel plate(Context c, int width) {
+        return new Bevel(c, Math.round(width * 0.27f / c.getResources().getDisplayMetrics().density))
+                .dress(R.color.icon_top, R.color.icon_bottom, R.color.icon_edge_top, R.color.icon_edge_bottom);
     }
 
-    /** Behind an icon that has no picture of its own: corners 22% of its width. */
-    static Bevel plate(Context c) {
-        return new Bevel(c, R.color.plate_top, R.color.plate_bottom, R.color.plate_edge, -22);
-    }
-
-    /** A Featured package, a pull area of the drawer or a storage: square corners. */
+    /** What stands on the page: rows that belong together, a Featured package, a pull area of the drawer, a storage. */
     static Bevel card(Context c) {
-        return new Bevel(c, R.color.card_top, R.color.card_bottom, R.color.card_edge, 0);
+        return new Bevel(c, CARD).dress(R.color.card_top, R.color.card_bottom, R.color.card_edge_top, R.color.card_edge_bottom);
+    }
+
+    static Bevel popup(Context c, int radius) {
+        return new Bevel(c, radius).dress(R.color.popup_top, R.color.popup_bottom, R.color.popup_edge, R.color.popup_edge);
+    }
+
+    /** Nothing, and a light while it is pressed: a menu's line, a tile of the drawer, a name of a switch, the X. */
+    static Drawable touch(Context c, int radius) {
+        GradientDrawable on = new GradientDrawable();
+        on.setColor(c.getResources().getColor(R.color.row_press));
+        on.setCornerRadius(radius * c.getResources().getDisplayMetrics().density);
+        StateListDrawable d = new StateListDrawable();
+        d.addState(new int[] {android.R.attr.state_pressed}, on);
+        d.addState(new int[0], new ColorDrawable(0));
+        return d;
     }
 
     /** A word or two on a ground of its own colour; "" for none. */
     static void pill(TextView t, CharSequence text, int color) {
-        int c = t.getResources().getColor(color);
-        t.setBackgroundColor(c & 0xFFFFFF | 0x26000000);
-        t.setTextColor(c);
+        Context c = t.getContext();
+        t.setBackgroundDrawable(tag(c, color));
+        t.setTextColor(c.getResources().getColor(color));
+        t.setTypeface(face(c, MEDIUM));
         Ui.say(t, text);
     }
 
-    static Bevel menu(Context c) {
-        return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, MENU_ROUND);
+    /** That ground: the colour itself, see-through; by day a light plate with an edge of it. */
+    static Bevel tag(Context c, int color) {
+        Resources r = c.getResources();
+        int ink = r.getColor(color) & 0xFFFFFF, top = r.getColor(R.color.tag_top);
+        boolean plate = top >>> 24 != 0;
+        Bevel b = new Bevel(c, ROUND);
+        b.paint(plate ? top : ink | 0x24000000, plate ? r.getColor(R.color.tag_bottom) : ink | 0x24000000,
+                plate ? ink | 0x33000000 : 0, plate ? ink | 0x61000000 : 0);
+        return b;
     }
 
-    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or one of
-     *  a switch: rounded off toward its foot, which is in shade; the one in use is tinted and framed. */
-    static final class Bevel extends Drawable {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path outer = new Path(), inner = new Path(), frame = new Path();
-        private final RectF r = new RectF();
-        private final int top, bottom, light, press, tint, line, accent;
-        private final int[] keyFill;
-        private final float dp, radius, edgeW;
-        private Shader fill, keyShade;
-        private boolean left = true, right = true, key, pressed, chosen;
-        private int edge, shadow;
+    private static Shader down(Rect b, int top, int bottom) {
+        return new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
+    }
 
-        Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
-            Resources res = c.getResources();
-            this.top = res.getColor(top);
-            this.bottom = res.getColor(bottom);
-            this.edge = res.getColor(edge);
-            light = res.getColor(R.color.btn_light);
-            press = res.getColor(R.color.press);
-            tint = res.getColor(R.color.key_tint);
-            line = res.getColor(R.color.key_line);
-            accent = res.getColor(R.color.accent);
-            keyFill = new int[] {res.getColor(R.color.key_top), res.getColor(R.color.key_mid), res.getColor(R.color.key_low),
-                    res.getColor(R.color.key_foot)};
-            dp = res.getDisplayMetrics().density;
-            radius = radiusDp < 0 ? radiusDp / 100 : radiusDp * dp;
-            edgeW = dp;
+    private static int middle(int a, int b) {
+        int c = 0;
+        for (int s = 0; s < 32; s += 8) c |= ((a >>> s & 255) + (b >>> s & 255)) / 2 << s;
+        return c;
+    }
+
+    /** What never changes its look but while it is pressed. */
+    private abstract static class Surface extends Drawable {
+        final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF r = new RectF();
+        final float dp;
+        boolean pressed;
+
+        Surface(Context c) {
+            dp = c.getResources().getDisplayMetrics().density;
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(dp);
         }
 
-        /** Buttons side by side share one shape: only its ends are rounded. */
-        Bevel ends(boolean l, boolean rt) {
-            left = l;
-            right = rt;
+        @Override
+        public boolean isStateful() {
+            return true;
+        }
+
+        @Override
+        protected boolean onStateChange(int[] state) {
+            boolean now = false;
+            for (int s : state) now |= s == android.R.attr.state_pressed;
+            if (now == pressed) return false;
+            pressed = now;
+            invalidateSelf();
+            return true;
+        }
+
+        @Override
+        public void setAlpha(int a) {
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter f) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /** A surface: a top to bottom gradient and an outline that is one too. A list's rows are each a piece of one card. */
+    static final class Bevel extends Surface {
+        private final Resources res;
+        private final float radius;
+        private final int press, rowPress, line, accent;
+        private int top, bottom, edgeTop, edgeBottom, shadow, side, below, pad;
+        private boolean row, first = true, last = true, chosen;
+
+        /** radius in dp, or ROUND. */
+        Bevel(Context c, int radius) {
+            super(c);
+            res = c.getResources();
+            this.radius = radius * dp;
+            press = res.getColor(R.color.press);
+            rowPress = res.getColor(R.color.row_press);
+            line = res.getColor(R.color.line);
+            accent = res.getColor(R.color.accent);
+        }
+
+        /** Colour resources. */
+        Bevel dress(int top, int bottom, int edgeTop, int edgeBottom) {
+            return paint(res.getColor(top), res.getColor(bottom), res.getColor(edgeTop), res.getColor(edgeBottom));
+        }
+
+        Bevel paint(int top, int bottom, int edgeTop, int edgeBottom) {
+            if (top == this.top && bottom == this.bottom && edgeTop == this.edgeTop && edgeBottom == this.edgeBottom) return this;
+            this.top = top;
+            this.bottom = bottom;
+            this.edgeTop = edgeTop;
+            this.edgeBottom = edgeBottom;
+            onBoundsChange(getBounds());
+            invalidateSelf();
+            return this;
+        }
+
+        /** Of a list, whose rows are as wide as it is: px free at both sides and under it. */
+        Bevel room(int side, int below) {
+            row = true;
+            this.side = side;
+            this.below = below;
             onBoundsChange(getBounds());
             return this;
         }
 
-        /** For one over a picture: a shadow, which a light one shows, and an edge for a dark one. Android 4.4 draws the
-         *  shadow only in a software layer. */
-        void standOut(int shadow, int edge) {
-            this.shadow = shadow;
-            this.edge = edge;
+        /** Whether the card starts and ends with this row: only there it has corners. */
+        Bevel part(boolean first, boolean last) {
+            if (this.first == first && this.last == last) return this;
+            this.first = first;
+            this.last = last;
+            onBoundsChange(getBounds());
+            invalidateSelf();
+            return this;
         }
 
-        /** One of a switch, in use or not. */
-        void key(boolean v) {
-            if (key && chosen == v) return;
-            key = true;
-            chosen = v;
-            invalidateSelf();
+        /** A window behind it keeps px free inside it. */
+        Bevel padding(int px) {
+            pad = px;
+            return this;
+        }
+
+        @Override
+        public boolean getPadding(Rect p) {
+            p.set(pad, pad, pad, pad);
+            return pad > 0;
+        }
+
+        /** For one over a picture: a shadow. Android 4.4 draws it only in a software layer. */
+        void standOut(int shadow) {
+            this.shadow = shadow;
         }
 
         /** The one in use, of cards to pick from: framed. */
@@ -132,120 +240,81 @@ final class Look {
 
         @Override
         protected void onBoundsChange(Rect b) {
-            shape(outer, b, 0);
-            shape(inner, b, edgeW);
-            // Two outlines, filled between: a stroke of this width would come out blurred
-            shape(frame, b, 2 * dp);
-            frame.addPath(outer);
-            frame.setFillType(Path.FillType.EVEN_ODD);
-            fill = new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
-            keyShade = new LinearGradient(0, b.top, 0, b.bottom, keyFill, new float[] {0, 0.5f, 0.8f, 1}, Shader.TileMode.CLAMP);
-        }
-
-        private void shape(Path path, Rect b, float in) {
-            // Joined to its neighbour: the edge between them is drawn once, by the left one. A frame is whole.
-            r.set(b.left + (left || path == frame ? in : 0), b.top + in, b.right - in, b.bottom - in);
-            float rad = radius < 0 ? -radius * b.width() : radius;
-            rad = Math.max(0, Math.min(rad, Math.min(b.width(), b.height()) / 2f) - in);
-            float l = left ? rad : 0, t = right ? rad : 0;
-            path.reset();
-            path.addRoundRect(r, new float[] {l, l, t, t, t, t, l, l}, Path.Direction.CW);
+            if (b.isEmpty()) return;
+            int a = first ? top : middle(top, bottom), z = last ? bottom : middle(top, bottom);
+            fill.setShader(down(b, a, z));
+            a = first ? edgeTop : middle(edgeTop, edgeBottom);
+            z = last ? edgeBottom : middle(edgeTop, edgeBottom);
+            edge.setShader((a | z) >>> 24 == 0 ? null : down(b, a, z));
         }
 
         @Override
         public void draw(Canvas c) {
             Rect b = getBounds();
-            boolean on = key && chosen;
-            p.setShader(null);
-            if ((edge >>> 24) != 0 && !on) {
-                p.setColor(edge);
-                if (shadow != 0) p.setShadowLayer(9 * dp, 0, 2 * dp, shadow);
-                c.drawPath(outer, p);
-                p.clearShadowLayer();
+            boolean piece = !first || !last;
+            float in = dp / 2, over = CARD * 2 * dp, foot = b.bottom - below;
+            r.set(b.left + side, first ? b.top : b.top - over, b.right - side, last ? foot : foot + over);
+            float round = Math.min(radius < 0 ? r.height() : radius, Math.min(r.width(), r.height()) / 2);
+            if (piece) {
+                c.save();
+                c.clipRect(b);
             }
-            p.setColor(0xFF000000);
-            p.setShader(key ? keyShade : fill);
-            c.drawPath(on ? outer : inner, p);
-            p.setShader(null);
-            if (on) {
-                p.setColor(tint);
-                c.drawPath(outer, p);
-                p.setColor(line);
-                c.drawPath(frame, p);
-            } else {
-                band(c, b.top, b.top + edgeW + dp, light);
+            if (shadow != 0) fill.setShadowLayer(9 * dp, 0, 2 * dp, shadow);
+            c.drawRoundRect(r, round, round, fill);
+            if (pressed) tint(c, round, row ? rowPress : press);
+            r.inset(in, in);
+            if (chosen || edge.getShader() != null) {
+                Shader had = edge.getShader();
+                if (chosen) {
+                    edge.setShader(null);
+                    edge.setColor(accent);
+                    edge.setStrokeWidth(1.5f * dp);
+                }
+                c.drawRoundRect(r, round - in, round - in, edge);
+                if (chosen) {
+                    edge.setShader(had);
+                    edge.setColor(0xFF000000);
+                    edge.setStrokeWidth(dp);
+                }
             }
-            if (pressed) band(c, b.top, b.bottom, press);
-            if (key || !chosen) return;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2 * dp);
-            p.setColor(accent);
-            c.drawRect(b.left + dp, b.top + dp, b.right - dp, b.bottom - dp, p);
-            p.setStyle(Paint.Style.FILL);
+            if (!first) {
+                Shader had = fill.getShader();
+                fill.setShader(null);
+                fill.setColor(line);
+                c.drawRect(b.left + side + 18 * dp, b.top, b.right - side - 18 * dp, b.top + dp, fill);
+                fill.setColor(0xFF000000);
+                fill.setShader(had);
+            }
+            if (piece) c.restore();
         }
 
-        /** Part of the button in one colour. Its corners stay smooth, which clipping to the shape would not give. */
-        private void band(Canvas c, float from, float to, int color) {
-            c.save();
-            c.clipRect(getBounds().left, from, getBounds().right, to);
-            p.setColor(color);
-            c.drawPath(inner, p);
-            c.restore();
-        }
-
-        @Override
-        public boolean isStateful() {
-            return true;
-        }
-
-        @Override
-        protected boolean onStateChange(int[] state) {
-            boolean now = has(state, android.R.attr.state_pressed);
-            if (now == pressed) return false;
-            pressed = now;
-            invalidateSelf();
-            return true;
-        }
-
-        @Override
-        public void setAlpha(int a) {
-            p.setAlpha(a);
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter f) {
-            p.setColorFilter(f);
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
+        private void tint(Canvas c, float round, int color) {
+            Shader had = fill.getShader();
+            fill.clearShadowLayer();
+            fill.setShader(null);
+            fill.setColor(color);
+            c.drawRoundRect(r, round, round, fill);
+            fill.setColor(0xFF000000);
+            fill.setShader(had);
         }
     }
 
-    /** Behind a row or a section's name: a plain highlight while it is pressed, a soft light from its foot while
-     *  it is selected, and the line that ends it, which fades out at both ends under the selected one. */
-    static final class Glow extends Drawable {
-        /** The light's shape, the same for all: stretched to each one's size and drawn in its colour. */
-        private static Bitmap light;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final RectF r = new RectF();
-        private final Resources res;
-        private final int line, under, press;
-        private final float dp;
-        private float round;
-        private int ground;
-        private boolean on, pressed, first, last;
+    /** Behind a section's name. The selected one: a capsule lit from its left end, whose light and outline are gone
+     *  before its right one. */
+    static final class Lit extends Surface {
+        private final int[] ground, outline;
+        private final int spot, press;
+        private final Paint pool = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean on;
 
-        /** line: a colour resource, 0 for none. */
-        Glow(Context c, int line) {
-            res = c.getResources();
-            glow.setColor(res.getColor(R.color.glow));
-            under = res.getColor(R.color.section_line);
+        Lit(Context c) {
+            super(c);
+            Resources res = c.getResources();
+            int far = res.getColor(R.color.lit_far), end = res.getColor(R.color.lit_edge_far);
+            ground = new int[] {res.getColor(R.color.lit), far, far & 0xFFFFFF};
+            outline = new int[] {res.getColor(R.color.lit_edge), res.getColor(R.color.lit_edge_near), end, end & 0xFFFFFF};
+            spot = res.getColor(R.color.lit_spot);
             press = res.getColor(R.color.row_press);
-            this.line = line == 0 ? 0 : res.getColor(line);
-            dp = res.getDisplayMetrics().density;
         }
 
         void on(boolean v) {
@@ -254,83 +323,67 @@ final class Look {
             invalidateSelf();
         }
 
-        /** Of a menu: the highlight of its first and last keeps to the menu's round corners. */
-        Glow in(boolean first, boolean last) {
-            this.first = first;
-            this.last = last;
-            round = MENU_ROUND * dp;
-            return this;
+        @Override
+        protected void onBoundsChange(Rect b) {
+            if (b.isEmpty()) return;
+            r.set(b.left + 7 * dp, b.top + 2 * dp, b.right - 8 * dp, b.bottom - 2 * dp);
+            fill.setShader(new LinearGradient(r.left, 0, r.right, 0, ground, new float[] {0, 0.58f, 1}, Shader.TileMode.CLAMP));
+            edge.setShader(new LinearGradient(r.left, 0, r.right, 0, outline, new float[] {0, 0.18f, 0.5f, 0.83f}, Shader.TileMode.CLAMP));
+            pool.setShader(oval(r.left + 24 * dp, r.centerY(), 70 * dp, 46 * dp, spot));
         }
 
-        /** A colour resource behind it all, 0 for none. */
-        void ground(int color) {
-            int now = color == 0 ? 0 : res.getColor(color);
-            if (ground == now) return;
-            ground = now;
-            invalidateSelf();
+        @Override
+        public void draw(Canvas c) {
+            float round = r.height() / 2, in = dp / 2;
+            if (on) {
+                c.drawRoundRect(r, round, round, fill);
+                c.drawRoundRect(r, round, round, pool);
+                r.inset(in, in);
+                c.drawRoundRect(r, round - in, round - in, edge);
+                r.inset(-in, -in);
+            } else if (pressed) {
+                Shader had = fill.getShader();
+                fill.setShader(null);
+                fill.setColor(press);
+                c.drawRoundRect(r, round, round, fill);
+                fill.setColor(0xFF000000);
+                fill.setShader(had);
+            }
         }
+    }
 
-        /** Strongest along the middle of the foot, and eased to nothing at the top and both sides. */
-        private static Bitmap light() {
-            if (light != null) return light;
-            int w = 128, h = 48;
-            byte[] a = new byte[w * h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    a[y * w + x] = (byte) Math.round(255 * ease(y / (h - 1f)) * ease(Math.min(x, w - 1 - x) / (w * 0.46f)));
-            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
-            b.copyPixelsFromBuffer(ByteBuffer.wrap(a));
-            return light = b;
-        }
+    /** color in the middle, and gone at rx, ry from it. */
+    private static Shader oval(float x, float y, float rx, float ry, int color) {
+        Shader s = new RadialGradient(0, 0, 1, color, color & 0xFFFFFF, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setScale(rx, ry);
+        m.postTranslate(x, y);
+        s.setLocalMatrix(m);
+        return s;
+    }
 
-        private static float ease(float t) {
-            return t >= 1 ? 1 : t * t * (3 - 2 * t);
+    /** Behind a whole page: its colour, and a light that falls on it from over the right half. */
+    static final class Ground extends Drawable {
+        private final Paint p = new Paint(Paint.DITHER_FLAG);
+        private final int color, glow;
+        private final float dp;
+
+        Ground(Context c) {
+            color = c.getResources().getColor(R.color.bg);
+            glow = c.getResources().getColor(R.color.glow);
+            dp = c.getResources().getDisplayMetrics().density;
         }
 
         @Override
         protected void onBoundsChange(Rect b) {
-            if (b.isEmpty()) return;
-            int none = under & 0xFFFFFF;
-            foot.setShader(new LinearGradient(b.left + 8 * dp, 0, b.right - 8 * dp, 0, new int[] {none, under, under, none},
-                    new float[] {0, 0.2f, 0.8f, 1}, Shader.TileMode.CLAMP));
+            if (!b.isEmpty()) p.setShader(oval(b.left + b.width() * 0.66f, b.top - 136 * dp, b.width() * 0.6f, 400 * dp, glow));
         }
 
         @Override
         public void draw(Canvas c) {
             Rect b = getBounds();
-            if (ground != 0) {
-                p.setColor(ground);
-                c.drawRect(b, p);
-            }
-            if (on) c.drawBitmap(light(), null, b, glow);
-            if (pressed) {
-                p.setColor(press);
-                c.save();
-                c.clipRect(b);
-                r.set(b.left, first ? b.top : b.top - round, b.right, last ? b.bottom : b.bottom + round);
-                c.drawRoundRect(r, round, round, p);
-                c.restore();
-            }
-            if (on) {
-                c.drawRect(b.left + 8 * dp, b.bottom - 2 * dp, b.right - 8 * dp, b.bottom, foot);
-            } else if (line != 0) {
-                p.setColor(line);
-                c.drawRect(b.left, b.bottom - Math.max(1, (int) dp), b.right, b.bottom, p);
-            }
-        }
-
-        @Override
-        public boolean isStateful() {
-            return true;
-        }
-
-        @Override
-        protected boolean onStateChange(int[] state) {
-            boolean now = has(state, android.R.attr.state_pressed);
-            if (now == pressed) return false;
-            pressed = now;
-            invalidateSelf();
-            return true;
+            c.drawColor(color);
+            c.drawRect(b.left, b.top, b.right, b.top + 264 * dp, p);
         }
 
         @Override
@@ -343,12 +396,7 @@ final class Look {
 
         @Override
         public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
+            return PixelFormat.OPAQUE;
         }
-    }
-
-    private static boolean has(int[] state, int want) {
-        for (int s : state) if (s == want) return true;
-        return false;
     }
 }

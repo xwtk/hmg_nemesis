@@ -74,6 +74,8 @@ public class LogActivity extends Page {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (!open(LOGS, false, getString(R.string.logs), R.layout.log_tools, R.layout.log_body)) return;
+        findViewById(R.id.log_plate).setBackgroundDrawable(new Look.Bevel(this, 16)
+                .dress(R.color.log_bg, R.color.log_bg, R.color.line, R.color.line));
         log = (ListView) findViewById(R.id.log_lines);
         log.setEmptyView(findViewById(R.id.log_wait));
         handle = (Handle) findViewById(R.id.log_handle);
