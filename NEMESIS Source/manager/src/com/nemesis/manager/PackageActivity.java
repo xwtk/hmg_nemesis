@@ -103,6 +103,8 @@ public class PackageActivity extends Page {
     private PkgState.Known onUnit(String id) {
         PkgState.Known k = new PkgState.Known(id);
         Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
+        // Without an answer from nemesis what is known stays: that is no word of the package being gone.
+        if (r != null && r.rc != 0 && !r.out.startsWith("missing zip or package")) return known;
         Map<String, String> m = r == null || r.rc != 0 ? null : Cli.fields(r.out);
         if (m == null || !"1".equals(m.get("installed"))) return k;
         k.have = m;
