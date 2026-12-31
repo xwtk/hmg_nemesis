@@ -33,7 +33,7 @@ public class PackageActivity extends Page {
     private String own = "";
     /** Why the zip on the USB drive could not be read. */
     private String unread = "";
-    /** nemesis gave no answer when the page last looked: it looks again once there is one. */
+    /** nemesis gave no answer when the page last looked: it looks again once there is one (poll). */
     private boolean unheard;
     /** Android made this page anew, for day or night say: what it said still counts. */
     private boolean remade;
@@ -180,7 +180,8 @@ public class PackageActivity extends Page {
                         }
                         // A job can be over before poll() sees it: what was read during one is read again after it.
                         if (during && jobLooks.length() == 0) jobLooks = "over";
-                        unheard = now == known;
+                        unheard = false;
+                        if (now == known) unheard();
                         take(now);
                         settings(its, list);
                         show();
@@ -329,7 +330,7 @@ public class PackageActivity extends Page {
                         known.offer = drive ? stick.copy() : e;
                         known.details = fail && !drive ? PkgState.Details.FAILED : PkgState.Details.KNOWN;
                         unread = cause;
-                        if (silent(cause)) unheard = true;
+                        if (silent(cause)) unheard();
                         // A stick's zip names its package only now.
                         if (named) {
                             known.id = e.id;
@@ -354,6 +355,12 @@ public class PackageActivity extends Page {
         return wrong == null ? getString(R.string.invalid) : getString(R.string.stick_invalid).replace("%s", wrong);
     }
 
+    /** What is installed is asked for until there is an answer: the last one is from before. */
+    private void unheard() {
+        unheard = true;
+        Installed.KEPT.stale();
+    }
+
     /** nemesis's own word that it did not get to look at all. */
     private static boolean silent(String said) {
         return said.startsWith("nemesis: ");
@@ -373,7 +380,7 @@ public class PackageActivity extends Page {
         if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (known.offer == null && known.damaged() && online && root == null && (known.offer = offer()) != null) reload();
-        if (unheard && Installed.known() && Installed.fault() == null) {
+        if (unheard && Installed.KEPT.settled()) {
             unheard = false;
             reload();
         }
