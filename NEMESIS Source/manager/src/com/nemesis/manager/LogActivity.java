@@ -13,9 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** One log at a time: NEMESIS's, logcat, or a package service's ("open" names it). It opens at its end and follows what
  *  is added there; scrolled away from the end it stays where it is, and a button goes back there. */
@@ -54,6 +52,8 @@ public class LogActivity extends Page {
             more(live ? (int) Math.max(0, followedAt + PACE_MS - SystemClock.elapsedRealtime()) : 0);
         }
     };
+    /** Whose names the button goes by. */
+    private PkgList named;
     /** Where the page stood before it was made again, or null. */
     private Bundle place;
     private ListView log;
@@ -67,8 +67,6 @@ public class LogActivity extends Page {
     private static int copyFault;
     /** copy as this page shows it. */
     private int copyShown = -1;
-    /** Package names by id, once read. */
-    private Map<String, String> names = new HashMap<String, String>();
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -113,18 +111,6 @@ public class LogActivity extends Page {
         for (int id : new int[] {R.id.btn_source, R.id.btn_copy, R.id.btn_clear, R.id.btn_menu})
             findViewById(id).setOnClickListener(tools);
         showCopy();
-        background(new Runnable() {
-            public void run() {
-                final Map<String, String> m = new HashMap<String, String>();
-                for (String[] p : Installed.parse(Cli.run("pkg-list"))) m.put(p[0], p[1]);
-                ui(new Runnable() {
-                    public void run() {
-                        names = m;
-                        name();
-                    }
-                });
-            }
-        });
     }
 
     private void take(Intent i) {
@@ -160,6 +146,7 @@ public class LogActivity extends Page {
     }
 
     private void name() {
+        named = Installed.now();
         ((Btn) findViewById(R.id.btn_source)).setText(Glyph.after(this, label(current, services()), Glyph.DOWN, 22));
     }
 
@@ -167,10 +154,11 @@ public class LogActivity extends Page {
     private String label(String key, List<String> all) {
         if (NEMESIS.equals(key)) return getString(R.string.log_nemesis);
         if (LOGCAT.equals(key)) return getString(R.string.log_logcat);
-        String id = key.substring(0, key.indexOf('/')), name = names.get(id);
+        String id = key.substring(0, key.indexOf('/'));
+        PkgList.Pkg p = Installed.now().shown(id);
         int n = 0;
         for (String other : all) if (other.startsWith(id + "/")) n++;
-        return (name == null ? id : name) + (n > 1 ? ": " + key.substring(id.length() + 1) : "");
+        return (p == null ? id : p.name) + (n > 1 ? ": " + key.substring(id.length() + 1) : "");
     }
 
     private void sources() {
@@ -226,6 +214,7 @@ public class LogActivity extends Page {
     @Override
     void poll() {
         super.poll();
+        if (named != Installed.now()) name();
         showCopy();
         if (live || feed == null) follow();
         else more(0);
