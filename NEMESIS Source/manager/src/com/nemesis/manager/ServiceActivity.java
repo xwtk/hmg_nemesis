@@ -52,6 +52,8 @@ public class ServiceActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
+        // The first time there is nothing to show yet: not only at the look, which comes after the page is drawn
+        if (LIST.now() == null) Unit.due(LIST);
         show();
     }
 
