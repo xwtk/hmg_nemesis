@@ -866,16 +866,14 @@ long proc_age_sec(pid_t pid) {
     return (long)(up - (double)st / (double)hz);
 }
 
-long mono_now(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec;
-}
-
 long long mono_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+long mono_now(void) {
+    return (long)(mono_ms() / 1000);
 }
 
 /* All of ms, whatever signals come in between. */

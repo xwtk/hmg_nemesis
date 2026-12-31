@@ -4,7 +4,6 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
-#include <time.h>
 
 static void ignore_hup_pipe(void) {
     signal(SIGHUP, SIG_IGN);
@@ -549,9 +548,8 @@ static void finish_update(void) {
  * and the mark outlives both that dip and a watchdog restart.
  */
 static void android_up_tick(void) {
-    static time_t since;
+    static long since;
     static int done;
-    struct timespec ts;
     char id[64], seen[64];
     FILE *f;
     pid_t pid;
@@ -560,9 +558,8 @@ static void android_up_tick(void) {
         since = 0;
         return;
     }
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    if (!since) since = ts.tv_sec;
-    if (ts.tv_sec - since < ANDROID_UP_SEC) return;
+    if (!since) since = mono_now();
+    if (mono_now() - since < ANDROID_UP_SEC) return;
     done = 1;
     lp_boot_ok();
     if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
