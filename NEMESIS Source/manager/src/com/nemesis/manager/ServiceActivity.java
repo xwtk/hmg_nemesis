@@ -20,16 +20,16 @@ public class ServiceActivity extends Page {
 
         @Override
         List<String[]> ask() {
-            String out = Cli.run("service", "list");
-            List<String[]> all = parse(out);
+            Cli.Result r = Cli.exec("service", "list");
+            List<String[]> all = parse(r.out);
             // Nothing that reads as a service
-            fault = all.isEmpty() ? out.trim() : "";
+            fault = all.isEmpty() ? r.out.trim() : "";
             // One that was just installed is to come with its name
             for (String[] s : all) if (Installed.now().of(pkgOf(s)) == null) {
                 Installed.get();
                 break;
             }
-            return fault.length() == 0 ? all : null;
+            return !all.isEmpty() || r.rc == 0 && fault.length() == 0 ? all : null;
         }
     };
     private static volatile String fault = "";
@@ -68,10 +68,11 @@ public class ServiceActivity extends Page {
     }
 
     private void show() {
-        List<String[]> all = LIST.failed() ? new ArrayList<String[]>() : LIST.now();
-        if (all == null) return;
+        // Without an answer from nemesis what was there last stays.
+        List<String[]> all = LIST.now();
         // What the CLI said instead of a list, if anything
-        empty(LIST.failed() ? fault : getString(R.string.empty_services));
+        empty(LIST.failed() && fault.length() > 0 ? fault : all == null ? null : getString(R.string.empty_services));
+        if (all == null) return;
         List<Row> next = new ArrayList<Row>();
         for (final String[] s : all) {
             final String id = pkgOf(s);

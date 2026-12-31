@@ -249,9 +249,8 @@ public class MainActivity extends Page {
     }
 
     private void rebuild() {
-        // No answer from nemesis is an error, not an empty unit: it shows in place of the rows.
-        String fault = Installed.fault();
-        PkgList have = fault == null ? Installed.now() : PkgList.NONE;
+        // Without an answer from nemesis what was there last stays: that is no empty unit.
+        PkgList have = Installed.now();
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
         Jobs.rows(this, have.ids(), progress, stopped);
         Set<String> busy = new HashSet<String>();
@@ -270,7 +269,8 @@ public class MainActivity extends Page {
             usb(progress, stopped);
             return;
         }
-        empty(fault != null && fault.length() > 0 ? fault : fault != null || Installed.known() ? getString(R.string.empty_packages) : null);
+        String fault = Installed.fault();
+        empty(fault != null && fault.length() > 0 ? fault : Installed.known() ? getString(R.string.empty_packages) : null);
         List<Row> ups = new ArrayList<Row>();
         List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
         for (PkgList.Pkg p : have.shown) {
