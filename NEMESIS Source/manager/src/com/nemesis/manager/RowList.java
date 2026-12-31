@@ -23,6 +23,7 @@ public class RowList extends ListView {
 
     void fill(Rows r) {
         rows = r;
+        r.list = this;
         setAdapter(r);
         setOnItemClickListener(r);
     }

@@ -11,6 +11,7 @@ import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.SparseArray;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -110,6 +111,11 @@ public class DialogActivity extends Activity {
     };
     /** Background checks stay quiet while this popup is on screen. */
     static volatile boolean visible;
+    private static final int GROW_MS = 350, SHRINK_MS = 175;
+    /** It has just been opened. */
+    private boolean growing;
+    /** Not null once it closes: only after this Android is told (finish). */
+    private Move shrink;
 
     /** Install or update `e`. The caller adds nemesis_mode. */
     static Intent storeIntent(Context c, StoreList.Entry e) {
@@ -144,6 +150,42 @@ public class DialogActivity extends Activity {
         sizeAsPopup();
         stamp(getIntent());
         bind(getIntent());
+        if (findViewById(R.id.popup_card) == null) return;
+        growing = true;
+        new Move(findViewById(R.id.popup_card), GROW_MS) {
+            @Override
+            void at(float past) {
+                if (shrink == null) size(Curve.TONE.at(past, 0, GROW_MS));
+            }
+        }.start();
+    }
+
+    /** How much of the card is there, 0 to 1: it is four fifths of its size at first, and see-through like the veil. */
+    private void size(float far) {
+        View card = findViewById(R.id.popup_card);
+        card.setScaleX(0.8f + 0.2f * far);
+        card.setScaleY(0.8f + 0.2f * far);
+        card.setAlpha(far);
+        card.setLayerType(far < 1 ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE, null);
+        ((View) card.getParent()).getBackground().mutate().setAlpha(Math.round(255 * far));
+    }
+
+    /** While it shrinks it is closed for everyone but Android. */
+    @Override
+    public boolean isFinishing() {
+        return shrink != null || super.isFinishing();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        return shrink != null || super.dispatchTouchEvent(e);
+    }
+
+    /** What is opened from a popup that closes is in front of it, as ever. */
+    @Override
+    public void startActivity(Intent i) {
+        if (shrink != null) shrink.end();
+        super.startActivity(i);
     }
 
     /** As Page's. */
@@ -168,12 +210,16 @@ public class DialogActivity extends Activity {
         visible = true;
         AutoLaunch.stir();
         sizeAsPopup();
+        // It comes by itself, without Android's way of changing to another task
+        if (growing) overridePendingTransition(0, 0);
+        growing = false;
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         visible = false;
+        if (shrink != null) shrink.end();
     }
 
     /** Not in onPause: by now a popup that follows this one is up. */
@@ -226,6 +272,11 @@ public class DialogActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         stamp(intent);
+        if (shrink != null && !super.isFinishing()) {
+            // Android would not finish it (Ui.close), and it was put behind everything: it is back
+            shrink = null;
+            size(1);
+        }
         if (isFinishing()) {
             // It came while this popup was closing, which would take it along.
             show(this, intent);
@@ -257,11 +308,25 @@ public class DialogActivity extends Activity {
         bind(intent);
     }
 
-    /** Fades out. This window is a task of its own (taskAffinity, so it can show over any app), and
-     *  the system's task-switch animation would blank the screen behind it and slide the card away.
-     *  What is behind gets no animation: it is already showing through the popup. */
+    /** The card shrinks, and then it is closed; one that is not in front any more only fades out. This window is a task of
+     *  its own (taskAffinity, so it can show over any app), and the system's task-switch animation would blank the screen
+     *  behind it and slide the card away. What is behind gets no animation: it is already showing through the popup. */
     @Override
     public void finish() {
+        if (shrink == null && visible && findViewById(R.id.popup_card) != null) {
+            shrink = new Move(findViewById(R.id.popup_card), SHRINK_MS) {
+                @Override
+                void at(float past) {
+                    size(1 - Curve.SHUT.at(past, 0, SHRINK_MS));
+                }
+
+                @Override
+                void over() {
+                    Ui.close(DialogActivity.this);
+                }
+            }.start();
+            return;
+        }
         super.finish();
         overridePendingTransition(0, R.anim.popup_fade_out);
     }
@@ -276,6 +341,7 @@ public class DialogActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (shrink != null) return;
         if (progressing) {
             leave();
             return;

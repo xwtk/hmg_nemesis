@@ -3,6 +3,8 @@ package com.nemesis.manager;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -42,6 +44,15 @@ abstract class Page extends Activity {
             StorageActivity.class, LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
     /** How far the sections were scrolled on the last page, so the next one shows them the same. */
     private static int railY;
+    /** The section that is lit, the one before it, and for how many ms: the next page goes on from there. */
+    private static int litNow = -1, litWas = -1;
+    private static float litFor;
+    private static final int LIT_MS = 980;
+    private Move light;
+    /** What the page that goes showed, for the one that takes its place; null once that has it. */
+    private static Shot out;
+    /** A page that has not come by then comes without a movement. */
+    private static final int SHOT_MS = 3000;
     /** After opening a page or a popup: a quick second tap would open it twice. */
     private static final int DEAF_MS = 400;
     /** The longest that hold() keeps anything waiting. */
@@ -123,6 +134,8 @@ abstract class Page extends Activity {
     private boolean notedBad, notedPassing;
     /** The bars on screen, as text. */
     private String barred = "";
+    static final int FOLD_MS = 200;
+    private Move folding;
     private final Runnable draw = new Runnable() {
         public void run() {
             drawing = false;
@@ -222,6 +235,8 @@ abstract class Page extends Activity {
                 at.leftMargin = Ui.dp(this, 28);
                 at.topMargin = Ui.dp(this, 3);
             }
+            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 19,
+                    getResources().getColor(R.color.sub), 1.7f));
             v.setBackgroundDrawable(new Look.Lit(this));
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View b) {
@@ -242,16 +257,108 @@ abstract class Page extends Activity {
         });
     }
 
-    /** Lights up a section on the left. */
+    /** Lights up a section on the left: the light sinks back at the last one while it gathers at this one and spreads. */
     private void lit(int at) {
-        ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
-        for (int i = 0; rail != null && i < rail.getChildCount(); i++) {
-            View v = rail.getChildAt(i);
-            ((TextView) v.findViewById(R.id.rail_name)).setTextColor(getResources().getColor(i == at ? R.color.ink : R.color.sub));
-            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 19,
-                    getResources().getColor(i == at ? R.color.lit_icon : R.color.sub), 1.7f));
-            ((Look.Lit) v.getBackground()).on(i == at);
+        if (findViewById(R.id.rail) == null) return;
+        if (at != litNow) {
+            litWas = litNow;
+            litNow = at;
+            litFor = litWas < 0 ? LIT_MS : 0;
         }
+        if (light != null) light.stop();
+        light = new Move(findViewById(R.id.rail), LIT_MS) {
+            @Override
+            void at(float past) {
+                litFor = past;
+                light(past);
+            }
+        };
+        light.from(litFor);
+    }
+
+    private void light(float past) {
+        ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
+        int sub = getResources().getColor(R.color.sub);
+        for (int i = 0; i < rail.getChildCount(); i++) {
+            View v = rail.getChildAt(i);
+            boolean now = i == litNow;
+            float gone = i == litWas ? 1 - Curve.CALM.at(past, 0, 620) : 0, k = now ? Curve.CALM.at(past, 0, 520) : gone;
+            if (!((Look.Lit) v.getBackground()).on(k, now ? Curve.REACH.at(past, 0, LIT_MS) : 1,
+                    now ? Curve.CALM.at(past, 130, 620) : gone)) continue;
+            ((TextView) v.findViewById(R.id.rail_name)).setTextColor(Look.mix(sub, getResources().getColor(R.color.ink), k));
+            ((Glyph) ((ImageView) v.findViewById(R.id.rail_icon)).getDrawable())
+                    .color(Look.mix(sub, getResources().getColor(R.color.lit_icon), k));
+        }
+    }
+
+    /** A picture of what a page shows. */
+    private static final class Shot {
+        final Page from;
+        final int way, top;
+        final Bitmap body, head;
+
+        Shot(Page from, int way) {
+            this.from = from;
+            this.way = way;
+            // With the bars over it: the next page may not have them
+            View all = (View) from.findViewById(R.id.stage).getParent();
+            int[] at = new int[2];
+            all.getLocationInWindow(at);
+            top = at[1];
+            body = of(all);
+            head = of(from.findViewById(R.id.head));
+        }
+
+        private static Bitmap of(View v) {
+            Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+            v.draw(new Canvas(b));
+            return b;
+        }
+    }
+
+    /** Before another page takes this one's place, or another half of it; way: as Stage's. */
+    private void leave(int way) {
+        View body = findViewById(R.id.stage);
+        if (out != null && out.from == this || top != this || body == null || body.getWidth() == 0) return;
+        still();
+        try {
+            out = new Shot(this, way);
+        } catch (OutOfMemoryError e) {
+            CrashLog.record(e);
+            return;
+        }
+        final Shot mine = out;
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (out == mine) out = null;
+            }
+        }, SHOT_MS);
+    }
+
+    /** This page, or this half of it, comes in where that one was. */
+    private void come(boolean title) {
+        Shot s = out;
+        out = null;
+        if (s == null) return;
+        ((Stage) findViewById(R.id.stage)).go(s.body, s.top, s.way, list);
+        if (title) ((Stage) findViewById(R.id.head)).go(s.head, 0, s.way, null);
+    }
+
+    /** What this page shows in place of what it shows now, which slides away; to be called just before it changes. title:
+     *  that changes too. */
+    final void turn(int way, boolean title) {
+        leave(way);
+        come(title);
+    }
+
+    /** Something moves already. */
+    final boolean moving() {
+        Stage s = (Stage) findViewById(R.id.stage);
+        return s != null && s.moving();
+    }
+
+    private void still() {
+        for (int id : new int[] {R.id.stage, R.id.head}) if (findViewById(id) != null) ((Stage) findViewById(id)).end();
     }
 
     /** What the page says over its content, the first on top. The note comes under these. Every look asks again. */
@@ -280,8 +387,33 @@ abstract class Page extends Activity {
         for (Bar b : all) now.append(b.looks());
         if (now.toString().equals(barred)) return;
         barred = now.toString();
+        int had = box.getChildCount();
+        final int high = box.getHeight();
         box.removeAllViews();
         for (Bar b : all) box.addView(b.view(box));
+        if (had != all.size() && resumed && !moving()) fold(box, high);
+    }
+
+    /** One came or went: the page follows it down or up from where it was, `high` px under the first. */
+    private void fold(final View box, final int high) {
+        final View body = findViewById(R.id.stage);
+        if (body.getHeight() == 0) return;
+        if (folding != null) folding.end();
+        final Move mine = folding = new Move(body, FOLD_MS) {
+            @Override
+            void at(float past) {
+                float t = Curve.PUSH.at(past, 0, FOLD_MS);
+                body.setTranslationY((high - box.getHeight()) * (1 - t));
+                box.setAlpha(high == 0 ? t : 1);
+            }
+        };
+        body.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                body.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (folding == mine) mine.start();
+                return true;
+            }
+        });
     }
 
     /** A bar with an X, for what has no button or row of its own to show on; null takes it away. passing: it is not
@@ -573,6 +705,7 @@ abstract class Page extends Activity {
     /** Another section, or this one's own list; with extra, its page is told "open". Every other page goes. */
     void go(int to, String extra) {
         if (to == section && !sub && extra == null) return;
+        leave(to == section ? Stage.BACK : Stage.ACROSS);
         // The tap shows at once: the page it opens is not on screen until all of it is drawn
         lit(to);
         Class<?> want = SCREENS[to];
@@ -598,6 +731,7 @@ abstract class Page extends Activity {
     /** Leaves the Manager, whatever page is up. My Packages is not ended, only put behind everything else: opened again
      *  it just has to be drawn. */
     private void quit() {
+        litNow = -1; // the next time it is opened nothing was lit before
         try {
             Page first = null;
             for (Page p : PAGES) if (p instanceof MainActivity && !p.isFinishing()) first = p;
@@ -614,12 +748,23 @@ abstract class Page extends Activity {
         }
     }
 
-    /** The title bar and the sections stay where they are from page to page: no animation between ours. */
+    /** Whether i opens one of these. */
+    private static boolean page(Intent i) {
+        try {
+            return Page.class.isAssignableFrom(Class.forName(i.getComponent().getClassName()));
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** The title bar and the sections stay where they are from page to page: no animation of Android's between ours, the
+     *  next page brings its own (come). */
     @Override
     public void startActivity(Intent i) {
         boolean ours = i.getComponent() != null && getPackageName().equals(i.getComponent().getPackageName());
         boolean popup = ours && DialogActivity.class.getName().equals(i.getComponent().getClassName());
         if (popup) i.putExtra(STAY, true);
+        if (ours && page(i)) leave(Stage.FURTHER);
         if (ours) openedAt = SystemClock.uptimeMillis();
         super.startActivity(i);
         if (ours && !popup) overridePendingTransition(0, 0);
@@ -627,7 +772,10 @@ abstract class Page extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) deaf = SystemClock.uptimeMillis() - openedAt < DEAF_MS;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            deaf = SystemClock.uptimeMillis() - openedAt < DEAF_MS;
+            if (!deaf) still(); // it is for what is there then
+        }
         return deaf || super.dispatchTouchEvent(e);
     }
 
@@ -657,6 +805,7 @@ abstract class Page extends Activity {
     @Override
     public void finish() {
         boolean root = isTaskRoot();
+        if (!root) leave(Stage.BACK);
         super.finish();
         if (!root) overridePendingTransition(0, 0);
     }
@@ -805,6 +954,9 @@ abstract class Page extends Activity {
         StoreIcons.changed = iconIn;
         if (findViewById(R.id.rail) == null) return;
         lit(section);
+        // The one that left did not go anywhere
+        if (out != null && out.from == this) out = null;
+        come(true);
         if (rows != null) rows.anew();
         Watch.open(this, eye);
         look();
@@ -815,6 +967,7 @@ abstract class Page extends Activity {
         super.onPause();
         resumed = false;
         if (top == this) top = null;
+        if (light != null) light.stop(); // the next page's goes on
         View scroll = findViewById(R.id.rail_scroll);
         if (scroll != null) railY = scroll.getScrollY();
         if (StoreIcons.changed == iconIn) StoreIcons.changed = null;

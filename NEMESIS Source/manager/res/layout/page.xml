@@ -39,11 +39,16 @@
                 android:orientation="vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-            <FrameLayout
-                android:id="@+id/page_body"
+            <com.nemesis.manager.Stage
+                android:id="@+id/stage"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1">
+                <FrameLayout
+                    android:id="@+id/page_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </com.nemesis.manager.Stage>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
