@@ -40,11 +40,12 @@ static void note(const char *what) {
 
 /* ---- What happens, by the clock ---- */
 
-enum { RAW, FUSE, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, DIES, STARTS, AGAIN, FORGET, BACK, END };
+enum { RAW, FUSE, FUSE_OFF, OFF, DATA, NO_DATA, BEHIND, FLAG, UP, DOWN, DIES, STARTS, AGAIN, FORGET, BACK, LOST, END };
 typedef struct {
     int at, what; /* at: ms. AGAIN: a file on the drive is written, and every 50 ms from then on. FORGET: the kernel drops
                    * what it had read of it, and a file on FAT that is not watched gets another inode number. BACK: the
-                   * drive came out and is in again, all between two looks */
+                   * drive came out and is in again, all between two looks. LOST: unmounted; in again its file has the same
+                   * number, as on NTFS */
     const char *text;
 } step;
 
@@ -98,6 +99,7 @@ static int happen(const step *s) {
     switch (s->what) {
     case RAW: mounted(&raw, 1, USB0_MNT); return 1;
     case FUSE: mounted(&fuse, 1, USB0); return 1;
+    case FUSE_OFF: mounted(&fuse, 0, USB0); return 1;
     case OFF:
         mounted(&raw, 0, USB0_MNT);
         mounted(&fuse, 0, USB0);
@@ -121,6 +123,10 @@ static int happen(const step *s) {
     case AGAIN: again = now; return 1;
     case FORGET: other_numbers(0); return 0;
     case BACK: other_numbers(1); return 1;
+    case LOST:
+        mounted(&raw, 0, USB0_MNT);
+        mounted(&fuse, 0, USB0);
+        return 1;
     default: longjmp(over, 1);
     }
 }
@@ -273,7 +279,10 @@ static int ran(char *const av[]) {
     }
     note(strrchr(what, '/') ? strrchr(what, '/') + 2 : what);
     if (answer_in > 0 && !strchr(what, '/')) answer_at = now + answer_in;
-    if (answer_in < 0 && !strchr(what, '/')) write_answer();
+    if (answer_in < 0 && !strchr(what, '/')) {
+        write_answer();
+        if (strcmp(answer, "manager")) answer_in = 3400; /* the next one in its time */
+    }
     return 0;
 }
 
@@ -389,6 +398,10 @@ int main(void) {
     static const step forgot[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, FORGET, 0}, {60000, END, 0}};
     static const step back[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, BACK, 0}, {60000, END, 0}};
     static const step back_open[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, BACK, 0}, {60000, END, 0}};
+    static const step lost[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, LOST, 0}, {7200, RAW, 0}, {7250, FUSE, 0},
+                                {60000, END, 0}};
+    static const step list_back[] = {{5000, DATA, "[nemesis]\ntype=list\n"}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, BACK, 0}, {60000, END, 0}};
+    static const step half_lost[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {6500, FUSE_OFF, 0}, {7500, FUSE, 0}, {60000, END, 0}};
     static const step forgot_open[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, FORGET, 0}, {60000, END, 0}};
 #define ONE(name, text) static const step name[] = {{5000, DATA, text}, {5300, RAW, 0}, {5700, FUSE, 0}, {20000, END, 0}}
     ONE(inst, INST);
@@ -426,6 +439,12 @@ int main(void) {
         "30.0 confirm_execute > 33.5 run > 33.5 result_ok > 37.0 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
     run("the same while its question is open", 1, back_open, "5.7 confirm_execute > 7.1 " DONE("execute", "a.sh", "changed") " > "
         "7.3 confirm_execute > 10.8 run > 10.8 result_ok > 14.3 " DONE("execute", "a.sh", "yes"), "no answer (changed)");
+    run("out for a moment while its question is open: one question more, and its answer counts", 1, lost,
+        "5.7 confirm_execute > 7.1 " DONE("execute", "a.sh", "unmount") " > "
+        "7.3 confirm_execute > 10.8 run > 10.8 result_ok > 14.3 " DONE("execute", "a.sh", "yes"), "no answer (unmount)");
+    run("the same with type=list: handed over once more", 1, list_back,
+        "5.7 StickService > 5.7 " DONE("list", "", "manager") " > 7.0 StickService > 7.0 " DONE("list", "", "manager"), 0);
+    run("only USB0 goes for a moment: the question stays, and its answer counts", 1, half_lost, "5.7 " RUNS, "!no answer");
     run("short of memory while its question is open: the question stays", 1, forgot_open, "5.7 " RUNS, "!changed");
     run("in at start-up: waits for Android", 0, boot,
         "13.2 confirm_execute > 16.7 run > 16.7 result_ok > 20.2 " DONE("execute", "a.sh", "yes"), "android up; handling stick");
@@ -491,7 +510,10 @@ int main(void) {
     run("the Manager shows the drive itself, and says so before `am` has ended", 1, in, "5.7 confirm_execute > 5.7 "
         DONE("execute", "a.sh", "manager"), 0);
     say = "yes";
-    run("a second tap on the popup before it is no yes to this one", 1, left, "5.7 confirm_execute", 0);
+    run("a second tap on the popup before it is no yes to this one, which is asked again", 1, in, "5.7 confirm_execute > 5.7 " RUNS, 0);
+    say = "no";
+    run("nor is a no", 1, in, "5.7 confirm_execute > 5.7 confirm_execute > 9.2 " DONE("execute", "a.sh", "no"), 0);
+    say = "yes";
     say_in = 3400;
     say = "ok";
     run("nor is an OK, which only a note has", 1, left, "5.7 confirm_execute", 0);

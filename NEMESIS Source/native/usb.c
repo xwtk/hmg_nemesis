@@ -433,22 +433,26 @@ static int wait_reply(char *out, size_t cap, int question) {
     }
     snprintf(out, cap, "%s", why);
     log_msg("usb prompt: no answer (%s)", why);
-    /* What is on the drive now was not asked about, or the question went with Android. */
-    seen.again = !strcmp(why, "changed") || (question && !strcmp(why, "android down"));
+    /* The question is gone from the screen, or it is not about what is on the drive now. */
+    seen.again = question || !strcmp(why, "changed");
     return -1;
 }
 
 /* The Manager's Yes/No; in recovery it is a yes. */
 static int usb_ask(const char *mode, const char *path, const char *id, const char *name,
                    const char *ver, const char *have, char *reply, size_t cap) {
+    int early;
     if (recovery) {
         snprintf(reply, cap, "recovery");
         log_msg("android down; auto-confirm %s", mode);
         return 1;
     }
-    am_dialog(mode, path, id, name, ver, have);
-    /* Nobody has read it yet: this answers the popup before it, unless it is the Manager's word that it shows the drive. */
-    if (read_file(REPLY, reply, cap) > 0 && strncmp(reply, "manager", 7)) unlink(REPLY);
+    /* Nobody has read it before `am` has ended: a yes or no by then is for the popup before it, and may have closed this
+     * one. So it is asked again. The Manager's word that it shows the drive itself counts at once. */
+    do {
+        am_dialog(mode, path, id, name, ver, have);
+        early = read_file(REPLY, reply, cap) > 0 && (!strncmp(reply, "yes", 3) || !strncmp(reply, "no", 2));
+    } while (early);
     return wait_reply(reply, cap, 1) == 0 && !strncmp(reply, "yes", 3);
 }
 
