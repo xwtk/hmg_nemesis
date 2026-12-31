@@ -63,6 +63,12 @@ class Popup {
         boolean first = first() != null;
         on.button(R.id.button1, first ? on.getString(R.string.yes) : label(), look);
         on.button(R.id.button2, on.getString(first ? R.string.no : no), Btn.PLAIN);
+        // With the drive out a yes could do nothing any more.
+        if (ofDrive()) on.live(new Watch.Eye() {
+            public void look() {
+                if (here() && Stick.mounts().length() == 0) on.close();
+            }
+        });
     }
 
     /** The first button. Without anything else to do it is the answer to the USB handler, which does the work. */
@@ -97,6 +103,13 @@ class Popup {
     void leave() {
         reply(yes != 0 ? "no" : "ok");
         on.close();
+    }
+
+    /** It asks about something on a USB drive. */
+    private boolean ofDrive() {
+        String zip = ask.getStringExtra("nemesis_path");
+        return ask.getBooleanExtra("nemesis_usb", false)
+                || zip != null && (zip.startsWith("/storage/usb") || zip.startsWith("/mnt/media_rw/usb"));
     }
 
     /** It is off the card for good, answered or not. */
