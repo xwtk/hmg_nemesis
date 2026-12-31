@@ -20,9 +20,10 @@ public class Disc extends View {
     private static final int BARE = 0, GLANCE = 1, TOLD = 2;
     /** Every so many degrees the light on the edge has a colour of its own. */
     private static final int DEGREES = 5;
-    /** That light is drawn as three rings, one in the other: how wide, and how strong in 255. */
-    private static final float[] RINGS = {11, 5.2f, 1.7f};
-    private static final int[] RING_LIGHT = {36, 64, 255};
+    /** That light is drawn as rings, one in the other: how wide, and how strong in 255. Together they fade as on the
+     *  website, 3% more with each of the wide ones, so that no ring's edge is seen. */
+    private static final float[] RINGS = {11.2f, 10, 8.8f, 7.6f, 6.4f, 5.2f, 4, 2.2f};
+    private static final int[] RING_LIGHT = {8, 8, 8, 8, 9, 9, 9, 255};
     private final Paint disc = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), pill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG), dark = new Paint(Paint.ANTI_ALIAS_FLAG);
