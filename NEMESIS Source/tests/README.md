@@ -14,7 +14,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `space_host_test.c` | `nemesis storage`: what counts for which package, that no file counts twice, clearing the cache, and storage that is not mounted (`make test-space`) |
 | `setting_host_test.c` | A package's settings: what its `NEMESIS.data` may declare, which values fit, the values file over an update, and what is told when one changes: its script, services, app and `nemesis setting watch` (`make test-setting`) |
 | `ota_host_test.c` | Disable OTA system updates: a unit without the factory update app, one whose app lacks a part, and a `pm` that fails (`make test-ota`) |
-| `svc_host_test.c` | Services in safe mode: those of a package that uses LivePatch stop and wait, and only those (`make test-svc`) |
+| `svc_host_test.c` | Services. In safe mode those of a package that uses LivePatch stop and wait, and only those; `svcmgr` restarts what ends, gives up on what keeps crashing, honours a stop, cuts a log written fast, brings the watchdog back, and rests while nothing happens (`make test-svc`) |
 | `usb_install_host_test.c` | The USB installer: it says the stick is there as soon as it is mounted, before the stock files are moved, and tells a stick without the package from no stick (`make test-usb-install`) |
 | `usb_handler_host_test.c` | The USB handler on a made-up clock: when it asks about a drive that goes in, comes out, is swapped, half copied, in at start-up or an emergency one, and how seldom it looks when nothing happens (`make test-usb-handler`) |
 | `wake_host_test.c` | What the USB handler and `svcmgr` sleep on: files, mounts, the end of a child or the parent, each told once, and no spinning when a source is gone (`make test-wake`) |

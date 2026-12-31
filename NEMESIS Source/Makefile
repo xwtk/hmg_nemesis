@@ -65,7 +65,7 @@ test-ota:
 
 test-svc:
 	mkdir -p out
-	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/svc_host_test tests/svc_host_test.c native/db.c
+	cc -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/svc_host_test tests/svc_host_test.c native/wake.c native/db.c
 	./out/svc_host_test
 
 test-usb-install:

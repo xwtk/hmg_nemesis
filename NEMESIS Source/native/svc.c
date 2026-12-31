@@ -125,12 +125,6 @@ void svc_installing(const char *qname) {
     if (!svc_locked(qname)) svc_mark(qname, ".stopped", getpid());
 }
 
-/* Stopped, or its install is still at it. One that died starts nothing any more: then svcmgr does. */
-static int svc_off(const char *qname) {
-    int by = svc_marked(qname, ".stopped");
-    return by == 1 || pid_alive(by);
-}
-
 /* Safe mode: a package's services stay off with the changes it makes through LivePatch. One that runs once is a step of
  * its install, not something that keeps running. */
 static int svc_waits(const svc_rec *s) {
@@ -171,7 +165,7 @@ int svc_stop(const char *qname) {
     pid = svc_pid(qname);
     if (pid > 0 && pid_alive(pid)) {
         kill(pid, SIGTERM);
-        usleep(200000);
+        rest_ms(200);
         if (pid_alive(pid)) kill(pid, SIGKILL);
     }
     unlink(p);
@@ -393,6 +387,84 @@ static int bound_svc_logs(const svc_rec *list, int n) {
     return cut;
 }
 
+/* svcmgr sleeps until something is told (wake.c): a service that ended, a changed services.db, mark or pid file, safe mode,
+ * the watchdog's end, a log being written. It looks at everything every SVC_LOOK_MS while a service goes by the clock or
+ * can end untold, and every SVC_REST_MS otherwise, in case something was not told. */
+#ifndef SVC_LOOK_MS
+#define SVC_LOOK_MS 2000
+#define SVC_REST_MS 10000
+#endif
+#define SAFE_MODE_DIR NEMESIS_ROOT "/livepatch" /* what lp_waits() reads */
+
+/* The watchdog runs. 1: its end will be told, as it is svcmgr's parent. */
+static int watchdog_look(void) {
+    if (!pidfile_is(WD_PIDFILE, "watchdog")) {
+        char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
+        /* Watchdog writes its own pidfile after detaching. */
+        spawn_argv(NULL, args);
+        return 0;
+    }
+    return getppid() == read_pidfile(WD_PIDFILE);
+}
+
+/* One service. 1: what comes next goes by the clock or will not be told, so look again in SVC_LOOK_MS. */
+static int svc_look(const svc_rec *s) {
+    int f, by;
+    if (!strcmp(s->mode, "once") || svc_hold(s)) return 0;
+    f = svc_fails(s->qname);
+    if (svc_proc_ok(s)) {
+        pid_t pid = svc_pid(s->qname);
+        /* A crash loop can look alive between two polls. Only a
+         * process that stayed up clears the count. */
+        if (f && proc_age_sec(pid) >= SVC_STABLE_SEC) {
+            if (f > RESTART_LIMIT) log_msg("service %s recovered", s->qname);
+            svc_set_fails(s->qname, 0);
+            f = 0;
+        }
+        /* To be restarted when it ends, but started by another nemesis process: not svcmgr's child, so nothing tells. */
+        return f || (!strcmp(s->mode, "restart") && waitpid(pid, NULL, WNOHANG) != 0);
+    }
+    if (!strcmp(s->kind, "instance") && !framework_up()) return 1;
+    /* An install that died starts nothing any more, and nothing tells of its end. */
+    by = svc_marked(s->qname, ".stopped");
+    if (by == 1 || pid_alive(by)) return by > 1;
+    if (svc_marked(s->qname, ".deferred")) {
+        svc_start(s->qname);
+        return 1;
+    }
+    /* An instance's pid is that of `am`, which ends as soon as the app has started. */
+    if (strcmp(s->mode, "restart") || !strcmp(s->kind, "instance")) return 0;
+    if (svc_locked(s->qname)) {
+        svc_set_fails(s->qname, 0);
+        log_msg("restart %s (locked)", s->qname);
+        svc_start(s->qname);
+        return 1;
+    }
+    if (++f > RESTART_LIMIT + 1) return 0;
+    svc_set_fails(s->qname, f);
+    if (f <= RESTART_LIMIT) {
+        log_msg("restart %s attempt %d", s->qname, f);
+        svc_start(s->qname);
+    } else {
+        log_msg("giving up on %s", s->qname);
+    }
+    return 1;
+}
+
+/* Until the next look. What is told gets its look half a SVC_LOOK_MS later, not at once: a service that another nemesis
+ * process stops and starts again, or has listed and not started yet, would look crashed and be started twice. */
+static void svc_rest(int clock) {
+    long long from = mono_ms();
+    long gone;
+    if (clock || !wake_sure()) {
+        rest_ms(SVC_LOOK_MS);
+        return;
+    }
+    if (!wake_wait(SVC_REST_MS)) return;
+    gone = (long)(mono_ms() - from);
+    rest_ms(gone < SVC_LOOK_MS / 2 ? SVC_LOOK_MS - gone : SVC_LOOK_MS / 2);
+}
+
 int cmd_svcmgr(void) {
     int hot = 0;
     ignore_hup_pipe();
@@ -400,6 +472,7 @@ int cmd_svcmgr(void) {
     seed_core_packages();
     write_pidfile(SM_PIDFILE, getpid());
     log_msg("svcmgr start pid=%d", (int)getpid());
+    wake_child();
     /* launch all registered services */
     /* shortcut: svcmgr's start clears every ".stopped" mark, so a user stop lasts until svcmgr or the unit restarts; persist it if that matters. */
     {
@@ -414,65 +487,34 @@ int cmd_svcmgr(void) {
     }
     for (;;) {
         svc_rec *list = NULL;
-        int n = 0, i, t, cut;
+        int n = 0, i, t, cut, clock;
+        /* Before the look, so that what happens during it is told. */
+        wake_dir(NEMESIS_ROOT);
+        wake_dir(PIDS_DIR);
+        wake_dir(SAFE_MODE_DIR);
+        wake_dir(NEMESIS_LOGS);
         reap_children();
-        if (!pidfile_is(WD_PIDFILE, "watchdog")) {
-            char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
-            /* Watchdog writes its own pidfile after detaching. */
-            spawn_argv(NULL, args);
-        }
+        clock = !watchdog_look();
         svc_list_load(&list, &n);
-        cut = bound_svc_logs(list, n);
         for (i = 0; i < n; i++) {
-            if (!strcmp(list[i].mode, "once")) continue;
-            if (svc_hold(&list[i])) continue;
-            if (svc_proc_ok(&list[i])) {
-                /* A crash loop can look alive between two polls. Only a
-                 * process that stayed up clears the count. */
-                int f = svc_fails(list[i].qname);
-                if (f && proc_age_sec(svc_pid(list[i].qname)) >= SVC_STABLE_SEC) {
-                    if (f > RESTART_LIMIT) log_msg("service %s recovered", list[i].qname);
-                    svc_set_fails(list[i].qname, 0);
-                }
-                continue;
-            }
-            if (!strcmp(list[i].kind, "instance") && !framework_up()) continue;
-            if (svc_off(list[i].qname)) continue;
-            if (svc_marked(list[i].qname, ".deferred")) {
-                svc_start(list[i].qname);
-                continue;
-            }
-            /* An instance's pid is that of `am`, which ends as soon as the app has started. */
-            if (!strcmp(list[i].mode, "background") || !strcmp(list[i].kind, "instance")) continue;
-            if (!strcmp(list[i].mode, "restart")) {
-                if (svc_locked(list[i].qname)) {
-                    svc_set_fails(list[i].qname, 0);
-                    log_msg("restart %s (locked)", list[i].qname);
-                    svc_start(list[i].qname);
-                    continue;
-                }
-                int f = svc_fails(list[i].qname) + 1;
-                if (f > RESTART_LIMIT + 1) continue;
-                svc_set_fails(list[i].qname, f);
-                if (f <= RESTART_LIMIT) {
-                    log_msg("restart %s attempt %d", list[i].qname, f);
-                    svc_start(list[i].qname);
-                } else {
-                    log_msg("giving up on %s", list[i].qname);
-                }
-            }
+            char id[MAX_ID], logs[MAX_PATH];
+            qname_split(list[i].qname, id, sizeof(id), NULL, 0);
+            snprintf(logs, sizeof(logs), "%s/%s", NEMESIS_LOGS, id);
+            wake_dir(logs);
         }
+        cut = bound_svc_logs(list, n);
+        for (i = 0; i < n; i++) clock |= svc_look(&list[i]);
         bound_loose_logs();
         /* While service logs are being cut, they are looked at every 250 ms between two passes: one written fast would
          * grow by all of 2 s of output. Restarts keep the 2 s pace. */
         if (cut || hot) {
             for (t = 0; t < 7; t++) {
-                usleep(250000);
+                rest_ms(250);
                 cut |= bound_svc_logs(list, n);
             }
-            usleep(250000);
+            rest_ms(250);
         } else {
-            sleep(2);
+            svc_rest(clock);
         }
         hot = cut;
         free(list);
