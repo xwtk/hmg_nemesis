@@ -162,7 +162,7 @@ final class Watch {
             heardAt = SystemClock.uptimeMillis();
             if (at == 0 && !gone && !"packages.db".equals(name) && !"services.db".equals(name) && !Arrays.asList(DIRS).contains(name))
                 return;
-            if (at == 0 || DIRS[at].equals("apps")) apps++;
+            if (at == 0 && !"services.db".equals(name) || DIRS[at].equals("apps")) apps++;
             tell();
         }
     }
