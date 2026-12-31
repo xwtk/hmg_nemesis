@@ -246,10 +246,10 @@ public class PackageActivity extends Page {
         super.onDestroy();
     }
 
-    /** A USB drive came or went, perhaps with a copy of it. */
+    /** A USB drive came or went: perhaps with a copy of it, or the one this page is about. */
     @Override
     void stick() {
-        if (rows != null && !zip(onStick()).equals(zip(stick))) reload();
+        if (rows != null && (root != null || !zip(onStick()).equals(zip(stick)))) reload();
     }
 
     /** Tells one zip from another, also under the same name. */
