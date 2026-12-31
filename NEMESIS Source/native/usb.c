@@ -289,6 +289,8 @@ static int spawn_manager(void) {
     return spawn_am(argv);
 }
 
+#define REPLY SESSION_DIR "/reply" /* the popup's answer */
+
 /* ver and have: the drive's version and the installed one, for an installed package's question; else NULL. */
 static int am_dialog(const char *mode, const char *path, const char *id, const char *name,
                      const char *ver, const char *have) {
@@ -309,6 +311,7 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
     sanitize_extra(h);
     log_msg("usb prompt %s", m);
     chmod(SESSION_DIR, 0777);
+    unlink(REPLY);
     argv[n++] = (char *)"am";
     argv[n++] = (char *)"start";
     argv[n++] = (char *)"-n";
@@ -325,7 +328,8 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
 }
 
 /* The handler sleeps until something is told (wake.c). Under that lies a look at the drive every USB_LOOK_MS while it waits
- * for what nothing tells of, and every USB_REST_MS otherwise, in case something was not told. */
+ * for what nothing tells of, or for an answer in the first minute, and every USB_REST_MS otherwise, in case something was not
+ * told. */
 #define USB_LOOK_MS 1000
 #define USB_REST_MS 10000
 /* The least time between two looks: a drive that is written to all the time gets USB_QUICK_MAX quick ones, then one every
@@ -348,32 +352,6 @@ static int rel_ok(const char *rel) {
     return 1;
 }
 
-static int wait_reply(char *out, size_t cap, int seconds) {
-    char path[MAX_PATH];
-    long long end = mono_ms() + seconds * 1000LL;
-    snprintf(path, sizeof(path), "%s/reply", SESSION_DIR);
-    unlink(path);
-    for (;;) {
-        long left = (long)(end - mono_ms());
-        if (left <= 0) break;
-        wake_dir(SESSION_DIR);
-        if (!usb0_mounted()) {
-            snprintf(out, cap, "unmount");
-            return -1;
-        }
-        /* Empty: the writer has created the file but not filled it yet. */
-        if (is_file(path) && read_file(path, out, cap) > 0) return 0;
-        if (wake_wait(left < USB_LOOK_MS ? left : USB_LOOK_MS)) rest_ms(REPLY_REST_MS);
-    }
-    snprintf(out, cap, "timeout");
-    return -1;
-}
-
-static int reply_yes(const char *reply) {
-    return reply && (!strncmp(reply, "yes", 3) || !strncmp(reply, "ok", 2) ||
-                     !strncmp(reply, "recovery", 8));
-}
-
 static void log_handled(const char *type, const char *rel, const char *reply) {
     char line[MAX_LINE];
     log_msg("usb-handler handled insertion result=%s", reply ? reply : "");
@@ -381,6 +359,86 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
              type ? type : "", rel ? rel : "", reply ? reply : "");
     mkdir_p(NEMESIS_LOGS, 0755);
     log_append(NEMESIS_LOGS "/usb-session.log", line);
+}
+
+/* ---- Which drive it is ---- */
+
+typedef struct {
+    int first; /* seen at USB0_MNT */
+    unsigned long long dev;
+    unsigned long long ino;
+    unsigned long long size;
+    unsigned long mtime;
+} usb_ident;
+
+/* The descriptor. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
+ * device with other inodes: looked at where it was first, it stays the same one. FAT has no inode numbers: the kernel
+ * makes one up at each mount, which tells the same stick put in again, and another if it had to forget the file for
+ * lack of memory. It does not forget one that is watched. */
+static int usb_ident_of(usb_ident *id) {
+    const char *at = USB0_MNT "/NEMESIS.data";
+    struct stat st;
+    id->first = is_file(at);
+    if (!id->first) at = USB0 "/NEMESIS.data";
+    wake_dir(at);
+    if (stat(at, &st) != 0) return -1;
+    id->dev = (unsigned long long)st.st_dev;
+    id->ino = (unsigned long long)st.st_ino;
+    id->size = (unsigned long long)st.st_size;
+    id->mtime = (unsigned long)st.st_mtime;
+    return 0;
+}
+
+/* Whether cur is the stick of last. With only one of them seen at USB0_MNT it is: on its way in or out. */
+static int usb_same(const usb_ident *cur, usb_ident *last) {
+    if (cur->first != last->first) {
+        if (cur->first) *last = *cur;
+        return 1;
+    }
+    return cur->dev == last->dev && cur->ino == last->ino && cur->size == last->size && cur->mtime == last->mtime;
+}
+
+/* This insertion, all zero once the drive or its descriptor is gone. */
+static struct {
+    int handled;
+    int again;      /* it has to be asked about once more */
+    int have_ident; /* last is the descriptor that was asked about */
+    usb_ident last;
+    int waiting; /* for Android, and the log says so */
+    long long first_raw; /* when it was first seen only at USB0_MNT */
+    long long first_no_type;
+} seen;
+
+/* Another descriptor is on the drive than the one that was looked at, or none. */
+static int drive_changed(void) {
+    usb_ident cur;
+    return seen.have_ident && (usb_ident_of(&cur) != 0 || !usb_same(&cur, &seen.last));
+}
+
+/* The answer to the popup, or -1 and in out why there is none. A question stays on the screen until it is answered, so it is
+ * waited for that long; a note is left after USB_PROMPT_SEC. */
+static int wait_reply(char *out, size_t cap, int question) {
+    long long end = mono_ms() + USB_PROMPT_SEC * 1000;
+    const char *why = NULL;
+    while (!why) {
+        long left = (long)(end - mono_ms());
+        long ms = left > 0 && left < USB_LOOK_MS ? left : left > 0 || !wake_sure() ? USB_LOOK_MS : USB_REST_MS;
+        wake_dir(SESSION_DIR);
+        if (!usb0_mounted()) why = "unmount";
+        /* Empty: the writer has created the file but not filled it yet. */
+        else if (is_file(REPLY) && read_file(REPLY, out, cap) > 0) {
+            if (!question || strncmp(out, "ok", 2)) return 0;
+            unlink(REPLY); /* a note's OK: the one before this question */
+        } else if (drive_changed()) why = "changed";
+        else if (!android_up()) why = "android down";
+        else if (left <= 0 && !question) why = "timeout";
+        else if (wake_wait(ms)) rest_ms(REPLY_REST_MS);
+    }
+    snprintf(out, cap, "%s", why);
+    log_msg("usb prompt: no answer (%s)", why);
+    /* What is on the drive now was not asked about, or the question went with Android. */
+    seen.again = !strcmp(why, "changed") || (question && !strcmp(why, "android down"));
+    return -1;
 }
 
 /* The Manager's Yes/No; in recovery it is a yes. */
@@ -392,8 +450,9 @@ static int usb_ask(const char *mode, const char *path, const char *id, const cha
         return 1;
     }
     am_dialog(mode, path, id, name, ver, have);
-    if (wait_reply(reply, cap, USB_PROMPT_SEC) != 0) return 0;
-    return reply_yes(reply);
+    /* Nobody has read it yet: this answers the popup before it, unless it is the Manager's word that it shows the drive. */
+    if (read_file(REPLY, reply, cap) > 0 && strncmp(reply, "manager", 7)) unlink(REPLY);
+    return wait_reply(reply, cap, 1) == 0 && !strncmp(reply, "yes", 3);
 }
 
 static int usb_confirm(const char *mode, const char *path, const char *id,
@@ -409,7 +468,7 @@ static void usb_notify(const char *mode, const char *path, const char *id,
         return;
     }
     am_dialog(mode, path, id, name, NULL, NULL);
-    wait_reply(reply, cap, USB_PROMPT_SEC);
+    wait_reply(reply, cap, 0);
 }
 
 /* The HU has one USB port. */
@@ -450,6 +509,7 @@ static void do_execute(const char *full, const char *root) {
         log_msg("execute missing %s", full);
     } else {
         rc = run_script(full, root, "root");
+        seen.have_ident = usb_ident_of(&seen.last) == 0; /* it may write to its own drive */
         log_msg("execute %s rc=%d", full, rc);
     }
     {
@@ -585,9 +645,8 @@ static void do_update(const char *full, char *reply, size_t cap) {
     rc = run_cmd(cmd);
     if (rc == 20 && !recovery) {
         char rreply[128];
-        am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver, NULL, NULL);
-        if (wait_reply(rreply, sizeof(rreply), USB_PROMPT_SEC) != 0 || !reply_yes(rreply)) {
-            log_msg("usb update: compatibility risk declined");
+        if (!usb_confirm("confirm_risk", full, CORE_ID, m.pkg_ver, rreply, sizeof(rreply))) {
+            log_msg("usb update: compatibility risk not accepted (%s)", rreply);
             return;
         }
         snprintf(cmd, sizeof(cmd), "%s update --accept-risk '%s'", BIN_PATH, full);
@@ -604,41 +663,6 @@ static void do_list(const char *meta, char *reply, size_t cap) {
     spawn_am(argv);
     snprintf(reply, cap, "manager");
     log_msg("usb list: the Manager looks at %s", meta);
-}
-
-typedef struct {
-    int first; /* seen at USB0_MNT */
-    unsigned long long dev;
-    unsigned long long ino;
-    unsigned long long size;
-    unsigned long mtime;
-} usb_ident;
-
-/* The descriptor. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
- * device with other inodes: looked at where it was first, it stays the same one. FAT has no inode numbers: the kernel
- * makes one up at each mount, which tells the same stick put in again, and another if it had to forget the file for
- * lack of memory. It does not forget one that is watched. */
-static int usb_ident_of(usb_ident *id) {
-    const char *at = USB0_MNT "/NEMESIS.data";
-    struct stat st;
-    id->first = is_file(at);
-    if (!id->first) at = USB0 "/NEMESIS.data";
-    wake_dir(at);
-    if (stat(at, &st) != 0) return -1;
-    id->dev = (unsigned long long)st.st_dev;
-    id->ino = (unsigned long long)st.st_ino;
-    id->size = (unsigned long long)st.st_size;
-    id->mtime = (unsigned long)st.st_mtime;
-    return 0;
-}
-
-/* Whether cur is the stick of last. With only one of them seen at USB0_MNT it is: on its way in or out. */
-static int usb_same(const usb_ident *cur, usb_ident *last) {
-    if (cur->first != last->first) {
-        if (cur->first) *last = *cur;
-        return 1;
-    }
-    return cur->dev == last->dev && cur->ino == last->ino && cur->size == last->size && cur->mtime == last->mtime;
 }
 
 /* usb-info: what the Manager needs to know about the stick, key=value.
@@ -775,16 +799,6 @@ typedef struct {
     const char *root, *type, *rel; /* type and rel: in ini, "" when it could not be read */
 } drive;
 
-/* This insertion, all zero once the drive or its descriptor is gone. */
-static struct {
-    int handled;
-    int have_ident; /* last is the descriptor that was handled */
-    usb_ident last;
-    int waiting; /* for Android, and the log says so */
-    long long first_raw; /* when it was first seen only at USB0_MNT */
-    long long first_no_type;
-} seen;
-
 /* Mounted by vold, or by NEMESIS itself once Android is gone. */
 static int drive_mounted(void) {
     int up = android_up(); /* at every look: it says since when Android is down */
@@ -811,18 +825,18 @@ static int drive_waits(const char *why) {
 static int drive_look(drive *d) {
     usb_ident cur;
     const char *type;
+    int known;
     memset(d, 0, sizeof(*d));
     if (!drive_mounted()) return drive_gone(DRIVE_OUT, "unmounted");
     if (usb_meta_path(d->meta, sizeof(d->meta)) != 0) return drive_gone(DRIVE_PLAIN, "descriptor gone");
-    if (usb_ident_of(&cur) == 0) {
-        if (seen.handled && seen.have_ident) {
-            if (usb_same(&cur, &seen.last)) return DRIVE_DONE;
-            log_msg("usb-handler rearm (descriptor changed)");
-        }
+    known = usb_ident_of(&cur) == 0;
+    if (seen.handled) {
+        if (!known || (seen.have_ident && usb_same(&cur, &seen.last))) return DRIVE_DONE;
+        log_msg("usb-handler rearm (descriptor changed)");
         seen.handled = 0;
-    } else if (seen.handled) {
-        return DRIVE_DONE;
     }
+    if (known) seen.last = cur;
+    seen.have_ident = known;
     d->root = usb_root_for(d->meta);
     if (!strcmp(d->root, USB0_MNT)) {
         if (!seen.first_raw) seen.first_raw = mono_ms();
@@ -881,7 +895,7 @@ static void do_open(char *reply, size_t cap) {
     log_msg("open manager spawned");
 }
 
-/* Asks about it and does what it says. Until its descriptor changes or it comes out, it is not looked at again. */
+/* Asks about it and does what it says. Then it is not looked at again until its descriptor changes or it comes out. */
 static void drive_handle(const drive *d) {
     char reply[128] = "", full[MAX_PATH];
     int kind = drive_kind(d);
@@ -895,8 +909,8 @@ static void drive_handle(const drive *d) {
     else if (kind == K_OPEN) do_open(reply, sizeof(reply));
     else if (kind == K_BAD) usb_notify("invalid", d->meta, "", "", reply, sizeof(reply));
     else if (usb_confirm("confirm_execute", full, "", "", reply, sizeof(reply))) do_execute(full, d->root);
-    seen.handled = 1;
-    seen.have_ident = usb_ident_of(&seen.last) == 0;
+    seen.handled = !seen.again;
+    seen.again = 0;
     log_handled(type_has(d->type, "update") ? "update" : type_has(d->type, "list") ? "list" : d->type, d->rel, reply);
 }
 

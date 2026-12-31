@@ -23,8 +23,8 @@
 static long long now;  /* ms */
 static int booted, raw, fuse, server; /* booted: sys.boot_completed. server: system_server runs */
 static int boot_anim, syswrite;
-static int told, deaf, unsure, looks; /* deaf: nothing is told */
-static int answer_in;  /* ms from a question to the file with its answer, 0: nobody answers */
+static int told, deaf, unsure, looks, waits; /* deaf: nothing is told */
+static int answer_in;  /* ms from a question to the file with its answer, 0: nobody answers, -1: before `am` has ended */
 static const char *answer;
 static long long answer_at;
 static char seen_text[4096], logged[8192];
@@ -122,6 +122,14 @@ static int happen(const step *s) {
     }
 }
 
+static void write_answer(void) {
+    FILE *f = fopen(SESSION_DIR "/reply", "w");
+    if (!f) exit(2);
+    fputs(answer, f);
+    fclose(f);
+    answer_at = 0;
+}
+
 /* ms pass, or fewer when stop is set and something is told. */
 static void pass(long ms, int stop) {
     long long end = now + ms;
@@ -136,11 +144,7 @@ static void pass(long ms, int stop) {
         }
         if (t > now) now = t;
         if (ans) {
-            FILE *f = fopen(SESSION_DIR "/reply", "w");
-            if (!f) exit(2);
-            fputs(answer, f);
-            fclose(f);
-            answer_at = 0;
+            write_answer();
             told = !deaf;
         } else if (wr) {
             again = t;
@@ -164,6 +168,7 @@ int wake_sure(void) { return !unsure; }
 void wake_unsure(const char *why) { log_msg("unsure: %s", why); unsure = 1; }
 int wake_wait(long ms) {
     int t;
+    waits++;
     pass(ms, 1);
     t = told;
     told = 0;
@@ -255,7 +260,8 @@ static int ran(char *const av[]) {
     for (i = 0; av[i]; i++)
         if (!strcmp(av[i], "nemesis_mode")) what = av[i + 1];
     note(strrchr(what, '/') ? strrchr(what, '/') + 2 : what);
-    if (answer_in && !strchr(what, '/')) answer_at = now + answer_in;
+    if (answer_in > 0 && !strchr(what, '/')) answer_at = now + answer_in;
+    if (answer_in < 0 && !strchr(what, '/')) write_answer();
     return 0;
 }
 
@@ -274,7 +280,8 @@ static int ran(char *const av[]) {
 #undef opendir
 
 static int failed, passed;
-static const char *say = "yes"; /* the answer to every question, 3.4 s after it */
+static const char *say = "yes"; /* the answer to every question */
+static int say_in = 3400;       /* ms after it */
 
 /* up: Android runs at the start. log: what the log has to say, if anything; "!x" that it does not say x. */
 static void run(const char *name, int up, const step *s, const char *want, const char *log) {
@@ -286,9 +293,9 @@ static void run(const char *name, int up, const step *s, const char *want, const
     booted = up;
     boot_anim = 0;
     answer = say;
-    answer_in = say ? 3400 : 0;
+    answer_in = say ? say_in : 0;
     answer_at = again = 0;
-    told = unsure = looks = 0;
+    told = unsure = looks = waits = 0;
     seen_text[0] = logged[0] = 0;
     memset(&seen, 0, sizeof(seen));
     memset(&pace, 0, sizeof(pace));
@@ -305,13 +312,13 @@ static void run(const char *name, int up, const step *s, const char *want, const
             logged);
 }
 
-static void at_most(int n, const char *what) {
-    if (looks <= n) {
+static void at_most(int n, int got, const char *what) {
+    if (got <= n) {
         passed++;
         return;
     }
     failed++;
-    fprintf(stderr, "FAIL: %s: %d looks, at most %d wanted\n", what, looks, n);
+    fprintf(stderr, "FAIL: %s: %d looks, at most %d wanted\n", what, got, n);
 }
 
 #define EXEC "[nemesis]\ntype=execute\npath=a.sh\n"
@@ -348,10 +355,18 @@ int main(void) {
                                     {21300, UP, 0}, {40000, END, 0}};
     static const step no_anim[] = {{4000, DIES, 0}, {5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {9000, STARTS, 0}, {120000, END, 0}};
     static const step dies[] = {{4000, DIES, 0}, {5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {90000, END, 0}};
+    static const step left[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {601000, END, 0}};
+    static const step replaced[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7300, DATA, INST}, {9000, END, 0}};
+    static const step gone_again[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7300, NO_DATA, 0}, {9300, DATA, INST}, {11000, END, 0}};
+    static const step dies_asked[] = {{5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {7300, DIES, 0}, {90000, END, 0}};
+    static const step restarts_asked[] = {{5000, DATA, EXEC}, {5000, FLAG, 0}, {5300, RAW, 0}, {5700, FUSE, 0}, {7300, DIES, 0}, {9000, STARTS, 0},
+                                          {21300, UP, 0}, {30000, END, 0}};
     static const step idle[] = {{601000, END, 0}};
     static const step stays_in[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {21000, AGAIN, 0}, {81000, END, 0}};
     static const step forgot[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, FORGET, 0}, {60000, END, 0}};
     static const step back[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {30000, BACK, 0}, {60000, END, 0}};
+    static const step back_open[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, BACK, 0}, {60000, END, 0}};
+    static const step forgot_open[] = {{5000, DATA, EXEC}, {5300, RAW, 0}, {5700, FUSE, 0}, {7000, FORGET, 0}, {60000, END, 0}};
 #define ONE(name, text) static const step name[] = {{5000, DATA, text}, {5300, RAW, 0}, {5700, FUSE, 0}, {20000, END, 0}}
     ONE(inst, INST);
     ONE(list, "[nemesis]\ntype=list\n");
@@ -359,6 +374,7 @@ int main(void) {
     ONE(update, "[nemesis]\ntype=update\npath=u.zip\n");
     ONE(outside, "[nemesis]\ntype=install\npath=../a.zip\n");
     ONE(odd, "[nemesis]\ntype=dance\n");
+    static const step odd_left[] = {{5000, DATA, "[nemesis]\ntype=dance\n"}, {5300, RAW, 0}, {5700, FUSE, 0}, {90000, END, 0}};
 #define RUNS "confirm_execute > 9.2 result_fail > 12.7 " DONE("execute", "a.sh", "yes")
 
     run("a drive goes in: asked as soon as the Manager can read it", 1, in, "5.7 " RUNS, 0);
@@ -380,6 +396,9 @@ int main(void) {
     run("the unit is short of memory: still the same drive", 1, forgot, "5.7 " RUNS, "!rearm");
     run("the same drive out and in again between two looks: asked about again", 1, back, "5.7 " RUNS " > "
         "30.0 confirm_execute > 33.5 result_fail > 37.0 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
+    run("the same while its question is open", 1, back_open, "5.7 confirm_execute > 7.1 " DONE("execute", "a.sh", "changed") " > "
+        "7.3 confirm_execute > 10.8 result_fail > 14.3 " DONE("execute", "a.sh", "yes"), "no answer (changed)");
+    run("short of memory while its question is open: the question stays", 1, forgot_open, "5.7 " RUNS, "!changed");
     run("in at start-up: waits for Android", 0, boot,
         "13.2 confirm_execute > 16.7 result_fail > 20.2 " DONE("execute", "a.sh", "yes"), "android up; handling stick");
     run("an emergency drive with Android down: no question", 0, emergency, "5.7 " DONE("execute", "a.sh", "recovery"), 0);
@@ -417,15 +436,37 @@ int main(void) {
     often[32].what = END;
     run("in and out again and again: each time asked as soon as the first", 1, often, want, 0);
     say = NULL;
-    run("nobody answers: 60 s", 1, in, "5.7 confirm_execute > 65.7 " DONE("execute", "a.sh", "timeout"), 0);
+    run("nobody answers for ten minutes: the question stays open", 1, left, "5.7 confirm_execute", 0);
+    at_most(120, waits, "a question nobody answers for ten minutes");
+    run("a note nobody closes: 60 s", 1, odd_left, "5.7 invalid > 65.7 " DONE("dance", "", "timeout"), 0);
+    run("another descriptor while its question is open: that one is asked about", 1, replaced, "5.7 confirm_execute > 7.4 "
+        DONE("execute", "a.sh", "changed") " > 7.6 confirm_install", "!rearm");
+    run("its descriptor is taken off while its question is open, then another one is put on", 1, gone_again, "5.7 confirm_execute > 7.4 "
+        DONE("execute", "a.sh", "changed") " > 9.3 confirm_install", 0);
+    run("Android dies with the question of an emergency drive open: it runs", 1, dies_asked, "5.7 confirm_execute > 7.7 "
+        DONE("execute", "a.sh", "android down") " > 27.9 " DONE("execute", "a.sh", "recovery"), 0);
+    run("Android restarts with a question open: asked again after it", 1, restarts_asked, "5.7 confirm_execute > 7.7 "
+        DONE("execute", "a.sh", "android down") " > 21.9 confirm_execute", 0);
     run("pulled during its question, another one goes in", 1, pulled,
         "5.7 confirm_execute > 7.4 " DONE("execute", "a.sh", "unmount") " > 8.7 confirm_install", 0);
     say = "yes";
+    say_in = 200000;
+    run("answered after three minutes", 1, left, "5.7 confirm_execute > 205.8 result_fail > 265.8 " DONE("execute", "a.sh", "yes"), 0);
+    say_in = -1;
+    say = "manager";
+    run("the Manager shows the drive itself, and says so before `am` has ended", 1, in, "5.7 confirm_execute > 5.7 "
+        DONE("execute", "a.sh", "manager"), 0);
+    say = "yes";
+    run("a second tap on the popup before it is no yes to this one", 1, left, "5.7 confirm_execute", 0);
+    say_in = 3400;
+    say = "ok";
+    run("nor is an OK, which only a note has", 1, left, "5.7 confirm_execute", 0);
+    say = "yes";
 
     run("ten minutes with nothing in", 1, idle, "", "!unsure");
-    at_most(61, "ten minutes with nothing in");
+    at_most(61, looks, "ten minutes with nothing in");
     run("a drive that is written to for a minute", 1, stays_in, "5.7 " RUNS, "!unsure");
-    at_most(90, "a drive that is written to for a minute");
+    at_most(90, looks, "a drive that is written to for a minute");
 
     deaf = 1;
     run("nothing is told of: found by the clock, then looked for as before", 1, two, "11.0 confirm_execute > 15.0 result_fail > 19.0 "
