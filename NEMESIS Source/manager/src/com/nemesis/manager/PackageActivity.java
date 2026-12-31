@@ -88,6 +88,7 @@ public class PackageActivity extends Page {
                 if (s != null) open(s, true);
             }
         }
+        online = Unit.online; // as of the last look: what the Store has counts from the start
         if (known.have != null) take(known);
         else known.offer = offer();
         if (known.have != null || known.offer != null) show();
