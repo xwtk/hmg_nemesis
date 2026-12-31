@@ -81,6 +81,9 @@
             android:name=".AboutActivity"
             android:theme="@style/Hkmc" />
         <activity
+            android:name=".DonateActivity"
+            android:theme="@style/Hkmc" />
+        <activity
             android:name=".DrawerActivity"
             android:theme="@style/Hkmc" />
         <activity

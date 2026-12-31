@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run Curve without Android. Host only."""
+"""Compile and run Curve and Beam without Android. Host only."""
 from __future__ import annotations
 
 import subprocess
@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRCS = [
     ROOT / "manager" / "src" / "com" / "nemesis" / "manager" / "Curve.java",
+    ROOT / "manager" / "src" / "com" / "nemesis" / "manager" / "Beam.java",
     ROOT / "tests" / "src" / "com" / "nemesis" / "manager" / "CurveLogicRun.java",
 ]
 

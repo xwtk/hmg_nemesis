@@ -194,6 +194,14 @@ public class UpdateService extends IntentService {
         return f;
     }
 
+    /** True when there is no update, on disk or at the portal: that check counts, as fetch's does. */
+    static boolean none(Context c) throws Exception {
+        if (ready(c) != null || latest(c) != null) return false;
+        Portal.dropParts(c, ZIP_NAME);
+        saveChecked(c);
+        return true;
+    }
+
     static Portal.Update latest(Context c) throws Exception {
         Map<String, String> ids = Cli.fields(Cli.run("compat-check", "any", "any"));
         return Portal.latestUpdate(c, Ui.versionName(c), ids.get("os"), ids.get("model"));

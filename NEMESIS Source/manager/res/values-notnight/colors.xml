@@ -26,7 +26,9 @@
     <color name="place">#21182a3a</color>
     <color name="mark">#ff5c6872</color>
     <color name="track">#1f182a3a</color>
-    <color name="wave">#ff1f3d45</color>
+    <color name="wave">#ff708a9c</color>
+    <color name="wave_light">#ff3e4e5c</color>
+    <color name="beam">#ff1878a8</color>
     <color name="press">#14000000</color>
     <color name="row_press">#2b0076a4</color>
     <color name="lit">#ffffffff</color>

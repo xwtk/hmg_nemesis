@@ -18,14 +18,17 @@
             android:scaleType="center"
             android:layout_width="42dp"
             android:layout_height="64dp" />
+        <!-- The light that goes round the logo reaches a little past it -->
         <LinearLayout
             android:id="@+id/brand"
             android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:clipChildren="false"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1">
             <com.nemesis.manager.Disc
+                android:id="@+id/logo"
                 android:layout_marginLeft="@dimen/brand_gap"
                 android:layout_width="@dimen/logo"
                 android:layout_height="@dimen/logo" />

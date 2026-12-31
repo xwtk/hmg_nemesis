@@ -248,6 +248,8 @@
     <!-- Sections and shared words -->
     <string name="advanced">Advanced</string>
     <!-- About -->
+    <string name="about_name">NEMESIS Manager</string>
+    <string name="donate_btn">Donate</string>
     <string name="donate">Donate to the NEMESIS project</string>
     <string name="donate_sum">Scan a code with your phone. On GitHub, tap Sponsor.</string>
     <string name="github">GitHub</string>

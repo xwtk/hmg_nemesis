@@ -36,8 +36,11 @@
     <color name="place">#21ffffff</color>
     <color name="mark">#ffa3a9b1</color>
     <color name="track">#1fffffff</color>
-    <!-- The lines behind the version in About -->
-    <color name="wave">#ff86a3aa</color>
+    <!-- The five lines, the light of the one that has no colour of its own, and the light on the logo as the Manager
+         opens (Lines, Opening) -->
+    <color name="wave">#ffffffff</color>
+    <color name="wave_light">#ffffffff</color>
+    <color name="beam">#ffffffff</color>
     <!-- Over a pressed button, and a pressed row -->
     <color name="press">#38000000</color>
     <color name="row_press">#2b2ec6ff</color>

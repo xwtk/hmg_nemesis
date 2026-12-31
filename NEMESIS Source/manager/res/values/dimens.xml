@@ -33,11 +33,7 @@
     <dimen name="pick_margin">18dp</dimen>
     <!-- About -->
     <dimen name="fact_text">16sp</dimen>
-    <dimen name="about_title">22sp</dimen>
-    <dimen name="about_version">50sp</dimen>
-    <!-- From the foot of its digits to NEMESIS -->
-    <dimen name="about_gap">18dp</dimen>
-    <dimen name="about_btn">18sp</dimen>
+    <dimen name="about_version">136sp</dimen>
     <!-- The shortcut drawer: a tile, the card's sides, its top line. Six tiles have to fit 853dp -->
     <dimen name="tile_w">130dp</dimen>
     <dimen name="tile_icon">60dp</dimen>

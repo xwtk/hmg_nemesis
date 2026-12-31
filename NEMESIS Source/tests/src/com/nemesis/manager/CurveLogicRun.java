@@ -7,7 +7,8 @@ public final class CurveLogicRun {
     }
 
     public static void main(String[] args) {
-        Curve[] all = {Curve.UP, Curve.TONE, Curve.CALM, Curve.AWAY, Curve.SHUT, Curve.LAG, Curve.REACH, Curve.KNOB, Curve.PUSH};
+        Curve[] all = {Curve.UP, Curve.TONE, Curve.CALM, Curve.AWAY, Curve.SHUT, Curve.LAG, Curve.REACH, Curve.KNOB, Curve.PUSH,
+                Curve.SPIN, Curve.FLY, Curve.EASE};
         for (Curve c : all) {
             near("start", c.at(0, 0, 200), 0);
             near("before its time", c.at(50, 100, 200), 0);
@@ -30,6 +31,34 @@ public final class CurveLogicRun {
         // bezier(.33,1,.68,1) at s = .5: x = 3/8 * (.33 + .68) + 1/8, y = 7/8
         near("tone", Curve.TONE.of(0.50375), 0.875);
         near("shut", Curve.SHUT.of(0.6575), 0.125);
+        beam();
         System.out.println("OK: curves");
+    }
+
+    /** The mockup's own formulas, worked out by hand. */
+    private static void beam() {
+        near("a line before it starts", Beam.head(0, 0), -0.05);
+        near("a line half way", Beam.head(0.5f, 0), 0.65);
+        near("the last line is all in", Beam.head(8 / 7f, 0.27f), 1.35);
+        near("its end before it starts", Beam.tail(0, 0.27f), -0.02);
+        near("its end half way", Beam.tail(0.5f, 0), 0.3925);
+        near("the last line is all out", Beam.tail(8 / 7f, 0.27f), 1.08);
+        near("behind the tip", Beam.seen(0.5f, 0.6f, -0.02f), 1);
+        near("before the tip", Beam.seen(0.62f, 0.6f, -0.02f), 0);
+        near("gone already", Beam.seen(0.2f, 1.35f, 0.3f), 0);
+        near("at rest there is no light", Beam.lit(1, 1.35f, -0.02f), 0);
+        near("light at the tip", Beam.lit(0.6f, 0.6f, -0.02f), 1);
+        near("light behind it", Beam.lit(0.47f, 0.6f, -0.02f), 0.2176);
+        near("light at the end", Beam.lit(0.3f, 1.35f, 0.3f), 1);
+        near("the logo's light", Beam.rim(100, 85), 1);
+        near("its tail", Beam.rim(100, 52), 0.55);
+        near("before it", Beam.rim(100, 110), 0);
+        near("after it", Beam.rim(100, 20), 0);
+        near("it comes up", Beam.strength(0), 0);
+        near("it is there", Beam.strength(100), 1);
+        near("it goes out", Beam.strength(Beam.TURN), 0);
+        near("down at the side", Beam.down(90), 0.5);
+        near("down at the bottom", Beam.down(180), 1);
+        near("down past it", Beam.down(Beam.TURN), 1.4);
     }
 }
