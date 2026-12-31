@@ -35,7 +35,7 @@ final class Popups {
                 return new Popup(name == null || name.length() == 0 ? R.string.confirm_install : R.string.confirm_install_named,
                         R.string.install);
             case "confirm_reinstall":
-                return new Reinstall(older(ask));
+                return replace(ask.getStringExtra("nemesis_version"), ask.getStringExtra("nemesis_installed"));
             case "confirm_uninstall":
                 return new CommandPopup.Uninstall(id, ask.getStringExtra("nemesis_seq"));
             case "confirm_try":
@@ -162,28 +162,24 @@ final class Popups {
         };
     }
 
-    /** The USB handler's drive version against the installed one: below 0 when older, 0 when either is not known. */
-    private static int older(Intent i) {
-        String v = i.getStringExtra("nemesis_version"), have = i.getStringExtra("nemesis_installed");
-        return v == null || have == null || v.length() == 0 || have.length() == 0 ? 0 : UpdateRule.compare(v, have);
+    /** The USB handler's question about a package that is installed as have. Either version may not be known. */
+    private static Popup replace(String version, String have) {
+        if (version == null || have == null || version.length() == 0 || have.length() == 0)
+            return new Popup(R.string.confirm_store_update, R.string.update);
+        int newer = UpdateRule.compare(version, have);
+        return newer > 0 ? replace(R.string.confirm_store_update, R.string.update, R.string.reinstalled, version, have)
+                : newer < 0 ? replace(R.string.confirm_store_downgrade, R.string.downgrade, R.string.reinstalled_older, version, have)
+                : replace(R.string.confirm_store_reinstall, R.string.reinstall, R.string.reinstalled_same, version, have);
     }
 
-    /** The USB handler's question about a package that is installed: which version replaces which. */
-    private static final class Reinstall extends Popup {
-        private final int against;
-
-        Reinstall(int against) {
-            super(against < 0 ? R.string.confirm_store_downgrade : R.string.confirm_store_update,
-                    against < 0 ? R.string.downgrade : R.string.update);
-            this.against = against;
-        }
-
-        @Override
-        String text() {
-            return against == 0 ? super.text() : super.text() + "\n\n"
-                    + on.getString(against < 0 ? R.string.reinstalled_older : R.string.reinstalled)
-                    .replace("%i", ask.getStringExtra("nemesis_installed")).replace("%s", ask.getStringExtra("nemesis_version"));
-        }
+    /** under: which version replaces which. */
+    private static Popup replace(int text, int yes, final int under, final String version, final String have) {
+        return new Popup(text, yes) {
+            @Override
+            String text() {
+                return super.text() + "\n\n" + on.getString(under).replace("%i", have).replace("%s", version);
+            }
+        };
     }
 
     /** A package that writes to /system. A download has no handler waiting, so the question names its package. */
