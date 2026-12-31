@@ -23,6 +23,7 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `package_state_test.py` | A package's page in the Manager: what it shows and what its buttons do in each state (needs a JDK) |
 | `feedback_logic_test.py` | Feedback Manager rules: Store packages only, 5 h wait, version lock, dismissals and state encoding (needs a JDK) |
 | `health_logic_test.py` | Manager home screen health row: which state shows, from `nemesis health` and the queue (needs a JDK) |
+| `installed_logic_test.py` | When the Manager asks nemesis again and whose answer stands, and the list of installed packages (needs a JDK) |
 | `check_manager_apk.py` | Built Manager APK is well formed |
 | `pkg_live_snapshot.sh` | `adb.toggle` example hooks and `adbctl.sh`, in a private namespace |
 | `troubleshooter_test.sh` | The troubleshooter stick's script, in a private namespace: a clean install, and the QuickBoot script's copy, named only once it is whole. A write that falls short is put back, and a script a run left cut short (power off) is put back from its copy before anything else. 1.17.4's `qb_runtime.bak` is never used. Runs under mksh when installed. |

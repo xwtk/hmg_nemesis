@@ -129,6 +129,7 @@ test-hooks:
 	python3 tests/feedback_logic_test.py
 	python3 tests/drawer_logic_test.py
 	python3 tests/health_logic_test.py
+	python3 tests/installed_logic_test.py
 	python3 tests/check_manager_apk.py
 	bash tests/pkg_live_snapshot.sh
 	bash tests/troubleshooter_test.sh
