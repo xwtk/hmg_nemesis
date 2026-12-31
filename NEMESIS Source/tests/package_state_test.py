@@ -13,7 +13,7 @@ RUN = ROOT / "tests" / "src" / "com" / "nemesis" / "manager" / "PkgStateRun.java
 
 
 def main() -> None:
-    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "FeedbackRule.java", PKG / "PkgState.java", RUN]
+    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "FeedbackRule.java", PKG / "PkgList.java", PKG / "PkgState.java", RUN]
     for s in srcs:
         if not s.is_file():
             print(f"FAIL: missing {s}", file=sys.stderr)

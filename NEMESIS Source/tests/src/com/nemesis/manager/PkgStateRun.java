@@ -16,6 +16,7 @@ public class PkgStateRun {
         jobs();
         texts();
         whichOne();
+        fromList();
         if (failed != 0) {
             System.err.println("FAIL: " + failed + " package page checks");
             System.exit(1);
@@ -226,6 +227,20 @@ public class PkgStateRun {
     }
 
     /** Which one a page is about: the Store's or the one on a drive. */
+    /** Before pkg-info has answered: an installed one never looks like one to be installed. */
+    private static void fromList() {
+        PkgList l = new PkgList("nemesis|NEMESIS|1|service|1.18.1|||0\ndemo.trip|Trip%7CLog|0|application|1.2|Writes it down||0\ndemo.clock|Clock|0|service|1.1|||1\n");
+        PkgState.Known k = PkgState.Known.of("demo.trip", l.of("demo.trip"));
+        page(k, "1.2 () ABOUT | LAUNCH, UNINSTALL", "as the list has it");
+        check("Trip|Log".equals(new PkgState(k).name) && "Writes it down".equals(new PkgState(k).about), "by its name, and what it is for");
+        k.offer = offer("1.4");
+        k.details = PkgState.Details.LOADING;
+        page(k, "1.2 () ABOUT LOADING | LAUNCH, UNINSTALL", "nothing to install while the Store's details are on their way");
+        page(PkgState.Known.of("demo.clock", l.of("demo.clock")), "damaged () DAMAGED | UNINSTALL", "a damaged one is said to be damaged");
+        page(PkgState.Known.of("nemesis", l.of("nemesis")), "1.18.1 () |", "a part of NEMESIS stays");
+        check(PkgState.Known.of("demo.other", l.of("demo.other")).have == null, "one that is not in the list is not installed");
+    }
+
     private static void whichOne() {
         PkgState.Known k = mine("1.1");
         StoreList.Entry store = offer("1.3"), stick = offer("1.2");

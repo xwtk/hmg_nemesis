@@ -66,7 +66,7 @@ public class PackageActivity extends Page {
         super.onCreate(savedInstanceState);
         Intent i = getIntent();
         String id = or(i.getStringExtra("nemesis_id"), "");
-        known = new PkgState.Known(id);
+        known = PkgState.Known.of(id, Installed.now().of(id));
         root = i.getStringExtra("store_root");
         path = i.getStringExtra("store_path");
         if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), StoreList.nameOf(id)), 0, R.layout.package_body)) return;
@@ -88,8 +88,9 @@ public class PackageActivity extends Page {
                 if (s != null) open(s);
             }
         }
-        known.offer = offer();
-        if (known.offer != null) show();
+        if (known.have != null) take(known);
+        else known.offer = offer();
+        if (known.have != null || known.offer != null) show();
     }
 
     // ---- what is known of it ----

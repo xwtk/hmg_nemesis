@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -60,6 +61,21 @@ final class PkgState {
 
         Known(String id) {
             this.id = id;
+        }
+
+        /** What the list of packages says of it (p; null when it is not in there), until pkg-info has answered. */
+        static Known of(String id, PkgList.Pkg p) {
+            Known k = new Known(id);
+            if (p == null) return k;
+            k.have = new HashMap<String, String>();
+            k.have.put("name", p.name);
+            k.have.put("installed-version", p.version);
+            k.have.put("short-desc", p.shortDesc);
+            k.have.put("favicon", p.favicon);
+            k.have.put("type", p.app ? "application" : "");
+            k.have.put("locked", p.locked ? "1" : "0");
+            k.have.put("damaged", p.damaged ? "1" : "0");
+            return k;
         }
 
         /** Installed, but its files are missing or cannot be read: there is only its name. */
