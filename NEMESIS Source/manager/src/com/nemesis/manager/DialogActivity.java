@@ -148,9 +148,8 @@ public class DialogActivity extends Activity {
         // or the question about the USB drive before this one.
         boolean count = is(intent, "pkg_updates"), restart = is(intent, "reboot_countdown");
         boolean drive = ofDrive(intent), older = shows("pkg_updates") || drive && asking() && ofDrive(getIntent());
-        // Instead of the drive before it. The USB handler's own popup is about the one that is in now, too.
-        if (drive || intent.hasExtra("session_dir") && !restart)
-            for (int i = waiting.size() - 1; i >= 0; i--) if (ofDrive(waiting.get(i))) waiting.remove(i);
+        // Instead of the drive before it: the answer to that one would now be taken for this one's.
+        if (fromDrive(intent)) for (int i = waiting.size() - 1; i >= 0; i--) if (fromDrive(waiting.get(i))) waiting.remove(i);
         if ((drive || count) && !older) {
             if (!drive) return;
             // Nothing else tells of a drive that went in: after this one.
@@ -160,8 +159,8 @@ public class DialogActivity extends Activity {
             waiting.add(intent);
             return;
         }
-        // An install that only lacks a yes asks again after the one that takes its place.
-        if (asking() && popup.comesBack()) waiting.add(0, getIntent().putExtra(WAITS, true));
+        // What only lacks a yes asks again after the one that takes its place, but for a drive before this one.
+        if (asking() && popup.comesBack() && !(fromDrive(getIntent()) && fromDrive(intent))) waiting.add(0, getIntent().putExtra(WAITS, true));
         bind(intent);
     }
 
@@ -186,6 +185,16 @@ public class DialogActivity extends Activity {
     private static boolean ofDrive(Intent i) {
         return i.getBooleanExtra("nemesis_usb", false)
                 && (is(i, "pkg_updates") || is(i, "confirm_store_install") || is(i, "confirm_store_update"));
+    }
+
+    /** Whether i is about the USB drive that is in: StickService's question, or the USB handler's popup. */
+    static boolean fromDrive(Intent i) {
+        return ofDrive(i) || i.hasExtra("session_dir") && !is(i, "reboot_countdown");
+    }
+
+    /** A question that waited is over: its drive is out again, or no longer has anything to ask about. */
+    private boolean over(Intent i) {
+        return ofDrive(i) ? StickService.over(this) : fromDrive(i) && Popups.of(i).yes != 0 && Stick.mounts().length() == 0;
     }
 
     private static void stamp(Intent i) {
@@ -274,7 +283,7 @@ public class DialogActivity extends Activity {
         if (popup != null) popup.closed();
         popup = null;
         progressing = false;
-        while (!waiting.isEmpty() && ofDrive(waiting.get(0)) && StickService.over(this)) waiting.remove(0);
+        while (!waiting.isEmpty() && over(waiting.get(0))) waiting.remove(0);
         if (waiting.isEmpty()) Ui.close(this);
         else show(this, waiting.remove(0));
     }

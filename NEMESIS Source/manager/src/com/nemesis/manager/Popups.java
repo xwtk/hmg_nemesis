@@ -215,7 +215,7 @@ final class Popups {
 
         @Override
         boolean comesBack() {
-            return !asked();
+            return true;
         }
     }
 

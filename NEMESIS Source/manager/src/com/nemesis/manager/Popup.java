@@ -118,7 +118,7 @@ class Popup {
 
     /** It only lacks a yes: it comes back after a popup that takes its place. */
     boolean comesBack() {
-        return false;
+        return yes != 0 && DialogActivity.fromDrive(ask);
     }
 
     /** The first-start question that it is, or that it follows; null: none. */
