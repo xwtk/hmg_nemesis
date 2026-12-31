@@ -19,27 +19,7 @@ class InstallPopup extends Popup {
 
     @Override
     void yes() {
-        if (!ask.hasExtra(PLAN)) {
-            plan();
-            return;
-        }
-        InstallPlan p = PLANS.get(number());
-        if (p != null) carryOut(p);
-        else on.close();
-    }
-
-    private int number() {
-        return ask.getIntExtra(PLAN, 0);
-    }
-
-    @Override
-    boolean comesBack() {
-        return ask.hasExtra(PLAN);
-    }
-
-    @Override
-    void closed() {
-        PLANS.remove(number());
+        plan();
     }
 
     /** Makes the plan, which may ask the portal, then carries it out or asks about it. */
@@ -74,12 +54,8 @@ class InstallPopup extends Popup {
         });
     }
 
-    /** DialogActivity.updateAllIntent named several packages, storeIntent only one. */
-    private InstallPlan make(Context app, StoreList.Entry main) {
-        String[] all = ask.getStringArrayExtra("nemesis_ids");
-        return all == null ? InstallPlan.one(app, main, ask.getBooleanExtra("nemesis_risk", false))
-                : InstallPlan.all(app, ask.getBooleanExtra("nemesis_usb", false), all, ask.getStringArrayExtra("nemesis_versions"),
-                        ask.getBooleanArrayExtra("nemesis_drive"));
+    InstallPlan make(Context app, StoreList.Entry main) {
+        return InstallPlan.one(app, main, ask.getBooleanExtra("nemesis_risk", false));
     }
 
     /** The package that DialogActivity.storeIntent asked about. */
@@ -103,7 +79,7 @@ class InstallPopup extends Popup {
     }
 
     /** Its downloads hand each zip to the queue, dependencies first. */
-    private void carryOut(InstallPlan p) {
+    final void carryOut(InstallPlan p) {
         int n = p.groups.size();
         if (p.left != null && p.ask == null) {
             next("result_ok", on.getResources().getQuantityString(R.plurals.updates_queued, n, n) + "\n\n" + p.left);
@@ -113,6 +89,47 @@ class InstallPopup extends Popup {
         }
         // After that: Android drops a warning that Downloads sends to a popup closing behind a page.
         for (List<StoreList.Entry> g : p.groups) Downloads.start(on, g, p.risk);
+    }
+
+    /** The packages that DialogActivity.updateAllIntent named. */
+    static final class All extends InstallPopup {
+        All() {
+            super(0, R.string.update, Btn.MAIN);
+        }
+
+        @Override
+        InstallPlan make(Context app, StoreList.Entry main) {
+            return InstallPlan.all(app, ask.getBooleanExtra("nemesis_usb", false), ask.getStringArrayExtra("nemesis_ids"),
+                    ask.getStringArrayExtra("nemesis_versions"), ask.getBooleanArrayExtra("nemesis_drive"));
+        }
+    }
+
+    /** More goes in than was asked for: this is what, and a yes installs it all. */
+    static final class Planned extends InstallPopup {
+        Planned() {
+            super(0, R.string.install, Btn.MAIN);
+        }
+
+        private int number() {
+            return ask.getIntExtra(PLAN, 0);
+        }
+
+        @Override
+        void yes() {
+            InstallPlan p = PLANS.get(number());
+            if (p != null) carryOut(p);
+            else on.close();
+        }
+
+        @Override
+        boolean comesBack() {
+            return true;
+        }
+
+        @Override
+        void closed() {
+            PLANS.remove(number());
+        }
     }
 
     /** The USB handler has given up on this zip: from here this popup does the work, without a question. */

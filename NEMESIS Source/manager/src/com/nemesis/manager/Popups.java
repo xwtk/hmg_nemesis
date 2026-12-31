@@ -23,9 +23,9 @@ final class Popups {
                 return handler ? new UpdatePopup(R.string.confirm_risk, R.string.install_anyway, true)
                         : new InstallPopup(R.string.confirm_risk, R.string.install_anyway, Btn.RISK);
             case "confirm_deps":
-                return new InstallPopup(0, R.string.install, Btn.MAIN);
+                return new InstallPopup.Planned();
             case "confirm_update_all":
-                return new InstallPopup(0, R.string.update, Btn.MAIN);
+                return new InstallPopup.All();
             case "install_blocked":
                 return new InstallPopup.Blocked();
             case "confirm_syswrite":

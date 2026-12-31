@@ -71,6 +71,13 @@ class CommandPopup extends Popup {
             super(0, R.string.clear_log, Btn.RISK, id);
         }
 
+        /** Its sender names the log. Never the red button under nothing at all. */
+        @Override
+        String text() {
+            String own = super.text();
+            return own.length() > 0 ? own : on.getString(R.string.confirm_clear_log).replace("\"%s\" ", "");
+        }
+
         @Override
         Cli.Result exec(String... args) {
             return new Cli.Result(LogActivity.clear(id) ? 0 : 1, null);
