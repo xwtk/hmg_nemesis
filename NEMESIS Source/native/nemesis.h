@@ -167,6 +167,7 @@ long proc_age_sec(pid_t pid);
 /* Whole seconds of the monotonic clock: setting the date does not move it. */
 long mono_now(void);
 long long mono_ms(void);
+void rest_ms(long ms);
 int usb0_mounted(void);
 /* Per-boot random token, 32 hex chars. */
 int boot_token(char *out, size_t cap);
@@ -368,6 +369,14 @@ int cmd_log(int argc, char **argv);
 int cmd_usb_handler(void);
 int spawn_am(char *const argv[]);
 void add_es(char **argv, int *n, const char *key, const char *val);
+
+/* wake.c */
+void wake_mounts(void);
+void wake_dir(const char *dir);
+void wake_child(void);
+void wake_unsure(const char *why);
+int wake_sure(void);
+int wake_wait(long ms);
 
 int cmd_queue(int argc, char **argv);
 int cmd_reboot(int argc, char **argv);

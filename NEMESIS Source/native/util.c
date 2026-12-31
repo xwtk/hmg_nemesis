@@ -878,6 +878,14 @@ long long mono_ms(void) {
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+/* All of ms, whatever signals come in between. */
+void rest_ms(long ms) {
+    struct timespec t;
+    t.tv_sec = ms / 1000;
+    t.tv_nsec = ms % 1000 * 1000000;
+    while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
+}
+
 int pidfile_lock(const char *path) {
     char lk[MAX_PATH];
     int fd;

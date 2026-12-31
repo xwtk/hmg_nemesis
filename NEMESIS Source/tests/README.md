@@ -1,6 +1,6 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-usb-install test-try test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-svc test-usb-install test-usb-handler test-wake test-try test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
@@ -16,6 +16,8 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `ota_host_test.c` | Disable OTA system updates: a unit without the factory update app, one whose app lacks a part, and a `pm` that fails (`make test-ota`) |
 | `svc_host_test.c` | Services in safe mode: those of a package that uses LivePatch stop and wait, and only those (`make test-svc`) |
 | `usb_install_host_test.c` | The USB installer: it says the stick is there as soon as it is mounted, before the stock files are moved, and tells a stick without the package from no stick (`make test-usb-install`) |
+| `usb_handler_host_test.c` | The USB handler on a made-up clock: when it asks about a drive that goes in, comes out, is swapped, half copied, in at start-up or an emergency one, and how seldom it looks when nothing happens (`make test-usb-handler`) |
+| `wake_host_test.c` | What the USB handler and `svcmgr` sleep on: files, mounts, the end of a child or the parent, each told once, and no spinning when a source is gone (`make test-wake`) |
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `feedback_logic_test.py` | Feedback Manager rules: Store packages only, 5 h wait, version lock, dismissals and state encoding (needs a JDK) |

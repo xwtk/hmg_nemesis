@@ -275,6 +275,16 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
     return spawn_am(argv);
 }
 
+/* The handler sleeps until something is told (wake.c). Under that lies a look at the drive every USB_LOOK_MS while it waits
+ * for what nothing tells of, and every USB_REST_MS otherwise, in case something was not told. */
+#define USB_LOOK_MS 1000
+#define USB_REST_MS 10000
+/* The least time between two looks: a drive that is written to all the time gets USB_QUICK_MAX quick ones, then one every
+ * USB_LOOK_MS. */
+#define USB_QUICK_MS 200
+#define USB_QUICK_MAX 10
+#define REPLY_REST_MS 100 /* usb-session also holds a running job's progress */
+
 static int rel_ok(const char *rel) {
     const char *p;
     if (!rel || !*rel) return 0;
@@ -291,17 +301,20 @@ static int rel_ok(const char *rel) {
 
 static int wait_reply(char *out, size_t cap, int seconds) {
     char path[MAX_PATH];
-    int i;
+    long long end = mono_ms() + seconds * 1000LL;
     snprintf(path, sizeof(path), "%s/reply", SESSION_DIR);
     unlink(path);
-    for (i = 0; i < seconds; i++) {
+    for (;;) {
+        long left = (long)(end - mono_ms());
+        if (left <= 0) break;
+        wake_dir(SESSION_DIR);
         if (!usb0_mounted()) {
             snprintf(out, cap, "unmount");
             return -1;
         }
         /* Empty: the writer has created the file but not filled it yet. */
         if (is_file(path) && read_file(path, out, cap) > 0) return 0;
-        sleep(1);
+        if (wake_wait(left < USB_LOOK_MS ? left : USB_LOOK_MS)) rest_ms(REPLY_REST_MS);
     }
     snprintf(out, cap, "timeout");
     return -1;
@@ -792,7 +805,8 @@ static int drive_look(drive *d) {
     if (!android_up() && !usb_emergency(d->root))
         return drive_waits("android down, no NEMESIS.emergency; waiting for Android");
     d->type = d->rel = "";
-    if (ini_load(&d->ini, d->meta) == 0) {
+    /* Read at USB0_MNT if it is there: written there, it would keep its old size at USB0 for up to 10 s. */
+    if (ini_load(&d->ini, USB0_MNT "/NEMESIS.data") == 0 || ini_load(&d->ini, d->meta) == 0) {
         type = ini_get(&d->ini, "nemesis", "type");
         if (type && *type) {
             d->type = type;
@@ -852,17 +866,54 @@ static void drive_handle(const drive *d) {
     log_handled(type_has(d->type, "update") ? "update" : type_has(d->type, "list") ? "list" : d->type, d->rel, reply);
 }
 
+static struct {
+    int quick;  /* looks in a row that something told asked for, less than USB_LOOK_MS apart */
+    int rested; /* the clock alone led to the last look, after a whole USB_REST_MS */
+    int in;     /* what that look is compared with */
+} pace;
+
+/* Until the next look. what: what the last one found. */
+static void usb_rest(int what) {
+    int told, in = what != DRIVE_OUT, untold = pace.rested && in != pace.in;
+    long ms = USB_LOOK_MS;
+    long long from;
+    pace.rested = 0;
+    pace.in = in;
+    if (untold) {
+        if (wake_wait(0)) return;
+        wake_unsure("a drive came or went untold");
+    }
+    /* Its question may have been open for a while. */
+    if (what == DRIVE_NEW) {
+        pace.quick = 0;
+        rest_ms(USB_QUICK_MS);
+        return;
+    }
+    if (pace.quick > 1) rest_ms(pace.quick > USB_QUICK_MAX ? USB_LOOK_MS : USB_QUICK_MS);
+    if (what != DRIVE_WAITS && android_up() && !self_dev[0] && wake_sure()) ms = USB_REST_MS;
+    from = mono_ms();
+    told = wake_wait(ms);
+    pace.quick = told && mono_ms() - from < USB_LOOK_MS ? pace.quick + 1 : 0;
+    pace.rested = !told && ms == USB_REST_MS;
+}
+
 int cmd_usb_handler(void) {
     drive d;
+    int what;
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     ensure_dirs();
     log_msg("usb-handler start (android %s)", android_up() ? "up" : "down");
     usb_installed_start();
+    wake_mounts();
     for (;;) {
+        /* Before the look, so that what happens during it is told. */
+        wake_dir(USB0);
+        wake_dir(USB0_MNT);
         set_mode(SESSION_DIR, 0777);
-        if (drive_look(&d) == DRIVE_NEW) drive_handle(&d);
+        what = drive_look(&d);
+        if (what == DRIVE_NEW) drive_handle(&d);
         ini_free(&d.ini);
-        sleep(1);
+        usb_rest(what);
     }
 }
