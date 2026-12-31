@@ -24,9 +24,8 @@ final class Catalog {
     private static final long KEEP_MS = 30 * 60 * 1000;
     private static final Object FETCH = new Object();
     private static volatile List<StoreList.Entry> rows;
-    /** When the portal gave it: since the unit started, and by the clock on the wall. */
+    /** When the portal gave it, since the unit started. */
     private static volatile long at;
-    static volatile long checkedAt;
     /** The Store's sections; null while the portal has never given them. */
     static volatile List<StoreList.Section> sections;
     /** They are on their way; and when they were last asked for. */
@@ -107,7 +106,6 @@ final class Catalog {
             noAnswer = false;
             rows = got;
             at = SystemClock.elapsedRealtime();
-            checkedAt = System.currentTimeMillis();
             StoreIcons.fresh(c, got);
             return last();
         }

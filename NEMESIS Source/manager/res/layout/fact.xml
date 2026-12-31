@@ -2,24 +2,21 @@
 <!-- One fact on a package's page: its name over it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
-    android:layout_width="wrap_content"
+    android:paddingTop="11dp"
+    android:paddingBottom="11dp"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content">
     <TextView
         android:id="@+id/fact_name"
+        style="@style/Text.Sub"
         android:singleLine="true"
-        android:includeFontPadding="false"
-        android:textColor="@color/sub"
         android:textSize="15sp"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content" />
     <TextView
         android:id="@+id/fact_value"
-        android:maxLines="2"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:textColor="@color/ink"
-        android:textSize="@dimen/fact_text"
+        style="@style/Text"
         android:layout_marginTop="4dp"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 </LinearLayout>

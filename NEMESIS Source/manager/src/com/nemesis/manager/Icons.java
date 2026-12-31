@@ -19,9 +19,9 @@ import java.util.WeakHashMap;
 
 /** Package favicons (metadata 1.2). No favicon, or one that will not decode, is a generic sign on a plate. */
 final class Icons {
-    /** Enough for a package's page (108dp); a list draws the same bitmap smaller. */
-    private static final int EDGE = 162;
-    /** Kept in memory: about 80 pictures, a Store's worth. */
+    /** Enough for a package's page (112dp); a list draws the same bitmap smaller. */
+    private static final int EDGE = 168;
+    /** Kept in memory: about 75 pictures, a Store's worth. */
     private static final int CACHE_BYTES = 8 << 20;
     /** Installed packages. An update moves one's folder to .<id>.old until the new version is all in. */
     private static final String APPS = "/data/nemesis/apps/";

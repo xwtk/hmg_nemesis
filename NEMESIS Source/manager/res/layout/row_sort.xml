@@ -1,30 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The order and the filter of the Store's list, over it -->
+<!-- Over the Store's list of all packages: its name, or what is searched for, and its order and filter. Rows.head sets
+     its height and the room around it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingLeft="@dimen/page_pad"
-    android:paddingRight="@dimen/page_pad"
     android:layout_width="match_parent"
-    android:layout_height="62dp">
-    <com.nemesis.manager.Btn
-        android:id="@+id/btn_sort"
-        android:tag="key"
-        style="@style/Btn.Small" />
-    <com.nemesis.manager.Btn
-        android:id="@+id/btn_compat"
-        android:text="@string/compatible_only"
-        android:tag="key"
-        style="@style/Btn.Small"
-        android:layout_marginLeft="10dp" />
+    android:layout_height="wrap_content">
     <TextView
-        android:id="@+id/row_value"
-        style="@style/Text.Sub"
-        android:gravity="right"
+        android:id="@+id/row_title"
+        style="@style/Text.Name"
+        android:gravity="left"
         android:singleLine="true"
         android:ellipsize="end"
-        android:layout_marginLeft="@dimen/gap"
+        android:textSize="23sp"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_sort"
+        android:tag="key"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="@dimen/gap" />
+    <com.nemesis.manager.Btn
+        android:id="@+id/btn_compat"
+        android:tag="key"
+        style="@style/Btn.Small"
+        android:layout_marginLeft="10dp" />
 </LinearLayout>

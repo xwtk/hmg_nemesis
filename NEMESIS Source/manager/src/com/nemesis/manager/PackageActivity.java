@@ -2,6 +2,7 @@ package com.nemesis.manager;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -10,6 +11,7 @@ import android.text.format.DateFormat;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
@@ -21,8 +23,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-/** One package, installed or not: where it stands and what there is to do with it on the left, what it is on
- *  the right. What it runs is in Services. Read again each time it shows, and when an install or uninstall of it ends. */
+/** One package, installed or not: what it is, where it stands and what there is to do with it, then rows for what needs
+ *  a word or can be set, and under them what there is to read. What it runs is in Services. Read again each time it
+ *  shows, and when an install or uninstall of it ends. */
 public class PackageActivity extends Page {
     private String id;
     /** A package on the stick: the stick's folder and the zip in it. */
@@ -56,10 +59,11 @@ public class PackageActivity extends Page {
     private String said = "";
     private boolean saidBad;
     private boolean hadJob;
-    private String name = "";
+    /** The texts on screen (read). */
+    private String texts = "";
     /** Its settings, when it has any. */
     private PkgSettings settings;
-    /** Those opened, the last one from the one before it: that one shows in place of the rows. */
+    /** Those opened, the last one from the one before it: that one shows in place of the page. */
     private final List<SettingPane> panes = new ArrayList<SettingPane>();
 
     /** The page of a Store row or a stick's: one with its zip set. */
@@ -87,10 +91,9 @@ public class PackageActivity extends Page {
         id = or(i.getStringExtra("nemesis_id"), "");
         root = i.getStringExtra("store_root");
         path = i.getStringExtra("store_path");
-        if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), StoreList.nameOf(id)), 0, R.layout.package_body)) return;
-        View facts = getLayoutInflater().inflate(R.layout.package_facts, list, false);
-        facts.findViewById(R.id.facts).setBackgroundDrawable(Look.card(this));
-        list.addFooterView(facts, null, false);
+        if (!open(i.getIntExtra("section", PACKAGES), true, getString(R.string.details), 0, R.layout.list)) return;
+        list.addHeaderView(getLayoutInflater().inflate(R.layout.package_body, list, false), null, false);
+        list.addFooterView(foot(), null, false);
         if (id.length() == 0 && root == null) {
             Ui.close(this);
             return;
@@ -108,6 +111,24 @@ public class PackageActivity extends Page {
         }
         entry = fresh();
         if (entry != null) show();
+    }
+
+    /** Under the rows: the texts, and the facts beside them, or under them on a narrow screen. */
+    private View foot() {
+        LinearLayout foot = (LinearLayout) getLayoutInflater().inflate(R.layout.package_facts, list, false);
+        LinearLayout facts = (LinearLayout) foot.findViewById(R.id.facts);
+        facts.setBackgroundDrawable(Look.card(this, 18));
+        // Not a drawable in res: Android 4.4 would keep the colour of the night for the day.
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(getResources().getColor(R.color.line));
+        line.setSize(0, Ui.dp(this, 1));
+        facts.setDividerDrawable(line);
+        if (Ui.narrow(this)) {
+            foot.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < 2; i++) foot.getChildAt(i).setLayoutParams(
+                    new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        return foot;
     }
 
     /** The row this page was opened with, or what the last look at the Store or the stick knows of it. */
@@ -404,31 +425,38 @@ public class PackageActivity extends Page {
     }
 
     private void show() {
-        // The facts under the rows show also when there is no row.
+        // What is over and under the rows shows also when there is no row.
         list.setEmptyView(null);
         findViewById(R.id.empty).setVisibility(View.GONE);
-        StoreList.Entry e = entry;
+        StoreList.Entry e = entry, listed = Catalog.known(id);
         // A damaged one shows as what the Store or the stick has to repair it with.
         boolean in = have != null && !damaged();
-        name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
         Row job = job();
         boolean damaged = damaged() && job == null;
         String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
-        if (panes.isEmpty()) title(name);
         icon();
+        text(R.id.pkg_name, have != null ? or(have.get("name"), id) : e == null ? id : e.name);
+        String brief = in ? StoreList.unescape(or(have.get("short-desc"), "")) : e == null ? "" : e.shortDesc;
+        Ui.say((TextView) findViewById(R.id.pkg_short), brief);
+        Ui.say((TextView) findViewById(R.id.pkg_stands), stands(listed));
         int newer = e == null || !in || loading || failed ? 0 : StoreList.against(e, ver);
-        Ui.say((TextView) findViewById(R.id.pkg_version), damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
+        fact(R.id.fact_version, R.string.version, damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
         pill(R.id.pkg_damaged, damaged ? getString(R.string.damaged) : "", R.color.warn);
+        Boolean ours = null;
+        if (listed != null) ours = !listed.community;
+        else if (e != null && e.community) ours = false;
+        Look.tags(list, ours, listed != null && listed.livepatch);
         fit(e, in);
         older = newer < 0;
         facts(e, in);
 
-        List<Row> out = new ArrayList<Row>();
-        if (job != null) out.add(jobRow(job));
+        List<Row> out = new ArrayList<Row>(), read = new ArrayList<Row>();
+        if (job != null && job.tall) out.add(jobRow(job));
         if (damaged) out.add(trouble(warning(R.string.damaged_title, damagedText(e)), "restore"));
         if (said.length() > 0 || saidBad) out.add(saidRow());
         boolean other = job == null && newer != 0;
-        if (other && (newer < 0 || e.localZip.length() > 0 || e.changelog.length() > 0)) out.add(otherVersion(e, newer > 0));
+        if (other && (newer < 0 || e.localZip.length() > 0)) out.add(otherVersion(e, newer > 0));
+        else if (newer > 0 && e.localZip.length() == 0 && e.changelog.length() > 0) read.add(otherVersion(e, true));
         if (in && !other) warnings(StoreList.compatOf(have.get("compat")), StoreList.isLegacy(have.get("version")), why, out);
         else if (e != null && !loading) warnings(e.compat, e.legacy, e.reasons, out);
         if (failed) {
@@ -454,35 +482,69 @@ public class PackageActivity extends Page {
                 }
             }));
             out.addAll(its);
-            if (launch != null) out.add(launch);
-            launch = null;
-            out.add(Row.head(getString(R.string.details)));
         }
+        if (launch != null) out.add(launch);
         if (e != null && e.shots.length > 0 && store()) out.add(shots(e));
-        String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
-                : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
-        if (in) about = StoreList.unescape(about);
-        if (about.length() > 0) out.add(Row.tall(getString(R.string.about), about));
+        if (loading && e != null) out.add(Row.load());
+        String about = in ? StoreList.unescape(or(have.get("detailed-desc"), "")) : e == null ? "" : e.detailedDesc;
+        if (about.length() > 0) read.add(Row.tall(getString(R.string.about), about));
         String news = in ? StoreList.unescape(or(have.get("changelog"), "")) : e == null ? "" : e.changelog;
         // An update tells its own.
-        if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
-        depends(in ? have.get("depends") : e == null ? null : e.depends, out);
-        feedback(Catalog.known(id), out);
-        if (launch != null) out.add(launch);
-        if (loading && e != null) out.add(Row.load());
+        if (news.length() > 0 && newer <= 0) read.add(Row.tall(getString(R.string.whats_new), news));
+        depends(in ? have.get("depends") : e == null ? null : e.depends, read);
+        feedback(listed, read);
+        read(read);
         rows.show(out);
+        progress(job);
         buttons(e, in, job, newer);
         while (!panes.isEmpty() && (settings == null || !last().there())) pop();
         if (!panes.isEmpty()) last().show();
     }
 
-    // ---- a setting in place of the rows ----
+    /** How popular it is in the Store, and how old: "1.9k downloads • Updated Dec 30, 2026". */
+    private String stands(StoreList.Entry e) {
+        if (e == null || root != null) return "";
+        String n = StoreActivity.downloads(this, e);
+        if (e.published.length() == 0) return n;
+        return n + (n.length() > 0 ? " • " : "") + getString(R.string.updated_on).replace("%s", StoreActivity.date(this, e.published));
+    }
+
+    /** The texts, each a title and what is under it. */
+    private void read(List<Row> all) {
+        StringBuilder now = new StringBuilder();
+        for (Row r : all) now.append(r.looks());
+        if (now.toString().equals(texts)) return;
+        texts = now.toString();
+        ViewGroup box = (ViewGroup) findViewById(R.id.pkg_texts);
+        box.removeAllViews();
+        for (Row r : all) {
+            View v = getLayoutInflater().inflate(R.layout.package_text, box, false);
+            ((TextView) v.findViewById(R.id.text_head)).setText(r.title);
+            ((TextView) v.findViewById(R.id.text_body)).setText(r.summary);
+            box.addView(v);
+        }
+    }
+
+    /** A job under way, in the place of the buttons. One that waits for the user is a row (jobRow). */
+    private void progress(Row job) {
+        boolean on = job != null && !job.tall;
+        findViewById(R.id.pkg_job).setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        TextView says = (TextView) findViewById(R.id.pkg_job_says);
+        says.setText(job.summary);
+        says.setTextColor(getResources().getColor(job.summaryColor == 0 ? R.color.soft : job.summaryColor));
+        findViewById(R.id.pkg_job_far).setVisibility(job.pct == -2 ? View.GONE : View.VISIBLE);
+        if (job.pct != -2) ((SweepBar) findViewById(R.id.pkg_job_bar)).setPct(job.pct);
+        text(R.id.pkg_job_value, job.value);
+    }
+
+    // ---- a setting in place of the page ----
 
     private SettingPane last() {
         return panes.get(panes.size() - 1);
     }
 
-    /** What is in the right column under the pane at i: another one, or the rows. */
+    /** What is under the pane at i: another one, or the page. */
     private View under(int i) {
         return i == 0 ? (View) list.getParent() : panes.get(i - 1).view;
     }
@@ -503,10 +565,10 @@ public class PackageActivity extends Page {
         ((ViewGroup) s.view.getParent()).removeView(s.view);
         panes.remove(s);
         under(panes.size()).setVisibility(View.VISIBLE);
-        if (panes.isEmpty()) title(name);
+        if (panes.isEmpty()) title(getString(R.string.details));
     }
 
-    /** The rows again: they tell what becomes of what was just pressed. */
+    /** The page again: it tells what becomes of what was just pressed. */
     private void home() {
         while (!panes.isEmpty()) pop();
     }
@@ -551,22 +613,11 @@ public class PackageActivity extends Page {
     private void fit(StoreList.Entry e, boolean in) {
         int c = in ? StoreList.compatOf(have.get("compat")) : e == null || loading ? StoreList.UNKNOWN : e.compat;
         if (c == StoreList.FULL && (in ? StoreList.isLegacy(have.get("version")) : e.legacy)) c = StoreList.PARTIAL;
-        pill(R.id.pkg_fit, c == StoreList.UNKNOWN ? "" : c == StoreList.FULL ? Glyph.text(this, Glyph.CHECK, 18, getString(R.string.fits))
-                : getString(c == StoreList.NONE ? R.string.not_for_unit_short : Ui.narrow(this) ? R.string.fit_unsure : R.string.legacy_short),
-                c == StoreList.FULL ? R.color.good : c == StoreList.NONE ? R.color.risk : R.color.warn);
+        pill(R.id.pkg_fit, c == StoreList.UNKNOWN ? "" : getString(c == StoreList.FULL ? R.string.fits
+                : c == StoreList.NONE ? R.string.not_for_unit : R.string.legacy_short), c == StoreList.FULL ? R.color.good : R.color.warn);
     }
 
-    /** With less height a smaller icon, so what is under it stays in view over three buttons. */
-    @Override
-    void alerted(boolean on) {
-        View icon = findViewById(R.id.pkg_icon), card = (View) icon.getParent();
-        icon.getLayoutParams().width = icon.getLayoutParams().height =
-                getResources().getDimensionPixelSize(on ? R.dimen.card_icon_low : R.dimen.card_icon);
-        card.setPadding(0, Ui.dp(this, on ? 12 : 22), 0, 0);
-        icon.requestLayout();
-    }
-
-    /** The last row: its dates, size and id, and the source under them. */
+    /** Its dates, size, id and source. The version over them is show()'s. */
     private void facts(StoreList.Entry e, boolean in) {
         long size = in ? space : e == null ? 0 : e.size;
         // An older version's date is not the installed one's.
@@ -578,31 +629,26 @@ public class PackageActivity extends Page {
                 ? DateFormat.getMediumDateFormat(this).format(new Date(since)) : "");
         // A long id may go on after a dot.
         fact(R.id.fact_id, R.string.package_id, id.replace(".", ".\u200b"));
-        String from = e == null ? "" : Uri.decode(e.repository).replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
-        if (e != null && e.community) from = from.length() > 0 ? from + ", community package" : getString(R.string.community);
-        Ui.say((TextView) findViewById(R.id.pkg_source), from);
+        fact(R.id.fact_source, R.string.source, e == null ? ""
+                : Uri.decode(e.repository).replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", ""));
     }
 
-    private void fact(int res, int name, String value) {
+    private void fact(int res, int name, CharSequence value) {
         View v = findViewById(res);
         v.setVisibility(value.length() > 0 ? View.VISIBLE : View.GONE);
         ((TextView) v.findViewById(R.id.fact_name)).setText(name);
         ((TextView) v.findViewById(R.id.fact_value)).setText(value);
     }
 
-    /** The job's row, without the icon and name this page already shows. */
+    /** The row of a job that waits for the user, without the icon and name this page already shows. */
     private Row jobRow(Row job) {
-        Row r = Row.tall(getString(job.tall ? R.string.sec_attention : R.string.sec_progress), job.summary);
+        Row r = Row.tall(getString(R.string.sec_attention), job.summary);
         r.summaryColor = job.summaryColor;
-        r.dots = job.dots;
-        r.pct = job.pct;
-        r.value = job.value;
-        // Cancel is a button on the left; what a stopped one needs stays in the row.
-        if (job.tall) for (Row.Act a : job.acts) r.acts.add(a);
+        r.acts.addAll(job.acts);
         return r;
     }
 
-    /** The Store or the stick has another version than the one installed: what it brings. Its button is on the left. */
+    /** The Store or the stick has another version than the one installed: what it brings. Its button is with the others. */
     private Row otherVersion(StoreList.Entry e, boolean newer) {
         boolean stick = e.localZip.length() > 0;
         return Row.tall(getString(stick ? newer ? R.string.on_stick : R.string.on_stick_older
@@ -692,11 +738,10 @@ public class PackageActivity extends Page {
             }
         }, n = get;
         if (job != null) {
-            if (!job.tall) {
+            // One that runs already has none: it cannot be called back.
+            if (!job.tall) for (Row.Act x : job.acts) if (x.glyph != null) {
                 tb = getString(R.string.cancel);
-                for (Row.Act x : job.acts) if (x.glyph != null) b = x.run;
-                // Running: it cannot be called back.
-                if (b == null) tb = getString(R.string.sec_progress);
+                b = x.run;
             }
         } else if (in) {
             if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.downgrade_to).replace("%s", e.version);
@@ -711,15 +756,15 @@ public class PackageActivity extends Page {
             }
         } else if (e != null && !loading && !failed && e.compat != StoreList.UNKNOWN) {
             boolean risk = e.compat == StoreList.NONE;
-            ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, installText());
+            ta = risk ? getString(R.string.install_anyway) : installText();
             la = risk ? Btn.RISK : Btn.MAIN;
             a = get;
         } else if (e != null && loading) {
             // Faint until it is known whether it fits this unit
-            ta = Glyph.text(this, Glyph.GET, 22, installText());
+            ta = installText();
         }
         if (job == null && kept()) {
-            // Reinstall, when there is something to do it with, goes above it.
+            // Reinstall, when there is something to do it with, goes before it.
             tn = ta;
             ln = la;
             n = a;
@@ -754,8 +799,8 @@ public class PackageActivity extends Page {
         });
     }
 
-    private String installText() {
-        return getString(damaged() ? R.string.reinstall : R.string.install);
+    private CharSequence installText() {
+        return Glyph.after(this, getString(damaged() ? R.string.reinstall : R.string.install), Glyph.GET, 20);
     }
 
     private void button(int res, CharSequence text, int look, final Runnable r) {

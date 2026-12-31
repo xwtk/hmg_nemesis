@@ -46,15 +46,12 @@
         <item name="android:clickable">true</item>
         <item name="android:focusable">false</item>
     </style>
-    <!-- A long word on a narrow screen goes on a second line -->
-    <style name="Btn.Wrap">
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">46dp</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
-        <item name="android:singleLine">false</item>
-        <item name="android:maxLines">2</item>
-        <item name="android:ellipsize">end</item>
+    <!-- On a package's page -->
+    <style name="Btn.Big">
+        <item name="android:layout_height">50dp</item>
+        <item name="android:paddingLeft">26dp</item>
+        <item name="android:paddingRight">26dp</item>
+        <item name="android:textSize">19sp</item>
     </style>
     <!-- In rows and in the title bar -->
     <style name="Btn.Small">
@@ -85,7 +82,7 @@
         <item name="android:includeFontPadding">false</item>
         <item name="android:clickable">true</item>
     </style>
-    <!-- Under a package's icon: where it stands -->
+    <!-- On a package's page: what it is and where it stands -->
     <style name="Pill">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -98,13 +95,13 @@
         <item name="android:includeFontPadding">false</item>
         <item name="android:textSize">14sp</item>
     </style>
-    <!-- At the foot of a Featured card: what kind of package it is -->
+    <!-- In the Store's cards and lists: what kind of package it is. Two of them and "12.3k" just fit a card. -->
     <style name="Tag">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">22dp</item>
-        <item name="android:layout_marginLeft">6dp</item>
-        <item name="android:paddingLeft">9dp</item>
-        <item name="android:paddingRight">9dp</item>
+        <item name="android:layout_marginLeft">5dp</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
         <item name="android:gravity">center</item>
         <item name="android:singleLine">true</item>
         <item name="android:includeFontPadding">false</item>

@@ -32,6 +32,8 @@
     <!-- A package's tags: NEMESIS's own, and patched through LivePatch -->
     <color name="ours">#ff72d98b</color>
     <color name="livepatch">#ff7db4ff</color>
+    <!-- Its place in one of the Store's sections, large behind its card's text -->
+    <color name="place">#21ffffff</color>
     <color name="mark">#ffa3a9b1</color>
     <color name="track">#1fffffff</color>
     <!-- The lines behind the version in About -->

@@ -1,22 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Store's Featured packages: the section's name and a dot for each in one row, and the cards (pick.xml), as
-     high as the longest one's text needs -->
+<!-- One of the Store's sections as cards (pick.xml), side by side: its name with two arrows, and the cards -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-    <FrameLayout
+    <!-- Rows.head sets its height and the room around it -->
+    <LinearLayout
         android:id="@+id/pick_head"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <include layout="@layout/row_head" />
-        <view
-            class="com.nemesis.manager.Carousel$Dots"
-            android:id="@+id/pick_dots"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </FrameLayout>
-    <com.nemesis.manager.Carousel
+        <TextView
+            android:id="@+id/row_title"
+            style="@style/Text.Name"
+            android:gravity="left"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textSize="23sp"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/pick_less"
+            android:contentDescription="@string/previous"
+            style="@style/Btn.Icon"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginLeft="@dimen/gap" />
+        <com.nemesis.manager.Btn
+            android:id="@+id/pick_more"
+            android:contentDescription="@string/next"
+            style="@style/Btn.Icon"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginLeft="8dp" />
+    </LinearLayout>
+    <com.nemesis.manager.Strip
         android:id="@+id/pick_cards"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />

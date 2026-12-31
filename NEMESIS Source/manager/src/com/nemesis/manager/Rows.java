@@ -20,7 +20,8 @@ import java.util.Map;
 final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener {
     /** By Row's types. Last a row whose summary wraps: apart, so the two are not recycled into each other. */
     private static final int[] LAYOUTS = {R.layout.row, R.layout.row_head, R.layout.row_note, R.layout.row_pick,
-            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row_shots, R.layout.row};
+            R.layout.row_load, R.layout.row_sort, R.layout.row_areas, R.layout.row_space, R.layout.row_slide, R.layout.row_shots,
+            R.layout.row_pair, R.layout.row_more, R.layout.row};
     private static final int TALL = LAYOUTS.length - 1;
 
     private final Context c;
@@ -33,7 +34,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     /** The page was away: its bars start from where things stand now. */
     private boolean anew;
     /** Where each PICK's cards stand, by its key. */
-    private final Map<String, Carousel.Place> picks = new HashMap<String, Carousel.Place>();
+    private final Map<String, Strip.Place> picks = new HashMap<String, Strip.Place>();
     /** Where the list goes back to, or null; see keep. */
     private ListView place;
     private int at, top;
@@ -60,11 +61,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         glides = new HashMap<String, SweepBar.Glide>();
         for (Row r : next) {
             sb.append(r.looks());
-            if (r.pct == -2) continue; // many rows of a page have no key, and at most one of those a bar
-            SweepBar.Glide g = anew ? null : had.get(r.key);
-            if (g == null) g = new SweepBar.Glide();
-            g.set(r.pct);
-            glides.put(r.key, g);
+            glide(r, had);
+            if (r.type == Row.PAIR) for (Row cell : r.cards) glide(cell, had);
         }
         anew = false;
         rows = next;
@@ -72,6 +70,16 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         looks = sb.toString();
         notifyDataSetChanged();
         back();
+    }
+
+    private void glide(Row r, Map<String, SweepBar.Glide> had) {
+        if (r.pct == -2) return; // many rows of a page have no key, and at most one of those a bar
+        // A package can be on the page more than once, always as far.
+        SweepBar.Glide g = glides.get(r.key);
+        if (g == null && !anew) g = had.get(r.key);
+        if (g == null) g = new SweepBar.Glide();
+        g.set(r.pct);
+        glides.put(r.key, g);
     }
 
     /** The page came to the front: what went on meanwhile is not played back. */
@@ -108,7 +116,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
 
     private void back() {
         // Before its first layout the list leaves its own padding out.
-        if (place != null && rows.size() > at)
+        if (place != null && place.getCount() > at)
             place.setSelectionFromTop(at, top + place.getPaddingTop() - place.getListPaddingTop());
     }
 
@@ -160,8 +168,9 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         return pos >= 0 && pos < rows.size() && rows.get(pos).tap != null;
     }
 
-    public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-        if (isEnabled(pos)) run(rows.get(pos).tap);
+    /** at counts what a page has put over its rows, id does not. */
+    public void onItemClick(AdapterView<?> p, View v, int at, long id) {
+        if (isEnabled((int) id)) run(rows.get((int) id).tap);
     }
 
     private int color(int res) {
@@ -176,10 +185,19 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         v.setTag(pos);
         if (kind == Row.LOAD) return v;
         if (kind == Row.PICK) {
-            head(((ViewGroup) v.findViewById(R.id.pick_head)).getChildAt(0), pos);
+            head(v.findViewById(R.id.pick_head), pos);
             text(v, R.id.row_title).setText(r.title);
-            ((Carousel.Dots) v.findViewById(R.id.pick_dots)).beside(text(v, R.id.row_title), r.cards.length);
-            cards((Carousel) v.findViewById(R.id.pick_cards), v, r);
+            cards((Strip) v.findViewById(R.id.pick_cards), v, r);
+            return v;
+        }
+        if (kind == Row.PAIR) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++)
+                cell(((ViewGroup) v).getChildAt(i), i < r.cards.length ? r.cards[i] : null);
+            return v;
+        }
+        if (kind == Row.MORE) {
+            text(v, R.id.row_value).setText(r.value);
+            bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
             return v;
         }
         if (kind == Row.AREAS) {
@@ -196,9 +214,10 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         if (kind == Row.BAR) {
+            head(v, pos);
+            text(v, R.id.row_title).setText(r.title);
             bind((Btn) v.findViewById(R.id.btn_sort), v, r, null, 0);
-            ((Btn) v.findViewById(R.id.btn_compat)).look(r.box ? Btn.MAIN : Btn.PLAIN);
-            text(v, R.id.row_value).setText(r.value);
+            bind((Btn) v.findViewById(R.id.btn_compat), v, r, null, 1);
             return v;
         }
         TextView title = text(v, R.id.row_title);
@@ -221,32 +240,15 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         }
         piece(v, pos);
         if (kind == TALL) whole(title, r.whole);
-        ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
-        icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
-        if (r.icon != null) Icons.set(icon, r.icon);
-        TextView sum = text(v, R.id.row_summary);
-        Ui.say(sum, r.summary);
-        TextView value = text(v, R.id.row_value);
-        Ui.say(value, r.pct == -2 ? r.value : "");
-        Ui.say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
+        fill(v, r);
         bind((Btn) v.findViewById(R.id.row_act), v, r, null, 0);
         bind((Btn) v.findViewById(R.id.row_act2), v, r, null, 1);
-        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
-        title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
-        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
-        float alpha = r.faint ? 0.55f : 1f;
-        title.setAlpha(alpha);
-        sum.setAlpha(alpha);
-        icon.setAlpha(alpha);
-        SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
-        bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
-        if (r.pct != -2) bar.show(glides.get(r.key));
         v.findViewById(R.id.row_icons).setVisibility(nth(r, true, 0) == null ? View.GONE : View.VISIBLE);
         bind((Btn) v.findViewById(R.id.row_icon1), v, r, "", 0);
         bind((Btn) v.findViewById(R.id.row_icon2), v, r, "", 1);
         bind((Btn) v.findViewById(R.id.row_icon3), v, r, "", 2);
         mark(v, R.id.row_box, r.box);
-        v.findViewById(R.id.row_box).setAlpha(alpha);
+        v.findViewById(R.id.row_box).setAlpha(r.faint ? 0.55f : 1f);
         mark(v, R.id.row_radio, r.radio);
         ImageView sign = (ImageView) v.findViewById(R.id.row_sign);
         sign.setVisibility(r.more || r.warn ? View.VISIBLE : View.GONE);
@@ -257,9 +259,50 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         return v;
     }
 
+    /** What a row and a package in one of the Store's lists have in common. */
+    private void fill(View v, Row r) {
+        ImageView icon = (ImageView) v.findViewById(R.id.row_icon);
+        icon.setVisibility(r.icon == null ? View.GONE : View.VISIBLE);
+        if (r.icon != null) Icons.set(icon, r.icon);
+        TextView title = text(v, R.id.row_title), sum = text(v, R.id.row_summary), value = text(v, R.id.row_value);
+        title.setText(r.title);
+        Ui.say(sum, r.summary);
+        Ui.say(value, r.pct == -2 ? r.value : "");
+        Ui.say(text(v, R.id.row_count), r.pct == -2 ? "" : r.value);
+        title.setTextColor(r.titleColor == 0 ? ink : color(r.titleColor));
+        sum.setTextColor(color(r.summaryColor == 0 ? R.color.sub : r.summaryColor));
+        value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
+        float alpha = r.faint ? 0.55f : 1f;
+        title.setAlpha(alpha);
+        sum.setAlpha(alpha);
+        icon.setAlpha(alpha);
+        SweepBar bar = (SweepBar) v.findViewById(R.id.row_bar);
+        bar.setVisibility(r.pct == -2 ? View.GONE : View.VISIBLE);
+        if (r.pct != -2) bar.show(glides.get(r.key));
+    }
+
+    /** r: null for the room beside the last one of an odd number. */
+    private void cell(View v, Row r) {
+        v.setVisibility(r != null ? View.VISIBLE : Ui.narrow(c) ? View.GONE : View.INVISIBLE);
+        if (r == null) return;
+        fill(v, r);
+        Look.tags(v, r.ours, r.livepatch);
+    }
+
     private View make(int kind, ViewGroup parent) {
         View v = inf.inflate(LAYOUTS[kind], parent, false);
-        if (kind == Row.LOAD) return v;
+        if (kind == Row.LOAD || kind == Row.MORE) return v;
+        if (kind == Row.PAIR) {
+            ViewGroup g = (ViewGroup) v;
+            // The light under a finger reaches a little past what it lies behind
+            int room = side - g.getChildAt(0).getPaddingLeft();
+            g.setPadding(room, 0, room, 0);
+            for (int i = 0; i < g.getChildCount(); i++) {
+                g.getChildAt(i).setBackgroundDrawable(Look.touch(c, 12));
+                nthCard(g.getChildAt(i), v, i);
+            }
+            return v;
+        }
         if (kind == Row.AREAS) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) nthCard(g.getChildAt(i), v, i);
@@ -274,12 +317,13 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
             return v;
         }
         if (kind == Row.PICK) {
-            v.findViewById(R.id.row_act).setVisibility(View.GONE);
-            ((Carousel) v.findViewById(R.id.pick_cards)).dots((Carousel.Dots) v.findViewById(R.id.pick_dots));
+            Btn less = (Btn) v.findViewById(R.id.pick_less), more = (Btn) v.findViewById(R.id.pick_more);
+            less.setText(Glyph.text(c, Glyph.RETURN, 22, ""));
+            more.setText(Glyph.text(c, Glyph.ONWARD, 22, ""));
+            ((Strip) v.findViewById(R.id.pick_cards)).arrows(less, more);
             return v;
         }
         if (kind == Row.ROW || kind == TALL || kind == Row.SLIDE) v.setBackgroundDrawable(Look.card(c));
-        if (kind == Row.BAR) press(v.findViewById(R.id.btn_compat), v, null, 1);
         if (kind != Row.ROW && kind != TALL) return v;
         TextView sum = text(v, R.id.row_summary);
         if (kind == TALL) {
@@ -392,21 +436,24 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         });
     }
 
-    private void cards(Carousel v, View row, Row r) {
+    private void cards(Strip v, View row, Row r) {
         StringBuilder ids = new StringBuilder();
-        while (v.getChildCount() > r.cards.length) v.removeViewAt(v.getChildCount() - 1);
+        LinearLayout in = v.cards;
+        while (in.getChildCount() > r.cards.length) in.removeViewAt(in.getChildCount() - 1);
         for (int i = 0; i < r.cards.length; i++) {
-            if (i == v.getChildCount()) {
-                View card = inf.inflate(R.layout.pick, v, false);
-                card.setBackgroundDrawable(Look.card(c));
+            if (i == in.getChildCount()) {
+                View card = inf.inflate(R.layout.pick, in, false);
+                if (i > 0) ((LinearLayout.LayoutParams) card.getLayoutParams()).leftMargin = under;
+                // As a row, so that it lights up under a finger like one
+                card.setBackgroundDrawable(Look.card(c, 24).room(0, 0));
                 nthCard(card, row, i);
-                v.addView(card);
+                in.addView(card);
             }
-            card(v.getChildAt(i), r.cards[i]);
+            card(in.getChildAt(i), r.cards[i]);
             ids.append(r.cards[i].key).append(' ');
         }
-        Carousel.Place at = picks.get(r.key);
-        if (at == null) picks.put(r.key, at = new Carousel.Place());
+        Strip.Place at = picks.get(r.key);
+        if (at == null) picks.put(r.key, at = new Strip.Place());
         v.show(at, ids.toString());
     }
 
@@ -417,15 +464,16 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         String looks = r.looks();
         if (looks.equals(v.getTag())) return;
         v.setTag(looks);
-        text(v, R.id.row_title).setText(r.title);
-        Ui.say(text(v, R.id.row_summary), r.summary);
+        TextView title = text(v, R.id.row_title), sum = text(v, R.id.row_summary), value = text(v, R.id.row_value);
+        title.setText(r.title);
+        // Beside the 18dp at both sides, is the name on two lines? Then there is room for one of the summary.
+        int wide = v.getLayoutParams().width - Ui.dp(c, 36);
+        sum.setMaxLines(title.getPaint().measureText(r.title.toString()) > wide ? 1 : 2);
+        Ui.say(sum, r.summary);
         Ui.say(text(v, R.id.pick_place), r.place == 0 ? "" : String.valueOf(r.place));
-        TextView value = text(v, R.id.row_value);
-        Ui.say(value, r.value);
+        value.setText(r.value);
         value.setTextColor(color(r.valueColor == 0 ? R.color.sub : r.valueColor));
-        Ui.say(text(v, R.id.pick_votes), r.votes);
-        Look.pill(text(v, R.id.pick_ours), r.ours ? c.getString(R.string.app_name) : "", R.color.ours);
-        Look.pill(text(v, R.id.pick_livepatch), r.livepatch ? c.getString(R.string.livepatch) : "", R.color.livepatch);
+        Look.tags(v, r.ours, r.livepatch);
     }
 
     /** A storage's card; null for none. */

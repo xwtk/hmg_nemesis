@@ -284,7 +284,6 @@
     <string name="number_most" formatted="false">%b or less</string>
     <!-- Store -->
     <string name="livepatch">LivePatch</string>
-    <string name="learn_more">Learn More</string>
     <string name="all_packages">All packages</string>
     <string name="show_more">Show More</string>
     <string name="shown_of" formatted="false">%a of %b</string>
@@ -292,7 +291,6 @@
         <item quantity="one">%s download</item>
         <item quantity="other">%s downloads</item>
     </plurals>
-    <string name="downloads_installed">%s, installed</string>
     <string name="sort_new">Newest first</string>
     <string name="sort_old">Oldest first</string>
     <string name="sort_az">Name, A to Z</string>
@@ -301,8 +299,6 @@
     <string name="sort_fewest">Fewest downloads</string>
     <string name="compatible_only">Compatible only</string>
     <string name="hidden">%d hidden</string>
-    <string name="showing_all">Showing all</string>
-    <string name="checked_at">checked %s</string>
     <string name="matching">Matching \"%s\"</string>
     <string name="store_no_match">No results found.</string>
     <string name="not_for_unit_short">Not for this unit</string>
@@ -348,7 +344,7 @@
     <string name="stick_out">The USB drive was removed.</string>
     <string name="stick_no_file">Its file is not on the USB drive: %s</string>
     <string name="stick_invalid">This package is not valid: %s</string>
-    <string name="community">Community package</string>
+    <string name="community">Community</string>
     <string name="about">About</string>
     <string name="details">Details</string>
     <string name="screenshots">Screenshots</string>
@@ -358,11 +354,13 @@
     <string name="next">Next</string>
     <string name="whats_new">What\'s new</string>
     <string name="whats_new_in">What\'s new in %s</string>
+    <string name="updated_on">Updated %s</string>
+    <string name="version">Version</string>
+    <string name="source">Source</string>
     <string name="published">Published</string>
     <string name="size">Size</string>
     <string name="package_id">Package ID</string>
     <string name="fits">Compatible</string>
-    <string name="fit_unsure">Unconfirmed</string>
     <string name="needs">Requires</string>
     <string name="conflicts">Conflicts with</string>
     <string name="spec_newer">%s or newer</string>

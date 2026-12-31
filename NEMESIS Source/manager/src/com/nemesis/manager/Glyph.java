@@ -38,7 +38,8 @@ final class Glyph extends Drawable {
             "O 12 12 8.5 M 12 11 L 12 16.5 M 12 7.5 L 12 7.8"};
     static final String INFO = SECTIONS[Page.ABOUT];
     static final String RETURN = "M 19 12 L 5 12 M 11 6 L 5 12 11 18";
-    static final String BACK = "M 15 4.5 L 7.5 12 15 19.5";
+    static final String ONWARD = "M 5 12 L 19 12 M 13 6 L 19 12 13 18";
+    static final String BACK ="M 15 4.5 L 7.5 12 15 19.5";
     static final String NEXT = "M 9 4.5 L 16.5 12 9 19.5";
     static final String MORE = "M 9.5 6 L 15.5 12 9.5 18";
     static final String UP = "M 6 14.5 L 12 8.5 18 14.5";
@@ -49,10 +50,8 @@ final class Glyph extends Drawable {
     static final String PLUS = LESS + " M 12 5.5 L 12 18.5";
     static final String CHECK = "M 5 12.5 L 9.5 17 19 7.5";
     static final String SEARCH = "O 10.5 10.5 6 M 15 15 L 20 20";
-    static final String GET = "M 12 4 L 12 15 M 7.5 10.5 L 12 15 16.5 10.5 M 5 20 L 19 20";
+    static final String GET = "M 12 5 L 12 17 M 6.5 11.5 L 12 17 17.5 11.5";
     static final String REFRESH = "A 12 12 7.5 0 315 M 19.5 4 L 19.5 8.5 15 8.5";
-    static final String SORT = "M 7.5 4.5 L 7.5 19.5 M 4.5 16.5 L 7.5 19.5 10.5 16.5"
-            + " M 13.5 6.5 L 20 6.5 M 13.5 11.5 L 18 11.5 M 13.5 16.5 L 16 16.5";
     static final String MENU = "M 4 6.5 L 20 6.5 M 4 12 L 20 12 M 4 17.5 L 20 17.5";
     static final String WARN = "M 12 3.5 L 21.5 20 2.5 20 Z M 12 10 L 12 14.5 M 12 17.2 L 12 17.5";
     static final String USB = "M 12 18.7 L 12 4.5 M 9.6 7 L 12 4.5 14.4 7 M 12 15.5 L 7.5 12.9 7.5 10.4"

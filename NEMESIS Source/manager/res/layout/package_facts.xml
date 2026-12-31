@@ -1,59 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The last row of a package's page, a card: its dates, size and id, and its source under them. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A package's page, under its rows: what there is to read (package_text.xml), and beside it a card with its version,
+     dates, size, id and source. On an 8-inch screen that is under it (PackageActivity.onCreate). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
     android:paddingLeft="@dimen/page_pad"
     android:paddingRight="@dimen/page_pad"
-    android:paddingTop="12dp"
+    android:paddingTop="14dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
     <LinearLayout
+        android:id="@+id/pkg_texts"
+        android:orientation="vertical"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+    <LinearLayout
         android:id="@+id/facts"
         android:orientation="vertical"
-        android:paddingLeft="18dp"
-        android:paddingRight="18dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="16dp"
-        android:layout_width="match_parent"
+        android:showDividers="middle"
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:layout_marginLeft="40dp"
+        android:layout_width="300dp"
         android:layout_height="wrap_content">
-        <LinearLayout
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <include
-                android:id="@+id/fact_published"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_size"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_installed"
-                layout="@layout/fact"
-                android:layout_marginRight="@dimen/fact_gap"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <include
-                android:id="@+id/fact_id"
-                layout="@layout/fact"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
-        </LinearLayout>
-        <!-- The source's address is there to read: a car has nothing to open it with. A long one goes on a second line. -->
-        <TextView
-            android:id="@+id/pkg_source"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:textColor="@color/sub"
-            android:textSize="@dimen/fact_text"
-            android:layout_marginTop="14dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+        <include
+            android:id="@+id/fact_version"
+            layout="@layout/fact" />
+        <include
+            android:id="@+id/fact_published"
+            layout="@layout/fact" />
+        <include
+            android:id="@+id/fact_size"
+            layout="@layout/fact" />
+        <include
+            android:id="@+id/fact_installed"
+            layout="@layout/fact" />
+        <include
+            android:id="@+id/fact_id"
+            layout="@layout/fact" />
+        <!-- The source's address is there to read: a car has nothing to open it with. -->
+        <include
+            android:id="@+id/fact_source"
+            layout="@layout/fact" />
     </LinearLayout>
-</FrameLayout>
+</LinearLayout>

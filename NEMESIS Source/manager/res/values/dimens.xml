@@ -19,22 +19,20 @@
     <dimen name="gap">14dp</dimen>
     <dimen name="menu_row">46dp</dimen>
     <dimen name="tab_pad">14dp</dimen>
-    <!-- A package's page: the column with its icon and buttons -->
-    <dimen name="card_w">213dp</dimen>
-    <dimen name="card_icon">84dp</dimen>
-    <dimen name="card_icon_low">64dp</dimen>
-    <dimen name="fact_gap">16dp</dimen>
-    <dimen name="fact_text">16sp</dimen>
+    <!-- A package's page: its icon, the gap to what is beside it, and its name -->
+    <dimen name="card_icon">78dp</dimen>
+    <dimen name="card_gap">18dp</dimen>
+    <dimen name="card_name">27sp</dimen>
     <!-- One of its screenshots -->
     <dimen name="shot_h">120dp</dimen>
     <dimen name="shot_room">12dp</dimen>
-    <!-- A Featured package's card -->
+    <!-- A card of the Store -->
+    <dimen name="pick_h">200dp</dimen>
+    <!-- Cards to pick from, a storage or a pull area: inside them, and at both sides of them all -->
     <dimen name="pick_pad">14dp</dimen>
     <dimen name="pick_margin">18dp</dimen>
-    <dimen name="pick_icon">52dp</dimen>
-    <dimen name="pick_text">20sp</dimen>
-    <dimen name="pick_note">16sp</dimen>
     <!-- About -->
+    <dimen name="fact_text">16sp</dimen>
     <dimen name="about_title">22sp</dimen>
     <dimen name="about_version">50sp</dimen>
     <!-- From the foot of its digits to NEMESIS -->

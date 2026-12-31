@@ -6,9 +6,11 @@ import android.content.res.Resources;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.animation.Animation;
@@ -17,11 +19,11 @@ import android.view.animation.RotateAnimation;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -52,7 +54,7 @@ public class StoreActivity extends Page {
     private String workSig = "";
     /** The sections on screen: they can come in after the packages. */
     private List<StoreList.Section> made;
-    /** Where the list of all packages begins: the row of its buttons. */
+    /** Where the list of all packages begins: its name, with its order and filter. */
     private int listAt;
     /** A load is running: the refresh icon turns. */
     private boolean busy;
@@ -77,6 +79,11 @@ public class StoreActivity extends Page {
 
     private void bindTools() {
         final EditText search = (EditText) findViewById(R.id.search);
+        if (!Ui.narrow(this)) {
+            LinearLayout.LayoutParams box = (LinearLayout.LayoutParams) findViewById(R.id.search_box).getLayoutParams();
+            box.width = Ui.dp(this, 560);
+            box.weight = 0;
+        }
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
@@ -391,7 +398,7 @@ public class StoreActivity extends Page {
         List<StoreList.Entry> ups = updates();
         // Sections that come in late go in over the packages: one who scrolled down to those keeps their place
         int first = list.getFirstVisiblePosition(), was = listAt;
-        boolean keep = made == null && Catalog.sections != null && !rows.held() && q.length() == 0 && first > 0 && first >= was - 1
+        boolean keep = made == null && Catalog.sections != null && !rows.held() && q.length() == 0 && first > 0 && first >= was
                 && list.getChildCount() > 0;
         int y = keep ? list.getChildAt(0).getTop() - list.getListPaddingTop() : 0;
         if (!rows.held()) made = Catalog.sections;
@@ -438,27 +445,21 @@ public class StoreActivity extends Page {
         // As on the website, a package can be in several of them, and is in the list below as well.
         if (all && made != null) for (StoreList.Section s : made) {
             if (s.rows()) section(out, s.id, s.title, StoreList.of(s, onlineRows), s.list);
-            else cards(out, s.id, s.title, StoreList.of(s, onlineRows), s.list, "numbers".equals(s.view));
+            else cards(out, s.id, s.title, StoreList.of(s, onlineRows), "numbers".equals(s.view));
         }
         List<StoreList.Entry> some = StoreList.view(onlineRows, q, !compatible, sort);
         int held = some.isEmpty() && compatible ? StoreList.view(onlineRows, q, true, sort).size() : 0;
         if (some.isEmpty() && held == 0) return;
-        if (all) {
-            // Without anything above, the whole list is one and needs no name.
-            if (!out.isEmpty()) out.add(Row.head(getString(R.string.all_packages)));
-            listAt = out.size();
-            out.add(bar());
-        } else {
-            out.add(0, bar());
-        }
+        listAt = out.size();
+        out.add(bar(all ? getString(R.string.all_packages)
+                : Ui.count(this, getString(R.string.matching).replace("%s", q), some.size())));
         if (held > 0) {
             out.add(Row.tall(getString(R.string.empty_hidden),
                     getResources().getQuantityString(R.plurals.empty_hidden_sum, held, held)).tap(filter(false)));
             return;
         }
-        if (!all) out.add(Row.head(this, getString(R.string.matching).replace("%s", q), some.size()));
         int n = Math.min(most, some.size());
-        for (StoreList.Entry e : some.subList(0, n)) out.add(plain(e));
+        lines(out, some.subList(0, n), "");
         if (n == some.size()) return;
         out.add(more(n, some.size(), new Runnable() {
             public void run() {
@@ -470,22 +471,22 @@ public class StoreActivity extends Page {
 
     /** Under the first n of a list of all. */
     private Row more(int n, int all, Runnable tap) {
-        return new Row(Row.ROW, "", "", "").value(getString(R.string.shown_of).replace("%a", String.valueOf(n))
+        return new Row(Row.MORE, "", "", "").value(getString(R.string.shown_of).replace("%a", String.valueOf(n))
                 .replace("%b", String.valueOf(all)), 0).act(getString(R.string.show_more), Btn.PLAIN, tap);
     }
 
-    /** The order and the filter of the packages under it. */
-    private Row bar() {
-        int hidden = StoreList.hiddenCount(onlineRows);
-        String note = compatible ? hidden == 0 ? "" : getString(R.string.hidden).replace("%d", String.valueOf(hidden))
-                : getString(R.string.showing_all);
-        if (!Ui.narrow(this) && Catalog.checkedAt > 0) {
-            note += (note.length() > 0 ? ", " : "") + getString(R.string.checked_at)
-                    .replace("%s", DateFormat.getTimeFormat(this).format(new Date(Catalog.checkedAt)));
+    /** What the packages under it are, their order and their filter, and how many that hides where there is room. */
+    private Row bar(CharSequence title) {
+        int hidden = compatible && !Ui.narrow(this) ? StoreList.hiddenCount(onlineRows) : 0;
+        SpannableStringBuilder only = new SpannableStringBuilder(getString(R.string.compatible_only));
+        if (hidden > 0) {
+            int from = only.length();
+            only.append("  ").append(getString(R.string.hidden).replace("%d", String.valueOf(hidden)));
+            only.setSpan(new ForegroundColorSpan(getResources().getColor(R.color.main_ink) & 0xFFFFFF | 0x99000000), from,
+                    only.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        return new Row(Row.BAR, "", "", "").box(compatible).value(note, 0)
-                .act(Glyph.text(this, Glyph.SORT, 22, Glyph.after(this, getString(SORTS[sort]), Glyph.DOWN, 20)), Btn.PLAIN,
-                        new Runnable() {
+        return new Row(Row.BAR, "", title, "")
+                .act(Glyph.after(this, getString(SORTS[sort]), Glyph.DOWN, 18), Btn.PLAIN, new Runnable() {
                     public void run() {
                         String[] names = new String[StoreList.counted(onlineRows) ? SORTS.length : StoreList.MOST];
                         for (int i = 0; i < names.length; i++) names[i] = getString(SORTS[i]);
@@ -497,7 +498,7 @@ public class StoreActivity extends Page {
                             }
                         });
                     }
-                }).act(getString(R.string.compatible_only), Btn.PLAIN, filter(!compatible));
+                }).act(only, compatible ? Btn.MAIN : Btn.PLAIN, filter(!compatible));
     }
 
     private Runnable filter(final boolean on) {
@@ -515,54 +516,33 @@ public class StoreActivity extends Page {
         return new Row(Row.ROW, e.id, e.name, e.shortDesc).icon(icon(e)).tap(page(e));
     }
 
-    /** A section as cards. key: its own on the page. kind: what it lists (StoreList.Section.list). */
-    private void cards(List<Row> out, String key, String title, List<StoreList.Entry> some, String kind, boolean numbers) {
+    /** A section as cards. key: its own on the page. */
+    private void cards(List<Row> out, String key, String title, List<StoreList.Entry> some, boolean numbers) {
         if (some.isEmpty()) return;
         Row r = new Row(Row.PICK, key, title, "");
         r.cards = new Row[some.size()];
         for (int i = 0; i < r.cards.length; i++) {
-            r.cards[i] = card(some.get(i), kind);
-            if (numbers) r.cards[i].place = i + 1;
+            StoreList.Entry e = some.get(i);
+            Row card = r.cards[i] = row(e);
+            if (numbers) card.place = i + 1;
+            if (work.containsKey(e.id)) underWay(card);
+            else tagged(card, e).value(e.downloads == 0 ? "" : StoreList.count(e.downloads), 0);
         }
         out.add(r);
     }
 
-    private Row card(StoreList.Entry e, String kind) {
-        Row r = row(e);
+    private static Row tagged(Row r, StoreList.Entry e) {
         r.ours = !e.community;
         r.livepatch = e.livepatch;
-        if (work.containsKey(e.id)) return underWay(r);
-        r.votes = votes(this, e, 18);
-        boolean isNew = "new".equals(kind);
-        // Where it is about news, which version and since when; else how popular it is.
-        String n = isNew || "updated".equals(kind) ? e.version + ", " + date(this, isNew ? e.added : e.published)
-                : e.downloads == 0 ? "" : getResources().getQuantityString(R.plurals.downloads,
-                (int) Math.min(e.downloads, Integer.MAX_VALUE), StoreList.count(e.downloads));
-        return r.value(!e.isInstalled ? n : n.length() == 0 ? getString(R.string.installed_tag)
-                : getString(R.string.downloads_installed).replace("%s", n), 0);
+        return r;
     }
 
-    /** A section as rows, each with a button: the first few, and all with Show More. key, kind: as for cards. */
+    /** A section as a list: the first few, and all with Show More. key: as for cards. kind: what it lists
+     *  (StoreList.Section.list). */
     private void section(List<Row> out, final String key, String head, List<StoreList.Entry> some, String kind) {
         if (!some.isEmpty()) out.add(Row.head(head));
         int n = whole.contains(key) ? some.size() : StoreList.first(some.size());
-        for (final StoreList.Entry e : some.subList(0, n)) {
-            Row r = row(e);
-            if ("updated".equals(kind) && e.changelog.length() > 0) r.summary = e.changelog;
-            out.add(r);
-            if (work.containsKey(e.id)) {
-                underWay(r);
-            } else if (!e.isInstalled) {
-                r.act(getString(R.string.learn_more), Btn.PLAIN, r.tap);
-            } else {
-                // One without an app or anything else to launch opens its page.
-                r.act(getString(R.string.open), Btn.PLAIN, !e.opens ? r.tap : new Runnable() {
-                    public void run() {
-                        launch(e.id, e.name);
-                    }
-                });
-            }
-        }
+        lines(out, some.subList(0, n), kind);
         if (n < some.size()) out.add(more(n, some.size(), new Runnable() {
             public void run() {
                 whole.add(key);
@@ -600,17 +580,34 @@ public class StoreActivity extends Page {
         });
     }
 
-    /** A row of the list: nothing to press on it, only where the package stands. */
-    private Row plain(StoreList.Entry e) {
-        boolean not = e.compat == StoreList.NONE, maybe = StoreList.shade(e) == StoreList.PARTIAL;
-        Row r = new Row(Row.ROW, e.id, e.name, maybe ? getString(R.string.legacy_short) + ", " + e.shortDesc : e.shortDesc)
-                .icon(icon(e)).tap(page(e));
+    /** some as a list, two beside each other where the screen has the room. */
+    private void lines(List<Row> out, List<StoreList.Entry> some, String kind) {
+        int beside = Ui.narrow(this) ? 1 : 2;
+        for (int i = 0; i < some.size(); i += beside) {
+            Row r = new Row(Row.PAIR, "", "", "");
+            r.cards = new Row[Math.min(beside, some.size() - i)];
+            for (int k = 0; k < r.cards.length; k++) r.cards[k] = line(some.get(i + k), kind);
+            out.add(r);
+        }
+    }
+
+    /** A package in a list: what it is, and where it stands. */
+    private Row line(StoreList.Entry e, String kind) {
+        Row r = row(e);
         if (work.containsKey(e.id)) return underWay(r);
+        boolean not = e.compat == StoreList.NONE;
+        if ("updated".equals(kind) && e.changelog.length() > 0) r.summary = e.changelog;
+        else if (StoreList.shade(e) == StoreList.PARTIAL) r.summary = getString(R.string.legacy_short) + ", " + e.shortDesc;
         r.faint = not;
-        if (not && !e.isInstalled) return r.value(getString(R.string.not_for_unit_short), R.color.warn);
-        String stands = e.isInstalled ? getString(R.string.installed_tag) : e.version;
-        CharSequence votes = Ui.narrow(this) ? "" : votes(this, e, 20);
-        return r.value(votes.length() == 0 ? stands : TextUtils.concat(votes, "      ", stands), 0);
+        tagged(r, e);
+        if (e.isInstalled) return r.value(getString(R.string.installed_tag), 0);
+        return not ? r.value(getString(R.string.not_for_unit_short), R.color.warn) : r.value(downloads(this, e), 0);
+    }
+
+    /** "1.9k downloads", or "" when the catalog counts none. */
+    static String downloads(Context c, StoreList.Entry e) {
+        return e.downloads == 0 ? "" : c.getResources().getQuantityString(R.plurals.downloads,
+                (int) Math.min(e.downloads, Integer.MAX_VALUE), StoreList.count(e.downloads));
     }
 
     /** Thumbs up and down with their numbers, the icons size dp wide; "" for a package without feedback. */

@@ -1,77 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A package: its icon, where it stands and its buttons on the left; what there is to read on the right. -->
+<!-- A package's page, over its rows: what it is, where it stands and its buttons. While a job goes on that is in the
+     place of the buttons. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:baselineAligned="false"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:paddingTop="8dp"
+    android:paddingBottom="14dp"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="wrap_content">
+    <ImageView
+        android:id="@+id/pkg_icon"
+        android:scaleType="fitCenter"
+        android:layout_marginRight="@dimen/card_gap"
+        android:layout_width="@dimen/card_icon"
+        android:layout_height="@dimen/card_icon" />
     <LinearLayout
         android:orientation="vertical"
-        android:paddingLeft="@dimen/page_pad"
-        android:paddingRight="12dp"
-        android:paddingBottom="20dp"
-        android:layout_width="@dimen/card_w"
-        android:layout_height="match_parent">
-        <ScrollView
-            style="@style/Scroll"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
+        <TextView
+            android:id="@+id/pkg_name"
+            style="@style/Text.Name"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="@dimen/card_name"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/pkg_short"
+            style="@style/Text"
+            android:textColor="@color/soft"
+            android:textSize="19sp"
+            android:layout_marginTop="7dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/pkg_stands"
+            style="@style/Text.Sub"
+            android:layout_marginTop="7dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.nemesis.manager.Pills
+            android:layout_marginTop="11dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/pkg_damaged"
+                style="@style/Pill" />
+            <TextView
+                android:id="@+id/tag_ours"
+                style="@style/Pill" />
+            <TextView
+                android:id="@+id/tag_livepatch"
+                style="@style/Pill" />
+            <TextView
+                android:id="@+id/pkg_fit"
+                style="@style/Pill" />
+        </com.nemesis.manager.Pills>
+        <!-- The tag: between two of them, in dp -->
+        <com.nemesis.manager.Pills
+            android:tag="10"
+            android:layout_marginTop="18dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
             <LinearLayout
+                android:id="@+id/pkg_job"
                 android:orientation="vertical"
-                android:gravity="center_horizontal"
-                android:paddingTop="22dp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <ImageView
-                    android:id="@+id/pkg_icon"
-                    android:scaleType="fitCenter"
-                    android:layout_width="@dimen/card_icon"
-                    android:layout_height="@dimen/card_icon" />
+                android:gravity="center_vertical"
+                android:visibility="gone"
+                android:layout_width="wrap_content"
+                android:layout_height="50dp">
                 <TextView
-                    android:id="@+id/pkg_version"
-                    style="@style/Text.Sub"
+                    android:id="@+id/pkg_job_says"
+                    style="@style/Text"
                     android:singleLine="true"
                     android:ellipsize="end"
-                    android:textColor="@color/ink"
-                    android:layout_marginTop="12dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
-                <com.nemesis.manager.Pills
-                    android:layout_marginTop="10dp"
-                    android:layout_width="match_parent"
+                <LinearLayout
+                    android:id="@+id/pkg_job_far"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="4dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content">
+                    <com.nemesis.manager.SweepBar
+                        android:id="@+id/pkg_job_bar"
+                        android:layout_width="280dp"
+                        android:layout_height="6dp" />
+                    <!-- As wide as it gets, so the button beside it stays where it is -->
                     <TextView
-                        android:id="@+id/pkg_damaged"
-                        style="@style/Pill" />
-                    <TextView
-                        android:id="@+id/pkg_fit"
-                        style="@style/Pill" />
-                </com.nemesis.manager.Pills>
+                        android:id="@+id/pkg_job_value"
+                        style="@style/Text.Sub"
+                        android:gravity="right"
+                        android:minWidth="52dp"
+                        android:textColor="@color/soft"
+                        android:layout_marginLeft="14dp"
+                        android:layout_marginRight="8dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
             </LinearLayout>
-        </ScrollView>
-        <com.nemesis.manager.Btn
-            android:id="@+id/btn_new"
-            style="@style/Btn.Wrap"
-            android:visibility="gone"
-            android:layout_marginTop="10dp"
-            android:layout_width="match_parent" />
-        <com.nemesis.manager.Btn
-            android:id="@+id/btn_a"
-            style="@style/Btn.Wrap"
-            android:visibility="gone"
-            android:layout_marginTop="10dp"
-            android:layout_width="match_parent" />
-        <com.nemesis.manager.Btn
-            android:id="@+id/btn_b"
-            style="@style/Btn.Wrap"
-            android:visibility="gone"
-            android:layout_marginTop="10dp"
-            android:layout_width="match_parent" />
+            <com.nemesis.manager.Btn
+                android:id="@+id/btn_new"
+                style="@style/Btn.Big"
+                android:visibility="gone" />
+            <com.nemesis.manager.Btn
+                android:id="@+id/btn_a"
+                style="@style/Btn.Big"
+                android:visibility="gone" />
+            <com.nemesis.manager.Btn
+                android:id="@+id/btn_b"
+                style="@style/Btn.Big"
+                android:visibility="gone" />
+        </com.nemesis.manager.Pills>
     </LinearLayout>
-    <include
-        layout="@layout/list"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
 </LinearLayout>

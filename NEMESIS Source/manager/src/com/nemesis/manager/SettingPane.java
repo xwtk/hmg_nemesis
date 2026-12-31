@@ -14,8 +14,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One setting of a package, in place of the rows on the package's page (PackageActivity.open), its name in the title
- *  bar: one of several to choose, several to tick, a colour, an app, a number or a text to enter; or a page of further
+/** One setting of a package, in place of the package's page (PackageActivity.open), its name in the title bar: one of several to choose, several to tick, a colour, an app, a number or a text to enter; or a page of further
  *  settings. */
 final class SettingPane {
     /** Long enough to see the mark move */

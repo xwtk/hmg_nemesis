@@ -15,17 +15,15 @@
     <dimen name="row_icon">52dp</dimen>
     <dimen name="gap">18dp</dimen>
     <dimen name="tab_pad">20dp</dimen>
-    <dimen name="card_w">270dp</dimen>
-    <dimen name="card_icon">96dp</dimen>
-    <dimen name="fact_gap">40dp</dimen>
-    <dimen name="fact_text">18sp</dimen>
+    <dimen name="card_icon">112dp</dimen>
+    <dimen name="card_gap">26dp</dimen>
+    <dimen name="card_name">34sp</dimen>
     <dimen name="shot_h">135dp</dimen>
+    <dimen name="pick_h">204dp</dimen>
     <dimen name="pick_pad">18dp</dimen>
     <dimen name="pick_margin">24dp</dimen>
-    <dimen name="pick_icon">64dp</dimen>
-    <dimen name="pick_text">23sp</dimen>
-    <dimen name="pick_note">18sp</dimen>
     <!-- About -->
+    <dimen name="fact_text">18sp</dimen>
     <dimen name="about_title">26sp</dimen>
     <dimen name="about_version">84sp</dimen>
     <!-- From the foot of its digits to NEMESIS -->

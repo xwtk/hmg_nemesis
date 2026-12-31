@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
-    android:gravity="center_vertical"
+    android:gravity="right|center_vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+    <!-- StoreActivity.bindTools ends it at 560dp where there is more room -->
     <LinearLayout
+        android:id="@+id/search_box"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="@drawable/field_bg"
