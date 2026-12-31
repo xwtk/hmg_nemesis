@@ -50,8 +50,6 @@ final class PkgState {
          *  when neither is known to have it. */
         StoreList.Entry offer;
         Details details = Details.NONE;
-        /** pkg-info is being asked again: until it has answered, the details count as on their way. */
-        boolean asking;
         Job job = Job.NONE;
         /** Its log, the last written one when it has several; and its Android app, when it has one that opens by itself. */
         String log, app;
@@ -122,7 +120,7 @@ final class PkgState {
 
     PkgState(Known k) {
         StoreList.Entry e = offer = k.offer;
-        loading = k.asking || k.details == Details.LOADING;
+        loading = k.details == Details.LOADING;
         boolean failed = !loading && k.details == Details.FAILED, idle = k.job == Job.NONE;
         in = k.whole();
         name = k.name();

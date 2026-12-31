@@ -51,16 +51,11 @@ public class PkgStateRun {
         k.offer.compat = StoreList.NONE;
         page(k, "1.4 () ABOUT NEWS NEEDS LOADING | ([INSTALL])", "also when the row had a verdict");
         k = store("1.4");
-        k.asking = true;
-        page(k, "1.4 () ABOUT NEWS NEEDS LOADING | ([INSTALL])", "and while pkg-info is asked again");
-        k = store("1.4");
         k.details = PkgState.Details.FAILED;
         page(k, "1.4 (fits) FAILED ABOUT NEWS NEEDS |", "the details did not come");
-        k.asking = true;
+        k.details = PkgState.Details.LOADING;
         page(k, "1.4 () ABOUT NEWS NEEDS LOADING | ([INSTALL])", "after Retry");
-        k = new PkgState.Known("demo.trip");
-        k.asking = true;
-        page(k, "- () |", "nothing known of it");
+        page(new PkgState.Known("demo.trip"), "- () |", "nothing known of it");
     }
 
     private static void onDrive() {

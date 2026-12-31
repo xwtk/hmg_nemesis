@@ -155,7 +155,6 @@ public class PackageActivity extends Page {
     private void reload() {
         final int g = ++gen;
         final String id = known.id;
-        known.asking = true;
         background(new Runnable() {
             public void run() {
                 boolean early = Queue.busy(id);
