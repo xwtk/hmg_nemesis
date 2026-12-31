@@ -29,6 +29,8 @@ public class PackageActivity extends Page {
     private PkgState.Known known;
     /** What the USB drive has for it, when the page was not opened from there: an update, or any copy of a damaged one. */
     private StoreList.Entry stick;
+    /** Which zip a page opened from the USB drive is about (Stick.stamp); empty while it is not there. */
+    private String own = "";
     /** Why the zip on the USB drive could not be read. */
     private String unread = "";
     /** Android made this page anew, for day or night say: what it said still counts. */
@@ -88,6 +90,7 @@ public class PackageActivity extends Page {
                 if (s != null) open(s, true);
             }
         }
+        if (root != null) own = own();
         online = Unit.online; // as of the last look: what the Store has counts from the start
         if (known.have != null) take(known);
         else known.offer = offer();
@@ -250,7 +253,15 @@ public class PackageActivity extends Page {
     /** A USB drive came or went: perhaps with a copy of it, or the one this page is about. */
     @Override
     void stick() {
-        if (rows != null && (root != null || !zip(onStick()).equals(zip(stick)))) reload();
+        String was = own;
+        if (root != null) own = own();
+        if (rows != null && (root != null ? !own.equals(was) : !zip(onStick()).equals(zip(stick)))) reload();
+    }
+
+    private String own() {
+        Stick s = Stick.last();
+        if (s != null) for (StoreList.Entry e : s.rows) if (e.path.equals(path)) return e.stamp;
+        return "";
     }
 
     /** Tells one zip from another, also under the same name. */
