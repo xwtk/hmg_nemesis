@@ -149,7 +149,7 @@ public class StorageActivity extends Page {
     private Row card(final int at, int name, String path, int shown) {
         long[] room = now.room[at];
         Row r = new Row(Row.SPACE, path, getString(name),
-                getString(R.string.storage_used, Jobs.mb(room[0] - room[1]), Jobs.mb(room[1]))).value(path, 0);
+                getString(R.string.storage_used, Jobs.mb(room[0] - room[1]))).value(Jobs.mb(room[1]), 0);
         r.pct = room[0] == 0 ? 0 : (int) Math.round(100.0 * (room[0] - room[1]) / room[0]);
         r.radio = at == shown;
         return r.tap(new Runnable() {

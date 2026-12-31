@@ -2,5 +2,7 @@
 <!-- One answer of the Feedback card's list (DialogActivity.feedback_down) -->
 <com.nemesis.manager.Btn xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Btn.Small"
+    android:paddingLeft="8dp"
+    android:paddingRight="8dp"
     android:layout_width="match_parent"
     android:layout_height="46dp" />

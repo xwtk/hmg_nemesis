@@ -2,7 +2,6 @@
 <!-- A page (Page.java): the title bar, the sections, and the page's own layout in page_body. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
-    android:background="@color/bg"
     android:focusableInTouchMode="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -21,7 +20,6 @@
             style="@style/Scroll"
             android:scrollbars="none"
             android:overScrollMode="never"
-            android:background="@color/rail"
             android:layout_width="@dimen/rail_w"
             android:layout_height="match_parent">
             <LinearLayout
@@ -30,10 +28,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </com.nemesis.manager.Rail>
-        <View
-            android:background="@color/line"
-            android:layout_width="1dp"
-            android:layout_height="match_parent" />
         <LinearLayout
             android:orientation="vertical"
             android:layout_width="0dp"

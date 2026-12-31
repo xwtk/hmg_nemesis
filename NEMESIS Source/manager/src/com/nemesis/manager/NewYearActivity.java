@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.AttributeSet;
 import android.view.View;
 
 import java.util.Calendar;
@@ -59,6 +60,13 @@ public class NewYearActivity extends Activity {
                 Ui.close(NewYearActivity.this);
             }
         });
+    }
+
+    /** As Page's. */
+    @Override
+    public View onCreateView(String name, Context c, AttributeSet a) {
+        View v = Look.text(name, c, a);
+        return v != null ? v : super.onCreateView(name, c, a);
     }
 
     /** Uncovered again, for one by CarPlay closing, when its day may be over. */

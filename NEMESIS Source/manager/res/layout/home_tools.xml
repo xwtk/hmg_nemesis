@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- My Packages' title bar: its two halves -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="horizontal"
-    android:gravity="right|center_vertical"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_installed"
-        android:text="@string/sec_installed"
-        style="@style/Btn.Tab" />
-    <com.nemesis.manager.Btn
-        android:id="@+id/tab_usb"
-        android:text="@string/tab_usb"
-        style="@style/Btn.Tab" />
-</LinearLayout>
+    <com.nemesis.manager.Seg
+        android:id="@+id/tabs"
+        android:orientation="horizontal"
+        android:padding="5dp"
+        android:layout_gravity="right|center_vertical"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp">
+        <TextView
+            android:id="@+id/tab_installed"
+            android:text="@string/sec_installed"
+            style="@style/Tab" />
+        <TextView
+            android:id="@+id/tab_usb"
+            android:text="@string/tab_usb"
+            style="@style/Tab"
+            android:layout_marginLeft="4dp" />
+    </com.nemesis.manager.Seg>
+</FrameLayout>

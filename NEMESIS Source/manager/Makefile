@@ -21,9 +21,9 @@ keystore:
 		-storepass $(PASS) -keypass $(PASS) \
 		-dname 'CN=NEMESIS,O=NEMESIS,C=US'
 
-res.apk: AndroidManifest.xml $(shell find res -type f)
+res.apk: AndroidManifest.xml $(shell find res assets -type f)
 	mkdir -p gen
-	$(AAPT) package -f -M AndroidManifest.xml -S res -I $(ANDROID_JAR) \
+	$(AAPT) package -f -M AndroidManifest.xml -S res -A assets -I $(ANDROID_JAR) \
 		-F res.apk -J gen --custom-package com.nemesis.manager
 
 # Directory timestamps do not change when .class files are rewritten, so javac

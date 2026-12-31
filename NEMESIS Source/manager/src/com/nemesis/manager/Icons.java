@@ -17,8 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Package favicons (metadata 1.2). One that does not fill its square stands on a plate, as the head unit's
- *  own home icons do; no favicon, or one that will not decode, is a generic sign on that plate. */
+/** Package favicons (metadata 1.2). No favicon, or one that will not decode, is a generic sign on a plate. */
 final class Icons {
     /** Enough for a package's page (108dp); a list draws the same bitmap smaller. */
     private static final int EDGE = 162;
@@ -69,8 +68,6 @@ final class Icons {
         Context c = v.getContext();
         WAITING.remove(v);
         Drawable d = null;
-        Bitmap b = null;
-        boolean plate = true;
         if (path != null && path.startsWith(URL)) {
             String url = path.substring(URL.length());
             File f = StoreIcons.file(c, url);
@@ -83,32 +80,25 @@ final class Icons {
         }
         if (path != null && path.startsWith(APP)) {
             try {
-                d = ofApp(c.getPackageManager(), path.substring(APP.length()));
-                if (d instanceof BitmapDrawable) b = ((BitmapDrawable) d).getBitmap();
-            } catch (Throwable ignored) {
+                d = ofApp(c.getPackageManager(), path.substring(APP.length()));            } catch (Throwable ignored) {
             }
         } else if (path != null && path.startsWith(RES)) {
             d = c.getResources().getDrawable(Integer.parseInt(path.substring(RES.length())));
-            plate = false;
         } else if (path != null && path.length() > 0) {
-            b = read(path);
+            Bitmap b = read(path);
             if (b != null) {
                 d = new BitmapDrawable(c.getResources(), b);
                 d.setFilterBitmap(true);
             }
         }
         int size = v.getLayoutParams().width, pad = 0;
+        v.setBackgroundDrawable(d == null ? Look.plate(c, size) : null);
         if (d == null) {
-            pad = size * 24 / 100;
+            pad = size * 27 / 100;
             // At the size it is shown: scaled up it would be soft.
             int dp = Math.round((size - 2 * pad) / c.getResources().getDisplayMetrics().density);
-            d = new Glyph(c, Glyph.APP, dp, c.getResources().getColor(R.color.sub), 1.8f);
-        } else if (b != null && fills(b)) {
-            plate = false;
-        } else if (plate) {
-            pad = size * 3 / 100;
+            d = new Glyph(c, Glyph.APP, dp, c.getResources().getColor(R.color.icon_ink), 1.6f);
         }
-        v.setBackgroundDrawable(plate ? Look.plate(c) : null);
         v.setPadding(pad, pad, pad, pad);
         v.setImageDrawable(d);
     }
@@ -122,16 +112,6 @@ final class Icons {
             if (first != null) icon = pm.getActivityInfo(first.getComponent(), 0).icon;
         }
         return icon == 0 ? null : pm.getDrawable(pkg, icon, a);
-    }
-
-    /** Opaque near the middle of each side: the picture has a background of its own. */
-    private static boolean fills(Bitmap b) {
-        int w = b.getWidth(), h = b.getHeight(), x = w * 6 / 100, y = h * 6 / 100;
-        return solid(b, x, h / 2) && solid(b, w - 1 - x, h / 2) && solid(b, w / 2, y) && solid(b, w / 2, h - 1 - y);
-    }
-
-    private static boolean solid(Bitmap b, int x, int y) {
-        return b.getPixel(x, y) >>> 24 > 200;
     }
 
     /** Queue jobs only know the id: the favicon last seen for it. */

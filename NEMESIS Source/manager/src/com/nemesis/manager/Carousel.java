@@ -37,7 +37,8 @@ public class Carousel extends ViewGroup {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int apart;
         private Carousel of;
-        /** Where the name ends. */
+        private TextView name;
+        /** Where that ends. */
         private float from;
 
         public Dots(Context c, AttributeSet a) {
@@ -47,8 +48,9 @@ public class Carousel extends ViewGroup {
 
         /** name leaves room for the dots of n cards. */
         void beside(TextView name, int n) {
-            int pad = name.getPaddingLeft();
-            name.setPadding(pad, name.getPaddingTop(), n > 1 ? pad + n * apart : pad, name.getPaddingBottom());
+            this.name = name;
+            int pad = getResources().getDimensionPixelSize(R.dimen.page_pad);
+            name.setPadding(0, 0, n > 1 ? pad + n * apart : 0, 0);
             from = pad + name.getPaint().measureText(name.getText().toString());
         }
 
@@ -60,14 +62,13 @@ public class Carousel extends ViewGroup {
                     getWidth() - getResources().getDimensionPixelSize(R.dimen.page_pad) - wide);
             for (int i = 0; i < n; i++) {
                 p.setColor(getResources().getColor(i == of.lit ? R.color.accent : R.color.log_handle));
-                // Level with the middle of the name's small letters (row_head.xml)
-                c.drawCircle(first + i * apart, getHeight() - Ui.dp(getContext(), 20), r, p);
+                c.drawCircle(first + i * apart, (name.getTop() + name.getBottom()) / 2f, r, p);
             }
         }
     }
 
     private Dots dots;
-    private final int gap, top, bottom, slop, flick, ground;
+    private final int gap, top, bottom, slop, flick;
     private final Runnable next = new Runnable() {
         public void run() {
             due = false;
@@ -93,16 +94,9 @@ public class Carousel extends ViewGroup {
         top = Ui.dp(c, 14);
         bottom = Ui.dp(c, 10);
         flick = Ui.dp(c, 300);
-        ground = getResources().getColor(R.color.bg);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setWillNotDraw(false); // or the edges do not fade
         setHorizontalFadingEdgeEnabled(true);
-    }
-
-    /** The page's colour, for the edges to fade into: without one each takes a layer of its own in every frame. */
-    @Override
-    public int getSolidColor() {
-        return ground;
     }
 
     @Override

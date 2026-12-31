@@ -8,10 +8,8 @@
     android:layout_height="wrap_content">
     <TextView
         android:id="@+id/row_title"
+        style="@style/Text.Name"
         android:gravity="left"
-        android:includeFontPadding="false"
-        android:textColor="@color/ink"
-        android:textSize="23sp"
         android:paddingLeft="@dimen/page_pad"
         android:paddingRight="@dimen/page_pad"
         android:layout_width="match_parent"

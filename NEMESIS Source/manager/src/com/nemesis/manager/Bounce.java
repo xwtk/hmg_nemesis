@@ -2,7 +2,6 @@ package com.nemesis.manager;
 
 import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -39,7 +38,7 @@ final class Bounce extends FrameLayout {
         word.setText(R.string.title);
         word.setTextColor(Color.WHITE);
         word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 64);
-        word.setTypeface(Typeface.create(word.getTypeface(), Typeface.BOLD));
+        word.setTypeface(Look.face(a, Look.BOLD));
         word.setIncludeFontPadding(false);
         addView(word, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         setOnClickListener(new OnClickListener() {

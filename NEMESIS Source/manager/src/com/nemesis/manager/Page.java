@@ -7,10 +7,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -140,6 +143,7 @@ abstract class Page extends Activity {
         Ui.ensureWatchdog();
         CrashLog.install(this);
         try {
+            getWindow().setBackgroundDrawable(new Look.Ground(this));
             setContentView(R.layout.page);
             ViewGroup beside = (ViewGroup) findViewById(R.id.title_bar_tools);
             if (tools != 0) getLayoutInflater().inflate(tools, beside);
@@ -163,6 +167,13 @@ abstract class Page extends Activity {
         return true;
     }
 
+    /** The layouts' texts are in the Manager's font. */
+    @Override
+    public View onCreateView(String name, Context c, AttributeSet a) {
+        View v = Look.text(name, c, a);
+        return v != null ? v : super.onCreateView(name, c, a);
+    }
+
     private void bindBar(CharSequence title, boolean tools) {
         findViewById(R.id.brand).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -171,7 +182,7 @@ abstract class Page extends Activity {
         });
         Btn back = (Btn) findViewById(R.id.btn_back);
         back.setVisibility(sub ? View.VISIBLE : View.GONE);
-        back.setText(Glyph.text(this, Glyph.BACK, 26, ""));
+        back.setText(Glyph.text(this, Glyph.RETURN, 22, ""));
         back.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 onBackPressed();
@@ -179,15 +190,16 @@ abstract class Page extends Activity {
         });
         TextView t = (TextView) findViewById(R.id.title_bar_text);
         t.setText(title);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
+        if (sub) lp.leftMargin = Ui.dp(this, 14);
         if (!tools) {
             // Nothing beside it: a long name gets the whole bar.
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
             lp.width = 0;
             lp.weight = 1;
             findViewById(R.id.title_bar_tools).setVisibility(View.GONE);
         }
         ImageView close = (ImageView) findViewById(R.id.btn_close);
-        Ui.closeButton(close, 34, true);
+        Ui.closeButton(close, 42);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 quit();
@@ -203,7 +215,14 @@ abstract class Page extends Activity {
             View v = getLayoutInflater().inflate(R.layout.rail_item, rail, false);
             TextView name = (TextView) v.findViewById(R.id.rail_name);
             name.setText(NAMES[i]);
-            v.setBackgroundDrawable(new Look.Glow(this, 0));
+            if (Ui.narrow(this)) {
+                // On the icon: beside the longest name there is no room.
+                FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) v.findViewById(R.id.rail_badge).getLayoutParams();
+                at.gravity = Gravity.LEFT | Gravity.TOP;
+                at.leftMargin = Ui.dp(this, 28);
+                at.topMargin = Ui.dp(this, 3);
+            }
+            v.setBackgroundDrawable(new Look.Lit(this));
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View b) {
                     go(to, null);
@@ -229,7 +248,9 @@ abstract class Page extends Activity {
         for (int i = 0; rail != null && i < rail.getChildCount(); i++) {
             View v = rail.getChildAt(i);
             ((TextView) v.findViewById(R.id.rail_name)).setTextColor(getResources().getColor(i == at ? R.color.ink : R.color.sub));
-            ((Look.Glow) v.getBackground()).on(i == at);
+            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 19,
+                    getResources().getColor(i == at ? R.color.lit_icon : R.color.sub), 1.7f));
+            ((Look.Lit) v.getBackground()).on(i == at);
         }
     }
 
@@ -406,12 +427,12 @@ abstract class Page extends Activity {
     }
 
     final void badges() {
-        // One disc: what is stuck goes before what is under way, and that before what a USB drive has.
+        // One number: what is stuck goes before what is under way, and that before what a USB drive has.
         int stuck = Jobs.ids(this, true).size(), now = Jobs.ids(this, false).size();
         if (stuck > 0) badge(PACKAGES, stuck, Badge.STUCK);
         else if (now > 0) badge(PACKAGES, now, Badge.JOB);
         else badge(PACKAGES, usbWaiting(), Badge.UPDATE);
-        // Red is for what the user has yet to start: not for one that is under way, or stuck.
+        // It is for what the user has yet to start: not for one that is under way, or stuck.
         List<String> busy = Jobs.ids(this, false);
         busy.addAll(Jobs.ids(this, true));
         busy.addAll(OVER);

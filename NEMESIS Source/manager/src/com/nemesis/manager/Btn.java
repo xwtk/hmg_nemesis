@@ -5,37 +5,37 @@ import android.graphics.drawable.InsetDrawable;
 import android.util.AttributeSet;
 import android.widget.TextView;
 
-/** A button (style Btn). Its text may hold an icon (Glyph.text), which takes the text's colour. */
+/** A button (style Btn). Its text may hold an icon (Glyph.text), which takes the text's colour. With android:tag="key" its
+ *  ordinary look is the quiet one of a button that stands on the page itself. */
 public class Btn extends TextView {
-    /** The colour of the words: an ordinary button, what the page is for, what cannot be undone. */
-    static final int PLAIN = 0, MAIN = 1, RISK = 2;
+    /** An ordinary button, what the page is for, what cannot be undone, a quiet one. */
+    static final int PLAIN = 0, MAIN = 1, RISK = 2, KEY = 3;
     private final Look.Bevel back;
 
     public Btn(Context c, AttributeSet a) {
         super(c, a);
-        back = Look.button(c);
+        back = new Look.Bevel(c, Look.ROUND);
         setBackgroundDrawable(back);
+        setTypeface(Look.face(c, Look.MEDIUM));
+        look(PLAIN);
     }
 
     Btn look(int look) {
-        setTextColor(getResources().getColor(look == MAIN ? R.color.accent : look == RISK ? R.color.risk : R.color.ink));
+        if (look == PLAIN && "key".equals(getTag())) look = KEY;
+        if (look == MAIN) back.dress(R.color.main_top, R.color.main_bottom, R.color.main_edge_top, R.color.main_edge_bottom);
+        else if (look == RISK) back.dress(R.color.risk_top, R.color.risk_bottom, R.color.risk_edge_top, R.color.risk_edge_bottom);
+        else if (look == KEY) back.dress(R.color.key_top, R.color.key_bottom, R.color.key_edge_top, R.color.key_edge_bottom);
+        else back.dress(R.color.btn_top, R.color.btn_bottom, R.color.btn_edge_top, R.color.btn_edge_bottom);
+        setTextColor(getResources().getColor(look == MAIN ? R.color.main_ink : look == RISK ? R.color.risk : R.color.btn_ink));
         return this;
-    }
-
-    /** One of several like a switch: the selected one is tinted and framed, the others' words are dimmer. */
-    void on(boolean v) {
-        back.key(v);
-        setTextColor(getResources().getColor(v ? R.color.ink : R.color.sub));
-    }
-
-    void ends(boolean left, boolean right) {
-        back.ends(left, right);
     }
 
     /** Stands out from any picture. Its shadow takes shot_room of the button's size at each side. */
     void overPicture() {
         int room = getResources().getDimensionPixelSize(R.dimen.shot_room);
-        back.standOut(getResources().getColor(R.color.shot_shadow), getResources().getColor(R.color.field_edge));
+        setTag(null);
+        look(PLAIN);
+        back.standOut(getResources().getColor(R.color.shot_shadow));
         setLayerType(LAYER_TYPE_SOFTWARE, null);
         setBackgroundDrawable(new InsetDrawable(back, room));
     }

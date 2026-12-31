@@ -6,9 +6,10 @@ import android.graphics.Color;
 import android.graphics.drawable.InsetDrawable;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.MetricAffectingSpan;
 import android.util.TypedValue;
-import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -59,21 +60,21 @@ final class Ui {
         return c.getResources().getConfiguration().screenWidthDp < NARROW_DP;
     }
 
-    /** A message over other apps, in the car's font: Android's own toast names another. */
+    /** A message over other apps, in the Manager's font. */
     static void toast(Context c, String text) {
         Toast t = Toast.makeText(c, text, Toast.LENGTH_LONG);
         TextView v = (TextView) t.getView().findViewById(android.R.id.message);
-        if (v != null) v.setTypeface(new TextView(new ContextThemeWrapper(c, R.style.Hkmc)).getTypeface());
+        if (v != null) v.setTypeface(Look.face(c, Look.REGULAR));
         t.show();
     }
 
-    /** The round close button, size dp across, in the middle of v, which takes the tap. ring: its circle always shows. */
-    static void closeButton(ImageView v, int size, boolean ring) {
+    /** The X that closes, in the middle of v, which takes the tap; pressed, a light size dp across lies behind it. */
+    static void closeButton(ImageView v, int size) {
         Context c = v.getContext();
         int x = (v.getLayoutParams().width - dp(c, size)) / 2, y = (v.getLayoutParams().height - dp(c, size)) / 2;
-        v.setBackgroundDrawable(new InsetDrawable(Look.close(c, ring), x, y, x, y));
+        v.setBackgroundDrawable(new InsetDrawable(Look.touch(c, size / 2), x, y, x, y));
         v.setPadding(0, 0, 0, 0);
-        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, ring ? 22 : 26, c.getResources().getColor(R.color.ink), 2.6f));
+        v.setImageDrawable(new Glyph(c, Glyph.CLOSE, 24, c.getResources().getColor(R.color.sub), 2));
     }
 
     static String versionName(Context c) {
@@ -107,6 +108,25 @@ final class Ui {
         t.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
+    /** What a list holds, and lighter behind it how many; 0 is left out. */
+    static CharSequence count(final Context c, CharSequence what, int n) {
+        if (n == 0) return what;
+        SpannableString s = new SpannableString(what + "  " + n);
+        s.setSpan(new MetricAffectingSpan() {
+            @Override
+            public void updateMeasureState(TextPaint p) {
+                p.setTypeface(Look.face(c, Look.REGULAR));
+            }
+
+            @Override
+            public void updateDrawState(TextPaint p) {
+                updateMeasureState(p);
+                p.setColor(c.getResources().getColor(R.color.sub));
+            }
+        }, what.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
     /** text, with the first `part` of it in a color resource. */
     static CharSequence tint(Context c, String text, String part, int color) {
         SpannableString s = new SpannableString(text);
@@ -126,11 +146,12 @@ final class Ui {
         final ListPopupWindow w = new ListPopupWindow(c, null, 0);
         w.setAnchorView(v);
         w.setModal(true);
-        w.setBackgroundDrawable(Look.menu(c));
+        final int pad = dp(c, 8);
+        w.setBackgroundDrawable(Look.popup(c, Look.CARD).padding(pad));
         w.setContentWidth(dp(c, width));
         // Without it Android scrolls the page under the menu, to where the menu no longer fits
         w.setInputMethodMode(ListPopupWindow.INPUT_METHOD_NOT_NEEDED);
-        int gap = dp(c, 6), row = c.getResources().getDimensionPixelSize(R.dimen.menu_row), all = items.length * row;
+        int gap = dp(c, 6), row = c.getResources().getDimensionPixelSize(R.dimen.menu_row), all = items.length * row + 2 * pad;
         w.setVerticalOffset(gap);
         // Under v, or over it by itself where only that has the room
         int[] at = new int[2];
@@ -142,13 +163,10 @@ final class Ui {
             @Override
             public View getView(int pos, View convert, ViewGroup parent) {
                 TextView t = (TextView) super.getView(pos, convert, parent);
-                t.setBackgroundDrawable(
-                        new Look.Glow(c, pos == items.length - 1 ? 0 : R.color.line).in(pos == 0, pos == items.length - 1));
-                if (on >= 0) {
-                    t.setCompoundDrawablesWithIntrinsicBounds(new Glyph(c, Glyph.CHECK, 24,
-                            pos == on ? c.getResources().getColor(R.color.accent) : Color.TRANSPARENT, 2.4f), null, null, null);
-                    t.setCompoundDrawablePadding(dp(c, 12));
-                }
+                t.setTypeface(Look.face(c, Look.REGULAR)); // a menu's texts do not go through Page.onCreateView
+                t.setBackgroundDrawable(Look.touch(c, Look.MENU_ITEM));
+                t.setCompoundDrawablesWithIntrinsicBounds(null, null, pos != on ? null
+                        : new Glyph(c, Glyph.CHECK, 22, c.getResources().getColor(R.color.accent), 2), null);
                 return t;
             }
         });

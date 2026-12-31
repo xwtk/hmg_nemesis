@@ -89,7 +89,7 @@ public class PackageActivity extends Page {
         path = i.getStringExtra("store_path");
         if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), StoreList.nameOf(id)), 0, R.layout.package_body)) return;
         View facts = getLayoutInflater().inflate(R.layout.package_facts, list, false);
-        facts.setBackgroundDrawable(new Look.Glow(this, R.color.line));
+        facts.findViewById(R.id.facts).setBackgroundDrawable(Look.card(this));
         list.addFooterView(facts, null, false);
         if (id.length() == 0 && root == null) {
             Ui.close(this);

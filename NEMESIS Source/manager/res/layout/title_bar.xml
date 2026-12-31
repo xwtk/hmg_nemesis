@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Every page's title bar: close and the name over the sections, then the page's title and what the page
+<!-- Every page's title bar: close, the logo and the name over the sections, then the page's title and what the page
      puts beside it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:background="@drawable/title_bg"
     android:paddingRight="@dimen/page_pad"
     android:layout_width="match_parent"
     android:layout_height="64dp">
     <LinearLayout
         android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="@dimen/close_pad"
         android:layout_width="@dimen/rail_w"
         android:layout_height="match_parent">
         <!-- At the far left: it closes the Manager, while back stands by the page's title -->
@@ -17,32 +18,38 @@
             android:id="@+id/btn_close"
             android:contentDescription="@string/close"
             android:scaleType="center"
-            android:layout_width="@dimen/close_w"
+            android:layout_width="42dp"
             android:layout_height="64dp" />
-        <TextView
+        <LinearLayout
             android:id="@+id/brand"
-            android:text="@string/title"
+            android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:singleLine="true"
-            android:includeFontPadding="false"
-            android:textColor="@color/brand"
-            android:textSize="@dimen/brand_text"
-            android:textStyle="bold"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1" />
+            android:layout_weight="1">
+            <com.nemesis.manager.Disc
+                android:layout_marginLeft="@dimen/brand_gap"
+                android:layout_width="@dimen/logo"
+                android:layout_height="@dimen/logo" />
+            <TextView
+                android:text="@string/title"
+                android:singleLine="true"
+                android:includeFontPadding="false"
+                android:textColor="@color/ink"
+                android:textSize="@dimen/brand_text"
+                android:textStyle="bold"
+                android:layout_marginLeft="@dimen/brand_gap"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
     </LinearLayout>
-    <View
-        android:background="@color/line"
-        android:layout_width="1dp"
-        android:layout_height="match_parent"
-        android:layout_marginBottom="1dp" />
     <com.nemesis.manager.Btn
         android:id="@+id/btn_back"
         style="@style/Btn.Icon"
         android:contentDescription="@string/back"
         android:visibility="gone"
-        android:layout_marginLeft="18dp" />
+        android:layout_marginLeft="@dimen/title_pad" />
+    <!-- Page.bindBar moves it closer to Back -->
     <com.nemesis.manager.BarTitle
         android:id="@+id/title_bar_text"
         android:gravity="left"
@@ -50,9 +57,8 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:textColor="@color/ink"
-        android:textSize="26sp"
-        android:textStyle="bold"
-        android:layout_marginLeft="@dimen/page_pad"
+        android:textSize="@dimen/title_text"
+        android:layout_marginLeft="@dimen/title_pad"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
     <FrameLayout

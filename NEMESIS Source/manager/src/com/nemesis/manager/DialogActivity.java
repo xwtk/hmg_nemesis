@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.SparseArray;
 import android.view.Gravity;
@@ -140,6 +141,13 @@ public class DialogActivity extends Activity {
         bind(getIntent());
     }
 
+    /** As Page's. */
+    @Override
+    public View onCreateView(String name, Context c, AttributeSet a) {
+        View v = Look.text(name, c, a);
+        return v != null ? v : super.onCreateView(name, c, a);
+    }
+
     /** The USB handler asks about a package that the USB side of My Packages, on screen now, lists with its button: no
      *  need for a popup too. The handler takes no answer for a no, once the drive is out or its minute is over. */
     private boolean listed(Intent i) {
@@ -196,11 +204,10 @@ public class DialogActivity extends Activity {
         View card = findViewById(R.id.popup_card);
         if (card == null || card.getLayoutParams() == null) return;
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        // 90% of the screen, at most 590dp: about what a 1920x720 unit's card has always been. A
-        // 1280x720 (8-inch) unit is just as tall, so with the same card it wraps the same lines and
-        // the message fits there too. Only a screen under 655dp wide gets a narrower card.
+        // 90% of the screen, at most 540dp. A 1280x720 (8-inch) unit is as tall as a 1920x720 one, so with the
+        // same card it wraps the same lines and the message fits there too.
         int width = (int) (dm.widthPixels * 0.9f);
-        int cap = Ui.dp(this, 590);
+        int cap = Ui.dp(this, 540);
         if (width > cap) width = cap;
         if (width < 1) width = cap;
         card.setMinimumWidth(0);
@@ -350,6 +357,8 @@ public class DialogActivity extends Activity {
         final TextView yes = (TextView) findViewById(R.id.button1);
         final TextView no = (TextView) findViewById(R.id.button2);
         if (yes == null || no == null) return;
+        // Over the Manager's own pages it is plain who asks
+        findViewById(R.id.title_bar_text).setVisibility(intent.getBooleanExtra(Page.STAY, false) ? View.GONE : View.VISIBLE);
         // Set for thumbs, which have no text
         yes.setContentDescription(null);
         progressing = false;
@@ -599,9 +608,11 @@ public class DialogActivity extends Activity {
 
     private void bindBand() {
         ((TextView) findViewById(R.id.title_bar_text)).setText(R.string.title);
+        View card = findViewById(R.id.popup_card);
+        if (card != null) card.setBackgroundDrawable(Look.popup(this, 26));
         View close = findViewById(R.id.btn_close);
         if (close == null) return;
-        Ui.closeButton((ImageView) close, 42, false);
+        Ui.closeButton((ImageView) close, 44);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (progressing) {
@@ -1573,8 +1584,9 @@ public class DialogActivity extends Activity {
         int vis = show ? View.VISIBLE : View.GONE;
         View bar = findViewById(R.id.btn_bar);
         if (bar != null) bar.setVisibility(vis);
+        // Only where no button puts it off: a first-start question's No is an answer
         View close = findViewById(R.id.btn_close);
-        if (close != null) close.setVisibility(vis);
+        if (close != null) close.setVisibility(show && firstKey != null ? View.VISIBLE : View.GONE);
         View foot = findViewById(R.id.popup_foot);
         if (foot != null) foot.setVisibility(show ? View.GONE : View.VISIBLE);
     }

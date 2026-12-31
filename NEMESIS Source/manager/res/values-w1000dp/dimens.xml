@@ -1,21 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="rail_w">244dp</dimen>
-    <dimen name="rail_pad">26dp</dimen>
-    <dimen name="close_w">68dp</dimen>
-    <dimen name="rail_text">21sp</dimen>
-    <dimen name="brand_text">28sp</dimen>
+    <dimen name="rail_text">19sp</dimen>
+    <dimen name="rail_left">18dp</dimen>
+    <dimen name="rail_gap">14dp</dimen>
+    <dimen name="close_pad">10dp</dimen>
+    <dimen name="logo">34dp</dimen>
+    <dimen name="brand_gap">10dp</dimen>
+    <dimen name="brand_text">20sp</dimen>
+    <dimen name="title_text">28sp</dimen>
+    <dimen name="title_pad">24dp</dimen>
     <dimen name="page_pad">24dp</dimen>
-    <dimen name="bar_close_pad">15dp</dimen>
+    <dimen name="row_pad">42dp</dimen>
+    <dimen name="row_icon">52dp</dimen>
     <dimen name="gap">18dp</dimen>
-    <dimen name="tab_pad">18dp</dimen>
+    <dimen name="tab_pad">20dp</dimen>
     <dimen name="card_w">270dp</dimen>
     <dimen name="card_icon">96dp</dimen>
     <dimen name="fact_gap">40dp</dimen>
     <dimen name="fact_text">18sp</dimen>
     <dimen name="shot_h">135dp</dimen>
-    <dimen name="pick_pad">16dp</dimen>
-    <dimen name="pick_margin">20dp</dimen>
+    <dimen name="pick_pad">18dp</dimen>
+    <dimen name="pick_margin">24dp</dimen>
     <dimen name="pick_icon">64dp</dimen>
     <dimen name="pick_text">23sp</dimen>
     <dimen name="pick_note">18sp</dimen>

@@ -2,15 +2,22 @@
 <!-- 8-inch units (853dp wide). 10.25-inch ones: values-w1000dp. -->
 <resources>
     <dimen name="rail_w">199dp</dimen>
-    <dimen name="rail_pad">20dp</dimen>
-    <dimen name="close_w">54dp</dimen>
-    <dimen name="rail_text">20sp</dimen>
-    <dimen name="brand_text">25sp</dimen>
+    <dimen name="rail_text">18sp</dimen>
+    <!-- Left of a section's icon, and between that and its name -->
+    <dimen name="rail_left">16dp</dimen>
+    <dimen name="rail_gap">11dp</dimen>
+    <dimen name="close_pad">8dp</dimen>
+    <dimen name="logo">28dp</dimen>
+    <dimen name="brand_gap">7dp</dimen>
+    <dimen name="brand_text">18sp</dimen>
+    <dimen name="title_text">25sp</dimen>
+    <dimen name="title_pad">14dp</dimen>
+    <!-- Left and right of the cards, and of what is on them -->
     <dimen name="page_pad">18dp</dimen>
-    <!-- Right of a bar's X, so that its circle ends where the rows do -->
-    <dimen name="bar_close_pad">9dp</dimen>
+    <dimen name="row_pad">36dp</dimen>
+    <dimen name="row_icon">46dp</dimen>
     <dimen name="gap">14dp</dimen>
-    <dimen name="menu_row">54dp</dimen>
+    <dimen name="menu_row">46dp</dimen>
     <dimen name="tab_pad">14dp</dimen>
     <!-- A package's page: the column with its icon and buttons -->
     <dimen name="card_w">213dp</dimen>
@@ -22,8 +29,8 @@
     <dimen name="shot_h">120dp</dimen>
     <dimen name="shot_room">12dp</dimen>
     <!-- A Featured package's card -->
-    <dimen name="pick_pad">12dp</dimen>
-    <dimen name="pick_margin">14dp</dimen>
+    <dimen name="pick_pad">14dp</dimen>
+    <dimen name="pick_margin">18dp</dimen>
     <dimen name="pick_icon">52dp</dimen>
     <dimen name="pick_text">20sp</dimen>
     <dimen name="pick_note">16sp</dimen>

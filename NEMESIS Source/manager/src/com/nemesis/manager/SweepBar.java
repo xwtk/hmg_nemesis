@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
 import android.util.AttributeSet;
@@ -12,7 +13,8 @@ import android.view.View;
 /** A bar: filled to its percent when known, gliding there, otherwise a light sweeping across it. */
 public class SweepBar extends View {
     private static final long SWEEP_MS = 1400;
-    private final Paint p = new Paint();
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
     private final int track, fill;
     private Glide glide = new Glide();
 
@@ -79,6 +81,9 @@ public class SweepBar extends View {
 
     private void bar(Canvas cv, float from, float to, int h, int color) {
         p.setColor(color);
-        cv.drawRect(from, 0, to, h, p);
+        r.set(from, 0, to, h);
+        // As thin as it is round at first
+        float round = Math.min(h, to - from) / 2;
+        cv.drawRoundRect(r, round, round, p);
     }
 }

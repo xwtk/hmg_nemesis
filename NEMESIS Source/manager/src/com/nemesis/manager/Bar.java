@@ -15,21 +15,20 @@ final class Bar {
     /** How a bar, or a banner in a list (Row.banner), looks. The colours are in values/colors.xml. */
     enum Kind {
         /** Something to know. */
-        INFO(R.color.info, R.color.info_ground, Glyph.MORE, R.color.sub),
+        INFO(R.color.info, R.color.info_ground, R.color.info_edge, Glyph.INFO),
         /** Something is wrong. */
-        WARN(R.color.warn, R.color.warn_ground, Glyph.WARN, R.color.warn);
+        WARN(R.color.warn, R.color.warn_ground, R.color.warn_edge, Glyph.WARN);
 
-        /** Colour resources: of the word that stands out, and behind it all. */
-        final int ink, ground;
-        /** On the right of a bar that can be tapped, and its colour. */
+        /** Colour resources: of its sign and the word that stands out, behind it all, and around it. */
+        final int ink, ground, edge;
+        /** Before the text. */
         final String sign;
-        final int signInk;
 
-        Kind(int ink, int ground, String sign, int signInk) {
+        Kind(int ink, int ground, int edge, String sign) {
             this.ink = ink;
             this.ground = ground;
+            this.edge = edge;
             this.sign = sign;
-            this.signInk = signInk;
         }
     }
 
@@ -76,15 +75,15 @@ final class Bar {
     View view(ViewGroup box) {
         Context c = box.getContext();
         View v = LayoutInflater.from(c).inflate(R.layout.bar, box, false);
-        Look.Glow back = new Look.Glow(c, R.color.line);
-        back.ground(kind.ground);
-        v.setBackgroundDrawable(back);
+        v.setBackgroundDrawable(new Look.Bevel(c, 18).dress(kind.ground, kind.ground, kind.edge, kind.edge));
+        ((ImageView) v.findViewById(R.id.bar_icon)).setImageDrawable(
+                new Glyph(c, kind.sign, 24, c.getResources().getColor(kind.ink), 1.8f));
         ((TextView) v.findViewById(R.id.bar_text)).setText(word == null ? text : Ui.tint(c, text.toString(), word, kind.ink));
         ImageView sign = (ImageView) v.findViewById(R.id.bar_sign), x = (ImageView) v.findViewById(R.id.bar_close);
         Btn act = (Btn) v.findViewById(R.id.bar_act);
-        sign.setImageDrawable(new Glyph(c, kind.sign, 28, c.getResources().getColor(kind.signInk), 2));
+        sign.setImageDrawable(new Glyph(c, Glyph.MORE, 24, c.getResources().getColor(R.color.sub), 2));
         act.setText(button);
-        Ui.closeButton(x, 34, true);
+        Ui.closeButton(x, 40);
         does(v, sign, tap);
         does(act, act, press);
         does(x, x, close);

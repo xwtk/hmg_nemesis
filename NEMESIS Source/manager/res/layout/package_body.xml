@@ -7,8 +7,8 @@
     android:layout_height="match_parent">
     <LinearLayout
         android:orientation="vertical"
-        android:paddingLeft="20dp"
-        android:paddingRight="20dp"
+        android:paddingLeft="@dimen/page_pad"
+        android:paddingRight="12dp"
         android:paddingBottom="20dp"
         android:layout_width="@dimen/card_w"
         android:layout_height="match_parent">
@@ -69,10 +69,6 @@
             android:layout_marginTop="10dp"
             android:layout_width="match_parent" />
     </LinearLayout>
-    <View
-        android:background="@color/line"
-        android:layout_width="1dp"
-        android:layout_height="match_parent" />
     <include
         layout="@layout/list"
         android:layout_width="0dp"

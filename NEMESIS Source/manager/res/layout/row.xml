@@ -3,23 +3,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:minHeight="72dp"
-    android:paddingLeft="@dimen/page_pad"
-    android:paddingRight="@dimen/page_pad"
+    android:minHeight="76dp"
+    android:paddingLeft="@dimen/row_pad"
+    android:paddingRight="@dimen/row_pad"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-    <com.nemesis.manager.Mark
-        android:id="@+id/row_radio"
-        android:tag="one"
-        android:layout_marginRight="@dimen/gap"
-        android:layout_width="30dp"
-        android:layout_height="30dp" />
     <ImageView
         android:id="@+id/row_icon"
         android:scaleType="fitCenter"
-        android:layout_marginRight="@dimen/gap"
-        android:layout_width="46dp"
-        android:layout_height="46dp" />
+        android:layout_marginRight="16dp"
+        android:layout_width="@dimen/row_icon"
+        android:layout_height="@dimen/row_icon" />
     <LinearLayout
         android:orientation="vertical"
         android:paddingTop="9dp"
@@ -29,10 +23,10 @@
         android:layout_weight="1">
         <TextView
             android:id="@+id/row_title"
+            style="@style/Text.Name"
             android:gravity="left"
             android:singleLine="true"
             android:ellipsize="end"
-            android:includeFontPadding="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
         <LinearLayout
@@ -61,7 +55,7 @@
             android:id="@+id/row_bar"
             android:layout_marginTop="9dp"
             android:layout_width="match_parent"
-            android:layout_height="8dp" />
+            android:layout_height="6dp" />
     </LinearLayout>
     <TextView
         android:id="@+id/row_value"
@@ -70,6 +64,12 @@
         android:layout_marginLeft="@dimen/gap"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
+    <com.nemesis.manager.Mark
+        android:id="@+id/row_radio"
+        android:tag="one"
+        android:layout_marginLeft="@dimen/gap"
+        android:layout_width="30dp"
+        android:layout_height="30dp" />
     <com.nemesis.manager.Btn
         android:id="@+id/row_act"
         style="@style/Btn.Small"
@@ -103,7 +103,7 @@
     <com.nemesis.manager.Mark
         android:id="@+id/row_box"
         android:layout_marginLeft="@dimen/gap"
-        android:layout_width="32dp"
+        android:layout_width="54dp"
         android:layout_height="32dp" />
     <!-- The sign of a row that opens a page, or of a warning -->
     <ImageView
