@@ -156,7 +156,7 @@ final class PkgState {
         int own = in ? StoreList.compatOf(k.have.get("compat")) : StoreList.UNKNOWN;
         boolean ownUnsaid = in && StoreList.isLegacy(k.have.get("version")), other = idle && than != 0;
         int c = in ? own : e == null || loading ? StoreList.UNKNOWN : e.compat;
-        fit = c == StoreList.FULL && (in ? ownUnsaid : e.legacy) ? StoreList.PARTIAL : c;
+        fit = StoreList.shade(c, in ? ownUnsaid : e != null && e.legacy);
         boolean mine = in && !other, theirs = !mine && e != null && !loading;
         int warned = mine ? own : theirs ? e.compat : StoreList.FULL;
         unfit = warned == StoreList.NONE;
