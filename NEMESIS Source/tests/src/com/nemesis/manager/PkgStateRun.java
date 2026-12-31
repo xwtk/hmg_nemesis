@@ -123,7 +123,7 @@ public class PkgStateRun {
         page(k, "1.1 > 1.2 (fits) ABOUT NEEDS | UPDATE, UNINSTALL", "or none");
         k.offer.compat = StoreList.NONE;
         k.offer.changelog = "News.";
-        page(k, "1.1 > 1.2 (fits) OTHER WARNING ABOUT NEEDS | UPDATE, UNINSTALL", "the tag is of the installed one, the warning of the update");
+        page(k, "1.1 > 1.2 (fits) OTHER WARNING ABOUT NEEDS | ANYWAY, UNINSTALL", "the tag is of the installed one, the warning and the button of the update");
         k.offer.compat = StoreList.FULL;
         k.have.put("compat", "partial");
         k.reasons = "Made for another one.";

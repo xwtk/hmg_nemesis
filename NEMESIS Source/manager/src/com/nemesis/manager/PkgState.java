@@ -191,7 +191,8 @@ final class PkgState {
         if (k.job == Job.WAITS) b = button(Act.CANCEL);
         else if (k.job == Job.RUNS) b = new Button(Act.BUSY, false, false);
         else if (idle && in) {
-            if (than != 0) over = button(than > 0 ? Act.UPDATE : Act.DOWNGRADE);
+            // One that is not for this unit is red here too, as the question it leads to.
+            if (than != 0) over = button(e.compat == StoreList.NONE ? Act.ANYWAY : than > 0 ? Act.UPDATE : Act.DOWNGRADE);
             if (Arrays.asList(k.get("type", "").split("[,\\s]+")).contains("application")) a = button(Act.LAUNCH);
         } else if (idle && e != null && !failed && (loading || e.compat != StoreList.UNKNOWN)) {
             // Faint until it is known whether it fits this unit
