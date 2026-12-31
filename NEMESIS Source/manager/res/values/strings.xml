@@ -213,6 +213,8 @@
     <string name="sec_attention">Needs attention</string>
     <string name="sec_installed">Installed</string>
     <string name="waiting_download">Waiting to download</string>
+    <string name="waiting_online">Waiting for Wi-Fi or a hotspot</string>
+    <string name="waiting_retry">Connection lost, trying again</string>
     <string name="download_interrupted">Download interrupted</string>
     <string name="queued">Queued</string>
     <string name="queued_uninstall">Waiting to uninstall</string>

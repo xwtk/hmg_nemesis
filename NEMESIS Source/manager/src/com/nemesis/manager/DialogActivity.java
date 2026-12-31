@@ -280,7 +280,7 @@ public class DialogActivity extends Activity {
     /** Closes what is in progress, when it may be left. */
     private void leave() {
         if (!leave) return;
-        if (fetch != null) fetch.stop = true;
+        if (fetch != null) fetch.end(true);
         close();
     }
 
@@ -1468,7 +1468,7 @@ public class DialogActivity extends Activity {
         if (close != null) close.setVisibility(View.VISIBLE);
     }
 
-    /** Progress of something that asks the portal, which can take long: it may be left (fetch.stop). */
+    /** Progress of something that asks the portal, which can take long: it may be left (fetch.end). */
     private void waitForPortal(int text) {
         fetch = new Portal.Fetch();
         showProgress(getString(text));

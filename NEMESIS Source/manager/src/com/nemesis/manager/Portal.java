@@ -280,7 +280,7 @@ final class Portal {
         }
     }
 
-    private static HttpURLConnection open(Context c, String url) throws Exception {
+    private static HttpsURLConnection open(Context c, String url) throws Exception {
         if (!url.startsWith("https://")) throw new IOException("not https: " + url);
         checkNetwork(c);
         HttpsURLConnection h = (HttpsURLConnection) new URL(url).openConnection();
@@ -347,6 +347,73 @@ final class Portal {
         volatile boolean stop;
         /** Of NEMESIS's own update: what is on its way. */
         volatile String version;
+        private File part;
+        private OutputStream os;
+        private Tls12Factory line;
+        /** part is of use to a later try. */
+        private boolean lasts;
+
+        /** Nothing is written from here on, also when it still waits for the server. forGood: no later try either, so
+         *  what it has goes at once. */
+        synchronized void end(boolean forGood) {
+            stop = true;
+            rest(lasts && !forGood);
+            if (line != null) line.cut();
+        }
+
+        /** For the next try, which says how far this one got when it can go on from there. */
+        synchronized Fetch next() {
+            Fetch f = new Fetch();
+            if (lasts) f.got = got;
+            return f;
+        }
+
+        /** It ended by itself. */
+        private synchronized void rest(boolean keep) {
+            try {
+                if (os != null) os.close();
+            } catch (IOException ignored) {
+            }
+            os = null;
+            if (!keep && part != null) part.delete();
+        }
+
+        /** f is what it goes on with, or is going to write. */
+        private synchronized void take(File f) throws IOException {
+            if (stop) throw new Cancelled();
+            part = f;
+            lasts = f.isFile();
+        }
+
+        private synchronized void on(Tls12Factory l) throws IOException {
+            if (stop) throw new Cancelled();
+            line = l;
+        }
+
+        private synchronized void begin(boolean more, boolean lasting) throws IOException {
+            if (stop) throw new Cancelled();
+            lasts = lasting;
+            os = new FileOutputStream(part, more);
+        }
+
+        private synchronized void write(byte[] b, int n) throws IOException {
+            if (stop) throw new Cancelled();
+            os.write(b, 0, n);
+            got += n;
+        }
+
+        private synchronized void wrong() throws IOException {
+            if (stop) throw new Cancelled();
+            rest(false);
+        }
+
+        private synchronized void whole(File out) throws IOException {
+            if (stop) throw new Cancelled();
+            rest(true);
+            out.delete();
+            if (!part.renameTo(out)) throw new IOException("rename failed");
+            part = null;
+        }
     }
 
     /** Thrown out of download when it was stopped. */
@@ -362,48 +429,124 @@ final class Portal {
         return d.isDirectory() && d.canWrite() ? d : c.getCacheDir();
     }
 
+    /** Who writes to which name's half file. */
+    private static final Map<String, Fetch> WRITERS = new java.util.HashMap<String, Fetch>();
+
+    /** name as an earlier download left it, or null. One that is not whole is deleted. */
+    static File whole(Context c, String name, String sha256) throws Exception {
+        File f = new File(downloadDir(c), name);
+        if (!f.isFile()) return null;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        digest(f, md);
+        if (same(md, sha256)) return f;
+        f.delete();
+        return null;
+    }
+
     /** Download into a folder only the Manager writes (downloadDir), so no other app can swap the
-     *  file between the hash check and the install. Null when the hash is wrong. watch: a Fetch, or null. */
+     *  file between the hash check and the install. Null when the hash is wrong. watch: a Fetch, or null.
+     *  What an earlier try left is continued when the server can do that, else it starts anew. */
     static File download(Context c, String url, String sha256, String name, Fetch watch) throws Exception {
         if (watch == null) watch = new Fetch();
-        File dir = downloadDir(c);
-        File out = new File(dir, name);
-        // Its own file: one that was stopped may still be writing.
-        File tmp = new File(dir, name + "." + System.nanoTime() + ".part");
-        HttpURLConnection h = open(c, url);
-        try {
-            if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            watch.got = 0;
-            long len = h.getContentLength();
-            if (len > 0) watch.size = len;
-            InputStream in = h.getInputStream();
-            OutputStream os = new FileOutputStream(tmp);
-            try {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    if (watch.stop) throw new Cancelled();
-                    md.update(buf, 0, n);
-                    os.write(buf, 0, n);
-                    watch.got += n;
-                    Watch.tell();
-                }
-            } finally {
-                os.close();
-            }
-            if (watch.stop) throw new Cancelled();
-            if (!hex(md.digest()).equalsIgnoreCase(sha256 == null ? "" : sha256.trim())) {
-                tmp.delete();
-                return null;
-            }
-            out.delete();
-            if (!tmp.renameTo(out)) throw new IOException("rename failed");
-            return out;
-        } finally {
-            h.disconnect();
-            tmp.delete();
+        File dir = downloadDir(c), out = new File(dir, name);
+        boolean mine;
+        synchronized (WRITERS) {
+            Fetch other = WRITERS.get(name);
+            mine = other == null || other.stop;
+            if (mine) WRITERS.put(name, watch);
         }
+        // A second one at the same time gets a file of its own, for this try only.
+        File part = new File(dir, DownloadRule.part(name, mine ? sha256 : String.valueOf(System.nanoTime())));
+        boolean cut = false;
+        try {
+            watch.take(part);
+            String[] all = dir.list();
+            if (mine && all != null) for (String f : all)
+                if (DownloadRule.partOf(f, name) && !f.equals(part.getName())) new File(dir, f).delete(); // another version's
+            while (true) {
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long had = part.length();
+                if (had > 0) digest(part, md);
+                receive(c, url, had, mine, md, watch);
+                if (same(md, sha256)) {
+                    watch.whole(out);
+                    return out;
+                }
+                watch.wrong();
+                if (had == 0) return null;
+                // The two halves are not of one file: once more, from the start.
+            }
+        } catch (IOException e) {
+            if (watch.stop) throw new Cancelled();
+            cut = !String.valueOf(e.getMessage()).contains("ENOSPC");
+            throw e;
+        } finally {
+            synchronized (watch) {
+                if (!watch.stop) watch.rest(cut && watch.lasts);
+            }
+            synchronized (WRITERS) {
+                if (WRITERS.get(name) == watch) WRITERS.remove(name);
+            }
+        }
+    }
+
+    /** name is not wanted any more, so what there is of it goes, unless it is on its way right now. */
+    static void dropParts(Context c, String name) {
+        synchronized (WRITERS) {
+            Fetch w = WRITERS.get(name);
+            String[] all = downloadDir(c).list();
+            if (all != null && (w == null || w.stop)) for (String f : all)
+                if (DownloadRule.partOf(f, name)) new File(downloadDir(c), f).delete();
+        }
+    }
+
+    /** Adds to watch's file, which has had bytes, what is missing, or writes all of it anew. md knows what it has. */
+    private static void receive(Context c, String url, long had, boolean mine, MessageDigest md, Fetch watch) throws Exception {
+        HttpsURLConnection h = open(c, url);
+        Tls12Factory line = new Tls12Factory(socketFactory(c));
+        h.setSSLSocketFactory(line);
+        watch.on(line);
+        try {
+            // As it is: a part of a packed answer would not be a part of the file.
+            h.setRequestProperty("Accept-Encoding", "identity");
+            if (had > 0) h.setRequestProperty("Range", "bytes=" + had + "-");
+            int code = h.getResponseCode();
+            boolean more = had > 0 && code == 206;
+            // Nothing is missing, or it is another part: md tells which.
+            if (had > 0 && code == 416 || more && !DownloadRule.fits(h.getHeaderField("Content-Range"), had)) return;
+            if (code != 200 && !more) throw new IOException("HTTP " + code);
+            if (!more) md.reset();
+            watch.begin(more, mine && DownloadRule.continues(code, h.getHeaderField("Accept-Ranges")));
+            watch.got = more ? had : 0;
+            long len = h.getContentLength();
+            if (len > 0) watch.size = watch.got + len;
+            InputStream in = h.getInputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                watch.write(buf, n);
+                md.update(buf, 0, n);
+                Watch.tell();
+            }
+        } finally {
+            line.cut();
+            h.disconnect();
+        }
+    }
+
+    private static void digest(File f, MessageDigest md) throws IOException {
+        InputStream in = new java.io.FileInputStream(f);
+        try {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        } finally {
+            in.close();
+        }
+    }
+
+    private static boolean same(MessageDigest md, String sha256) {
+        return hex(md.digest()).equalsIgnoreCase(sha256 == null ? "" : sha256.trim());
     }
 
     static String hex(byte[] b) {
@@ -489,6 +632,16 @@ final class Portal {
     /** KitKat supports TLS 1.2 but leaves it off by default. */
     private static final class Tls12Factory extends SSLSocketFactory {
         private final SSLSocketFactory d;
+        private volatile Socket under;
+
+        /** Ends the connection now. Android reads what is still to come before it closes one: all that is left of a
+         *  download that was cancelled. For a factory with one connection only. */
+        void cut() {
+            try {
+                if (under != null) under.close();
+            } catch (IOException ignored) {
+            }
+        }
 
         Tls12Factory(SSLSocketFactory d) {
             this.d = d;
@@ -510,6 +663,7 @@ final class Portal {
         }
 
         public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            under = s;
             return on(d.createSocket(s, host, port, autoClose));
         }
 

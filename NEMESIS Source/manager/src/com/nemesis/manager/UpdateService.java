@@ -141,16 +141,18 @@ public class UpdateService extends IntentService {
         return "nemesis.core".equals(m.get("id")) ? m.get("package-version") : null;
     }
 
-    /** Partial core updates; an update popup on screen may own one, so they wait. Store
-     *  downloads are Downloads' own: it clears their leftovers when it first loads. */
+    /** Leftovers of downloads. Half a NEMESIS update stays as long as a stopped download's files, for the next check to
+     *  go on with. An update popup on screen may own one, so they wait. */
     static void sweep(Context c) {
+        Downloads.sweep(c);
         if (DialogActivity.visible) return;
         // Downloads moved to NEMESIS storage; the cache holds ones from before, or from while it was missing.
         File[] dirs = {Portal.downloadDir(c), c.getCacheDir()};
         for (File d : dirs) {
             File[] all = d.listFiles();
             if (all != null) for (File f : all)
-                if (f.getName().startsWith(ZIP_NAME) && f.getName().endsWith(".part")) f.delete();
+                if (DownloadRule.partOf(f.getName(), ZIP_NAME) && !(DownloadRule.lasting(f.getName())
+                        && DownloadRule.keep(System.currentTimeMillis(), f.lastModified(), d.getUsableSpace()))) f.delete();
         }
         held(c);
     }
@@ -170,6 +172,7 @@ public class UpdateService extends IntentService {
         // The portal answered: this check counts, even when it only offers what is on disk.
         if (u == null) {
             if (have != null) have.delete();
+            Portal.dropParts(c, ZIP_NAME);
             saveChecked(c);
             return null;
         }

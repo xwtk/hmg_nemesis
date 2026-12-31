@@ -41,6 +41,7 @@ What the pages show comes from classes without a screen:
 | `PkgUpdates`, `UpdateRule` | Which updates the Store has |
 | `InstallPlan`, `DepPlan` | What an install or update brings along, and what forbids it |
 | `Downloads`, `Queue`, `Jobs` | Downloads, the native install queue, and both as rows |
+| `DownloadRule` | What is kept of a download that was cut off, for how long, and when it is tried again |
 | `Icons`, `StoreIcons` | Package icons: the pictures in memory, the files from the Store |
 | `Shots`, `ShotRule` | Screenshots from the Store: only in memory, never a file, and gone when the package's page closes; when a page has them |
 | `Space` | What each package takes up on `/data` and on NEMESIS's storage (`nemesis storage`, native `space.c`) |

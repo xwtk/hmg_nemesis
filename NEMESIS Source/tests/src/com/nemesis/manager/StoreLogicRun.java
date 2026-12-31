@@ -3,7 +3,7 @@ package com.nemesis.manager;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Host driver for UpdateRule, StoreList, DepPlan, Space and ShotRule. Not packaged into the Manager APK. */
+/** Host driver for UpdateRule, StoreList, DepPlan, Space, ShotRule and DownloadRule. Not packaged into the Manager APK. */
 public class StoreLogicRun {
     private static int failed;
     private static final long DAY = UpdateRule.PERIOD_MS;
@@ -27,6 +27,7 @@ public class StoreLogicRun {
         reasonsAndInstalled();
         updatesPicksNewest();
         depPlanOrder();
+        downloads();
         wholeCatalogState();
         installedNames();
         space();
@@ -486,6 +487,40 @@ public class StoreLogicRun {
         check(s.rest(Space.DATA, 1000) == 415 && s.rest(Space.OWN, 1000) == 0, "the rest is never below nothing");
         check(Space.parse("nemesis: daemon not running (euid=10057)\n") == null && Space.parse("") == null, "no report");
         check("7%".equals(Space.percent(7, 100)) && "<1%".equals(Space.percent(1, 1000)) && "0%".equals(Space.percent(0, 100)), "percent");
+    }
+
+    private static void downloads() {
+        String zip = "store-package-123-1.zip", sha = "", other;
+        for (int i = 0; i < 64; i++) sha += "abcdef0123456789".charAt(i % 16);
+        other = "f" + sha.substring(1);
+        String part = DownloadRule.part(zip, " " + sha.toUpperCase() + " ");
+        check(part.equals(zip + "." + sha + ".part"), "a half file has the checksum in its name");
+        check(!part.equals(DownloadRule.part(zip, other)), "another version's is another file");
+        check(DownloadRule.partOf(part, zip) && DownloadRule.partOf(DownloadRule.part(zip, other), zip), "both are halves of that download");
+        check(!DownloadRule.partOf(part, "store-package-23-1.zip") && !DownloadRule.partOf(part, "store-package-123-11.zip"), "not of another one");
+        check(!DownloadRule.partOf("store-package-123-10.zip." + sha + ".part", "store-package-123-1.zip"), "nor the tenth's of the first");
+        check(!DownloadRule.partOf(zip, zip), "a whole file is no half");
+        check(DownloadRule.lasting(part) && !DownloadRule.lasting(zip + ".123456789.part") && !DownloadRule.lasting(zip), "only those are kept");
+
+        check(DownloadRule.continues(206, null) && DownloadRule.continues(200, " Bytes"), "a server that can continue");
+        check(!DownloadRule.continues(200, null) && !DownloadRule.continues(200, "none"), "one that cannot");
+        check(DownloadRule.fits("bytes 100-199/200", 100) && DownloadRule.fits("bytes 100-199/*", 100), "the rest that was asked for");
+        check(!DownloadRule.fits("bytes 0-199/200", 100) && !DownloadRule.fits("bytes 1000-1999/2000", 100) && !DownloadRule.fits(null, 100), "another part");
+
+        long room = DownloadRule.ROOM, keep = DownloadRule.KEEP_MS;
+        check(DownloadRule.keep(NOW, NOW - keep + 1, room), "a stopped download keeps its file");
+        check(!DownloadRule.keep(NOW, NOW - keep, room), "not for longer than that");
+        check(!DownloadRule.keep(NOW, NOW, room - 1), "nor when room is short");
+        check(!DownloadRule.keep(NOW, 1420070400000L, room), "nor one from before the unit knew the time");
+        check(!DownloadRule.keep(NOW, NOW + keep, room), "nor one from a clock that was ahead");
+        check(DownloadRule.keep(1420070400000L, NOW, room) && !DownloadRule.keep(1420070400000L, NOW, room - 1), "without the time only the room counts");
+
+        int tries = 0;
+        for (long last = 0; DownloadRule.pause(tries) >= 0; tries++) {
+            check(DownloadRule.pause(tries) >= last && DownloadRule.pause(tries) > 0, "each pause is as long as the one before or longer");
+            last = DownloadRule.pause(tries);
+        }
+        check(tries == 6, "it gives up in the end");
     }
 
     private static void check(boolean cond, String msg) {
