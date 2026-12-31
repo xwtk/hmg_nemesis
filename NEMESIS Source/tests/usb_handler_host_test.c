@@ -23,6 +23,8 @@
 static long long now;  /* ms */
 static int booted, raw, fuse, server; /* booted: sys.boot_completed. server: system_server runs */
 static int boot_anim, syswrite;
+static const char *name = "A"; /* of the package on the drive */
+static char named[64];         /* what the question calls it */
 static int own_data; /* the drive's script writes to its own descriptor */
 static int told, deaf, unsure, looks, waits; /* deaf: nothing is told */
 static int answer_in;  /* ms from a question to the file with its answer, 0: nobody answers, -1: before `am` has ended */
@@ -233,7 +235,7 @@ int run_cmd_capture(const char *c, char *o, size_t n) { (void)c; snprintf(o, n, 
 int zip_extract_file(const char *z, const char *m, char *o, size_t n) {
     (void)z;
     (void)m;
-    snprintf(o, n, "[nemesis]\nid=a.b\nname=A\npackage-version=1.0\nversion=1.2\n");
+    snprintf(o, n, "[nemesis]\nid=a.b\nname=%s\npackage-version=1.0\nversion=1.2\n", name);
     return 0;
 }
 int load_zip_meta(const char *z, ini_file *i, pkg_meta *m) {
@@ -265,8 +267,10 @@ static int prop_get(const char *n, char *v) {
 static int ran(char *const av[]) {
     const char *what = av[3];
     int i;
-    for (i = 0; av[i]; i++)
+    for (i = 0; av[i]; i++) {
         if (!strcmp(av[i], "nemesis_mode")) what = av[i + 1];
+        if (!strcmp(av[i], "nemesis_name")) snprintf(named, sizeof(named), "%s", av[i + 1]);
+    }
     note(strrchr(what, '/') ? strrchr(what, '/') + 2 : what);
     if (answer_in > 0 && !strchr(what, '/')) answer_at = now + answer_in;
     if (answer_in < 0 && !strchr(what, '/')) write_answer();
@@ -306,7 +310,7 @@ static void run(const char *name, int up, const step *s, const char *want, const
     answer_in = say ? say_in : 0;
     answer_at = again = 0;
     told = unsure = looks = waits = 0;
-    seen_text[0] = logged[0] = 0;
+    seen_text[0] = logged[0] = named[0] = 0;
     memset(&seen, 0, sizeof(seen));
     memset(&pace, 0, sizeof(pace));
     memset(&android, 0, sizeof(android));
@@ -320,6 +324,15 @@ static void run(const char *name, int up, const step *s, const char *want, const
     failed++;
     fprintf(stderr, "FAIL: %s\n  got  %s\n  want %s\n  the log should have \"%s\":\n%s", name, seen_text, want, log ? log : "",
             logged);
+}
+
+static void same(const char *got, const char *want) {
+    if (!strcmp(got, want)) {
+        passed++;
+        return;
+    }
+    failed++;
+    fprintf(stderr, "FAIL: got \"%s\", want \"%s\"\n", got, want);
 }
 
 static void at_most(int n, int got, const char *what) {
@@ -430,6 +443,10 @@ int main(void) {
         "99.7 confirm_execute > 103.2 run > 103.2 result_ok > 106.7 " DONE("execute", "a.sh", "yes"), 0);
     run("Android is gone after it was up: an emergency drive runs", 1, dies, "25.7 run > 25.7 " DONE("execute", "a.sh", "recovery"), 0);
     run("type=install", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
+    name = "Tom & Jerry's (new) $1 | `x`";
+    run("a name with any characters", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
+    same(named, name);
+    name = "A";
     run("type=list", 1, list, "5.7 StickService > 5.7 " DONE("list", "", "manager"), 0);
     run("type=open", 1, open, "5.7 MainActivity > 5.7 " DONE("open", "", "opened"), 0);
     run("type=update without its zip", 1, update, "5.7 invalid > 9.2 " DONE("update", "u.zip", "yes"), 0);

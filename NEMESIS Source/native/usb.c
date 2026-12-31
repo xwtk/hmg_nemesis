@@ -244,15 +244,12 @@ static int android_gone(void) {
 /* This drive is handled without Android, as its NEMESIS.emergency asks for: nobody is asked or told. */
 static int recovery;
 
+/* No shell reads what `am` gets (its script passes "$@" on), so a name may have any other character. */
 static void sanitize_extra(char *s) {
     char *p;
     if (!s) return;
-    for (p = s; *p; p++) {
-        unsigned char c = (unsigned char)*p;
-        if (c < 32 || c == '\'' || c == '"' || c == ';' || c == '&' ||
-            c == '|' || c == '`' || c == '$' || c == '\\' || c == '(' || c == ')')
-            *p = '_';
-    }
+    for (p = s; *p; p++)
+        if ((unsigned char)*p < 32) *p = '_';
 }
 
 /* Bound wait: never stall USB Handler on a wedged Activity Manager. */
