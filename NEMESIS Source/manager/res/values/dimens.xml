@@ -2,7 +2,7 @@
 <!-- 8-inch units (853dp wide). 10.25-inch ones: values-w1000dp. -->
 <resources>
     <dimen name="rail_w">199dp</dimen>
-    <dimen name="rail_text">18sp</dimen>
+    <dimen name="rail_text">20sp</dimen>
     <!-- Left of a section's icon, and between that and its name -->
     <dimen name="rail_left">16dp</dimen>
     <dimen name="rail_gap">11dp</dimen>

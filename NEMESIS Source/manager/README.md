@@ -6,10 +6,11 @@ Plain Java 7 for Android 4.4 (API 19), no libraries. Everything below is in `src
 
 | You want to change | Look at |
 | --- | --- |
-| A section's page | `MainActivity` (My Packages), `StoreActivity`, `ServiceActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
+| A section's page | `MainActivity` (My Packages), `StoreActivity`, `StorageActivity`, `LogActivity`, `SettingsActivity`, `ToolsActivity` |
 | A package's page | `PackageActivity` |
 | A package's own settings (`examples/package-settings`) | `PkgSettings` (their rows), `SettingPane` (what a row opens in the right column, its name in the title bar: a list, a field, more settings) |
 | A page under Settings | `DrawerActivity`, `AppsActivity`, `ChoiceActivity` (pick one of several) |
+| Services, a page under Advanced | `ServiceActivity`; My Packages opens it too, from the row about stopped services |
 | A package's screenshots | `Row.SHOTS`, `layout/row_shots.xml`; on the whole screen `ShotActivity`, `layout/shots.xml`. They come from the portal with the package's details, for this unit's screen. Only a page opened from the Store has them (`ShotRule`) |
 | About | `AboutActivity`, `layout/about_body.xml`; its large number `Version`; the five lines behind it `Lines`. Donate: `DonateActivity`, `layout/donate_body.xml`; its QR codes `qr_github.png` and `qr_portal.png`, in `res/drawable-nodpi` (8-inch) and `res/drawable-w1000dp-nodpi` |
 | What moves | `Move` (one movement), `Curve` (how it goes over its time), `Stage` (one page in the place of another), `Opening` (as the Manager opens), `Disc` (the logo and the light round it), `Beam` (where that light and the lines' are) |

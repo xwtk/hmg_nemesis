@@ -37,11 +37,11 @@ import java.util.Set;
  * button before a page's title goes back one page.
  */
 abstract class Page extends Activity {
-    static final int PACKAGES = 0, STORE = 1, SERVICES = 2, STORAGE = 3, LOGS = 4, SETTINGS = 5, TOOLS = 6, ABOUT = 7;
-    private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.services, R.string.storage,
-            R.string.logs, R.string.settings, R.string.advanced, R.string.about};
-    private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, ServiceActivity.class,
-            StorageActivity.class, LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
+    static final int PACKAGES = 0, STORE = 1, STORAGE = 2, LOGS = 3, SETTINGS = 4, TOOLS = 5, ABOUT = 6;
+    private static final int[] NAMES = {R.string.my_packages, R.string.store, R.string.storage, R.string.logs,
+            R.string.settings, R.string.advanced, R.string.about};
+    private static final Class<?>[] SCREENS = {MainActivity.class, StoreActivity.class, StorageActivity.class,
+            LogActivity.class, SettingsActivity.class, ToolsActivity.class, AboutActivity.class};
     /** How far the sections were scrolled on the last page, so the next one shows them the same. */
     private static int railY;
     /** The section that is lit, the one before it, and for how many ms: the next page goes on from there. */
@@ -232,10 +232,10 @@ abstract class Page extends Activity {
                 // On the icon: beside the longest name there is no room.
                 FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) v.findViewById(R.id.rail_badge).getLayoutParams();
                 at.gravity = Gravity.LEFT | Gravity.TOP;
-                at.leftMargin = Ui.dp(this, 28);
-                at.topMargin = Ui.dp(this, 3);
+                at.leftMargin = Ui.dp(this, 29);
+                at.topMargin = Ui.dp(this, 5);
             }
-            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 19,
+            ((ImageView) v.findViewById(R.id.rail_icon)).setImageDrawable(new Glyph(this, Glyph.SECTIONS[i], 22,
                     getResources().getColor(R.color.sub), 1.7f));
             v.setBackgroundDrawable(new Look.Lit(this));
             v.setOnClickListener(new View.OnClickListener() {

@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Advanced: the factory's service menus and Wi-Fi settings, and ADB. */
+/** Advanced: the factory's service menus and Wi-Fi settings, the packages' services, and ADB. */
 public class ToolsActivity extends Page {
     private static final String ENGINEERING = "-n com.hkmc.system.app.engineering/.EngineeringModeMainActivity";
     private static final String DEALER = "-n com.hkmc.system.app.engineering/.DealerModeActivity";
@@ -69,6 +69,12 @@ public class ToolsActivity extends Page {
         out.add(!has ? wifi : wifi.more(new Runnable() {
             public void run() {
                 openWifi();
+            }
+        }));
+        out.add(Row.tall(getString(R.string.services), "").icon(Icons.RES + R.drawable.ic_home_services)
+                .more(new Runnable() {
+            public void run() {
+                ServiceActivity.open(ToolsActivity.this);
             }
         }));
         out.add(Row.head(getString(R.string.debugging)));

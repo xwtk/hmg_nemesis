@@ -365,7 +365,7 @@ final class Look {
             r.set(b.left + 7 * dp, b.top + 2 * dp, b.right - 8 * dp, b.bottom - 2 * dp);
             spread();
             edge.setShader(new LinearGradient(r.left, 0, r.right, 0, outline, new float[] {0, 0.18f, 0.5f, 0.83f}, Shader.TileMode.CLAMP));
-            pool.setShader(oval(r.left + 24 * dp, r.centerY(), 70 * dp, 46 * dp, spot));
+            pool.setShader(oval(r.left + 24 * dp, r.centerY(), 82 * dp, 54 * dp, spot));
         }
 
         @Override

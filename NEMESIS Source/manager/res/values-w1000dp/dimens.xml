@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="rail_w">244dp</dimen>
-    <dimen name="rail_text">19sp</dimen>
+    <dimen name="rail_text">21sp</dimen>
     <dimen name="rail_left">18dp</dimen>
     <dimen name="rail_gap">14dp</dimen>
     <dimen name="close_pad">10dp</dimen>
