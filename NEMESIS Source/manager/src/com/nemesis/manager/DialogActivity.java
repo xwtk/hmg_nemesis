@@ -71,10 +71,11 @@ public class DialogActivity extends Activity {
     }
 
     /** The USB handler asks about a package that the USB side of My Packages, on screen now, lists with its button: no
-     *  need for a popup too. The handler takes no answer for a no, once the drive is out or its minute is over. */
+     *  need for a popup too, and the handler can stop waiting. */
     private boolean listed(Intent i) {
         if (!is(i, "confirm_install") && !is(i, "confirm_reinstall") || !MainActivity.usbShown(this)) return false;
         Stick.arrived();
+        Popup.reply(i, "manager");
         return true;
     }
 

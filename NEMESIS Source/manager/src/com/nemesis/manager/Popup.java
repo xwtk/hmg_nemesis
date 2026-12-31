@@ -186,9 +186,12 @@ class Popup {
 
     /** The answer, for whoever waits for it. */
     final void reply(String answer) {
-        if (!asked()) return;
+        if (asked()) reply(ask, answer);
+    }
+
+    static void reply(Intent ask, String answer) {
         try {
-            FileOutputStream out = new FileOutputStream(new File(session(), "reply"));
+            FileOutputStream out = new FileOutputStream(new File(ask.getStringExtra("session_dir"), "reply"));
             out.write((answer + "\n").getBytes("UTF-8"));
             out.close();
         } catch (Exception ignored) {
