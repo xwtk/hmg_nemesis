@@ -57,6 +57,11 @@ abstract class Kept<T> {
         return by == null || failed;
     }
 
+    /** now is what nemesis would say: nothing newer is due, or on its way. */
+    final boolean settled() {
+        return !claimed && !asking && same();
+    }
+
     private boolean same() {
         String s = by;
         return s != null && !failed && s.equals(basis());

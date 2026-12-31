@@ -93,11 +93,11 @@ public class InstalledLogicRun {
         Said s = new Said();
         check(s.now() == null && s.left() == 0 && !s.failed() && s.owed(), "nothing is known at first, and it is due");
         s.claim();
-        check(s.left() == -1, "not twice for one look");
-        check("1a".equals(s.get()) && "1a".equals(s.now()) && s.left() == -1 && !s.owed(), "asked once");
+        check(s.left() == -1 && !s.settled(), "not twice for one look");
+        check("1a".equals(s.get()) && "1a".equals(s.now()) && s.left() == -1 && !s.owed() && s.settled(), "asked once");
         check("1a".equals(s.get()) && s.asked == 1, "nothing has changed: not asked again");
         s.basis = "b";
-        check("1a".equals(s.now()) && s.left() == 0 && !s.owed(), "due with a change, and the last one stands until then");
+        check("1a".equals(s.now()) && s.left() == 0 && !s.owed() && !s.settled(), "due with a change, and the last one stands until then");
         check("2b".equals(s.get()) && s.left() == -1, "asked again");
         s.stale();
         check(s.left() == 0 && s.owed() && "2b".equals(s.now()), "due when told so");
@@ -137,7 +137,7 @@ public class InstalledLogicRun {
         CountDownLatch go = s.gate();
         Thread a = get(s, got);
         s.in.await();
-        check(s.left() == -1, "one is on its way");
+        check(s.left() == -1 && !s.settled(), "one is on its way");
         Thread b = get(s, got), c = get(s, got);
         waits(b);
         waits(c);

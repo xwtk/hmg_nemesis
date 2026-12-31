@@ -24,6 +24,11 @@ public class ServiceActivity extends Page {
             List<String[]> all = parse(out);
             // Nothing that reads as a service
             fault = all.isEmpty() ? out.trim() : "";
+            // One that was just installed is to come with its name
+            for (String[] s : all) if (Installed.now().of(pkgOf(s)) == null) {
+                Installed.get();
+                break;
+            }
             return fault.length() == 0 ? all : null;
         }
     };
@@ -69,7 +74,9 @@ public class ServiceActivity extends Page {
         empty(LIST.failed() ? fault : getString(R.string.empty_services));
         List<Row> next = new ArrayList<Row>();
         for (final String[] s : all) {
-            final String id = s[0].substring(0, Math.max(0, s[0].indexOf('/')));
+            final String id = pkgOf(s);
+            // Uninstalled since: it is gone from the next list
+            if (Installed.now().of(id) == null && !LIST.settled()) continue;
             PkgList.Pkg p = Installed.now().shown(id);
             final String name = p == null ? s[0] : p.name;
             if (on(s)) wrong.remove(s[0]);
@@ -121,6 +128,10 @@ public class ServiceActivity extends Page {
             list.add(new String[] {p[0], p[1], p[2], p.length > 3 && !"0".equals(p[3]) ? p[3] : ""});
         }
         return list;
+    }
+
+    private static String pkgOf(String[] s) {
+        return s[0].substring(0, Math.max(0, s[0].indexOf('/')));
     }
 
     private static boolean on(String[] s) {
