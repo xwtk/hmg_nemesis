@@ -4,10 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** The Store's updates, and where dependencies come from: a USB drive (Stick), then the portal. */
 final class PkgUpdates {
@@ -22,47 +20,33 @@ final class PkgUpdates {
     /** Updates the last check saw in the Store, for its badge and the rows in My Packages.
      *  shortcut: none until a check runs in this process, cache to prefs if the badge must survive a restart. */
     private static volatile List<StoreList.Entry> last = new ArrayList<StoreList.Entry>();
-    /** Those of them that are not installed yet. */
-    static volatile List<StoreList.Entry> left = last;
-    /** What is installed, id to version, and which asking told so. */
-    private static Map<String, String> have = new HashMap<String, String>();
-    private static int told;
-    private static final AtomicInteger ASKED = new AtomicInteger();
+    /** What that check went by (basis); null when it did not get all of them. */
+    private static volatile String checked;
+    /** check() is running, and was asked for again meanwhile. On the main thread. */
+    static boolean finding;
+    private static boolean again;
 
     private PkgUpdates() {
     }
 
+    /** Those the Store shows. One whose details were read stays as it is: the Store's list alone has no address. */
     static synchronized void saw(List<StoreList.Entry> updates) {
-        last = updates;
-        left = updates;
-        Watch.tell();
-    }
-
-    /** A number for the pkg-list that is asked for next: an answer never takes the place of a later one. */
-    static int ask() {
-        return ASKED.incrementAndGet();
-    }
-
-    /** An install or uninstall ended, and this is pkg-list since, asked for as n: counts again what the last check saw,
-     *  without asking the Store, and what a USB drive has. Not on the main thread. */
-    static void recount(int n, String pkgList) {
-        Map<String, String> now = StoreList.parseInstalled(pkgList);
-        if (now.isEmpty()) return;
-        count(n, now, null);
-        Stick.installed(n, pkgList);
-    }
-
-    /** updates: a new check's; null for the last one's. */
-    private static synchronized void count(int n, Map<String, String> now, List<StoreList.Entry> updates) {
-        if (updates != null) last = updates;
-        if (n > told) {
-            told = n;
-            have = now;
-        }
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
-        for (StoreList.Entry e : last) if (of(e.id, have.get(e.id)) != null) out.add(e);
-        left = out;
+        for (StoreList.Entry e : updates) {
+            StoreList.Entry had = read(e.id, e.version);
+            if (had == null) checked = null;
+            out.add(had == null ? e : had);
+        }
+        last = out;
         Watch.tell();
+    }
+
+    /** Those of them that are not installed yet. */
+    static List<StoreList.Entry> left() {
+        PkgList now = Installed.now();
+        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
+        for (StoreList.Entry e : last) if (of(e.id, now.version(e.id)) != null) out.add(e);
+        return out;
     }
 
     /** id's update in the Store, when the last check saw one newer than `have`. */
@@ -72,16 +56,21 @@ final class PkgUpdates {
         return null;
     }
 
-    /** Only packages the catalog shows as newer cost a descriptor request. One that fails leaves that package as
-     *  the last check saw it, and no more are asked for when the portal does not answer. */
-    private static List<StoreList.Entry> onlineRows(Context c, Found f) throws Exception {
-        Map<String, String> have = StoreList.parseInstalled(Cli.run("pkg-list"));
+    /** The last check's one of this version, with its details; null without. */
+    private static StoreList.Entry read(String id, String version) {
+        for (StoreList.Entry e : last) if (e.id.equals(id) && e.version.equals(version) && e.url.length() > 0) return e;
+        return null;
+    }
+
+    /** Only packages the catalog shows as newer than in have cost a descriptor request. One that fails leaves that package
+     *  as the last check saw it, and no more are asked for when the portal does not answer. */
+    private static List<StoreList.Entry> onlineRows(Context c, PkgList have, Found f) throws Exception {
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         List<StoreList.Entry> rows = Catalog.fetch(c, false);
         Catalog.fill(c);
         for (int i = 0; i < rows.size(); i++) {
             StoreList.Entry e = rows.get(i);
-            String v = have.get(e.id);
+            String v = have.version(e.id);
             if (v == null || UpdateRule.compare(e.version, v) <= 0) continue;
             if (!f.silent) {
                 try {
@@ -93,10 +82,8 @@ final class PkgUpdates {
                     CrashLog.note("update.log", "package update " + e.id + ": " + t);
                 }
             }
-            StoreList.Entry before = of(e.id, v);
-            // The Store's list alone has no address to get it from.
-            boolean whole = before != null && before.url.length() > 0;
-            if (whole && before.version.equals(e.version)) out.add(before);
+            StoreList.Entry before = read(e.id, e.version);
+            if (before != null) out.add(before);
             else f.onlineFailed = true;
         }
         return out;
@@ -106,20 +93,52 @@ final class PkgUpdates {
     static Found find(Context c) {
         Found f = new Found();
         List<StoreList.Entry> rows = new ArrayList<StoreList.Entry>();
+        PkgList got = Installed.get(), have = got == null ? Installed.now() : got;
         try {
-            rows.addAll(onlineRows(c, f));
+            rows.addAll(onlineRows(c, have, f));
         } catch (Throwable t) {
             f.onlineFailed = true;
             f.silent = Portal.silent(t);
             if (!Portal.blocked(t)) CrashLog.note("update.log", "package updates: " + t);
         }
         f.updates = StoreList.updates(rows);
+        synchronized (PkgUpdates.class) {
+            last = f.updates;
+            checked = f.onlineFailed ? null : basis(got);
+        }
         // The Store can take long: what went in meanwhile is no update any more.
-        int n = ask();
-        Map<String, String> now = StoreList.parseInstalled(Cli.run("pkg-list"));
-        if (now.isEmpty()) saw(f.updates);
-        else count(n, now, f.updates);
+        Installed.get();
+        Watch.tell();
         return f;
+    }
+
+    /** What is installed, and the Store's list; null when one of them is to be asked for again. */
+    private static String basis(PkgList have) {
+        return have == null || Catalog.noAnswer || Catalog.old() ? null : Catalog.takenAt() + "\n" + have.text;
+    }
+
+    /** The same for the pages, unless nothing it goes by has changed since the last one. On the main thread: one at a time,
+     *  and once more after it when asked meanwhile. */
+    static void check(Context c) {
+        again = finding;
+        if (finding) return;
+        finding = true;
+        final Context app = c.getApplicationContext();
+        Page.background(new Runnable() {
+            public void run() {
+                try {
+                    String now = basis(Installed.get());
+                    if (now == null || !now.equals(checked)) find(app);
+                } finally {
+                    Watch.MAIN.post(new Runnable() {
+                        public void run() {
+                            finding = false;
+                            if (again) check(app);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     /** usb: they are on a USB drive, and View shows them there; fresh: packages that are not installed, not updates. */

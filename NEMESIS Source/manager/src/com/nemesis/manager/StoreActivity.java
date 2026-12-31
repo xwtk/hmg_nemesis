@@ -208,7 +208,7 @@ public class StoreActivity extends Page {
         Jobs.rows(this, have, under, new ArrayList<Row>());
         Map<String, Row> next = new HashMap<String, Row>();
         StringBuilder sig = new StringBuilder();
-        for (String id : Downloads.busy(this, jobs)) next.put(id, null);
+        for (String id : Downloads.busy(this, Unit.jobs)) next.put(id, null);
         for (Row r : under) {
             next.put(r.key, r);
             sig.append(r.looks());

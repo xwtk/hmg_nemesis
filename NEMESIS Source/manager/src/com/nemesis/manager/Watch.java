@@ -38,7 +38,7 @@ final class Watch {
     /** Deleted, moved, unmounted (0x2000) or let go of (0x8000): what is there by that name now is another one. */
     static final int GONE = FileObserver.DELETE_SELF | FileObserver.MOVE_SELF | 0x2000 | 0x8000;
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final List<Eye> EYES = new ArrayList<Eye>();
     private static final Dir[] WATCHED = new Dir[DIRS.length];
     private static boolean started;

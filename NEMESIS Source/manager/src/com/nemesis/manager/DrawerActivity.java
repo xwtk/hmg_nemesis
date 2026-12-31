@@ -58,7 +58,7 @@ public class DrawerActivity extends Page {
         super.onCreate(savedInstanceState);
         picking = SHORTCUTS.equals(getIntent().getStringExtra(PAGE));
         open(SETTINGS, true, getString(picking ? R.string.drawer_shortcuts : R.string.drawer), 0, R.layout.list);
-        working = working(jobs);
+        working = working(Unit.jobs);
     }
 
     @Override
@@ -90,7 +90,7 @@ public class DrawerActivity extends Page {
     void poll() {
         super.poll();
         int was = working;
-        working = working(jobs);
+        working = working(Unit.jobs);
         if (working == was || rows == null) return;
         if (working != 0) show();
         else read();

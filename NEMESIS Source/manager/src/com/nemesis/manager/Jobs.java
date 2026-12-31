@@ -23,7 +23,7 @@ final class Jobs {
 
     /** The packages under way, or those that wait for the user (stopped). */
     static List<String> ids(Page p, boolean stopped) {
-        return ids(p, p.jobs, stopped);
+        return ids(p, Unit.jobs, stopped);
     }
 
     static List<String> ids(Context c, List<Queue.Job> jobs, boolean stopped) {
@@ -35,7 +35,7 @@ final class Jobs {
 
     /** Whether e, on a USB drive, is what one that waits for the user installs. */
     static boolean stuck(Page p, StoreList.Entry e) {
-        return stuck(p, p.jobs, e);
+        return stuck(p, Unit.jobs, e);
     }
 
     static boolean stuck(Context c, List<Queue.Job> jobs, StoreList.Entry e) {
@@ -53,9 +53,9 @@ final class Jobs {
 
     /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
     static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
-        for (Downloads.Item it : downloads(p, p.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
-        int running = p.jobs.isEmpty() ? -1 : Queue.runningSeq();
-        for (Queue.Job j : p.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
+        for (Downloads.Item it : downloads(p, Unit.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
+        int running = Unit.jobs.isEmpty() ? -1 : Queue.runningSeq();
+        for (Queue.Job j : Unit.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
     }
 
     /** Those not in the queue yet: one being handed over is in both lists for a moment. */

@@ -42,6 +42,8 @@ public class StorageActivity extends Page {
     /** A report is being made, and was asked for again meanwhile. */
     private static boolean busy, again;
     private int picked = Space.OWN;
+    /** What was installed when the last report was asked for. */
+    private PkgList have;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -78,14 +80,10 @@ public class StorageActivity extends Page {
     }
 
     @Override
-    void jobEnded() {
-        super.jobEnded();
-        reload();
-    }
-
-    @Override
     void poll() {
         super.poll();
+        // Something was installed or uninstalled, and is over
+        if (Installed.now() != have) reload();
         button();
     }
 
@@ -98,6 +96,7 @@ public class StorageActivity extends Page {
     /** One at a time, and once more after it when asked meanwhile. What stands stays until then, and the answer is
      *  kept also when the page is gone by the time it comes. */
     private void reload() {
+        have = Installed.now();
         again = busy;
         if (busy) return;
         busy = true;
