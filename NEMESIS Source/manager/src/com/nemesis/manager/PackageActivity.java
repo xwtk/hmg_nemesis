@@ -85,7 +85,7 @@ public class PackageActivity extends Page {
             for (String key : savedInstanceState.getStringArrayList("panes")) {
                 settings = PkgSettings.of(id);
                 PkgSetting s = settings.find(key);
-                if (s != null) open(s);
+                if (s != null) open(s, true);
             }
         }
         if (known.have != null) take(known);
@@ -476,9 +476,14 @@ public class PackageActivity extends Page {
     }
 
     void open(PkgSetting s) {
+        open(s, false);
+    }
+
+    /** again: Android made the page anew. */
+    private void open(PkgSetting s, boolean again) {
         ViewGroup body = (ViewGroup) under(0).getParent();
         under(panes.size()).setVisibility(View.GONE);
-        panes.add(new SettingPane(this, settings, s, body, remade && known.have == null));
+        panes.add(new SettingPane(this, settings, s, body, again));
         body.addView(last().view);
         openedAt = SystemClock.uptimeMillis();
         last().show();
