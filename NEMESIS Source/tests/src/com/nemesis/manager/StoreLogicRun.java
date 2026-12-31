@@ -303,6 +303,8 @@ public class StoreLogicRun {
         check("Made for software Y. This unit runs X.\nMade for n. This car is m.".equals(StoreList.reasons(out)), "readable reasons only");
         check("Software odd".equals(StoreList.reasons("os odd\n")), "an unknown reason wording stays as it came");
         check("".equals(StoreList.reasons(null)), "no reasons");
+        check("It needs a newer version of NEMESIS.".equals(StoreList.reasons(
+                "compat=incompatible\nPackage \"Soft Horn\" requires newer version of NEMESIS.\n")), "too new for this NEMESIS");
         check("changelog is over 64 characters".equals(StoreList.invalid("invalid package metadata: changelog is over 64 characters")),
                 "what is wrong in a zip's NEMESIS.data");
         check(StoreList.invalid("invalid package metadata: no NEMESIS.data") == null
