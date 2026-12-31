@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <signal.h>
 #include <strings.h>
+#include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/xattr.h>
 #include <time.h>
@@ -1088,6 +1089,14 @@ static int uninstall_now(const char *id, int force) {
     return i ? 0 : rc;
 }
 
+/* All that is written so far on the storage that dir is on, to be there after a power cut: once the lists have the
+ * package, nothing would say that its files are empty. Not each file by itself: that takes longer. */
+static void files_saved(const char *dir) {
+    int fd = open(dir, O_RDONLY);
+    if (fd < 0 || syscall(__NR_syncfs, fd) != 0) sync();
+    if (fd >= 0) close(fd);
+}
+
 /* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. again: the
  * old version going back after a failed update, whose outputs are still there: no room to check for. */
 static int do_fresh_install(const char *stage, ini_file *ini, const char *id, const char *name,
@@ -1124,6 +1133,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         rm_rf(dest);
         return 1;
     }
+    files_saved(dest);
     memset(&rec, 0, sizeof(rec));
     snprintf(rec.id, sizeof(rec.id), "%s", id);
     snprintf(rec.name, sizeof(rec.name), "%s", name);
