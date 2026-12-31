@@ -342,6 +342,13 @@ abstract class Page extends Activity {
         if (s == null) return;
         ((Stage) findViewById(R.id.stage)).go(s.body, s.top, s.way, list);
         if (title) ((Stage) findViewById(R.id.head)).go(s.head, 0, s.way, null);
+        if (s.from == this) return;
+        if (s.from instanceof AboutActivity) Lines.leave(this);
+        came();
+    }
+
+    /** This page came in where another one was. */
+    void came() {
     }
 
     /** What this page shows in place of what it shows now, which slides away; to be called just before it changes. title:

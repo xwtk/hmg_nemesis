@@ -7,6 +7,8 @@ class Curve {
     static final Curve UP = new Curve(.22, 1, .36, 1), TONE = new Curve(.33, 1, .68, 1), CALM = new Curve(.37, 0, .63, 1),
             AWAY = new Curve(.32, 0, .67, 0), SHUT = new Curve(.64, 0, .78, 0), LAG = new Curve(.45, 0, .15, 1),
             REACH = new Curve(.22, .7, .2, 1), KNOB = new Curve(.2, .8, .2, 1);
+    /** A light's round; the logo's way to its corner; CSS's plain ease. */
+    static final Curve SPIN = new Curve(.45, .05, .4, 1), FLY = new Curve(.6, 0, .12, 1), EASE = new Curve(.25, .1, .25, 1);
     /** A page that pushes the other one out: nearly all of the way in the middle of its time. */
     static final Curve PUSH = new Curve(0, 0, 1, 1) {
         @Override

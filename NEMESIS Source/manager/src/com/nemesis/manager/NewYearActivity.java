@@ -52,7 +52,7 @@ public class NewYearActivity extends Activity {
             Ui.close(this);
             return;
         }
-        ((Waves) findViewById(R.id.waves)).level();
+        if (savedInstanceState == null) ((Lines) findViewById(R.id.lines)).enter();
         ((Btn) findViewById(R.id.thanks)).look(Btn.MAIN).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 prefs(NewYearActivity.this).edit()

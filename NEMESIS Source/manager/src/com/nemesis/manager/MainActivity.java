@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 
@@ -34,6 +35,9 @@ public class MainActivity extends Page {
     /** The installed packages that can be rated now. */
     private List<Feedback.Pending> toRate = new ArrayList<Feedback.Pending>();
     private boolean started;
+    /** It was opened anew, which begins with the opening; and the first-start questions are due, after that. */
+    private boolean opens, asks;
+    private Opening opening;
     /** The USB side is open and not stopped. Something else may still be in front: see usbShown(). */
     private static volatile boolean usbOpen;
     private List<String[]> installed = new ArrayList<String[]>();
@@ -92,7 +96,31 @@ public class MainActivity extends Page {
             });
         }
         tab(tab);
-        if (!took) FirstRun.next(this);
+        asks = !took;
+        // Not when it is made again, between day and night say, or was opened to show something
+        opens = !took && savedInstanceState == null && focusId == null;
+    }
+
+    private void begin() {
+        if (opens) {
+            opens = false;
+            opening = Opening.over(this, new Runnable() {
+                public void run() {
+                    opening = null;
+                    begin();
+                }
+            });
+        } else if (asks && opening == null && resumed) {
+            asks = false;
+            FirstRun.next(this);
+        }
+    }
+
+    /** A press ends the opening, and is for the page under it. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (opening != null && e.getActionMasked() == MotionEvent.ACTION_DOWN) opening.end();
+        return super.dispatchTouchEvent(e);
     }
 
     @Override
@@ -155,8 +183,16 @@ public class MainActivity extends Page {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        boolean anew = anew();
-        if (!take(intent) && (anew || intent.hasExtra(FirstRun.EXTRA))) FirstRun.next(this);
+        boolean anew = anew(), took = take(intent);
+        // Also when the opening was cut short before they came
+        asks = !took && (asks || anew || intent.hasExtra(FirstRun.EXTRA));
+        opens = anew && !took && focusId == null;
+    }
+
+    /** From another page of the Manager, that a popup opened for one: it was open already. */
+    @Override
+    void came() {
+        opens = false;
     }
 
     /** True when it was closed since it was last seen (quit): it then starts from the top, with nothing left of before. */
@@ -213,6 +249,7 @@ public class MainActivity extends Page {
     @Override
     protected void onPause() {
         super.onPause();
+        if (opening != null) opening.end();
         if (!isFinishing() && ButtonOpen.pending()) handler.postDelayed(refront, 400);
     }
 
@@ -221,11 +258,12 @@ public class MainActivity extends Page {
         super.onResume();
         if (rows == null) return;
         // Brought back by Android, without being asked for
-        if (anew()) FirstRun.next(this);
+        if (anew()) opens = asks = true;
         jobSig = null;
         healthAt = 0;
         // Once per visit, not per poll
         findUpdates();
+        begin();
     }
 
     @Override
