@@ -89,15 +89,10 @@ final class Queue {
                 + " " + Watch.apps;
     }
 
-    /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
-    static int runningSeq() {
-        String s = firstLine(new File(SESSION, "ui.job"));
-        if (s == null) return -1;
-        try {
-            return Integer.parseInt(s.split("\\s+")[0]);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+    /** The one the runner is on, or null. Uninstalls behind it that go along with it are marked running too. */
+    static Job running(List<Job> jobs) {
+        for (Job j : jobs) if ("running".equals(j.state)) return j;
+        return null;
     }
 
     /** An Android app can be away for now: something is busy, or an install or restore was cut off by a restart or

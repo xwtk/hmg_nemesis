@@ -54,8 +54,8 @@ final class Jobs {
     /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
     static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
         for (Downloads.Item it : downloads(p, Unit.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
-        int running = Unit.jobs.isEmpty() ? -1 : Queue.runningSeq();
-        for (Queue.Job j : Unit.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
+        Queue.Job running = Queue.running(Unit.jobs);
+        for (Queue.Job j : Unit.jobs) (j.active() ? progress : stopped).add(job(p, j, j == running, have));
     }
 
     /** Those not in the queue yet: one being handed over is in both lists for a moment. */
