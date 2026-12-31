@@ -230,6 +230,8 @@ int svc_start_ex(const char *qname, int manual) {
         return 0;
     }
     svc_mark(qname, ".deferred", 0);
+    /* Before the fork: an adb shell that ends now hangs up on what has no session of its own yet. */
+    signal(SIGHUP, SIG_IGN);
     pid = fork();
     if (pid < 0) return 1;
     if (pid == 0) {

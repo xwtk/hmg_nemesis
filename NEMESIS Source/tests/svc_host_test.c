@@ -1,5 +1,6 @@
 /* Host test for services (native/svc.c). Safe mode: those of a package that uses LivePatch stay off, and only those.
  * svcmgr: it restarts what ends, gives up on what keeps crashing, honours a stop, and rests while nothing happens. */
+#define _GNU_SOURCE /* posix_openpt */
 #include "../native/nemesis.h"
 
 #include <sys/mman.h>
@@ -32,6 +33,12 @@ static int prop_get(const char *n, char *v) {
 }
 #define __system_property_get(n, v) prop_get(n, v)
 #include "../native/util.c"
+/* A new service is slow to leave the shell's session. */
+static pid_t late_setsid(void) {
+    rest_ms(5);
+    return setsid();
+}
+#define setsid late_setsid
 #include "../native/svc.c"
 
 /* Shared with the svcmgr that runs beside the test. */
@@ -90,6 +97,29 @@ static pid_t runs(const svc_rec *s) {
     svc_start(s->qname);
     rest_ms(100);
     return svc_pid(s->qname);
+}
+
+/* Started from an adb shell that ends at once, n times: how many of them live. */
+static int live_on(const svc_rec *s, int n) {
+    int i, ok = 0;
+    for (i = 0; i < n; i++) {
+        int tty = posix_openpt(O_RDWR | O_NOCTTY);
+        pid_t pid;
+        if (tty < 0 || grantpt(tty) != 0 || unlockpt(tty) != 0) return -1;
+        pid = fork();
+        if (pid == 0) {
+            setsid();
+            open(ptsname(tty), O_RDWR); /* its terminal: the end of this process hangs it up */
+            svc_start(s->qname);
+            _exit(0);
+        }
+        waitpid(pid, NULL, 0);
+        close(tty);
+        rest_ms(30);
+        ok += svc_proc_ok(s);
+        svc_stop(s->qname);
+    }
+    return ok;
 }
 
 /* A pid file is written again and again while it is read: how often the process looks gone. */
@@ -316,6 +346,9 @@ int main(int argc, char **argv) {
     kill(b, SIGKILL);
     waitpid(b, NULL, 0);
     check(looks_gone() == 0, "its pid file is written anew: no reader takes it for gone");
+    check(live_on(plain, 30) == 30, "started from an adb shell that ends at once: it runs on");
+    svc_forget(plain->qname);
+    rest_ms(1100); /* until the last sleep of each has ended: it closes the log, which svcmgr is told of */
 
     test_svcmgr();
 
