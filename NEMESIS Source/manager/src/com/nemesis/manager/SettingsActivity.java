@@ -22,6 +22,11 @@ public class SettingsActivity extends Page {
     }
 
     @Override
+    boolean ready() {
+        return true;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (rows == null) return;

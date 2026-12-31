@@ -63,6 +63,11 @@ public class StorageActivity extends Page {
         out.putInt("picked", picked);
     }
 
+    @Override
+    boolean ready() {
+        return now != null;
+    }
+
     /** Also after the question, and back from a package's page. */
     @Override
     protected void onResume() {

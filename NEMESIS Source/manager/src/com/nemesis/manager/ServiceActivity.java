@@ -20,13 +20,14 @@ public class ServiceActivity extends Page {
     private long again;
     /** That, as of the last look. Before the first list is asked for: what changes from here on is not missed. */
     private String of = basis();
-    /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse). */
-    private List<String[]> services = new ArrayList<String[]>();
-    private Map<String, String[]> pkgs = new HashMap<String, String[]>();
+    /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse): as they were read last, so
+     *  the page opens with them. */
+    private static List<String[]> services = new ArrayList<String[]>();
+    private static Map<String, String[]> pkgs = new HashMap<String, String[]>();
     /** The services' packages pkg-list named when pkgs was read, and the time and size of packages.db: it is read again
      *  when one of them changes, not every time. */
-    private Set<String> pkgsFor = new HashSet<String>();
-    private String pkgsAt = "";
+    private static Set<String> pkgsFor = new HashSet<String>();
+    private static String pkgsAt = "";
     /** Those that were told to start, until the list has been read again. */
     private final Set<String> starting = new HashSet<String>();
 
@@ -36,11 +37,18 @@ public class ServiceActivity extends Page {
         open(SERVICES, false, getString(R.string.services), 0, R.layout.list);
     }
 
+    @Override
+    boolean ready() {
+        return !services.isEmpty();
+    }
+
     /** Also after the stop popup closes. */
     @Override
     protected void onResume() {
         super.onResume();
-        if (rows != null) reload(true);
+        if (rows == null) return;
+        show();
+        reload(true);
     }
 
     /** The services as they run, the list of them, and the packages with their names: one that runs once and ends leaves

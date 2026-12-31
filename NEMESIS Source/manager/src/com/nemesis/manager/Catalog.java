@@ -35,7 +35,10 @@ final class Catalog {
     /** The portal gave no answer when it was last asked for the catalog, at askedAt. */
     static volatile boolean noAnswer;
     private static volatile long askedAt;
-    private static final long AGAIN_MS = 30000;
+    /** So long after one try the next one begins: soon at first, and then less and less often. */
+    private static final long SOON_MS = 4000, AGAIN_MS = 30000;
+    /** When the last try without an answer began, and the first in a row; 0 while there was no connection. */
+    private static volatile long triedAt, vainSince;
 
     private Catalog() {
     }
@@ -44,6 +47,10 @@ final class Catalog {
     static List<StoreList.Entry> last() {
         List<StoreList.Entry> all = rows;
         return all == null ? null : StoreList.copy(all);
+    }
+
+    static boolean any() {
+        return rows != null;
     }
 
     /** id's row in it, or null. */
@@ -61,7 +68,7 @@ final class Catalog {
     /** It gave no answer, and it is time to ask again. */
     static boolean silent() {
         if (!noAnswer) return false;
-        long left = askedAt + AGAIN_MS - SystemClock.elapsedRealtime();
+        long left = triedAt == 0 ? -1 : triedAt + Math.max(SOON_MS, Math.min(AGAIN_MS, triedAt - vainSince)) - SystemClock.elapsedRealtime();
         if (left >= 0) Watch.again(left + 1);
         return left < 0;
     }
@@ -87,9 +94,12 @@ final class Catalog {
             if (rows != null && (force ? at > asked : asked - at < KEEP_MS)) return last();
             find(c);
             List<StoreList.Entry> got;
+            long began = SystemClock.elapsedRealtime();
             try {
                 got = Portal.catalog(c);
             } catch (Exception e) {
+                if (!noAnswer || triedAt == 0) vainSince = began;
+                triedAt = Portal.blocked(e) ? 0 : began;
                 askedAt = SystemClock.elapsedRealtime();
                 noAnswer = true;
                 throw e;
@@ -157,6 +167,24 @@ final class Catalog {
         } finally {
             f.delete();
         }
+    }
+
+    /** Pictures that fill reads ahead: some two screens of the Store. */
+    private static final int AHEAD = 16;
+
+    /** The rows get what applyUnit tells, unless they have it, and the Store's first pictures are read: it then opens with
+     *  all of it, and is not made a second time. */
+    static void fill(Context c) {
+        List<StoreList.Entry> was = rows;
+        if (was == null) return;
+        for (StoreList.Entry e : was) if (e.compat != StoreList.UNKNOWN) return;
+        List<StoreList.Entry> all = StoreList.copy(was);
+        applyUnit(c, all);
+        // Not over what the Store found out meanwhile
+        if (rows == was) rows = all;
+        List<StoreList.Entry> first = new ArrayList<StoreList.Entry>();
+        if (sections != null) for (StoreList.Section s : sections) first.addAll(StoreList.of(s, all));
+        Icons.warm(c, first.subList(0, Math.min(AHEAD, first.size())));
     }
 
     /** What the portal says of e.id, onto e. */

@@ -203,10 +203,7 @@ abstract class Page extends Activity {
             View v = getLayoutInflater().inflate(R.layout.rail_item, rail, false);
             TextView name = (TextView) v.findViewById(R.id.rail_name);
             name.setText(NAMES[i]);
-            if (i == section) name.setTextColor(getResources().getColor(R.color.ink));
-            Look.Glow back = new Look.Glow(this, 0);
-            back.on(i == section);
-            v.setBackgroundDrawable(back);
+            v.setBackgroundDrawable(new Look.Glow(this, 0));
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View b) {
                     go(to, null);
@@ -214,6 +211,7 @@ abstract class Page extends Activity {
             });
             rail.addView(v);
         }
+        lit(section);
         // Where the last page had them, with this page's section in full; before the first frame, so they do not jump.
         scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             public boolean onPreDraw() {
@@ -223,6 +221,16 @@ abstract class Page extends Activity {
                 return true;
             }
         });
+    }
+
+    /** Lights up a section on the left. */
+    private void lit(int at) {
+        ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
+        for (int i = 0; rail != null && i < rail.getChildCount(); i++) {
+            View v = rail.getChildAt(i);
+            ((TextView) v.findViewById(R.id.rail_name)).setTextColor(getResources().getColor(i == at ? R.color.ink : R.color.sub));
+            ((Look.Glow) v.getBackground()).on(i == at);
+        }
     }
 
     /** What the page says over its content, the first on top. The note comes under these. Every look asks again. */
@@ -549,6 +557,8 @@ abstract class Page extends Activity {
     /** Another section, or this one's own list; with extra, its page is told "open". Every other page goes. */
     void go(int to, String extra) {
         if (to == section && !sub && extra == null) return;
+        // The tap shows at once: the page it opens is not on screen until all of it is drawn
+        lit(to);
         Class<?> want = SCREENS[to];
         Intent i = new Intent(this, want).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (extra != null) i.putExtra("open", extra);
@@ -778,6 +788,7 @@ abstract class Page extends Activity {
         online = Portal.connected(this);
         StoreIcons.changed = iconIn;
         if (findViewById(R.id.rail) == null) return;
+        lit(section);
         if (rows != null) rows.anew();
         Watch.open(this, eye);
         look();

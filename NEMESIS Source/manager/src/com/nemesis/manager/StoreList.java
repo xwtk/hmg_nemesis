@@ -455,7 +455,11 @@ final class StoreList {
     /** What s shows: only what this unit can run, so the ones after it move up. A package may be in several sections. */
     static List<Entry> of(Section s, List<Entry> all) {
         Map<String, Entry> by = new HashMap<String, Entry>();
-        for (Entry e : view(all, "", false, NEWEST)) if (!e.locked && !by.containsKey(e.id)) by.put(e.id, e);
+        for (Entry e : all) {
+            if (e.locked || e.compat == PARTIAL || e.compat == NONE) continue;
+            Entry had = by.get(e.id);
+            if (had == null || e.published.compareTo(had.published) > 0) by.put(e.id, e);
+        }
         List<Entry> out = new ArrayList<Entry>();
         int most = s.rows() ? s.count : Math.min(s.count, CARDS);
         for (String id : s.packages) if (out.size() < most && by.containsKey(id)) out.add(by.get(id));

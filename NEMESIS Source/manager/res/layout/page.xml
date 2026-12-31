@@ -16,7 +16,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
         <!-- The sections: they scroll when they are more than the screen is tall, and fade where there are more -->
-        <ScrollView
+        <com.nemesis.manager.Rail
             android:id="@+id/rail_scroll"
             style="@style/Scroll"
             android:scrollbars="none"
@@ -29,7 +29,7 @@
                 android:orientation="vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
-        </ScrollView>
+        </com.nemesis.manager.Rail>
         <View
             android:background="@color/line"
             android:layout_width="1dp"
