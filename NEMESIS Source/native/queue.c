@@ -109,6 +109,16 @@ static int job_save(const qjob *j) {
     return ok ? 0 : -1;
 }
 
+/* A new job: on storage before anyone hears that it is queued. A power cut in the seconds after would leave its file
+ * empty, and nothing would say that the install did not happen. */
+static int job_new(const qjob *j) {
+    char p[MAX_PATH];
+    if (job_save(j) != 0) return -1;
+    job_path(p, sizeof(p), j->seq, "job");
+    fsync_path(p);
+    return 0;
+}
+
 /* A job's output keeps the block it got with the job: cut to its first byte, never emptied, so what the job prints,
  * and why it failed, still fit once the partition is full. */
 static int out_keep(int seq) {
@@ -898,7 +908,7 @@ static int queue_add(int argc, char **argv) {
     snprintf(j.state, sizeof(j.state), "queued");
     boot_token(j.boot, sizeof(j.boot));
     j.risk = risk;
-    if (job_save(&j) != 0) {
+    if (job_new(&j) != 0) {
         save_failed();
         job_remove(seq);
         return 1;
@@ -931,7 +941,7 @@ int queue_installed(const char *action, const char *id) {
     snprintf(j.name, sizeof(j.name), "%s", rec.name[0] ? rec.name : id);
     snprintf(j.state, sizeof(j.state), "queued");
     boot_token(j.boot, sizeof(j.boot));
-    if (job_save(&j) != 0) {
+    if (job_new(&j) != 0) {
         save_failed();
         job_remove(seq);
         add_unlock();
