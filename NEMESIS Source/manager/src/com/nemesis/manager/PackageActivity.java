@@ -727,8 +727,18 @@ public class PackageActivity extends Page {
         boolean risk = e.compat == StoreList.NONE;
         if (risk) i.putExtra("nemesis_risk", true);
         i.putExtra("nemesis_note", note(c, e));
-        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : older(e) ? "confirm_store_downgrade"
+        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : again(e) ? "confirm_store_reinstall" : older(e) ? "confirm_store_downgrade"
                 : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
+    }
+
+    /** The version that is installed already, or any one over a damaged package, whose button says Reinstall. */
+    private static boolean again(StoreList.Entry e) {
+        PkgList.Pkg p = Installed.now().of(e.id);
+        return p != null && p.damaged || same(e);
+    }
+
+    private static boolean same(StoreList.Entry e) {
+        return e.isInstalled && e.version.length() > 0 && e.installed.length() > 0 && UpdateRule.compare(e.version, e.installed) == 0;
     }
 
     /** The Store or the stick has an older version than the one installed. A zip without a version is not older. */
@@ -742,7 +752,7 @@ public class PackageActivity extends Page {
         if (e.isInstalled) {
             // A zip without a version says nothing of one.
             String s = e.version.length() == 0 || e.installed.length() == 0 ? ""
-                    : c.getString(older(e) ? R.string.reinstalled_older : R.string.reinstalled)
+                    : c.getString(same(e) ? R.string.reinstalled_same : older(e) ? R.string.reinstalled_older : R.string.reinstalled)
                     .replace("%i", e.installed).replace("%s", e.version);
             String log = e.changelog.length() > 0 ? c.getString(R.string.changelog_line).replace("%s", e.changelog) : "";
             return s.length() > 0 && log.length() > 0 ? s + "\n" + log : s + log;

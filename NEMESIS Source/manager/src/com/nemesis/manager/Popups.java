@@ -19,6 +19,8 @@ final class Popups {
                 return install(R.string.confirm_store_update, R.string.update);
             case "confirm_store_downgrade":
                 return install(R.string.confirm_store_downgrade, R.string.downgrade);
+            case "confirm_store_reinstall":
+                return install(R.string.confirm_store_reinstall, R.string.reinstall);
             case "confirm_risk":
                 return handler ? new UpdatePopup(R.string.confirm_risk, R.string.install_anyway, true)
                         : new InstallPopup(R.string.confirm_risk, R.string.install_anyway, Btn.RISK);
