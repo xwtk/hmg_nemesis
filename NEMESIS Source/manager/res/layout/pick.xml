@@ -51,7 +51,6 @@
         <TextView
             android:id="@+id/pick_place"
             android:includeFontPadding="false"
-            android:fontFamily="sans-serif-thin"
             android:textColor="@color/sub"
             android:textSize="52sp"
             android:visibility="gone"
