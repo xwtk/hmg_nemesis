@@ -33,6 +33,8 @@ public class PackageActivity extends Page {
     private String own = "";
     /** Why the zip on the USB drive could not be read. */
     private String unread = "";
+    /** nemesis gave no answer when the page last looked: it looks again once there is one. */
+    private boolean unheard;
     /** Android made this page anew, for day or night say: what it said still counts. */
     private boolean remade;
     /** How its job's row looked last; empty without one. */
@@ -178,6 +180,7 @@ public class PackageActivity extends Page {
                         }
                         // A job can be over before poll() sees it: what was read during one is read again after it.
                         if (during && jobLooks.length() == 0) jobLooks = "over";
+                        unheard = now == known;
                         take(now);
                         settings(its, list);
                         show();
@@ -363,6 +366,10 @@ public class PackageActivity extends Page {
         if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
         if (known.offer == null && known.damaged() && online && root == null && (known.offer = offer()) != null) reload();
+        if (unheard && Installed.known() && Installed.fault() == null) {
+            unheard = false;
+            reload();
+        }
         Row job = job();
         String looks = job == null ? "" : job.looks();
         boolean ended = job == null && (jobLooks.length() > 0 || moved);
