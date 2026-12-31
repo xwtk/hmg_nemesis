@@ -193,6 +193,11 @@ public class StoreActivity extends Page {
         if (rows != null && fetches == 0) load(false);
     }
 
+    /** Its own list has it, and tells (loaded). */
+    @Override
+    void older() {
+    }
+
     /** An install that came or went changes its row. */
     @Override
     void poll() {

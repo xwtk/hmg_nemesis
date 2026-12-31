@@ -358,6 +358,18 @@ final class StoreList {
         return new ArrayList<Entry>(best.values());
     }
 
+    /** Whether rows have an update of what is installed that is not among those seen: an older version has gone in since. */
+    static boolean unseen(List<Entry> rows, PkgList have, List<Entry> seen) {
+        for (Entry e : rows) {
+            PkgList.Pkg p = have.shown(e.id);
+            if (p == null || p.damaged || e.compat == NONE || against(e, p.version) <= 0) continue;
+            boolean there = false;
+            for (Entry s : seen) there |= s.id.equals(e.id) && UpdateRule.compare(s.version, p.version) > 0;
+            if (!there) return true;
+        }
+        return false;
+    }
+
     /** Whether a and b are one file. The car has a USB drive at the first of these places, and at the other as well a
      *  moment later. */
     static boolean sameFile(String a, String b) {

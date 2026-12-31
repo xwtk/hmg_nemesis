@@ -69,7 +69,11 @@ final class Queue {
 
     /** Something is being installed or uninstalled, or waits for it. */
     static boolean busy() {
-        for (Job j : list()) if (j.active()) return true;
+        return busy(list());
+    }
+
+    static boolean busy(List<Job> jobs) {
+        for (Job j : jobs) if (j.active()) return true;
         return false;
     }
 

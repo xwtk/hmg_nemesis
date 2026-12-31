@@ -245,6 +245,24 @@ public class InstalledLogicRun {
         check(!e.isInstalled && "".equals(e.installed) && !e.opens && "".equals(e.favicon), "uninstall clears");
     }
 
+    private static void olderIn() {
+        PkgList l = new PkgList(LIST);
+        StoreList.Entry e = row("demo.sound"), own = row("usb-handler"), bad = row("wifi"), not = row("new");
+        List<StoreList.Entry> none = new ArrayList<StoreList.Entry>(), rows = Arrays.asList(own, bad, not, e);
+        for (StoreList.Entry x : rows) x.compat = StoreList.FULL;
+        check(StoreList.unseen(rows, l, none), "an update nobody has seen");
+        check(!StoreList.unseen(rows, l, Arrays.asList(e)), "seen");
+        check(!StoreList.unseen(Arrays.asList(own, bad, not), l, none), "NEMESIS's own, a damaged one and one that is not installed have none");
+        StoreList.Entry before = row("demo.sound");
+        before.version = "1.2";
+        check(StoreList.unseen(rows, l, Arrays.asList(before)), "what was seen is what is in by now");
+        e.compat = StoreList.NONE;
+        check(!StoreList.unseen(rows, l, none), "not for this unit");
+        e.compat = StoreList.FULL;
+        e.version = "1.2";
+        check(!StoreList.unseen(rows, l, none), "the same version");
+    }
+
     public static void main(String[] args) throws Exception {
         onlyAfterAChange();
         noAnswer();
@@ -252,6 +270,7 @@ public class InstalledLogicRun {
         oneThatHangs();
         aList();
         ontoRows();
+        olderIn();
         if (fails > 0) System.exit(1);
         System.out.println("installed logic: all checks passed");
     }

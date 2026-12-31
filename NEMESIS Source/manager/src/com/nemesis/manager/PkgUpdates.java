@@ -25,6 +25,8 @@ final class PkgUpdates {
     /** check() is running, and was asked for again meanwhile. On the main thread. */
     static boolean finding;
     private static boolean again;
+    /** What was installed at the last follow(). */
+    private static PkgList followed;
 
     private PkgUpdates() {
     }
@@ -139,6 +141,15 @@ final class PkgUpdates {
                 }
             }
         });
+    }
+
+    /** With each look: an older version that has gone in has an update at once, not only at the next visit. */
+    static void follow(Context c) {
+        PkgList now = Installed.now(), was = followed;
+        if (now == was || !Installed.known() || Queue.busy(Unit.jobs)) return;
+        followed = now;
+        List<StoreList.Entry> rows = Catalog.last();
+        if (was != null && rows != null && StoreList.unseen(rows, now, last)) check(c);
     }
 
     /** usb: they are on a USB drive, and View shows them there; fresh: packages that are not installed, not updates. */

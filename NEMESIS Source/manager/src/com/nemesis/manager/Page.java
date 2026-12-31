@@ -358,6 +358,12 @@ abstract class Page extends Activity {
         if (stick != before) stick();
         badges();
         if (online && !PkgUpdates.finding && Catalog.silent()) askAgain();
+        if (online && !Catalog.noAnswer) older();
+    }
+
+    /** Has something gone in that has an update? */
+    void older() {
+        PkgUpdates.follow(this);
     }
 
     final void badges() {

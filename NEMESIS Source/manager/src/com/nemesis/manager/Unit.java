@@ -51,8 +51,7 @@ final class Unit {
         online = Portal.connected(c);
         if (online) Feedback.sync(c);
         queue();
-        boolean busy = false;
-        for (Queue.Job j : jobs) busy |= j.active();
+        boolean busy = Queue.busy(jobs);
         if (!busy) moved = Queue.moved();
         due(HEALTH);
         // While something is under way its files come and go.
