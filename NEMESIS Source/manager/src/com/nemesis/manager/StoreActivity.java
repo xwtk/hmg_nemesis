@@ -388,10 +388,10 @@ public class StoreActivity extends Page {
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
         // Sections that come in late go in over the packages: one who scrolled down to those keeps their place
-        int first = list.getFirstVisiblePosition(), was = listAt;
+        int first = list.getFirstVisiblePosition(), was = listAt, by = Rows.anchor(list);
         boolean keep = made == null && Catalog.sections != null && !rows.held() && q.length() == 0 && first > 0 && first >= was - 1
                 && list.getChildCount() > 0;
-        int y = keep ? list.getChildAt(0).getTop() - list.getListPaddingTop() : 0;
+        int y = keep ? list.getChildAt(by).getTop() - list.getListPaddingTop() : 0;
         if (!rows.held()) made = Catalog.sections;
         empty(!onlineLoaded ? null : getText(q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
@@ -399,7 +399,7 @@ public class StoreActivity extends Page {
         if (offline() && (onlineLoaded || !online)) out.add(offlineRow());
         else online(out, ups, q);
         rows.show(out);
-        if (keep) list.setSelectionFromTop(first + listAt - was, y);
+        if (keep) list.setSelectionFromTop(first + by + listAt - was, y);
         spin();
     }
 

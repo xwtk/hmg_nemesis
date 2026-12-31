@@ -108,7 +108,8 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     private void back() {
-        if (place != null && rows.size() > at) place.setSelectionFromTop(at, top);
+        // One that was at its top is there already, also when nothing in sight can be chosen (see anchor)
+        if (place != null && (at > 0 || top != 0) && rows.size() > at) place.setSelectionFromTop(at, top);
     }
 
     /** The page was made again, for day or night: its rows come in little by little, and the list stays at
@@ -118,6 +119,14 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
         this.at = at;
         this.top = top;
         back();
+    }
+
+    /** Which of the rows in sight holds l's place, counted from the first. After a direction key it is one that can be
+     *  chosen: from a heading Android goes on to the next such row, and the list would move by that much. */
+    static int anchor(ListView l) {
+        if (l.isInTouchMode()) return 0;
+        for (int i = 0; i < l.getChildCount(); i++) if (l.getAdapter().isEnabled(l.getFirstVisiblePosition() + i)) return i;
+        return 0;
     }
 
     /** The row of key, or -1. */

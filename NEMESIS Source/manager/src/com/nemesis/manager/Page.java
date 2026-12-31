@@ -619,8 +619,9 @@ abstract class Page extends Activity {
         out.putCharSequence("note", notedPassing ? null : noted);
         out.putBoolean("note_bad", notedBad);
         if (list == null || list.getChildCount() == 0) return;
-        out.putInt("list_at", list.getFirstVisiblePosition());
-        out.putInt("list_top", list.getChildAt(0).getTop() - list.getListPaddingTop());
+        int by = Rows.anchor(list);
+        out.putInt("list_at", list.getFirstVisiblePosition() + by);
+        out.putInt("list_top", list.getChildAt(by).getTop() - list.getListPaddingTop());
     }
 
     @Override
