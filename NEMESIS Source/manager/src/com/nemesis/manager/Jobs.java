@@ -92,6 +92,8 @@ final class Jobs {
             s = p.getString(R.string.download_interrupted);
         } else if (it.state == Downloads.ASK) {
             s = p.getString(R.string.waiting_confirm);
+        } else if (it.waits) {
+            s = p.getString(it.offline ? R.string.waiting_online : R.string.waiting_retry);
         } else if (it.done) {
             s = p.getString(R.string.queued);
         } else if (!it.started) {

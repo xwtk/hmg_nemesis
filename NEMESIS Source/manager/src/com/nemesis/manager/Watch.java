@@ -185,15 +185,21 @@ final class Watch {
         return sb.toString();
     }
 
-    private static void start(Context c) {
+    /** Downloads wait for a connection: from here on they are told of one, also while nothing is on screen. */
+    static void listen(Context c) {
+        if (!started) start(c.getApplicationContext());
+    }
+
+    private static void start(Context app) {
         started = true;
         IntentFilter f = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
         // The one above comes three seconds late when there is a connection again.
         f.addAction("android.net.conn.CONNECTIVITY_CHANGE_IMMEDIATE");
         f.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
-        c.registerReceiver(new BroadcastReceiver() {
+        app.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
+                Downloads.online(c.getApplicationContext());
                 tell();
             }
         }, f);
