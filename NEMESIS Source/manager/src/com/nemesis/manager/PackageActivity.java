@@ -439,9 +439,9 @@ public class PackageActivity extends Page {
     private String damagedText(PkgState s) {
         String t = getString(s.kept ? R.string.damaged_cut : R.string.damaged_lost);
         if (s.kept) t += " " + getString(R.string.damaged_restore);
-        if (s.cure != PkgState.Cure.NONE)
+        if (s.cure == PkgState.Cure.DRIVE || s.cure == PkgState.Cure.STORE)
             t += " " + getString(s.cure == PkgState.Cure.DRIVE ? R.string.damaged_usb : R.string.damaged_store).replace("%s", s.offer.version);
-        else if (!s.kept) t += " " + getString(R.string.damaged_none);
+        else if (!s.kept && s.cure == PkgState.Cure.NONE) t += " " + getString(R.string.damaged_none);
         return t;
     }
 

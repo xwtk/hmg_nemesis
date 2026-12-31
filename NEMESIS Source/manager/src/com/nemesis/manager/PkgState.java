@@ -22,8 +22,8 @@ final class PkgState {
 
     enum Act { INSTALL, REINSTALL, ANYWAY, UPDATE, DOWNGRADE, RESTORE, LAUNCH, UNINSTALL, CANCEL, BUSY, LOG }
 
-    /** What repairs a damaged one. */
-    enum Cure { NONE, STORE, DRIVE }
+    /** What repairs a damaged one. UNFIT: there is only one that is not made for this unit, and the warning tells of that. */
+    enum Cure { NONE, STORE, DRIVE, UNFIT }
 
     static final class Button {
         final Act act;
@@ -149,8 +149,8 @@ final class PkgState {
         newer = than > 0 ? e.version : "";
         published = e == null || than < 0 ? "" : e.published;
         size = in ? k.space : e == null ? 0 : e.size;
-        cure = e == null || failed || e.version.length() == 0 || e.compat != StoreList.FULL && e.compat != StoreList.PARTIAL
-                ? Cure.NONE : e.localZip.length() > 0 ? Cure.DRIVE : Cure.STORE;
+        cure = e == null || failed || e.compat == StoreList.UNKNOWN ? Cure.NONE : e.compat == StoreList.NONE ? Cure.UNFIT
+                : e.version.length() == 0 ? Cure.NONE : e.localZip.length() > 0 ? Cure.DRIVE : Cure.STORE;
 
         // The tag is about the installed one, the warning about what the page has a button for.
         int own = in ? StoreList.compatOf(k.have.get("compat")) : StoreList.UNKNOWN;

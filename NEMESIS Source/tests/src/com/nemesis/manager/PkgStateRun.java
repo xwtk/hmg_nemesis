@@ -159,7 +159,7 @@ public class PkgStateRun {
         cure(k, PkgState.Cure.DRIVE);
         k.offer.compat = StoreList.NONE;
         page(k, "damaged (not) DAMAGED WARNING ABOUT NEWS NEEDS | ANYWAY, UNINSTALL", "but one that is not for this unit");
-        cure(k, PkgState.Cure.NONE);
+        cure(k, PkgState.Cure.UNFIT); // the text does not say Reinstall over a button that does not
         k.offer = offer("1.2");
         k.details = PkgState.Details.LOADING;
         page(k, "damaged () DAMAGED ABOUT NEWS NEEDS LOADING | ([REINSTALL]), UNINSTALL", "its details are on their way");
