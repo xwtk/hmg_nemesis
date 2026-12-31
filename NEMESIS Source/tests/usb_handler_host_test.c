@@ -23,6 +23,7 @@
 static long long now;  /* ms */
 static int booted, raw, fuse, server; /* booted: sys.boot_completed. server: system_server runs */
 static int boot_anim, syswrite;
+static int own_data; /* the drive's script writes to its own descriptor */
 static int told, deaf, unsure, looks, waits; /* deaf: nothing is told */
 static int answer_in;  /* ms from a question to the file with its answer, 0: nobody answers, -1: before `am` has ended */
 static const char *answer;
@@ -219,7 +220,14 @@ long long mono_ms(void) { return now; }
 int ensure_dirs(void) { return 0; }
 long proc_age_sec(pid_t pid) { (void)pid; return (long)((now - server_from) / 1000); }
 int proc_cmdline_has(pid_t pid, const char *w) { (void)pid; (void)w; return server; }
-int run_script(const char *s, const char *cwd, const char *uid) { (void)s; (void)cwd; (void)uid; note("run"); return 0; }
+int run_script(const char *s, const char *cwd, const char *uid) {
+    (void)s;
+    (void)cwd;
+    (void)uid;
+    note("run");
+    if (own_data) put("NEMESIS.data", "[nemesis]\ntype=execute\npath=a.sh\nran=1\n");
+    return 0;
+}
 int run_cmd(const char *c) { (void)c; note("update"); return 0; }
 int run_cmd_capture(const char *c, char *o, size_t n) { (void)c; snprintf(o, n, "queued"); note("queue"); return 0; }
 int zip_extract_file(const char *z, const char *m, char *o, size_t n) {
@@ -286,7 +294,9 @@ static int say_in = 3400;       /* ms after it */
 /* up: Android runs at the start. log: what the log has to say, if anything; "!x" that it does not say x. */
 static void run(const char *name, int up, const step *s, const char *want, const char *log) {
     int ok;
-    if (system("rm -rf " OUT " && mkdir -p " OUT "/raw.off " OUT "/fuse.off " OUT "/session") != 0) exit(2);
+    if (system("rm -rf " OUT " && mkdir -p " OUT "/raw.off/p " OUT "/fuse.off/p " OUT "/session && cd " OUT
+               " && touch raw.off/a.sh fuse.off/a.sh raw.off/p/a.zip fuse.off/p/a.zip") != 0)
+        exit(2);
     now = 1000;
     raw = fuse = 0;
     server = 1;
@@ -372,36 +382,41 @@ int main(void) {
     ONE(list, "[nemesis]\ntype=list\n");
     ONE(open, "[nemesis]\ntype=open\n");
     ONE(update, "[nemesis]\ntype=update\npath=u.zip\n");
+    ONE(no_script, "[nemesis]\ntype=execute\npath=b.sh\n");
+    ONE(no_zip, "[nemesis]\ntype=install\npath=p/b.zip\n");
     ONE(outside, "[nemesis]\ntype=install\npath=../a.zip\n");
     ONE(odd, "[nemesis]\ntype=dance\n");
     static const step odd_left[] = {{5000, DATA, "[nemesis]\ntype=dance\n"}, {5300, RAW, 0}, {5700, FUSE, 0}, {90000, END, 0}};
-#define RUNS "confirm_execute > 9.2 result_fail > 12.7 " DONE("execute", "a.sh", "yes")
+#define RUNS "confirm_execute > 9.2 run > 9.2 result_ok > 12.7 " DONE("execute", "a.sh", "yes")
 
     run("a drive goes in: asked as soon as the Manager can read it", 1, in, "5.7 " RUNS, 0);
+    own_data = 1;
+    run("its script writes to its own descriptor: not asked again", 1, in, "5.7 " RUNS, "!changed");
+    own_data = 0;
     run("it never shows up at usb0: asked after 3 s", 1, rawonly,
-        "8.3 confirm_execute > 11.8 result_fail > 15.3 " DONE("execute", "a.sh", "yes"), 0);
+        "8.3 confirm_execute > 11.8 run > 11.8 result_ok > 15.3 " DONE("execute", "a.sh", "yes"), 0);
     run("two drives after each other", 1, two, "5.7 " RUNS " > 24.7 confirm_install > 28.2 queue > 28.2 PackageManagerActivity > "
         "28.2 " DONE("install", "p/a.zip", "yes"), "rearm (unmounted)");
     run("a descriptor that is still being copied", 1, half,
-        "6.5 confirm_execute > 10.0 result_fail > 13.5 " DONE("execute", "a.sh", "yes"), 0);
+        "6.5 confirm_execute > 10.0 run > 10.0 result_ok > 13.5 " DONE("execute", "a.sh", "yes"), 0);
     run("completed at the first mount, while the second shows the old one", 1, behind,
-        "6.5 confirm_execute > 10.0 result_fail > 13.5 " DONE("execute", "a.sh", "yes"), 0);
+        "6.5 confirm_execute > 10.0 run > 10.0 result_ok > 13.5 " DONE("execute", "a.sh", "yes"), 0);
     run("other drives went in and out just before: asked as soon", 1, others,
-        "18.7 confirm_execute > 22.2 result_fail > 25.7 " DONE("execute", "a.sh", "yes"), 0);
+        "18.7 confirm_execute > 22.2 run > 22.2 result_ok > 25.7 " DONE("execute", "a.sh", "yes"), 0);
     run("one that stays incomplete, then is replaced", 1, stays_half, "7.4 invalid > 10.9 " DONE("", "", "yes") " > 20.3 confirm_execute > "
-        "23.8 result_fail > 27.3 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
+        "23.8 run > 23.8 result_ok > 27.3 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
     run("a descriptor put on a drive that is in, taken off, and put on again", 1, late,
-        "30.3 confirm_execute > 33.8 result_fail > 37.3 " DONE("execute", "a.sh", "yes") " > 50.3 confirm_execute > 53.8 result_fail > 57.3 "
-        DONE("execute", "a.sh", "yes"), "rearm (descriptor gone)");
+        "30.3 confirm_execute > 33.8 run > 33.8 result_ok > 37.3 " DONE("execute", "a.sh", "yes") " > 50.3 confirm_execute > "
+        "53.8 run > 53.8 result_ok > 57.3 " DONE("execute", "a.sh", "yes"), "rearm (descriptor gone)");
     run("the unit is short of memory: still the same drive", 1, forgot, "5.7 " RUNS, "!rearm");
     run("the same drive out and in again between two looks: asked about again", 1, back, "5.7 " RUNS " > "
-        "30.0 confirm_execute > 33.5 result_fail > 37.0 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
+        "30.0 confirm_execute > 33.5 run > 33.5 result_ok > 37.0 " DONE("execute", "a.sh", "yes"), "rearm (descriptor changed)");
     run("the same while its question is open", 1, back_open, "5.7 confirm_execute > 7.1 " DONE("execute", "a.sh", "changed") " > "
-        "7.3 confirm_execute > 10.8 result_fail > 14.3 " DONE("execute", "a.sh", "yes"), "no answer (changed)");
+        "7.3 confirm_execute > 10.8 run > 10.8 result_ok > 14.3 " DONE("execute", "a.sh", "yes"), "no answer (changed)");
     run("short of memory while its question is open: the question stays", 1, forgot_open, "5.7 " RUNS, "!changed");
     run("in at start-up: waits for Android", 0, boot,
-        "13.2 confirm_execute > 16.7 result_fail > 20.2 " DONE("execute", "a.sh", "yes"), "android up; handling stick");
-    run("an emergency drive with Android down: no question", 0, emergency, "5.7 " DONE("execute", "a.sh", "recovery"), 0);
+        "13.2 confirm_execute > 16.7 run > 16.7 result_ok > 20.2 " DONE("execute", "a.sh", "yes"), "android up; handling stick");
+    run("an emergency drive with Android down: no question", 0, emergency, "5.7 run > 5.7 " DONE("execute", "a.sh", "recovery"), 0);
     run("an emergency drive with type=list still waits for Android", 0, elist, "12.9 StickService > 12.9 " DONE("list", "", "manager"),
         "!NEMESIS.emergency found");
     run("while an app is installed Android is still up: an emergency drive asks as well", 1, pm, "5.7 " RUNS, "!auto-confirm");
@@ -410,14 +425,16 @@ int main(void) {
         "12.7 queue > 12.7 PackageManagerActivity > 12.7 " DONE("install", "p/a.zip", "yes"), "!auto-confirm");
     syswrite = 0;
     run("Android restarts: the drive's question comes after it", 1, restarts,
-        "21.7 confirm_execute > 25.2 result_fail > 28.7 " DONE("execute", "a.sh", "yes"), "Android went down; waiting for it");
+        "21.7 confirm_execute > 25.2 run > 25.2 result_ok > 28.7 " DONE("execute", "a.sh", "yes"), "Android went down; waiting for it");
     run("Android restarts and never says that its animation has ended", 1, no_anim,
-        "99.7 confirm_execute > 103.2 result_fail > 106.7 " DONE("execute", "a.sh", "yes"), 0);
-    run("Android is gone after it was up: an emergency drive runs", 1, dies, "25.7 " DONE("execute", "a.sh", "recovery"), 0);
+        "99.7 confirm_execute > 103.2 run > 103.2 result_ok > 106.7 " DONE("execute", "a.sh", "yes"), 0);
+    run("Android is gone after it was up: an emergency drive runs", 1, dies, "25.7 run > 25.7 " DONE("execute", "a.sh", "recovery"), 0);
     run("type=install", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
     run("type=list", 1, list, "5.7 StickService > 5.7 " DONE("list", "", "manager"), 0);
     run("type=open", 1, open, "5.7 MainActivity > 5.7 " DONE("open", "", "opened"), 0);
     run("type=update without its zip", 1, update, "5.7 invalid > 9.2 " DONE("update", "u.zip", "yes"), 0);
+    run("type=execute without its script: not asked, but said", 1, no_script, "5.7 invalid > 9.2 " DONE("execute", "b.sh", "yes"), "path=b.sh is not a file on the drive");
+    run("type=install without its zip", 1, no_zip, "5.7 invalid > 9.2 " DONE("install", "p/b.zip", "yes"), 0);
     run("a path out of the drive", 1, outside, "5.7 invalid > 9.2 " DONE("install", "../a.zip", "yes"), 0);
     run("a type nobody knows", 1, odd, "5.7 invalid > 9.2 " DONE("dance", "", "yes"), 0);
 
@@ -444,14 +461,14 @@ int main(void) {
     run("its descriptor is taken off while its question is open, then another one is put on", 1, gone_again, "5.7 confirm_execute > 7.4 "
         DONE("execute", "a.sh", "changed") " > 9.3 confirm_install", 0);
     run("Android dies with the question of an emergency drive open: it runs", 1, dies_asked, "5.7 confirm_execute > 7.7 "
-        DONE("execute", "a.sh", "android down") " > 27.9 " DONE("execute", "a.sh", "recovery"), 0);
+        DONE("execute", "a.sh", "android down") " > 27.9 run > 27.9 " DONE("execute", "a.sh", "recovery"), 0);
     run("Android restarts with a question open: asked again after it", 1, restarts_asked, "5.7 confirm_execute > 7.7 "
         DONE("execute", "a.sh", "android down") " > 21.9 confirm_execute", 0);
     run("pulled during its question, another one goes in", 1, pulled,
         "5.7 confirm_execute > 7.4 " DONE("execute", "a.sh", "unmount") " > 8.7 confirm_install", 0);
     say = "yes";
     say_in = 200000;
-    run("answered after three minutes", 1, left, "5.7 confirm_execute > 205.8 result_fail > 265.8 " DONE("execute", "a.sh", "yes"), 0);
+    run("answered after three minutes", 1, left, "5.7 confirm_execute > 205.8 run > 205.8 result_ok > 265.8 " DONE("execute", "a.sh", "yes"), 0);
     say_in = -1;
     say = "manager";
     run("the Manager shows the drive itself, and says so before `am` has ended", 1, in, "5.7 confirm_execute > 5.7 "
@@ -469,7 +486,7 @@ int main(void) {
     at_most(90, looks, "a drive that is written to for a minute");
 
     deaf = 1;
-    run("nothing is told of: found by the clock, then looked for as before", 1, two, "11.0 confirm_execute > 15.0 result_fail > 19.0 "
+    run("nothing is told of: found by the clock, then looked for as before", 1, two, "11.0 confirm_execute > 15.0 run > 15.0 result_ok > 19.0 "
         DONE("execute", "a.sh", "yes") " > 25.2 confirm_install > 29.2 queue > 29.2 PackageManagerActivity > 29.2 "
         DONE("install", "p/a.zip", "yes"), "unsure: a drive came or went untold");
     printf("usb-handler: %d passed, %d failed\n", passed, failed);

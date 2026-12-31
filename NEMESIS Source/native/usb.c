@@ -502,21 +502,12 @@ static int usb_emergency(const char *root) {
 }
 
 static void do_execute(const char *full, const char *root) {
-    int rc;
-    char nreply[128];
-    if (!is_file(full)) {
-        rc = 1;
-        log_msg("execute missing %s", full);
-    } else {
-        rc = run_script(full, root, "root");
-        seen.have_ident = usb_ident_of(&seen.last) == 0; /* it may write to its own drive */
-        log_msg("execute %s rc=%d", full, rc);
-    }
-    {
-        char extra[64];
-        snprintf(extra, sizeof(extra), "%d", rc);
-        usb_notify(rc == 0 ? "result_ok" : "result_fail", full, extra, extra, nreply, sizeof(nreply));
-    }
+    int rc = run_script(full, root, "root");
+    char nreply[128], extra[64];
+    seen.have_ident = usb_ident_of(&seen.last) == 0; /* it may write to its own drive */
+    log_msg("execute %s rc=%d", full, rc);
+    snprintf(extra, sizeof(extra), "%d", rc);
+    usb_notify(rc == 0 ? "result_ok" : "result_fail", full, extra, extra, nreply, sizeof(nreply));
 }
 
 static void do_install(const char *full, char *reply, size_t cap) {
@@ -525,21 +516,18 @@ static void do_install(const char *full, char *reply, size_t cap) {
     pkg_rec rec;
     int inst, locked = 0;
     ini_file zini;
+    char text[META_FILE_MAX + 2];
     memset(&zini, 0, sizeof(zini));
-    if (is_file(full)) {
-        char text[META_FILE_MAX + 2];
-        if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 &&
-            ini_load_mem(&zini, text) == 0) {
-            const char *v = ini_get(&zini, "nemesis", "id");
-            const char *n = ini_get(&zini, "nemesis", "name");
-            snprintf(info_id, sizeof(info_id), "%s", v ? v : "");
-            snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
-            v = ini_get(&zini, "nemesis", "package-version");
-            snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
-            v = ini_get(&zini, "nemesis", "version");
-            snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
-            ini_free(&zini);
-        }
+    if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 && ini_load_mem(&zini, text) == 0) {
+        const char *v = ini_get(&zini, "nemesis", "id");
+        const char *n = ini_get(&zini, "nemesis", "name");
+        snprintf(info_id, sizeof(info_id), "%s", v ? v : "");
+        snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
+        v = ini_get(&zini, "nemesis", "package-version");
+        snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
+        v = ini_get(&zini, "nemesis", "version");
+        snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
+        ini_free(&zini);
     }
     /* The Manager's install_blocked popup says why; install refuses it anyway (exit 27). */
     if (info_id[0] && !recovery && meta_blacklisted(info_id, info_ver)) {
@@ -616,7 +604,7 @@ static void do_update(const char *full, char *reply, size_t cap) {
     pkg_meta m;
     char cmd[MAX_PATH + 64], nreply[128];
     int rc, newer;
-    if (!is_file(full) || load_zip_meta(full, &zi, &m) != 0) {
+    if (load_zip_meta(full, &zi, &m) != 0) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
     }
@@ -874,14 +862,17 @@ static int drive_look(drive *d) {
     return DRIVE_NEW;
 }
 
-/* K_BAD: nothing NEMESIS knows, or a path it must not follow. */
-static int drive_kind(const drive *d) {
+/* K_BAD: nothing NEMESIS knows, a path it must not follow, or a file that is not there. full: that path. */
+static int drive_kind(const drive *d, const char *full) {
     int k = type_has(d->type, "update") ? K_UPDATE
           : type_has(d->type, "list") ? K_LIST
           : !strcmp(d->type, "execute") ? K_EXECUTE
           : !strcmp(d->type, "install") ? K_INSTALL
           : !strcmp(d->type, "open") ? K_OPEN : K_BAD;
-    return k != K_LIST && k != K_OPEN && !rel_ok(d->rel) ? K_BAD : k;
+    if (k == K_BAD || k == K_LIST || k == K_OPEN) return k;
+    if (rel_ok(d->rel) && is_file(full)) return k;
+    log_msg("usb: path=%s is not a file on the drive", d->rel ? d->rel : "");
+    return K_BAD;
 }
 
 static void do_open(char *reply, size_t cap) {
@@ -898,11 +889,12 @@ static void do_open(char *reply, size_t cap) {
 /* Asks about it and does what it says. Then it is not looked at again until its descriptor changes or it comes out. */
 static void drive_handle(const drive *d) {
     char reply[128] = "", full[MAX_PATH];
-    int kind = drive_kind(d);
+    int kind;
     mkdir_p(SESSION_DIR, 0755);
     chmod(SESSION_DIR, 0777);
     if (*d->type) log_msg("usb descriptor %s type=%s", d->meta, d->type);
     snprintf(full, sizeof(full), "%s/%s", d->root, d->rel ? d->rel : "");
+    kind = drive_kind(d, full);
     if (kind == K_UPDATE) do_update(full, reply, sizeof(reply));
     else if (kind == K_LIST) do_list(d->meta, reply, sizeof(reply));
     else if (kind == K_INSTALL) do_install(full, reply, sizeof(reply));
