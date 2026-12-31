@@ -211,6 +211,8 @@ public class PackageActivity extends Page {
             now.offer = offer();
             now.details = PkgState.Details.NONE;
         }
+        // Its drive is out: what is on the unit is known without it.
+        if (now.whole() && root != null && own.length() == 0) now.offer = null;
         // Without a connection an installed one shows only what is on the unit or the stick.
         if (now.have != null && !online && root == null && now.offer != null && now.offer.localZip.length() == 0)
             now.offer = stick == null ? null : stick.copy();
