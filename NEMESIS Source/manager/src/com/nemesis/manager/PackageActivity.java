@@ -199,9 +199,9 @@ public class PackageActivity extends Page {
         now.details = known.details;
         known = now;
         StoreList.Entry usb = onStick();
-        boolean moved = !zip(usb).equals(zip(stick));
+        boolean another = !zip(usb).equals(zip(stick));
         stick = usb;
-        if (now.offer == null || moved) {
+        if (now.offer == null || another) {
             now.offer = offer();
             now.details = PkgState.Details.NONE;
         }
