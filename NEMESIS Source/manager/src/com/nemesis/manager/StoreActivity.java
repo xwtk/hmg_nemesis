@@ -150,6 +150,11 @@ public class StoreActivity extends Page {
         if (saved.getStringArrayList("whole") != null) whole.addAll(saved.getStringArrayList("whole"));
     }
 
+    @Override
+    boolean ready() {
+        return Catalog.any();
+    }
+
     /** Back from an install or uninstall popup too: installed state changed. */
     @Override
     protected void onResume() {
@@ -158,9 +163,10 @@ public class StoreActivity extends Page {
         load(false);
     }
 
+    /** Only the pictures: the whole list drawn again for every few that come in would make it stutter. */
     @Override
     void icons() {
-        super.icons();
+        Icons.came();
         spin();
     }
 

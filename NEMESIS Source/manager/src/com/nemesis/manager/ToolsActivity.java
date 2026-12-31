@@ -28,6 +28,11 @@ public class ToolsActivity extends Page {
         open(TOOLS, false, getString(R.string.advanced), 0, R.layout.list);
     }
 
+    @Override
+    boolean ready() {
+        return true;
+    }
+
     /** Also after an ADB question closes. */
     @Override
     protected void onResume() {

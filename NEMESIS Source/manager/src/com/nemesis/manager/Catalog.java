@@ -44,6 +44,10 @@ final class Catalog {
         return all == null ? null : StoreList.copy(all);
     }
 
+    static boolean any() {
+        return rows != null;
+    }
+
     /** id's row in it, or null. */
     static StoreList.Entry known(String id) {
         List<StoreList.Entry> all = rows;
@@ -133,6 +137,24 @@ final class Catalog {
         } finally {
             f.delete();
         }
+    }
+
+    /** Pictures that fill reads ahead: some two screens of the Store. */
+    private static final int AHEAD = 16;
+
+    /** The rows get what applyUnit tells, unless they have it, and the Store's first pictures are read: it then opens with
+     *  all of it, and is not made a second time. */
+    static void fill(Context c) {
+        List<StoreList.Entry> was = rows;
+        if (was == null) return;
+        for (StoreList.Entry e : was) if (e.compat != StoreList.UNKNOWN) return;
+        List<StoreList.Entry> all = StoreList.copy(was);
+        applyUnit(c, all);
+        // Not over what the Store found out meanwhile
+        if (rows == was) rows = all;
+        List<StoreList.Entry> first = new ArrayList<StoreList.Entry>();
+        if (sections != null) for (StoreList.Section s : sections) first.addAll(StoreList.of(s, all));
+        Icons.warm(c, first.subList(0, Math.min(AHEAD, first.size())));
     }
 
     /** What the portal says of e.id, onto e. */

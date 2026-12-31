@@ -15,6 +15,7 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Package favicons (metadata 1.2). One that does not fill its square stands on a plate, as the head unit's
  *  own home icons do; no favicon, or one that will not decode, is a generic sign on that plate. */
@@ -46,7 +47,15 @@ final class Icons {
     };
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
 
+    /** The views whose picture is on its way, and what it is. For the main thread. */
+    private static final Map<ImageView, String> WAITING = new WeakHashMap<ImageView, String>();
+
     private Icons() {
+    }
+
+    /** Pictures have come in: each goes where it is missing. */
+    static void came() {
+        for (Map.Entry<ImageView, String> e : new HashMap<ImageView, String>(WAITING).entrySet()) set(e.getKey(), e.getValue());
     }
 
     /** "app:" and a package name, in place of a favicon path: that app's own icon. */
@@ -58,6 +67,7 @@ final class Icons {
 
     static void set(ImageView v, String path) {
         Context c = v.getContext();
+        WAITING.remove(v);
         Drawable d = null;
         Bitmap b = null;
         boolean plate = true;
@@ -67,6 +77,7 @@ final class Icons {
             path = f.getPath();
             if (!f.isFile()) {
                 StoreIcons.want(c.getApplicationContext(), url);
+                WAITING.put(v, URL + url);
                 path = "";
             }
         }

@@ -78,6 +78,7 @@ final class PkgUpdates {
         Map<String, String> have = StoreList.parseInstalled(Cli.run("pkg-list"));
         List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
         List<StoreList.Entry> rows = Catalog.fetch(c, false);
+        Catalog.fill(c);
         for (int i = 0; i < rows.size(); i++) {
             StoreList.Entry e = rows.get(i);
             String v = have.get(e.id);
