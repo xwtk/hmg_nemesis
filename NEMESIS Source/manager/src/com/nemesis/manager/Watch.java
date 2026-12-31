@@ -167,20 +167,24 @@ final class Watch {
         }
     }
 
-    /** What `nemesis health` and `nemesis service list` go by: what is kept of each service, whether it still runs, and
-     *  safe mode. That one is in a folder that cannot be watched, and only changes with a job or a restart. */
+    /** What `nemesis health` and `nemesis service list` go by: the services there are, what is kept of each, what runs under
+     *  its number, and safe mode. That one is in a folder that cannot be watched, and only changes with a job or a restart. */
     static String services() {
         StringBuilder sb = new StringBuilder();
         for (String s : new String[] {"safe", "safeboot"}) {
             File f = new File(ROOT + "livepatch", s);
             sb.append(f.length()).append(' ').append(f.lastModified()).append('\n');
         }
+        File db = new File(ROOT, "services.db");
+        sb.append(db.lastModified()).append('\n').append(Queue.read(db, 65536));
         String[] names = new File(ROOT + "pids").list();
         if (names == null) return sb.toString();
         Arrays.sort(names);
         for (String n : names) {
             String s = Queue.read(new File(ROOT + "pids", n), 256).trim(), pid = s.split("\\s+")[0];
-            sb.append(n).append(' ').append(s).append(pid.matches("\\d+") && new File("/proc", pid).exists()).append('\n');
+            sb.append(n).append(' ').append(s);
+            if (pid.matches("\\d+")) sb.append(' ').append(Queue.read(new File("/proc/" + pid, "cmdline"), 256));
+            sb.append('\n');
         }
         return sb.toString();
     }
