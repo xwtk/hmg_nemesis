@@ -285,13 +285,15 @@ public class PackageActivity extends Page {
     /** What the portal or the zip says of it. */
     private void resolve(final int g) {
         final StoreList.Entry row = offer(), e = row == null ? known.offer.copy() : row;
+        // pkg-info has just been asked for this look.
+        final Map<String, String> have = known.have == null ? Collections.<String, String>emptyMap() : known.have;
         background(new Runnable() {
             public void run() {
                 boolean bad = false;
                 String text = "";
                 try {
                     if (root != null) Catalog.resolveUsb(e, root, null);
-                    else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e);
+                    else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e, have);
                 } catch (Throwable t) {
                     bad = true;
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
