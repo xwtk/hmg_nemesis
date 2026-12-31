@@ -78,7 +78,7 @@ Everything lives on the [**wiki**](https://github.com/xwtk/hmg_nemesis/wiki).
 
 ### 1.18.1
 
-- **NEMESIS Manager looks like xwtk.cloud**, by day and by night. Every section has an icon, rows that belong together are one card, and on/off settings have switches. Pages, popups and switches move, and the Manager has an opening of its own, which a press skips. In About, **Donate** has its own page.
+- **NEMESIS Manager looks like xwtk.cloud**, by day and by night. Every section has an icon, rows that belong together are one card, and on/off settings have switches. Pages, popups and switches move, and the Manager has an opening of its own, which a press skips. In About, **Donate** has its own page. **Services** moved from the left column to **Advanced**, under Wi-Fi.
 - **The Store and the package page have a new layout.** Recommendations are cards that slide sideways, and lists have two columns on 10.25-inch units. Press an entry to open its page. That page starts with the icon, the tags and the main button, which shows the progress of an install.
 - **The Store shows the same sections as the website**, for example recommendations and the most downloaded packages with their places. They come from xwtk.Portal, so they can change without a new NEMESIS version. A section with a long list starts with four packages, and **Show More** opens the rest. A package can be in several sections, and **All packages** below them has every package, more of them with each **Show More**.
 - **The Store shows feedback.** Packages show how many people gave thumbs up and thumbs down, and a package's page also shows what went wrong for them. Written comments are not shown there: only the publisher of the package can read them, on its statistics page in xwtk.Portal.
