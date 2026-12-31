@@ -872,6 +872,12 @@ long mono_now(void) {
     return (long)t.tv_sec;
 }
 
+long long mono_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
 int pidfile_lock(const char *path) {
     char lk[MAX_PATH];
     int fd;
