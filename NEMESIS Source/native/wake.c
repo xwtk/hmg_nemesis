@@ -1,5 +1,6 @@
-/* What the USB handler and svcmgr sleep on, in place of looking every second or two. An event only says "look again": the
- * loop then looks at everything itself, and does so now and then without one. Host-tested in tests/wake_host_test.c. */
+/* What the USB handler, svcmgr and the watchdog sleep on, in place of looking every second or two. An event only says "look
+ * again": the loop then looks at everything itself, and does so now and then without one. Host-tested in
+ * tests/wake_host_test.c. */
 #include "nemesis.h"
 
 #include <poll.h>
@@ -11,8 +12,8 @@
 /* IN_ONESHOT: a file written all the time wakes a loop once per look, not once per write. */
 #define WAKE_MASK (IN_CREATE | IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB | IN_MOVE | IN_DELETE | IN_ONESHOT)
 
-enum { FILES, MOUNTS, CHILD, SOURCES };
-static int src[SOURCES] = {-1, -1, -1};
+enum { FILES, MOUNTS, CHILD, GIVEN, SOURCES = GIVEN + 2 };
+static int src[SOURCES] = {-1, -1, -1, -1, -1};
 static int child_in = -1; /* the end the signal handler writes to */
 static int unsure;
 
@@ -74,6 +75,12 @@ void wake_child(void) {
     if (sigaction(SIGCHLD, &sa, NULL) != 0 || prctl(PR_SET_PDEATHSIG, SIGCHLD) != 0) wake_unsure("no signal");
 }
 
+/* Something to read on fd, for the two sockets of the root channel. Who asked reads it, or it is told again at once. */
+void wake_fd(int fd) {
+    int i = src[GIVEN] < 0 ? GIVEN : GIVEN + 1;
+    src[i] = fd;
+}
+
 /* Until something is told, 1, or ms have passed, 0. */
 int wake_wait(long ms) {
     long long end = mono_ms() + ms;
@@ -96,7 +103,7 @@ int wake_wait(long ms) {
         for (i = 0; i < SOURCES; i++) {
             if (!p[i].revents) continue;
             told = 1;
-            if (i != MOUNTS)
+            if (i == FILES || i == CHILD)
                 while (read(src[i], buf, sizeof(buf)) > 0) {}
             if (!(p[i].revents & (POLLNVAL | POLLHUP)) && (i == MOUNTS || !(p[i].revents & POLLERR))) continue;
             wake_unsure("a source of events is gone"); /* it would answer at once, for ever */

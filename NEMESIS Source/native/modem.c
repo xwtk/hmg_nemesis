@@ -2,7 +2,7 @@
 
 /* Manager's "Use built-in modem for network services", for apps: while it is off, the Android apps
  * that NEMESIS packages installed, and the Manager itself, get REJECT on the modem's interfaces.
- * Wi-Fi and hotspots are not touched. The watchdog calls modem_tick() every loop; it acts every
+ * Wi-Fi and hotspots are not touched. The watchdog calls modem_tick() in every look; it acts every
  * MODEM_SEC, and puts the rules back when the stock firewall or netd took them out.
  *   OUTPUT -> NEM_MODEM: one "-o <iface>+ -j NEM_MODEM_APPS" per modem interface name
  *   NEM_MODEM_APPS: one "-m owner --uid-owner <uid> -j REJECT" per app
@@ -131,7 +131,8 @@ static void rules_up(int v6, const int *uids, int n) {
     ipt(v6, "-I OUTPUT 1 -j NEM_MODEM");
 }
 
-void modem_tick(void) {
+/* Returns the ms until it is to be called again. */
+long modem_tick(void) {
     static long next, retry_at[2];
     static char applied[2][MODEM_MAX_UIDS * 8 + 8];
     static int gone[2]; /* nothing to keep off and no NEM_MODEM left: no need to list the table */
@@ -143,8 +144,8 @@ void modem_tick(void) {
     /* KitKat's iptables takes no lock: writing while netd sets up its chains at boot can silently drop
      * netd's rules, which netd never restores. Start once Android has finished booting; stay on after
      * (NEMESIS clears sys.boot_completed for a moment around every pm install). */
-    if (!booted && !(booted = framework_up())) return;
-    if (now < next) return;
+    if (!booted && !(booted = framework_up())) return 2000;
+    if (now < next) return (next - now) * 1000;
     next = now + MODEM_SEC;
     if (!modem_allowed()) n = wanted_uids(uids);
     want[0] = 0;
@@ -178,4 +179,5 @@ void modem_tick(void) {
                     MODEM_RETRY_SEC);
         }
     }
+    return (next - mono_now()) * 1000;
 }

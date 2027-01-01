@@ -1,4 +1,4 @@
-/* What the USB handler and svcmgr sleep on (native/wake.c), with the host's own inotify, signals and mounts.
+/* What the daemons sleep on (native/wake.c), with the host's own inotify, signals and mounts.
  * Build: make test-wake */
 #include "../native/nemesis.h"
 
@@ -46,6 +46,7 @@ static void renames(const char *p) {
     rename(tmp, p);
 }
 static void takes_off(const char *p) { unlink(p); }
+static void writes_to(const char *fd) { _exit(write(*(const int *)fd, "x", 1) != 1); }
 
 static long cpu_ms(void) {
     return (long)(clock() * 1000 / CLOCKS_PER_SEC);
@@ -75,7 +76,7 @@ int main(void) {
     long long t;
     long cpu;
     pid_t pid;
-    int st, i;
+    int st, i, p[2], q[2];
     if (!mkdtemp(dir)) return 1;
     snprintf(f, sizeof(f), "%s/a", dir);
     snprintf(none, sizeof(none), "%s/none", dir);
@@ -117,6 +118,15 @@ int main(void) {
     check(mono_ms() - t >= 400, "rest_ms is not cut short by a signal");
     check(waited(200, 0, 50, 1), "and the signal is not lost");
     waitpid(pid, NULL, 0);
+
+    check(pipe(p) == 0 && pipe(q) == 0, "two pipes");
+    wake_fd(p[0]);
+    wake_fd(q[0]);
+    check(waited(200, 190, 1000, 0), "nothing to read yet on what was given");
+    pid = later(100, writes_to, (const char *)&q[1]);
+    check(waited(3000, 50, 1500, 1), "something to read");
+    check(waitpid(pid, &st, 0) == pid && waited(200, 0, 50, 1) && waited(200, 0, 50, 1), "told until it is read");
+    check(read(q[0], none, 8) == 1 && waited(200, 190, 1000, 0) && wake_sure(), "and no longer");
 
     /* A parent's end: this child is the parent, its own child writes down that it was told. */
     snprintf(none, sizeof(none), "%s/told", dir);

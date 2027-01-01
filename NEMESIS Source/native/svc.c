@@ -545,23 +545,23 @@ static void finish_update(void) {
 }
 
 /*
- * One "Android up" event per boot. HMG's package manager clears
+ * One "Android up" event per boot; 1 once it is over. HMG's package manager clears
  * sys.boot_completed for a moment during an install, so the value has to hold
  * and the mark outlives both that dip and a watchdog restart.
  */
-static void android_up_tick(void) {
+static int android_up_tick(void) {
     static long since;
     static int done;
     char id[64], seen[64];
     FILE *f;
     pid_t pid;
-    if (done) return;
+    if (done) return 1;
     if (!framework_up()) {
         since = 0;
-        return;
+        return 0;
     }
     if (!since) since = mono_now();
-    if (mono_now() - since < ANDROID_UP_SEC) return;
+    if (mono_now() - since < ANDROID_UP_SEC) return 0;
     done = 1;
     lp_boot_ok();
     if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
@@ -575,7 +575,7 @@ static void android_up_tick(void) {
         fclose(f);
         seen[strcspn(seen, "\n")] = 0;
     }
-    if (id[0] && !strcmp(id, seen)) return;
+    if (id[0] && !strcmp(id, seen)) return 1;
     host_state_android_up();
     f = fopen(ANDROID_UP_MARK, "w");
     if (f) {
@@ -592,8 +592,40 @@ static void android_up_tick(void) {
               "-n", MANAGER_EVENTS, (char *)NULL);
         _exit(127);
     }
+    return 1;
 }
 
+/* svcmgr runs, or is started: not within SVC_LOOK_MS of its last start, or one that cannot run would be started without end,
+ * and not the moment its end is told: who stops both daemons (stop_daemons) may come to it first, and to the watchdog next.
+ * Returns the ms until the next look at it. */
+static long svcmgr_look(void) {
+    static long long started, due = 1; /* 0: it ran in the last look */
+    static long back;
+    long long now = mono_ms();
+    pid_t pid;
+    if (pidfile_is(SM_PIDFILE, "svcmgr")) {
+        /* Nothing tells of its end if it is not this process's child: the watchdog was started anew. */
+        int child = waitpid(read_pidfile(SM_PIDFILE), NULL, WNOHANG) == 0;
+        due = 0;
+        back = child && wake_sure() ? SVC_LOOK_MS / 4 : 0;
+        return child ? SVC_REST_MS : SVC_LOOK_MS;
+    }
+    if (!due) due = now + back > started + SVC_LOOK_MS ? now + back : started + SVC_LOOK_MS;
+    if (now < due) return (long)(due - now);
+    started = now;
+    due = 0;
+    pid = fork();
+    if (pid == 0) {
+        char *args[] = { (char *)BIN_PATH, (char *)"svcmgr", NULL };
+        execv(BIN_PATH, args);
+        _exit(127);
+    }
+    if (pid > 0) write_pidfile(SM_PIDFILE, pid);
+    return pid > 0 ? SVC_REST_MS : SVC_LOOK_MS;
+}
+
+/* The watchdog sleeps until a request on the root channel, the end of svcmgr or the modem rules' next look. By the clock,
+ * every SVC_LOOK_MS, while it waits for Android and when nothing would tell; every SVC_REST_MS otherwise. */
 int cmd_watchdog(void) {
     int lk;
     ignore_hup_pipe();
@@ -623,25 +655,21 @@ int cmd_watchdog(void) {
     queue_scan_boot();
     {
         int su_fds[2];
-        int su_n = su_listen(su_fds);
+        int su_n = su_listen(su_fds), i;
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
         if (!update_cut()) lp_wrapper_first_start(); /* else after the update is finished, it may refuse this unit */
+        for (i = 0; i < su_n; i++) wake_fd(su_fds[i]);
+        wake_child();
         for (;;) {
+            long ms, modem;
             reap_children();
-            if (!pidfile_is(SM_PIDFILE, "svcmgr")) {
-                pid_t pid = fork();
-                if (pid == 0) {
-                    char *args[] = { (char *)BIN_PATH, (char *)"svcmgr", NULL };
-                    execv(BIN_PATH, args);
-                    _exit(127);
-                }
-                if (pid > 0) write_pidfile(SM_PIDFILE, pid);
-            }
-            android_up_tick();
-            modem_tick();
-            su_poll(su_fds, su_n, 2000);
+            ms = svcmgr_look();
+            if ((!android_up_tick() || !wake_sure()) && ms > SVC_LOOK_MS) ms = SVC_LOOK_MS;
+            modem = modem_tick();
+            wake_wait(modem < ms ? modem : ms);
+            su_serve(su_fds, su_n);
         }
     }
 }
