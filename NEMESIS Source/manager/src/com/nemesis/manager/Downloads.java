@@ -183,7 +183,8 @@ final class Downloads {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
         for (Queue.Job j : jobs)
-            if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)) ids.add(j.id);
+            if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)
+                    && !"rebuild".equals(j.action)) ids.add(j.id);
         return ids;
     }
 

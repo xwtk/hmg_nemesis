@@ -35,7 +35,6 @@
 #define LP_SAFE LP_DIR "/safe"
 /* "<boot id> <2|3>": this boot runs stock because of a boot loop (2) or restarts with Android up (3). */
 #define LP_SAFEBOOT LP_DIR "/safeboot"
-#define LP_DAMAGED LP_DIR "/damaged"
 #define LP_OUT LP_DIR "/out"
 #define LP_STOCKB LP_DIR "/stock"
 #define LP_PKG LP_DIR "/pkg"
@@ -66,6 +65,7 @@
 #define NAMES_CAP (10 * MB)
 #define DATA_FLOOR (100 * MB)
 #define PORT_TEMP(size) (4 * (size)) /* storage for the temp files of a target this size, an estimate */
+#define PORT_ROOM(size) (PORT_TEMP(size) + MB) /* with its logs and lists: below this a port may fail for want of it */
 
 /* Only the zygote start does any work; am, pm and friends run app_process too. Stock app_process
  * execs /system/bin/app_process once more with NO_ADDR_COMPAT_LAYOUT_FIXUP=1: that pass skips. */
@@ -1142,24 +1142,17 @@ static void chain_ver(const lp_step *ch, int n, char *ver, size_t cap) {
 
 /* ---- damaged outputs ---- */
 
-static void lp_damaged_add(const char *id) {
+/* A line of a note for the queue (LP_DAMAGED, LP_MISSING), once for each package. */
+static void note_add(const char *note, const char *id) {
     char buf[2048] = "", *p;
     size_t l = strlen(id);
-    int n = read_file(LP_DAMAGED, buf, sizeof(buf) - MAX_ID - 2);
+    int n = read_file(note, buf, sizeof(buf) - MAX_ID - 2);
     if (n < 0) buf[0] = 0;
     for (p = buf; (p = strstr(p, id)); p += l)
         if ((p == buf || p[-1] == '\n') && (p[l] == '\n' || !p[l])) return;
     snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "%s\n", id);
-    if (write_atomic(LP_DAMAGED, buf) != 0) log_msg("livepatch: cannot record %s as damaged: %s", id, strerror(errno));
+    if (write_atomic(note, buf) != 0) log_msg("livepatch: cannot note %s in %s: %s", id, base_of(note), strerror(errno));
 }
-
-/* queue_scan_boot: the damaged ids, one per line. lp_damaged_clear drops the note once every job is saved. */
-int lp_damaged_take(char *buf, size_t cap) {
-    int n = read_file(LP_DAMAGED, buf, cap);
-    return n > 0 ? n : 0;
-}
-
-void lp_damaged_clear(void) { unlink(LP_DAMAGED); }
 
 /* ---- cache: cache/index "kind name bytes last-hit over [md5]" ----
  * out: a chain's output, by chain key, with the md5 it was committed with (none: kept before that was recorded, or
@@ -1860,7 +1853,7 @@ static int row_ok(const lp_row *r) {
         int c = chain_for(r->target, NULL, NULL, 1, ch, CHAIN_MAX);
         log_msg("livepatch: %s damaged", r->output);
         cache_drop_file(r->output);
-        if (c) lp_damaged_add(ch[c - 1].id);
+        if (c) note_add(LP_DAMAGED, ch[c - 1].id);
         return 0;
     }
     return 1;
@@ -2377,7 +2370,10 @@ static const char *boot_cp(void) {
 static pid_t por_pid = -1;
 static FILE *por_w, *por_r;
 static char wtmp[MAX_PATH] = LP_TMP; /* the worker's own temp dir: step files, the dexopt zip */
-enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR };
+/* MODE_REBUILD: what an uninstall had no room to build. Both bring nothing new: what a tool fails on stays stock. */
+enum { MODE_INSTALL, MODE_UNINSTALL, MODE_REPAIR, MODE_REBUILD };
+#define NOTHING_NEW(mode) ((mode) == MODE_UNINSTALL || (mode) == MODE_REBUILD)
+#define NO_SPACE "no space" /* in the plan: why a target stays stock */
 static int wk_mode; /* the worker's job */
 static int wk_unsure; /* what it builds is for the user to accept first (Try Anyway) */
 #define WK_UNSURE 3 /* its exit code then */
@@ -2664,7 +2660,7 @@ static int dex_verified(const char *id, const char *app, const char *target, con
     for (n = 0, c = list; *c; c++) n += *c == '\n';
     if (n > 1) snprintf(line, sizeof(line), "%s: Android's verifier rejects %s and %d more", app, cls, n - 1);
     else snprintf(line, sizeof(line), "%s: Android's verifier rejects %s", app, cls);
-    if (!sure || wk_mode == MODE_UNINSTALL) /* an uninstall brings nothing new: it was like this before */
+    if (!sure || NOTHING_NEW(wk_mode)) /* it was like this before */
         log_msg("livepatch: %s%s; kept", line, sure ? "" : ", but a library it may need did not load");
     else {
         fprintf(stderr, "%s, see livepatch-%s.log\n", line, id);
@@ -3251,6 +3247,8 @@ static void plan_load(const char *id) {
     }
 }
 
+static int plan_err; /* the last save failed: the plan on storage is not the job's */
+
 static int plan_save(const char *id) {
     static char buf[LP_MAX * 2400];
     char path[MAX_PATH];
@@ -3262,7 +3260,7 @@ static int plan_save(const char *id) {
                       plan[i].okey, plan[i].state, plan[i].nver, plan[i].over, plan[i].stops[0] ? plan[i].stops : "",
                       plan[i].restart, plan[i].detail);
     plan_path(id, path, sizeof(path));
-    return write_atomic(path, buf);
+    return plan_err = write_atomic(path, buf);
 }
 
 static void lp_tmp_wipe(void) {
@@ -3354,7 +3352,7 @@ static void wk_say(int mode) {
     g = wk[wk_on].g;
     app_label(g->t, app, sizeof(app));
     if (ports_all > 1 && g->ports) snprintf(count, sizeof(count), " (%d of %d)", done < ports_all ? done + 1 : done, ports_all);
-    snprintf(line, sizeof(line), "%s%s%s: %s", mode == MODE_UNINSTALL ? "Rebuilding " : "", app, count,
+    snprintf(line, sizeof(line), "%s%s%s: %s", NOTHING_NEW(mode) ? "Rebuilding " : "", app, count,
              says[g->say].step);
     if (!strcmp(line, line_was)) return;
     snprintf(line_was, sizeof(line_was), "%s", line);
@@ -3552,6 +3550,25 @@ static int inputs_moved(const lp_worker *w, const char *nkey) {
     return strcmp(key, nkey) != 0;
 }
 
+/* What an uninstall or a rebuild could not build: the rest of the chain does not build on stock, so stock is mounted.
+ * by: the package it failed on, NULL: there was no room (LP_MISSING). */
+static void stays_stock(lp_plan *l, const char *by) {
+    if (by) fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, by);
+    else fprintf(stderr, "%s stays stock: not enough space to build it\n", l->target);
+    snprintf(l->nkey, sizeof(l->nkey), "-");
+    snprintf(l->state, sizeof(l->state), "done");
+    if (by) snprintf(l->detail, sizeof(l->detail), "failed on %s", l->target);
+    else snprintf(l->detail, sizeof(l->detail), NO_SPACE);
+}
+
+/* A rebuild ends here: what it is for stays undone, and its job says why. */
+static int no_space(const char *id, lp_plan *l) {
+    fprintf(stderr, "not enough space for %s\n", base_of(l->target));
+    snprintf(l->state, sizeof(l->state), "failed");
+    plan_save(id);
+    return -1;
+}
+
 /* A worker ended: the plan says how its target went. -1 stops the job. */
 static int wk_done(int slot, int ok, int mode, const char *id, const char *logf) {
     lp_worker *w = &wk[slot];
@@ -3571,7 +3588,7 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
         plan_save(id);
         return -1;
     }
-    if (!ok && mode != MODE_UNINSTALL) {
+    if (!ok && !NOTHING_NEW(mode)) {
         snprintf(l->state, sizeof(l->state), "failed");
         plan_save(id);
         w->pid = -1; /* wk_kill ends it after the rest: its error is the job's last line */
@@ -3584,12 +3601,9 @@ static int wk_done(int slot, int ok, int mode, const char *id, const char *logf)
         snprintf(l->detail, sizeof(l->detail), "%s", detail);
         snprintf(l->state, sizeof(l->state), ok == 2 ? "unsure" : "done"); /* unsure: neither cached nor taken by a retry */
     } else {
-        /* the rest of the chain does not build on stock: stock is mounted */
-        if (data_free() < PORT_TEMP(w->g->size)) fprintf(stderr, "%s stays stock: not enough space to build it\n", l->target);
-        else fprintf(stderr, "%s stays stock: %s failed on it\n", l->target, w->ch[w->n - 1].name);
-        snprintf(l->nkey, sizeof(l->nkey), "-");
-        snprintf(l->state, sizeof(l->state), "done");
-        snprintf(l->detail, sizeof(l->detail), "failed on %s", l->target);
+        int full = data_free() < PORT_ROOM(w->g->size);
+        if (full && mode == MODE_REBUILD) return no_space(id, l);
+        stays_stock(l, full ? NULL : w->ch[w->n - 1].name);
     }
     plan_save(id);
     return 0;
@@ -3709,7 +3723,7 @@ static void tgt_need(lp_tgt *g, const lp_step *ch, int k, int n) {
 
 /* The steps target t has after this job. staged: the new package, which takes the place of the installed one. */
 static int job_chain(const char *t, const char *id, const char *staged, int mode, lp_step *ch) {
-    return chain_for(t, mode == MODE_REPAIR ? NULL : id, staged, 0, ch, CHAIN_MAX);
+    return chain_for(t, mode == MODE_REPAIR || mode == MODE_REBUILD ? NULL : id, staged, 0, ch, CHAIN_MAX);
 }
 
 static lp_plan *plan_line(const char *t) {
@@ -3772,13 +3786,14 @@ typedef struct {
 } lp_job;
 
 /* Decides what becomes of g, not before from in the list above, by its keys and by which files are there. Whole outputs
- * are read only at its turn, when the first ports already run. */
+ * are read only at its turn, when the first ports already run. A rebuild is for what has no output: a target that is
+ * known to stay stock is not what it looks for. */
 static void decide(const lp_job *jb, lp_tgt *g, int from) {
     static lp_step och[CHAIN_MAX], nch[CHAIN_MAX];
     char pass[MAX_PATH], out[MAX_PATH], wo[MAX_PATH], p[MAX_PATH], key[80], ver[16];
     const lp_plan *was = plan_line(g->t);
     lp_plan *l = &g->l;
-    int on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX), nn = job_chain(g->t, jb->id, jb->staged, jb->mode, nch), k;
+    int on = chain_for(g->t, NULL, NULL, 1, och, CHAIN_MAX), nn = job_chain(g->t, jb->id, jb->staged, jb->mode, nch), k, known;
     if (!g->md5[0]) {
         stock_view(g->t, p, sizeof(p));
         if (!is_file(p)) snprintf(g->md5, sizeof(g->md5), "-");
@@ -3806,17 +3821,18 @@ static void decide(const lp_job *jb, lp_tgt *g, int from) {
         g->inputs |= nch[k].kind == 1 && nch[k].input[0];
     }
     g->named = jb->keep && chain_named(nch, nn);
+    known = g->named || jb->mode == MODE_REBUILD;
     g->dex = nn && nch[nn - 1].kind == 2;
     cpath("pass", l->nkey, pass, sizeof(pass));
     cpath("out", l->nkey, out, sizeof(out));
     work_out(jb->id, g->t, wo, sizeof(wo));
     if (from <= ACT_KEEP && !strcmp(l->nkey, l->okey) && (jb->mode != MODE_REPAIR || g->named)) g->act = ACT_KEEP;
-    else if (from <= ACT_STOCK && g->named && !strcmp(l->okey, "-") && is_file(pass) && !swap_wait(g->t, 0))
+    else if (from <= ACT_STOCK && known && !strcmp(l->okey, "-") && is_file(pass) && !swap_wait(g->t, 0))
         g->act = ACT_STOCK;
     else if (from <= ACT_DONE && was && !strcmp(was->nkey, l->nkey) && !strcmp(was->state, "done") && (!nn || is_file(wo)))
         g->act = ACT_DONE;
     else if (!nn) g->act = ACT_DROP;
-    else if (from <= ACT_PASS && g->named && is_file(pass)) g->act = ACT_PASS;
+    else if (from <= ACT_PASS && known && is_file(pass)) g->act = ACT_PASS;
     else if (from <= ACT_CACHE && (jb->mode != MODE_REPAIR || g->named) && is_file(out)) g->act = ACT_CACHE;
     else {
         g->act = ACT_PORT;
@@ -3889,6 +3905,33 @@ static int settle(const lp_job *jb, lp_tgt *g, int *pi) {
     }
 }
 
+/* Room for a port of a target this size: the cache makes way, what was not used for longest first. Not an output that
+ * this job takes from it, nor one in use, which would free nothing. 0: there is none. */
+static int cache_room(long long size) {
+    char p[MAX_PATH];
+    struct stat st;
+    int i, k, old = 0, lk, n = 0;
+    if (data_free() >= PORT_ROOM(size)) return 1;
+    lk = idx_lock();
+    idx_load();
+    while (old >= 0 && data_free() < PORT_ROOM(size)) {
+        for (old = -1, i = 0; i < cn; i++) {
+            if (!cidx[i].bytes || (old >= 0 && cidx[i].hit >= cidx[old].hit)) continue;
+            cpath(cidx[i].kind, cidx[i].name, p, sizeof(p));
+            if (stat(p, &st) == 0 && st.st_nlink > 1) continue;
+            for (k = 0; k < eta_n && strcmp(cidx[i].name, eta_tg[k].l.nkey); k++) {}
+            if (k == eta_n) old = i;
+        }
+        if (old < 0) break;
+        idx_drop(old);
+        n++;
+    }
+    idx_save();
+    idx_unlock(lk);
+    log_msg("livepatch: storage low, %d files of the cache made way, %lld MB free", n, data_free() / MB);
+    return data_free() >= PORT_ROOM(size);
+}
+
 /* The targets of a registered package: those with an output, and those without one (they came out as stock), which this
  * job may change. */
 static int pkg_targets(const char *dir, const lp_row *rows, int nr, lp_tgt *tg, int nt) {
@@ -3909,7 +3952,8 @@ static int pkg_targets(const char *dir, const lp_row *rows, int nr, lp_tgt *tg, 
 /* Ports every target the job changes into work/<id>/, nothing mounted, after preinstall/preuninstall.
  * Install: ini is the new package. Uninstall: ini NULL. Repair: every output rebuilt from stock, no cache; for a
  * package that names its inputs (unless all), on files whose every tool is from such a package, only those whose key
- * changed or whose output is damaged, and a cached output only when its bytes are the ones recorded for it. */
+ * changed or whose output is damaged, and a cached output only when its bytes are the ones recorded for it. Rebuild:
+ * the targets of the package that have no output, as the uninstall that left them out would have built them. */
 static int prepare(const char *id, const ini_file *ini, const char *name, const char *version, const char *stage, int mode,
                    int all) {
     static lp_row rows[LP_MAX];
@@ -3943,7 +3987,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     cache_sweep();
     job_log(id, logf, sizeof(logf));
     log_leftovers(id, logf);
-    mkdir_p(wdir, 0700);
+    plan_err = 0;
+    if (mkdir_p(wdir, 0700) != 0 && (!cache_room(0) || mkdir_p(wdir, 0700) != 0)) {
+        fprintf(stderr, "not enough space for LivePatch to work\n"); /* lp_commit takes no folder for nothing to do */
+        return 1;
+    }
     if (mode == MODE_INSTALL && has_new) {
         if (stage_pkg(id, ini, name, version, stage, sdir) != 0) return 1;
     } else if (mode == MODE_INSTALL) {
@@ -3978,7 +4026,12 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
      * one cannot stand in for another target with the same stock and steps. */
     for (i = 0; i < nr; i++)
         if (!strcmp(rows[i].out_md5, rows[i].stock)) cache_drop_file(rows[i].output);
-    nt = pkg_targets(oldp, rows, nr, tg, nt);
+    nt = pkg_targets(oldp, rows, mode == MODE_REBUILD ? 0 : nr, tg, nt);
+    for (i = 0; mode == MODE_REBUILD && i < nt;) {
+        for (j = 0; j < nr && strcmp(rows[j].target, tg[i].t); j++) {}
+        if (j < nr) tg[i] = tg[--nt];
+        else i++;
+    }
     for (i = 0; mode == MODE_UNINSTALL && (with = uninstall_with(i)); i++) {
         snprintf(sv, sizeof(sv), "%s/%s", LP_PKG, with);
         nt = pkg_targets(sv, rows, nr, tg, nt);
@@ -3989,7 +4042,7 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
         if (!tg[i].size) tg[i].size = 4096;
     }
     plan_load(id);
-    for (j = 0; mode == MODE_UNINSTALL && j < pn; j++) { /* of one that was to go along, and stays now */
+    for (j = 0; NOTHING_NEW(mode) && j < pn; j++) { /* of one that was to go along, and stays now; or built since */
         for (i = 0; i < nt && strcmp(tg[i].t, plan[j].target); i++) {}
         if (i == nt) plan_drop(id, plan[j].target);
     }
@@ -4025,6 +4078,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
                 goto out;
             }
         }
+        if (NOTHING_NEW(mode) && !wk_busy() && !cache_room(g->size) && mode == MODE_REBUILD) {
+            rc = 1;
+            no_space(id, &plan[pi]); /* not tried: it takes minutes to fail */
+            goto out;
+        }
         for (w = wk; w->pid > 0; w++) {}
         w->n = job_chain(g->t, id, jb.staged, mode, w->ch);
         if (chain_leaves(w->ch, w->n)) {
@@ -4032,6 +4090,11 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
             goto skip;
         }
         if (wk_start(w, g, ord[oi], id, mode, pi) != 0) {
+            if (mode == MODE_UNINSTALL && data_free() < PORT_ROOM(g->size)) { /* not one byte left: it has to work all the same */
+                stays_stock(&plan[pi], NULL);
+                plan_save(id);
+                goto skip;
+            }
             fprintf(stderr, "LivePatch cannot start a port\n");
             snprintf(plan[pi].state, sizeof(plan[pi].state), "failed");
             plan_save(id);
@@ -4063,6 +4126,10 @@ static int prepare(const char *id, const ini_file *ini, const char *name, const 
     pace_save();
     for (j = 0; j < pn && rc == 0; j++)
         if (!strcmp(plan[j].state, "unsure")) rc = LP_UNSURE;
+    if (rc == 0 && plan_err && plan_save(id) != 0) {
+        fprintf(stderr, "not enough space for LivePatch to work\n"); /* nor does it see what is missing in an old plan */
+        rc = 1;
+    }
     if (rc == LP_UNSURE)
         fprintf(stderr, "LivePatch completed the changes, but is not confident they will work on this head unit "
                 "(run it again with --try-anyway to install them)\n");
@@ -4151,6 +4218,17 @@ static void mark_off(void) {
             }
     }
     if (d) closedir(d);
+}
+
+/* What stays stock for want of space gets a job of its own once this one is done (queue.c): the package whose change comes
+ * last in it rebuilds it, with those below. */
+static void note_missing(void) {
+    static lp_step ch[CHAIN_MAX];
+    int i, n;
+    for (i = 0; i < pn; i++)
+        if (!strcmp(plan[i].state, "done") && !strcmp(plan[i].detail, NO_SPACE) &&
+            (n = chain_for(plan[i].target, NULL, NULL, 0, ch, CHAIN_MAX)) > 0)
+            note_add(LP_MISSING, ch[n - 1].id);
 }
 
 /* Outputs into out/, table, pkg/<id>, props, swap lines (queued by lp_swap_flush). Old and new
@@ -4284,6 +4362,7 @@ int lp_commit(const char *id) {
         so += snprintf(swl + so, sizeof(swl) - so, "%s\t%s\t%s\n", l->target, l->stops, l->restart);
     }
     if (swl[0]) append_file(LP_SWAPJOB, swl); /* before the table: a retry after it may see nothing left to swap */
+    note_missing(); /* so too: after it nothing says that they are missing */
     if (lp_save(rows, nr) != 0) {
         fprintf(stderr, "cannot write the LivePatch table (disk full?)\n");
         return 1;
@@ -4592,16 +4671,16 @@ int cmd_livepatch(int argc, char **argv) {
         if (unsaved) fprintf(stderr, "livepatch: safe mode is %s, but a power cut may undo it: could not save it\n", to);
         return unsaved;
     }
-    if (!strcmp(op, "repair") && argc > 1) {
-        /* --all: every output from stock, also for a package that names its inputs */
+    if ((!strcmp(op, "repair") || !strcmp(op, "rebuild")) && argc > 1) {
+        /* --all: every output from stock, also for a package that names its inputs. rebuild: see MODE_REBUILD */
         int all = !strcmp(argv[1], "--all") || (argc > 2 && !strcmp(argv[2], "--all")), r;
         const char *id = !strcmp(argv[1], "--all") ? argc > 2 ? argv[2] : "" : argv[1];
         if (!*id) {
-            fprintf(stderr, "nemesis livepatch repair <id> [--all]\n");
+            fprintf(stderr, "nemesis livepatch repair <id> [--all] | rebuild <id>\n");
             return 1;
         }
         if (lp_job_wait(LP_WAIT_SEC) != 0) return busy();
-        r = prepare(id, NULL, NULL, NULL, NULL, MODE_REPAIR, all);
+        r = prepare(id, NULL, NULL, NULL, NULL, strcmp(op, "repair") ? MODE_REBUILD : MODE_REPAIR, all);
         if (r == 0) r = lp_commit(id);
         if (r == 0) lp_swap_flush();
         return r ? 1 : 0;
@@ -4614,7 +4693,7 @@ int cmd_livepatch(int argc, char **argv) {
     if (!strcmp(op, "wrapper") || !strcmp(op, "unwrap")) remount_system(1);
     if (!strcmp(op, "wrapper")) return lp_wrapper_install() == 0 ? 0 : 1;
     if (!strcmp(op, "unwrap")) return lp_wrapper_remove() == 0 ? 0 : 1;
-    fprintf(stderr, "nemesis livepatch status|safe on|off|wrapper|unwrap|repair <id> [--all]|discard <id>|stock <target> <dest>|selftest\n");
+    fprintf(stderr, "nemesis livepatch status|safe on|off|wrapper|unwrap|repair <id> [--all]|rebuild <id>|discard <id>|stock <target> <dest>|selftest\n");
     return 1;
 }
 

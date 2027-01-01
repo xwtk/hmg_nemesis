@@ -334,8 +334,10 @@ void lp_finish_remove(const char *id);
 int lp_is_off(const char *id);
 int lp_discard(const char *id);
 int lp_job_wait(int sec);
-int lp_damaged_take(char *buf, size_t cap);
-void lp_damaged_clear(void);
+/* LivePatch's notes for the queue, a package id per line. damaged: an output of it is (boot-apply). missing: an
+ * uninstall had no room to build a file that it changes too. */
+#define LP_DAMAGED NEMESIS_ROOT "/livepatch/damaged"
+#define LP_MISSING NEMESIS_ROOT "/livepatch/missing"
 void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);

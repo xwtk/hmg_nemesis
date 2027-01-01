@@ -21,7 +21,9 @@
  * action id name zip from ver risk try state boot rc unclean first. from is the file the user picked, and ver
  * its version, for the Manager: a stick can hold several of one package, and get another file by
  * the same name. first=1: the package was not installed when its install started, also for the Manager: one whose
- * postinstall fails is in all the same, and a retry of it is still no update.
+ * postinstall fails is in all the same, and a retry of it is still no update. action: install uninstall restore repair
+ * rebuild. rebuild: files that id and others change are stock, as an uninstall had no room to build them (LP_MISSING);
+ * deleting that job leaves them so, deleting a repair uninstalls the package.
  */
 
 #define JOB_LOCK QUEUE_DIR "/job.lock"
@@ -299,6 +301,9 @@ void queue_taken_done(int seq, int with) {
 
 /* ---- the tunnel ---- */
 
+static int note_jobs(const char *note, const char *action, const char *state);
+static void spawn_runner(void);
+
 static int tunnel_fd = -1;
 static int tunnel_bound;
 
@@ -339,6 +344,7 @@ static void tunnel_leave(void) {
 
 static void guard_exit(void) {
     tunnel_leave();
+    if (note_jobs(LP_MISSING, "rebuild", "queued")) spawn_runner(); /* it asks for the restart then */
     drain_reboot();
 }
 
@@ -474,39 +480,60 @@ int drain_reboot(void) {
 
 /* ---- boot scan ---- */
 
-/* boot-apply found outputs that no longer match the table: one interrupted repair job per package. */
-static void damaged_jobs(const int *seqs, int n) {
-    char buf[2048], *p, *nl;
-    int i, lost = 0;
-    if (lp_damaged_take(buf, sizeof(buf)) <= 0) return;
+/* LivePatch's notes become jobs, one per package. Where there is one already it runs again, when it is to run at all:
+ * state "queued". Returns how many wait for the runner now. */
+static int note_jobs(const char *note, const char *action, const char *state) {
+    char buf[2048], *p, *save = NULL;
+    int seqs[512], n, i, lost = 0, run = 0;
+    if (read_file(note, buf, sizeof(buf)) <= 0) return 0;
     add_lock();
-    for (p = buf; *p; p = nl ? nl + 1 : p + strlen(p)) {
+    n = job_list(seqs, 512);
+    for (p = strtok_r(buf, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
         pkg_rec rec;
         qjob j;
-        int seq = -1, dup = 0;
-        nl = strchr(p, '\n');
-        if (nl) *nl = 0;
-        for (i = 0; i < n && *p; i++)
-            if (job_load(seqs[i], &j) == 0 && !strcmp(j.action, "repair") && !strcmp(j.id, p)) dup = 1;
-        if (*p && !dup && (seq = job_alloc()) >= 0) {
+        int seq;
+        for (i = 0; i < n && (job_load(seqs[i], &j) != 0 || strcmp(j.action, action) || strcmp(j.id, p)); i++) {}
+        if (i < n) {
+            if (strcmp(state, "queued") || !strcmp(j.state, "queued") || !strcmp(j.state, "running")) continue;
+            j.rc = 0;
+        } else {
+            if ((seq = job_alloc()) < 0) {
+                lost = 1;
+                continue;
+            }
             memset(&j, 0, sizeof(j));
             j.seq = seq;
-            snprintf(j.action, sizeof(j.action), "repair");
+            snprintf(j.action, sizeof(j.action), "%s", action);
             snprintf(j.id, sizeof(j.id), "%s", p);
             snprintf(j.name, sizeof(j.name), "%s", pkg_find(p, &rec) == 0 && rec.name[0] ? rec.name : p);
-            snprintf(j.state, sizeof(j.state), "interrupted");
-            boot_token(j.boot, sizeof(j.boot));
-            if (job_save(&j) != 0) {
-                job_remove(seq);
-                lost = 1; /* keep the note: the next scan tries again */
-                log_msg("queue: LivePatch output of %s damaged; could not save the repair job", p);
-            } else log_msg("queue: LivePatch output of %s damaged; repair job %d", p, seq);
         }
-        if (*p && !dup && seq < 0) lost = 1;
-        if (!nl) break;
+        snprintf(j.state, sizeof(j.state), "%s", state);
+        boot_token(j.boot, sizeof(j.boot));
+        if (job_new(&j) != 0) {
+            if (i == n) job_remove(j.seq);
+            lost = 1; /* keep the note: the next look tries again */
+            log_msg("queue: LivePatch: could not save the %s job of %s", action, p);
+        } else {
+            log_msg("queue: LivePatch: %s job %d of %s", action, j.seq, p);
+            run += !strcmp(state, "queued");
+        }
     }
     add_unlock();
-    if (!lost) lp_damaged_clear();
+    if (!lost) unlink(note);
+    return run;
+}
+
+/* A job that worked may have made room, or built it along: a rebuild that failed gets another turn. */
+static void rebuild_again(void) {
+    int seqs[512], n = job_list(seqs, 512), i;
+    qjob j;
+    for (i = 0; i < n; i++) {
+        if (job_load(seqs[i], &j) != 0 || strcmp(j.action, "rebuild") || strcmp(j.state, "failed")) continue;
+        snprintf(j.state, sizeof(j.state), "queued");
+        boot_token(j.boot, sizeof(j.boot));
+        j.rc = 0;
+        job_save(&j);
+    }
 }
 
 /* Jobs left queued or running by an earlier boot are interrupted; one that died
@@ -542,7 +569,9 @@ void queue_scan_boot(void) {
         unlink(SESSION_DIR "/ui.job");
         ui_reset();
     }
-    damaged_jobs(seqs, n);
+    note_jobs(LP_DAMAGED, "repair", "interrupted");
+    /* The power went before the uninstall ended. One that runs now sees to its own. */
+    if (!count_state("running", NULL)) note_jobs(LP_MISSING, "rebuild", "interrupted");
 }
 
 /* ---- runner ---- */
@@ -700,9 +729,9 @@ static int run_job(qjob *j) {
         if (!strcmp(j->action, "uninstall") || !strcmp(j->action, "restore")) {
             argv[n++] = j->action;
             argv[n++] = j->id;
-        } else if (!strcmp(j->action, "repair")) {
+        } else if (!strcmp(j->action, "repair") || !strcmp(j->action, "rebuild")) {
             argv[n++] = (char *)"livepatch";
-            argv[n++] = (char *)"repair";
+            argv[n++] = j->action;
             argv[n++] = j->id;
         } else {
             argv[n++] = (char *)"install";
@@ -729,6 +758,7 @@ static int run_job(qjob *j) {
     n = job_list(list, 512);
     for (i = 0; i < n; i++)
         if (list[i] != j->seq) queue_give_back(list[i]);
+    note_jobs(LP_MISSING, "rebuild", "queued"); /* while j has its number */
     if (rc == 0) {
         job_remove(j->seq);
     } else {
@@ -741,6 +771,7 @@ static int run_job(qjob *j) {
      * What it prints after: the reader of a pipe it writes to may have stopped. */
     tunnel_leave();
     log_msg("queue: job %d %s %s rc=%d", j->seq, j->action, j->id, rc);
+    if (rc == 0) rebuild_again();
     report_job(j->seq, j->action, j->id, rc == 0, rc);
     return rc;
 }
@@ -837,6 +868,7 @@ static int queue_run(int detach) {
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     unsetenv("NEMESIS_JOB");
+    note_jobs(LP_MISSING, "rebuild", "queued"); /* of an uninstall from a shell that is not over yet: this runner waits for it */
     queue_scan_boot();
     /* Holding run.lock, any "running" job is left over from a runner that died. */
     n = job_list(seqs, 512);
@@ -1028,7 +1060,7 @@ static int other_job(const char *id, int seq) {
     int seqs[512], n = job_list(seqs, 512), i;
     qjob j;
     for (i = 0; i < n; i++)
-        if (seqs[i] != seq && job_load(seqs[i], &j) == 0 && !strcmp(j.id, id) &&
+        if (seqs[i] != seq && job_load(seqs[i], &j) == 0 && !strcmp(j.id, id) && strcmp(j.action, "rebuild") &&
             (!strcmp(j.state, "queued") || !strcmp(j.state, "running")))
             return 1;
     return 0;
