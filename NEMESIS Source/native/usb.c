@@ -185,6 +185,15 @@ int cmd_log(int argc, char **argv) {
     return 1;
 }
 
+/* NEMESIS clears sys.boot_completed for every APK install (pm_install_apk): an Android that was up still is, for as long
+ * as its system_server runs. */
+static int android_up(void) {
+    static int server;
+    if (server && proc_cmdline_has((pid_t)server, "system_server")) return 1;
+    server = framework_up() ? system_server_running() : 0;
+    return framework_up();
+}
+
 static void sanitize_extra(char *s) {
     char *p;
     if (!s) return;
@@ -315,7 +324,7 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
  * still run so a USB stick can recover the HU without Activity Manager. */
 static int usb_ask(const char *mode, const char *path, const char *id, const char *name,
                    const char *ver, const char *have, char *reply, size_t cap) {
-    if (!framework_up()) {
+    if (!android_up()) {
         snprintf(reply, cap, "recovery");
         log_msg("android down; auto-confirm %s", mode);
         return 1;
@@ -332,7 +341,7 @@ static int usb_confirm(const char *mode, const char *path, const char *id,
 
 static void usb_notify(const char *mode, const char *path, const char *id,
                        const char *name, char *reply, size_t cap) {
-    if (!framework_up()) {
+    if (!android_up()) {
         snprintf(reply, cap, "skip-ui");
         log_msg("android down; skip UI %s", mode);
         return;
@@ -411,7 +420,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
         }
     }
     /* The Manager's install_blocked popup says why; install refuses it anyway (exit 27). */
-    if (info_id[0] && framework_up() && meta_blacklisted(info_id, info_ver)) {
+    if (info_id[0] && android_up() && meta_blacklisted(info_id, info_ver)) {
         log_msg("usb install %s %s: blacklisted", info_id, info_ver);
         usb_notify("install_blocked", full, info_id, info_name, reply, cap);
         return;
@@ -423,7 +432,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
         return;
     }
     /* Android is down: no dialog, keep the recovery update. */
-    if (inst && !framework_up()) {
+    if (inst && !android_up()) {
         char cmd[MAX_PATH + 64];
         int rc;
         snprintf(cmd, sizeof(cmd), "%s install --update --force '%s'", BIN_PATH, full);
@@ -505,14 +514,14 @@ static void do_update(const char *full, char *reply, size_t cap) {
     if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
-        if (!framework_up()) snprintf(reply, cap, "up-to-date");
+        if (!android_up()) snprintf(reply, cap, "up-to-date");
         return;
     }
     if (!usb_confirm("confirm_update", full, CORE_ID, m.pkg_ver, reply, cap)) return;
     log_msg("usb update: installing %s", m.pkg_ver);
     snprintf(cmd, sizeof(cmd), "%s update '%s'", BIN_PATH, full);
     rc = run_cmd(cmd);
-    if (rc == 20 && framework_up()) {
+    if (rc == 20 && android_up()) {
         char rreply[128];
         am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver, NULL, NULL);
         if (wait_reply(rreply, sizeof(rreply), USB_PROMPT_SEC) != 0 || !reply_yes(rreply)) {
@@ -690,16 +699,14 @@ static void usb_self_release(void) {
     self_dev[0] = 0;
 }
 
-/* MountService lives in system_server. sys.boot_completed alone is no proof: NEMESIS clears it for
- * every APK install (pm_install_apk) while Android is up. */
+/* MountService lives in system_server. Its pid, 0 when there is none. */
 int system_server_running(void) {
     DIR *d = opendir("/proc");
     struct dirent *de;
-    int found = 0;
+    int pid, found = 0;
     if (!d) return 1;
     while (!found && (de = readdir(d)))
-        if (de->d_name[0] >= '1' && de->d_name[0] <= '9')
-            found = proc_cmdline_has((pid_t)atoi(de->d_name), "system_server");
+        if ((pid = atoi(de->d_name)) > 0 && proc_cmdline_has((pid_t)pid, "system_server")) found = pid;
     closedir(d);
     return found;
 }
@@ -716,7 +723,7 @@ int cmd_usb_handler(void) {
     signal(SIGPIPE, SIG_IGN);
     ensure_dirs();
     memset(&last_id, 0, sizeof(last_id));
-    log_msg("usb-handler start (android %s)", framework_up() ? "up" : "down");
+    log_msg("usb-handler start (android %s)", android_up() ? "up" : "down");
     usb_installed_start();
     for (;;) {
         char meta[MAX_PATH];
@@ -724,7 +731,7 @@ int cmd_usb_handler(void) {
         int mounted;
         usb_self_release();
         mounted = usb0_mounted();
-        if (framework_up()) down_since = -1;
+        if (android_up()) down_since = -1;
         else if (down_since < 0) down_since = mono_now();
         if (!mounted && down_since >= 0 && mono_now() - down_since >= SELF_MOUNT_SEC && !system_server_running()) {
             usb_self_mount();
@@ -773,13 +780,13 @@ int cmd_usb_handler(void) {
          * Anything else waits for Android and is then prompted as usual, so a
          * stick left plugged in does not run again on the next boot.
          */
-        if (!framework_up() && !usb_emergency(usb_root_for(meta))) {
+        if (!android_up() && !usb_emergency(usb_root_for(meta))) {
             if (!waiting) log_msg("usb: android down, no NEMESIS.emergency; waiting for Android");
             waiting = 1;
             sleep(1);
             continue;
         }
-        if (waiting) log_msg("usb: %s; handling stick", framework_up() ? "android up" : "NEMESIS.emergency found");
+        if (waiting) log_msg("usb: %s; handling stick", android_up() ? "android up" : "NEMESIS.emergency found");
         waiting = 0;
         {
             char reply[128];
@@ -818,7 +825,7 @@ int cmd_usb_handler(void) {
             is_upd = type_has(type, "update");
             is_list = !is_upd && type_has(type, "list");
             /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
-            if (is_list && !framework_up()) {
+            if (is_list && !android_up()) {
                 ini_free(&ini);
                 if (!waiting) log_msg("usb: type=list waits for Android");
                 waiting = 1;
@@ -863,7 +870,7 @@ int cmd_usb_handler(void) {
                 continue;
             }
             if (is_open) {
-                if (!framework_up()) {
+                if (!android_up()) {
                     snprintf(reply, sizeof(reply), "skip-ui");
                     log_msg("android down; cannot open Manager");
                 } else {
