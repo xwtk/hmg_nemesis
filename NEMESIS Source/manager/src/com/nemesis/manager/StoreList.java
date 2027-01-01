@@ -269,7 +269,7 @@ final class StoreList {
             String ln = lines[i].trim();
             String text = ln.startsWith("os ") ? reason(ln.substring(3), "Made for software ", ". This unit runs ", "Software ")
                     : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ")
-                    : tooNew(ln) ? "It needs a newer version of NEMESIS." : null;
+                    : tooNew(ln) ? "Requires a newer version of NEMESIS." : null;
             if (text == null) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(text);

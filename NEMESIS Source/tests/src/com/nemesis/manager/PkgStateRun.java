@@ -282,7 +282,7 @@ public class PkgStateRun {
                 "without the Store's the page says what is wrong with the drive's");
     }
 
-    private static final String NEWER = "It needs a newer version of NEMESIS.";
+    private static final String NEWER = "Requires a newer version of NEMESIS.";
 
     /** What nemesis says of k's offer. */
     private static void newer(PkgState.Known k) {

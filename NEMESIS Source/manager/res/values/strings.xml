@@ -94,7 +94,7 @@
     <string name="row_conflict">Conflicts with %s</string>
     <string name="row_blocked">Not compatible with %s</string>
     <string name="row_needs">Needs %s</string>
-    <string name="row_too_new">Needs a newer version of NEMESIS</string>
+    <string name="row_too_new">Requires a newer version of NEMESIS</string>
     <string name="wiping">Removal of NEMESIS is in progress.</string>
     <string name="wipe_step_uninstall">Uninstalling %s…</string>
     <string name="wipe_step_restore">Restoring system components…</string>
@@ -134,7 +134,7 @@
     <string name="confirm_install_named">A package named \"%s\" was found on the USB drive. Install it?</string>
     <string name="waiting_confirm">Waiting for confirmation</string>
     <string name="invalid">The package on the USB drive is damaged or invalid.</string>
-    <string name="too_new">\"%s\" needs a newer version of NEMESIS.\n\nUpdate NEMESIS, then try again.</string>
+    <string name="too_new">\"%s\" requires a newer version of NEMESIS.\n\nUpdate NEMESIS, then try again.</string>
     <string name="forbidden">This package cannot be updated or uninstalled separately. It is removed only by Wipe NEMESIS.</string>
     <string name="result_ok">Operation completed successfully.</string>
     <string name="result_fail">Operation failed.</string>
