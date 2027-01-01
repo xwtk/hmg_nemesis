@@ -484,9 +484,11 @@ int drain_reboot(void) {
  * state "queued". Returns how many wait for the runner now. */
 static int note_jobs(const char *note, const char *action, const char *state) {
     char buf[2048], *p, *save = NULL;
-    int seqs[512], n, i, lost = 0, run = 0;
-    if (read_file(note, buf, sizeof(buf)) <= 0) return 0;
+    int seqs[512], n, i, lk, lost, run = 0;
+    if (!is_file(note)) return 0;
     add_lock();
+    lk = db_lock(LP_NOTES_LOCK); /* a package noted meanwhile would go with the note */
+    if ((lost = read_file(note, buf, sizeof(buf)) < 0)) buf[0] = 0;
     n = job_list(seqs, 512);
     for (p = strtok_r(buf, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
         pkg_rec rec;
@@ -518,8 +520,9 @@ static int note_jobs(const char *note, const char *action, const char *state) {
             run += !strcmp(state, "queued");
         }
     }
-    add_unlock();
     if (!lost) unlink(note);
+    db_unlock(lk);
+    add_unlock();
     return run;
 }
 

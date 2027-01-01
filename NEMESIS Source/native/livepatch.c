@@ -1146,12 +1146,13 @@ static void chain_ver(const lp_step *ch, int n, char *ver, size_t cap) {
 static void note_add(const char *note, const char *id) {
     char buf[2048] = "", *p;
     size_t l = strlen(id);
-    int n = read_file(note, buf, sizeof(buf) - MAX_ID - 2);
-    if (n < 0) buf[0] = 0;
+    int lk = db_lock(LP_NOTES_LOCK);
+    if (read_file(note, buf, sizeof(buf) - MAX_ID - 2) < 0) buf[0] = 0;
     for (p = buf; (p = strstr(p, id)); p += l)
-        if ((p == buf || p[-1] == '\n') && (p[l] == '\n' || !p[l])) return;
-    snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "%s\n", id);
-    if (write_atomic(note, buf) != 0) log_msg("livepatch: cannot note %s in %s: %s", id, base_of(note), strerror(errno));
+        if ((p == buf || p[-1] == '\n') && (p[l] == '\n' || !p[l])) break;
+    if (!p) snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "%s\n", id);
+    if (!p && write_atomic(note, buf) != 0) log_msg("livepatch: cannot note %s in %s: %s", id, base_of(note), strerror(errno));
+    db_unlock(lk);
 }
 
 /* ---- cache: cache/index "kind name bytes last-hit over [md5]" ----
