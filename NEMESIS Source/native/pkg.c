@@ -706,6 +706,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
         if (!local || !*local) continue;
         qname_join(qn, sizeof(qn), id, local);
         svc_forget(qn);
+        svc_installing(qn);
         memset(&s, 0, sizeof(s));
         snprintf(s.qname, sizeof(s.qname), "%s", qn);
         snprintf(s.kind, sizeof(s.kind), "%s", kind ? kind : "sh");

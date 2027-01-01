@@ -87,20 +87,22 @@ static void svc_set_fails(const char *qname, int n) {
 }
 
 /* Marker files beside the pidfile: ".stopped" is a stop svcmgr must honor, ".deferred" an
- * instance start that waits for Android. */
+ * instance start that waits for Android. What is in one is on: 1, or for ".stopped" the pid of an install. */
 static void svc_mark(const char *qname, const char *ext, int on) {
-    char p[MAX_PATH];
+    char p[MAX_PATH], b[32];
     pid_path_for(p, sizeof(p), qname);
     strcat(p, ext);
-    if (on) write_file(p, "1\n", 0644);
+    snprintf(b, sizeof(b), "%d\n", on);
+    if (on) write_file(p, b, 0644);
     else unlink(p);
 }
 
 static int svc_marked(const char *qname, const char *ext) {
-    char p[MAX_PATH];
+    char p[MAX_PATH], b[32];
     pid_path_for(p, sizeof(p), qname);
     strcat(p, ext);
-    return is_file(p);
+    if (read_file(p, b, sizeof(b)) < 0) return 0;
+    return atoi(b) > 1 ? atoi(b) : 1;
 }
 
 /* Install and uninstall start a service with a clean crash count. */
@@ -116,6 +118,17 @@ void svc_forget(const char *qname) {
 static int svc_locked(const char *qname) {
     return qname && (!strncmp(qname, LOCKED_ID "/", (int)strlen(LOCKED_ID) + 1) ||
                      !strncmp(qname, MONITOR_ID "/", (int)strlen(MONITOR_ID) + 1));
+}
+
+/* This process installs it and starts it after postinstall: until then svcmgr must not take it for crashed. */
+void svc_installing(const char *qname) {
+    if (!svc_locked(qname)) svc_mark(qname, ".stopped", getpid());
+}
+
+/* Stopped, or its install is still at it. One that died starts nothing any more: then svcmgr does. */
+static int svc_off(const char *qname) {
+    int by = svc_marked(qname, ".stopped");
+    return by == 1 || pid_alive(by);
 }
 
 /* Safe mode: a package's services stay off with the changes it makes through LivePatch. One that runs once is a step of
@@ -424,12 +437,13 @@ int cmd_svcmgr(void) {
                 continue;
             }
             if (!strcmp(list[i].kind, "instance") && !framework_up()) continue;
-            if (svc_marked(list[i].qname, ".stopped")) continue;
+            if (svc_off(list[i].qname)) continue;
             if (svc_marked(list[i].qname, ".deferred")) {
                 svc_start(list[i].qname);
                 continue;
             }
-            if (!strcmp(list[i].mode, "background")) continue;
+            /* An instance's pid is that of `am`, which ends as soon as the app has started. */
+            if (!strcmp(list[i].mode, "background") || !strcmp(list[i].kind, "instance")) continue;
             if (!strcmp(list[i].mode, "restart")) {
                 if (svc_locked(list[i].qname)) {
                     svc_set_fails(list[i].qname, 0);
