@@ -158,7 +158,9 @@ public class InstalledLogicRun {
         go.countDown();
         a.join();
         b.join();
-        check(got.contains("2b") && got.contains("3c") && "3c".equals(s.now()), "what changed after it was asked for is not in it: " + got);
+        // Who asked first may come back with the newer one already
+        check(got.contains("3c") && !got.contains(null) && s.asked == 3 && "3c".equals(s.now()),
+                "what changed after it was asked for is not in it: " + got);
 
         got.clear();
         s.stale();
