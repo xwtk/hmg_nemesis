@@ -138,7 +138,7 @@ final class Jobs {
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
         boolean uninstall = "uninstall".equals(j.action);
         final boolean repair = "repair".equals(j.action);
-        boolean interrupted = "interrupted".equals(j.state);
+        boolean interrupted = "interrupted".equals(j.state), had = have.contains(j.id) && !j.first;
         String s, count = "";
         int pct = -2;
         boolean moving = false;
@@ -148,7 +148,6 @@ final class Jobs {
             s = p.getString(j.unclean ? R.string.interrupted_unclean : R.string.interrupted);
         } else if ("failed".equals(j.state)) {
             File f = Queue.out(j);
-            boolean had = have.contains(j.id);
             String key = f.getPath() + f.lastModified() + j.rc + had;
             s = WHY.get(key);
             if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536), had));
@@ -158,7 +157,7 @@ final class Jobs {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
                     : "restore".equals(j.action) ? R.string.restoring
-                    : have.contains(j.id) ? R.string.updating : R.string.installing);
+                    : had ? R.string.updating : R.string.installing);
             moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];

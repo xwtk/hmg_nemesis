@@ -18,9 +18,10 @@
  * queued, does the one reboot the jobs asked for.
  *
  * Job files are key=value lines, world-readable for the Manager:
- * action id name zip from ver risk try state boot rc unclean. from is the file the user picked, and ver
+ * action id name zip from ver risk try state boot rc unclean first. from is the file the user picked, and ver
  * its version, for the Manager: a stick can hold several of one package, and get another file by
- * the same name.
+ * the same name. first=1: the package was not installed when its install started, also for the Manager: one whose
+ * postinstall fails is in all the same, and a retry of it is still no update.
  */
 
 #define JOB_LOCK QUEUE_DIR "/job.lock"
@@ -42,7 +43,7 @@ typedef struct {
     char ver[32];
     char state[16];
     char boot[40];
-    int risk, try, rc, unclean;
+    int risk, try, rc, unclean, first;
 } qjob;
 
 static void job_path(char *out, size_t cap, int seq, const char *ext) {
@@ -81,15 +82,18 @@ static int job_load(int seq, qjob *j) {
         num[0] = 0;
         kv_copy(num, sizeof(num), line, "unclean");
         if (num[0]) j->unclean = atoi(num);
+        num[0] = 0;
+        kv_copy(num, sizeof(num), line, "first");
+        if (num[0]) j->first = atoi(num);
     }
     return j->action[0] ? 0 : -1;
 }
 
 static void job_text(const qjob *j, char *buf, size_t cap) {
     snprintf(buf, cap,
-             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\ntry=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
+             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\ntry=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\nfirst=%d\n",
              j->from, j->ver,
-             j->action, j->id, j->name, j->zip, j->risk, j->try, j->state, j->boot, j->rc, j->unclean);
+             j->action, j->id, j->name, j->zip, j->risk, j->try, j->state, j->boot, j->rc, j->unclean, j->first);
 }
 
 /* tmp + rename: the Manager never reads half a file. A full partition has no room for the tmp: then the file
@@ -662,6 +666,11 @@ static int run_job(qjob *j) {
         log_msg("queue: job %d not started: no free space", j->seq);
     } else {
         tunnel_enter(seqs);
+        /* Not before: another install of it may have ended while this one waited for the lock. */
+        if (!strcmp(j->action, "install") && !j->first && pkg_find(j->id, NULL) != 0) {
+            j->first = 1;
+            job_save(j);
+        }
     }
     pid = full ? -1 : fork();
     if (pid == 0) {
@@ -682,7 +691,8 @@ static int run_job(qjob *j) {
             argv[n++] = j->id;
         } else {
             argv[n++] = (char *)"install";
-            /* Installed by now (an update, or a resumed install): replace in place. */
+            /* Installed by now (an update, or a resumed install): replace in place. Looked up again: first stays 1
+             * for a retry, also when the package has got in meanwhile. */
             if (pkg_find(j->id, NULL) == 0) argv[n++] = (char *)"--update";
             if (j->risk) argv[n++] = (char *)"--accept-risk";
             if (try) argv[n++] = (char *)"--try-anyway";

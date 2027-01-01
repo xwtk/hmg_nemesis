@@ -25,6 +25,8 @@ final class Queue {
         String version;
         int rc;
         boolean unclean;
+        /** The package was not installed when this began, though it may be by now; false from a NEMESIS that does not say. */
+        boolean first;
 
         boolean active() {
             return "queued".equals(state) || "running".equals(state);
@@ -59,6 +61,7 @@ final class Queue {
             j.from = or(m.get("from"), "");
             j.version = m.get("ver");
             j.unclean = "1".equals(m.get("unclean"));
+            j.first = "1".equals(m.get("first"));
             out.add(j);
         }
         return out;
