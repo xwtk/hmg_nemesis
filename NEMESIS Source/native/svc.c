@@ -442,7 +442,8 @@ int cmd_svcmgr(void) {
                 svc_start(list[i].qname);
                 continue;
             }
-            if (!strcmp(list[i].mode, "background")) continue;
+            /* An instance's pid is that of `am`, which ends as soon as the app has started. */
+            if (!strcmp(list[i].mode, "background") || !strcmp(list[i].kind, "instance")) continue;
             if (!strcmp(list[i].mode, "restart")) {
                 if (svc_locked(list[i].qname)) {
                     svc_set_fails(list[i].qname, 0);
