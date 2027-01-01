@@ -348,6 +348,7 @@ int cmd_svcmgr(void);
 int svc_start(const char *qname);
 int svc_start_ex(const char *qname, int manual);
 void svc_forget(const char *qname);
+void svc_installing(const char *qname);
 int svc_stop(const char *qname);
 int svc_status(const char *qname);
 void svc_restart_running(const char *id);

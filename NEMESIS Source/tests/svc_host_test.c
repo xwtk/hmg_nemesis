@@ -117,6 +117,20 @@ int main(void) {
     check(!svc_hold(lp), "LivePatch is back: no longer held");
     kill(b, SIGKILL);
 
+    svc_forget(plain->qname);
+    a = fork();
+    if (a == 0) {
+        svc_installing(plain->qname);
+        for (;;) pause();
+    }
+    usleep(100000);
+    check(svc_off(plain->qname), "its install is at the postinstall: svcmgr leaves it alone");
+    kill(a, SIGKILL);
+    waitpid(a, NULL, 0);
+    check(!svc_off(plain->qname), "that install died: svcmgr starts it");
+    svc_mark(plain->qname, ".stopped", 1);
+    check(svc_off(plain->qname), "one the user stopped stays off");
+
     check(looks_gone() == 0, "its pid file is written anew: no reader takes it for gone");
 
     if (fails) printf("svc: %d FAILED\n", fails);
