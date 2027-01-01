@@ -758,9 +758,11 @@ public class PackageActivity extends Page {
         startActivity(installIntent(this, e));
     }
 
-    /** The question before an install or update. An incompatible package gets the risk one. */
+    /** The question before an install or update. An incompatible package gets the risk one, and one that
+     *  nemesis would only refuse a note that says so. */
     static Intent installIntent(Context c, StoreList.Entry e) {
         Intent i = InstallPopup.intent(c, e);
+        if (e.tooNew) return i.putExtra("nemesis_mode", "too_new");
         boolean risk = e.compat == StoreList.NONE;
         if (risk) i.putExtra("nemesis_risk", true);
         i.putExtra("nemesis_note", note(c, e));

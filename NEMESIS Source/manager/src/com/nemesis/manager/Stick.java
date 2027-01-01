@@ -215,14 +215,15 @@ final class Stick {
     }
 
     /** The newest copy of id: over the installed version have, only an update of it; for null any, also one that does
-     *  not fit this unit. Null without one. */
+     *  not fit this unit, one that needs a newer NEMESIS last. Null without one. */
     static StoreList.Entry copy(String id, String have) {
         Stick s = last();
         StoreList.Entry best = null;
         if (s != null) for (StoreList.Entry e : s.rows) {
             if (!e.id.equals(id) || e.compat == StoreList.UNKNOWN) continue;
             if (have != null && (e.compat == StoreList.NONE || StoreList.against(e, have) <= 0)) continue;
-            if (best == null || UpdateRule.compare(e.version, best.version) > 0) best = e;
+            if (best == null || best.tooNew && !e.tooNew
+                    || best.tooNew == e.tooNew && UpdateRule.compare(e.version, best.version) > 0) best = e;
         }
         return best;
     }

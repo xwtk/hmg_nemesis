@@ -16,7 +16,7 @@ OPENS = {
 }
 FILES = {"manager": sorted(PKG.glob("*.java")), "native": [ROOT / "native" / "usb.c", ROOT / "native" / "queue.c"],
          "boot": [ROOT / "boot" / "compat.sh"]}
-KIND = r"(?:confirm|feedback|health|first_run|result|update|reboot|install|pkg|up_to|wifi)_\w+|wipe2?|invalid|forbidden"
+KIND = r"(?:confirm|feedback|health|first_run|result|update|reboot|install|pkg|up_to|wifi)_\w+|wipe2?|invalid|too_new|forbidden"
 
 
 def main() -> None:

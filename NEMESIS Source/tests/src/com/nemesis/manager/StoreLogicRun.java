@@ -471,14 +471,26 @@ public class StoreLogicRun {
         check(!a.isInstalled && rows.get(2).isInstalled, "a damaged package is to be installed again");
         check(!StoreList.isUpdate(a) && bad.of("a") != null, "no update of it is offered, and it stays listed");
         PkgList.NONE.onto(rows, true);
+        a.descriptor = "1.2";
         rows.get(2).models = "m\t1";
-        check("any\tany\tx@>=1, y\nA, B\tany\t\nany\tm 1\t\n".equals(StoreList.batchText(rows)),
+        check("any\tany\tx@>=1, y\t1.2\nA, B\tany\t\t\nany\tm 1\t\t\n".equals(StoreList.batchText(rows)),
                 "one tab-separated line per row, tabs and newlines in values become spaces");
         rows.get(2).compat = StoreList.FULL;
         StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nos X not in A, B\n--\n");
         check(a.compat == StoreList.FULL && "".equals(a.reasons), "first verdict");
         check(rows.get(1).compat == StoreList.NONE && "Made for software A, B. This unit runs X.".equals(rows.get(1).reasons), "second verdict");
         check(rows.get(2).compat == StoreList.FULL, "a row with no block keeps its verdict");
+        check(!a.tooNew && !rows.get(1).tooNew, "neither needs a newer NEMESIS");
+        StoreList.applyVerdicts(rows, "compat=full\n--\ncompat=incompatible\nPackage \"\" requires newer version of NEMESIS.\n--\n");
+        check(!a.tooNew && rows.get(1).tooNew && rows.get(1).compat == StoreList.NONE, "the second one does now");
+        a.installed = rows.get(1).installed = "0.1";
+        a.isInstalled = rows.get(1).isInstalled = true;
+        a.version = rows.get(1).version = "0.2";
+        check(StoreList.isUpdate(a) && !StoreList.isUpdate(rows.get(1)), "which is no update to offer");
+        StoreList.judge(a, "id=a\ndetailed-desc=This one requires newer version of NEMESIS.\ncompat=full\n");
+        check(a.compat == StoreList.FULL && !a.tooNew && a.reasons.length() == 0, "its own words on that do not count");
+        StoreList.applyVerdicts(rows, "compat=unknown\n--\n");
+        check(a.compat == StoreList.UNKNOWN, "no verdict");
     }
 
     private static void installedNames() {

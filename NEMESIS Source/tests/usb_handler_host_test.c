@@ -24,6 +24,7 @@ static long long now;  /* ms */
 static int booted, raw, fuse, server; /* booted: sys.boot_completed. server: system_server runs */
 static int boot_anim, syswrite;
 static const char *name = "A"; /* of the package on the drive */
+static const char *meta_v = "1.2"; /* and the version of its NEMESIS.data */
 static char named[64];         /* what the question calls it */
 static int own_data; /* the drive's script writes to its own descriptor */
 static int told, deaf, unsure, looks, waits; /* deaf: nothing is told */
@@ -241,7 +242,7 @@ int run_cmd_capture(const char *c, char *o, size_t n) { (void)c; snprintf(o, n, 
 int zip_extract_file(const char *z, const char *m, char *o, size_t n) {
     (void)z;
     (void)m;
-    snprintf(o, n, "[nemesis]\nid=a.b\nname=%s\npackage-version=1.0\nversion=1.2\n", name);
+    snprintf(o, n, "[nemesis]\nid=a.b\nname=%s\npackage-version=1.0\nversion=%s\n", name, meta_v);
     return 0;
 }
 int load_zip_meta(const char *z, ini_file *i, pkg_meta *m) {
@@ -466,6 +467,11 @@ int main(void) {
     run("a name with any characters", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
     same(named, name);
     name = "A";
+    meta_v = "99.0";
+    run("one that needs a newer NEMESIS: not asked, but said", 1, inst, "5.7 install_blocked > 9.2 " DONE("install", "p/a.zip", "yes"), "needs a newer NEMESIS (version=99.0)");
+    meta_v = META_VERSION;
+    run("the newest that this one reads", 1, inst, "5.7 confirm_install > 9.2 queue > 9.2 PackageManagerActivity > 9.2 " DONE("install", "p/a.zip", "yes"), 0);
+    meta_v = "1.2";
     run("type=list", 1, list, "5.7 StickService > 5.7 " DONE("list", "", "manager"), 0);
     run("type=open", 1, open, "5.7 MainActivity > 5.7 " DONE("open", "", "opened"), 0);
     run("type=update without its zip", 1, update, "5.7 invalid > 9.2 " DONE("update", "u.zip", "yes"), 0);

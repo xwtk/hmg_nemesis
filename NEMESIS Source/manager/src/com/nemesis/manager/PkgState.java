@@ -22,7 +22,8 @@ final class PkgState {
 
     enum Act { INSTALL, REINSTALL, ANYWAY, UPDATE, DOWNGRADE, RESTORE, LAUNCH, UNINSTALL, CANCEL, BUSY, LOG }
 
-    /** What repairs a damaged one. UNFIT: there is only one that is not made for this unit, and the warning tells of that. */
+    /** What repairs a damaged one. UNFIT: there is only one that is not made for this unit, or needs a newer NEMESIS, and
+     *  the warning tells of that. */
     enum Cure { NONE, STORE, DRIVE, UNFIT }
 
     static final class Button {
@@ -191,10 +192,11 @@ final class PkgState {
         if (k.job == Job.WAITS) b = button(Act.CANCEL);
         else if (k.job == Job.RUNS) b = new Button(Act.BUSY, false, false);
         else if (idle && in) {
-            // One that is not for this unit is red here too, as the question it leads to.
-            if (than != 0) over = button(e.compat == StoreList.NONE ? Act.ANYWAY : than > 0 ? Act.UPDATE : Act.DOWNGRADE);
+            // One that is not for this unit is red here too, as the question it leads to. One that nemesis would only refuse
+            // has no button, here and below.
+            if (than != 0 && !e.tooNew) over = button(e.compat == StoreList.NONE ? Act.ANYWAY : than > 0 ? Act.UPDATE : Act.DOWNGRADE);
             if (Arrays.asList(k.get("type", "").split("[,\\s]+")).contains("application")) a = button(Act.LAUNCH);
-        } else if (idle && e != null && !failed && (loading || e.compat != StoreList.UNKNOWN)) {
+        } else if (idle && e != null && !e.tooNew && !failed && (loading || e.compat != StoreList.UNKNOWN)) {
             // Faint until it is known whether it fits this unit
             a = !loading && e.compat == StoreList.NONE ? button(Act.ANYWAY)
                     : new Button(k.damaged() ? Act.REINSTALL : Act.INSTALL, true, !loading);
@@ -233,12 +235,12 @@ final class PkgState {
     }
 
     /** Of the Store's row and what a USB drive has (stick; null for none), the one a page is about. As new as the Store's,
-     *  the drive's saves the download; but a page opened from an update in the Store is about that one (fromStore).
-     *  answers: the Store can be asked. */
+     *  the drive's saves the download, unless it needs a newer NEMESIS; but a page opened from an update in the Store is
+     *  about that one (fromStore). answers: the Store can be asked. */
     static StoreList.Entry pick(Known k, StoreList.Entry store, StoreList.Entry stick, boolean answers, boolean fromStore) {
         if (stick == null) return store;
         if (store == null || !answers) return stick;
-        return UpdateRule.compare(stick.version, store.version) < 0
+        return stick.tooNew || UpdateRule.compare(stick.version, store.version) < 0
                 || fromStore && !k.damaged() && UpdateRule.compare(store.version, k.version()) > 0 ? store : stick;
     }
 

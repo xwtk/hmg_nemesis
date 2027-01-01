@@ -542,6 +542,12 @@ static void do_install(const char *full, char *reply, size_t cap) {
         usb_notify("forbidden", full, info_id, info_name, reply, cap);
         return;
     }
+    /* One that needs a newer NEMESIS would only be refused (exit 24): that popup says so too. */
+    if (!recovery && ver_cmp(meta_ver, META_VERSION) > 0) {
+        log_msg("usb install %s: needs a newer NEMESIS (version=%s)", info_id, meta_ver);
+        usb_notify("install_blocked", full, info_id, info_name, reply, cap);
+        return;
+    }
     /* Android is down: no dialog, keep the recovery update. */
     if (inst && recovery) {
         char cmd[MAX_PATH + 64];

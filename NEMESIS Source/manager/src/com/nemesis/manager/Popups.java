@@ -144,6 +144,8 @@ final class Popups {
                 return new Popup(R.string.up_to_date);
             case "invalid":
                 return new Popup(R.string.invalid);
+            case "too_new":
+                return new Popup(R.string.too_new);
             case "forbidden":
                 return new Popup(R.string.forbidden);
             case "result_ok":

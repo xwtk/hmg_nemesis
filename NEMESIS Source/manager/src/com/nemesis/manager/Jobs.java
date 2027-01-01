@@ -17,6 +17,8 @@ final class Jobs {
     private static final Map<String, String> WHY = new HashMap<String, String>();
     /** nemesis install: LivePatch built it all and waits for a Try Anyway. */
     private static final int UNSURE = 28;
+    /** And: it needs a newer NEMESIS. Retry works once that is there. */
+    private static final int TOO_NEW = 24;
 
     private Jobs() {
     }
@@ -238,6 +240,7 @@ final class Jobs {
                 unmet = DepPlan.unmet(out);
         String why;
         if (j.rc == 20) why = p.getString(R.string.row_risk);
+        else if (j.rc == TOO_NEW) why = p.getString(R.string.row_too_new);
         else if (j.rc == 4 && !deps.isEmpty()) why = p.getString(R.string.row_needed_by).replace("%s", quoted(deps));
         else if (!conflicts.isEmpty()) why = p.getString(R.string.row_conflict).replace("%s", quoted(conflicts));
         else if (!deps.isEmpty()) why = p.getString(R.string.row_blocked).replace("%s", quoted(deps));

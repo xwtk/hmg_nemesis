@@ -98,7 +98,8 @@ final class Portal {
             e.models = text(p, "models", "any");
             e.depends = text(p, "depends", "");
             e.needsDescriptor = !p.has("depends");
-            e.legacy = StoreList.isLegacy(text(p, "descriptor", ""));
+            e.descriptor = text(p, "descriptor", "");
+            e.legacy = StoreList.isLegacy(e.descriptor);
             e.changelog = text(p, "changelog", "");
             e.iconUrl = text(p, "favicon", "");
             e.downloads = p.optLong("downloads", 0);

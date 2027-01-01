@@ -221,7 +221,8 @@ final class Catalog {
         e.url = Portal.text(d, "url", "");
         e.sha256 = Portal.text(d, "sha256", "");
         e.size = d.optLong("size", -1);
-        e.legacy = StoreList.isLegacy(Portal.text(d, "descriptor", ""));
+        e.descriptor = Portal.text(d, "descriptor", "");
+        e.legacy = StoreList.isLegacy(e.descriptor);
         e.detailedDesc = Portal.text(d, "detailed-desc", e.detailedDesc);
         e.changelog = Portal.text(d, "changelog", "");
         e.depends = Portal.text(d, "depends", "");
@@ -232,9 +233,7 @@ final class Catalog {
         e.repository = Portal.text(d, "repository", "");
         shots(d.optJSONObject("screenshots"), e, !Ui.narrow(c));
         e.holds = holds(c.getResources(), count(d.optJSONArray("apps")), count(d.optJSONArray("services")));
-        String verdict = Cli.run("compat-check", e.os, e.models, e.depends);
-        e.compat = StoreList.compatOf(Cli.fields(verdict).get("compat"));
-        e.reasons = StoreList.reasons(verdict);
+        StoreList.judge(e, Cli.run("compat-check", e.os, e.models, e.depends, e.descriptor));
         e.needsDescriptor = false;
     }
 
@@ -304,12 +303,11 @@ final class Catalog {
         installed(e, m);
         e.id = or(m.get("id"), "");
         e.version = or(m.get("package-version"), "");
-        e.compat = StoreList.compatOf(m.get("compat"));
+        StoreList.judge(e, said);
         e.legacy = StoreList.isLegacy(m.get("version"));
         e.detailedDesc = text(m, "detailed-desc");
         e.changelog = text(m, "changelog");
         e.depends = or(m.get("depends"), "");
-        e.reasons = StoreList.reasons(said);
         // A single-package stick has no list to name it: the zip does.
         if (e.name.length() == 0) e.name = or(m.get("name"), e.id);
         if (e.shortDesc.length() == 0) e.shortDesc = text(m, "short-desc");

@@ -40,6 +40,11 @@ public class PkgStateRun {
         k.offer.reasons = "";
         page(k, "1.4 (not) WARNING ABOUT NEWS NEEDS | ANYWAY", "nor without a reason");
         check(new PkgState(k).unfit, "which the warning says");
+        newer(k);
+        page(k, "1.4 (not) WARNING ABOUT NEWS NEEDS |", "one that needs a newer NEMESIS has no Install Anyway");
+        check(new PkgState(k).unfit && NEWER.equals(new PkgState(k).reasons), "and says why");
+        k.details = PkgState.Details.LOADING;
+        page(k, "1.4 () ABOUT NEWS NEEDS LOADING |", "nor a faint one, when its row told of that before");
         k = store("1.4");
         k.offer.legacy = true;
         page(k, "1.4 (unsure) WARNING ABOUT NEWS NEEDS | [INSTALL]", "one that does not say what it is for is never green");
@@ -78,6 +83,10 @@ public class PkgStateRun {
         page(k, "0.9 (fits) ABOUT NEWS NEEDS | UNINSTALL", "the same one");
         k.offer.version = "";
         page(k, "0.9 (fits) ABOUT NEWS NEEDS | UNINSTALL", "one without a version");
+        k = store("1.0");
+        k.offer.localZip = "/storage/usb0/a.zip";
+        newer(k);
+        page(k, "1.0 (not) WARNING ABOUT NEWS NEEDS |", "one on a drive that needs a newer NEMESIS");
     }
 
     private static void installed() {
@@ -124,7 +133,13 @@ public class PkgStateRun {
         k.offer.compat = StoreList.NONE;
         k.offer.changelog = "News.";
         page(k, "1.1 > 1.2 (fits) OTHER WARNING ABOUT NEEDS | ANYWAY, UNINSTALL", "the tag is of the installed one, the warning and the button of the update");
-        k.offer.compat = StoreList.FULL;
+        newer(k);
+        k.have.put("type", "application");
+        page(k, "1.1 > 1.2 (fits) OTHER WARNING ABOUT NEEDS | LAUNCH, UNINSTALL", "an update that needs a newer NEMESIS: only what the installed one has");
+        k.offer.version = "1.0";
+        page(k, "1.1 (fits) OTHER WARNING ABOUT NEWS NEEDS | LAUNCH, UNINSTALL", "nor is an older version that does offered");
+        k = mine("1.1");
+        k.offer = offer("1.2");
         k.have.put("compat", "partial");
         k.reasons = "Made for another one.";
         page(k, "1.1 > 1.2 (unsure) OTHER ABOUT NEEDS | UPDATE, UNINSTALL", "and the other way round");
@@ -160,6 +175,9 @@ public class PkgStateRun {
         k.offer.compat = StoreList.NONE;
         page(k, "damaged (not) DAMAGED WARNING ABOUT NEWS NEEDS | ANYWAY, UNINSTALL", "but one that is not for this unit");
         cure(k, PkgState.Cure.UNFIT); // the text does not say Reinstall over a button that does not
+        newer(k);
+        page(k, "damaged (not) DAMAGED WARNING ABOUT NEWS NEEDS | UNINSTALL", "or one that needs a newer NEMESIS");
+        cure(k, PkgState.Cure.UNFIT);
         k.offer = offer("1.2");
         k.details = PkgState.Details.LOADING;
         page(k, "damaged () DAMAGED ABOUT NEWS NEEDS LOADING | ([REINSTALL]), UNINSTALL", "its details are on their way");
@@ -172,6 +190,9 @@ public class PkgStateRun {
         page(k, "damaged (fits) DAMAGED ABOUT NEWS NEEDS | [REINSTALL], RESTORE, UNINSTALL", "Reinstall goes above Restore");
         k.offer.compat = StoreList.NONE;
         page(k, "damaged (not) DAMAGED WARNING ABOUT NEWS NEEDS | ANYWAY, RESTORE, UNINSTALL", "also the red one");
+        newer(k);
+        page(k, "damaged (not) DAMAGED WARNING ABOUT NEWS NEEDS | [RESTORE], UNINSTALL", "Restore is what is left when it needs a newer NEMESIS");
+        k.offer.tooNew = false;
         k.details = PkgState.Details.FAILED;
         page(k, "damaged (not) DAMAGED WARNING FAILED ABOUT NEWS NEEDS | [RESTORE], UNINSTALL", "Restore is what is left without the details");
         k = broken(false);
@@ -255,6 +276,17 @@ public class PkgStateRun {
         check(PkgState.pick(k, store, stick, true, true) == stick, "but not when that is no update");
         store.version = "1.3";
         check(PkgState.pick(broken(false), store, stick, true, true) == stick, "nor for a damaged one");
+        stick.tooNew = true;
+        check(PkgState.pick(broken(false), store, stick, true, false) == store, "the drive's needs a newer NEMESIS: the Store's repairs it");
+        check(PkgState.pick(broken(false), store, stick, false, false) == stick && PkgState.pick(broken(false), null, stick, true, false) == stick,
+                "without the Store's the page says what is wrong with the drive's");
+    }
+
+    private static final String NEWER = "It needs a newer version of NEMESIS.";
+
+    /** What nemesis says of k's offer. */
+    private static void newer(PkgState.Known k) {
+        StoreList.judge(k.offer, "compat=incompatible\nPackage \"Clock Helper\" requires newer version of NEMESIS.\n");
     }
 
     private static PkgState.Known store(String version) {
