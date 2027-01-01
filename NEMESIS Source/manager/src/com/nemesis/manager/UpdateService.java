@@ -116,8 +116,8 @@ public class UpdateService extends IntentService {
         }
     }
 
-    /** The downloaded update, or null when none is newer than this install. A zip that is
-     *  no newer (updated since, by stick or online) or unreadable is deleted. */
+    /** The downloaded update, or null when none is newer than this install. A zip that is no newer (updated since, by
+     *  stick or online) is deleted. One nemesis does not read stays, as it may just not have answered: see fetch. */
     private static File held(Context c) {
         File f = new File(Portal.downloadDir(c), ZIP_NAME);
         File cached = new File(c.getCacheDir(), ZIP_NAME);
@@ -125,7 +125,7 @@ public class UpdateService extends IntentService {
         if (!f.isFile()) return null;
         String v = zipVersion(f);
         if (v != null && UpdateRule.compare(v, Ui.versionName(c)) > 0) return f;
-        f.delete();
+        if (v != null) f.delete();
         return null;
     }
 
@@ -174,7 +174,7 @@ public class UpdateService extends IntentService {
         }
         // The portal answered: this check counts, even when it only offers what is on disk.
         if (u == null) {
-            if (have != null) have.delete();
+            new File(Portal.downloadDir(c), ZIP_NAME).delete(); // also one that cannot be read
             Portal.dropParts(c, ZIP_NAME);
             saveChecked(c);
             return null;
