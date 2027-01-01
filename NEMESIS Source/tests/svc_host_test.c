@@ -67,6 +67,23 @@ static int ended(pid_t pid) {
     return waitpid(pid, NULL, WNOHANG) == pid;
 }
 
+/* A pid file is written again and again while it is read: how often the process looks gone. */
+static int looks_gone(void) {
+    int i, gone = 0;
+    pid_t me = getpid(), pid;
+    write_pidfile("out/svc/race", me);
+    pid = fork();
+    if (pid == 0)
+        for (;;) write_pidfile("out/svc/race", me);
+    for (i = 0; i < 50000; i++) {
+        char b[96];
+        gone += read_file("out/svc/race", b, sizeof(b)) < 0 || atoi(b) != me;
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    return gone;
+}
+
 int main(void) {
     const svc_rec *lp = &recs[0], *once = &recs[1], *plain = &recs[2];
     pid_t a, b;
@@ -99,6 +116,8 @@ int main(void) {
     waits = 0;
     check(!svc_hold(lp), "LivePatch is back: no longer held");
     kill(b, SIGKILL);
+
+    check(looks_gone() == 0, "its pid file is written anew: no reader takes it for gone");
 
     if (fails) printf("svc: %d FAILED\n", fails);
     else puts("ALL SERVICE TESTS PASSED");
