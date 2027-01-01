@@ -759,7 +759,9 @@ static unsigned long proc_starttime(pid_t pid) {
 /* PIDs and start ticks repeat from boot to boot on this unit, so a pidfile
  * left in /data can name an unrelated live process. A random token kept in
  * tmpfs /dev changes on every boot and marks which boot wrote the file. */
+#ifndef BOOT_TOKEN
 #define BOOT_TOKEN "/dev/.nemesis-boot"
+#endif
 
 int boot_token(char *out, size_t cap) {
     char tmp[64], raw[16], b[40];

@@ -27,6 +27,7 @@
 #define WD_PIDFILE "out/svc/watchdog.pid"
 #define BIN_PATH "out/svc/nemesis"
 #define LOG_MAX_BYTES (256 * 1024)
+#define BOOT_TOKEN "out/svc/boot" /* only root can write to /dev */
 #define SVC_STABLE_SEC 1
 #define ANDROID_UP_SEC 3
 #define SVC_LOOK_MS 200
@@ -466,15 +467,11 @@ static void test_watchdog(void) {
     kill(read_pidfile(SM_PIDFILE), SIGKILL);
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     const svc_rec *lp = &recs[0], *once = &recs[1], *plain = &recs[2];
     pid_t a, b;
     int i;
-    /* Its command line has to say watchdog, where /dev takes no boot token. */
-    if (argc < 2) {
-        execl("/bin/sh", "sh", "-c", "rm -rf out/svc; exec \"$0\" watchdog", argv[0], (char *)NULL);
-        return 2;
-    }
+    if (system("rm -rf out/svc") != 0) return 2;
     is = mmap(NULL, sizeof(*is), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (is == MAP_FAILED) return 2;
     is->n = 3;
