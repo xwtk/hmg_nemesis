@@ -85,6 +85,13 @@ static int job_load(int seq, qjob *j) {
     return j->action[0] ? 0 : -1;
 }
 
+static void job_text(const qjob *j, char *buf, size_t cap) {
+    snprintf(buf, cap,
+             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\ntry=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
+             j->from, j->ver,
+             j->action, j->id, j->name, j->zip, j->risk, j->try, j->state, j->boot, j->rc, j->unclean);
+}
+
 /* tmp + rename: the Manager never reads half a file. A full partition has no room for the tmp: then the file
  * is written over in the block it has, or a job that cannot be marked failed would run again and again. */
 static int job_save(const qjob *j) {
@@ -93,10 +100,7 @@ static int job_save(const qjob *j) {
     int fd, ok;
     job_path(p, sizeof(p), j->seq, "job");
     snprintf(tmp, sizeof(tmp), "%s.tmp", p);
-    snprintf(buf, sizeof(buf),
-             "from=%s\nver=%s\naction=%s\nid=%s\nname=%s\nzip=%s\nrisk=%d\ntry=%d\nstate=%s\nboot=%s\nrc=%d\nunclean=%d\n",
-             j->from, j->ver,
-             j->action, j->id, j->name, j->zip, j->risk, j->try, j->state, j->boot, j->rc, j->unclean);
+    job_text(j, buf, sizeof(buf));
     if (write_file(tmp, buf, 0644) == 0) {
         chmod(tmp, 0644);
         if (rename(tmp, p) == 0) return 0;
@@ -110,12 +114,17 @@ static int job_save(const qjob *j) {
 }
 
 /* A new job: on storage before anyone hears that it is queued. A power cut in the seconds after would leave its file
- * empty, and nothing would say that the install did not happen. */
+ * empty, and nothing would say that the install did not happen. Written through before it has its name: a runner takes it
+ * as soon as it has one, and then it is too late to say that it failed. */
 static int job_new(const qjob *j) {
-    char p[MAX_PATH];
-    if (job_save(j) != 0) return -1;
+    char p[MAX_PATH], tmp[MAX_PATH], buf[2048];
     job_path(p, sizeof(p), j->seq, "job");
-    fsync_path(p);
+    job_path(tmp, sizeof(tmp), j->seq, "job.tmp");
+    job_text(j, buf, sizeof(buf));
+    if (write_file(tmp, buf, 0644) != 0 || fsync_path(tmp) != 0) return -1;
+    chmod(tmp, 0644);
+    if (rename(tmp, p) != 0) return -1;
+    fsync_path(p); /* the name too */
     return 0;
 }
 
