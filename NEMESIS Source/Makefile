@@ -2,7 +2,7 @@
 NATIVE := native/nemesis
 MANAGER := manager/NEMESIS.apk
 
-.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-zip test-db test-log test-verify test-update test-md5 test-space test-setting test-ota test-svc test-usb-install test-usb-handler test-wake test-try clean
+.PHONY: all native porter manager packages examples test-emu test-hooks test-meta test-zip test-db test-log test-verify test-update test-md5 test-space test-setting test-ota test-svc test-usb-install test-usb-handler test-wake test-try test-queue clean
 
 all: native porter manager packages examples
 
@@ -87,6 +87,11 @@ test-try:
 	mkdir -p out
 	cc -D_GNU_SOURCE -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/try_host_test tests/try_host_test.c $(filter-out native/livepatch.c native/main.c,$(wildcard native/*.c)) -lz -lm
 	./out/try_host_test
+
+test-queue:
+	mkdir -p out
+	cc -D_GNU_SOURCE -Wall -Wextra -Wno-format-truncation -Itests/stub -o out/queue_host_test tests/queue_host_test.c $(filter-out native/livepatch.c native/queue.c native/main.c,$(wildcard native/*.c)) -lz -lm
+	./out/queue_host_test
 
 # native/modem.c against tests/fake_iptables.py (the lab kernel has no netfilter, so host only)
 test-modem:

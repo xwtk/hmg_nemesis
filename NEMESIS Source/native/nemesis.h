@@ -338,6 +338,7 @@ int lp_job_wait(int sec);
  * uninstall had no room to build a file that it changes too. */
 #define LP_DAMAGED NEMESIS_ROOT "/livepatch/damaged"
 #define LP_MISSING NEMESIS_ROOT "/livepatch/missing"
+#define LP_NOTES_LOCK NEMESIS_ROOT "/livepatch/notes.lock" /* from reading a note to writing or removing it */
 void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
