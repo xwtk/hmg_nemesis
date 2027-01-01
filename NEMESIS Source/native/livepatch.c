@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <fnmatch.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -59,6 +60,7 @@
 #define CHAIN_MAX 16
 #define LIBS_MAX 16
 #define LP_WORKERS 3 /* targets ported at once at most (port workers) */
+#define WK_LOOK_MS 200 /* between two looks at what the workers say, for the job's line and bar */
 #define MB (1LL << 20)
 #define CACHE_CAP (100 * MB)
 #define NAMES_CAP (10 * MB)
@@ -3283,6 +3285,7 @@ static void job_log(const char *id, char *out, size_t cap) {
 
 typedef struct {
     pid_t pid; /* 0: free, -1: failed, ended after the rest */
+    int end;   /* a pipe that only the worker writes to, and never does: it closes as the worker ends */
     int pi, n;
     lp_tgt *g;
     off_t seen; /* how far its parts file is taken */
@@ -3406,7 +3409,7 @@ static void wk_die(int sig) {
 static int wk_start(lp_worker *w, lp_tgt *g, int ti, const char *id, int mode, int pi) {
     char path[MAX_PATH], sv[MAX_PATH], out[MAX_PATH], detail[400] = "";
     pid_t pid, job = getpid();
-    int fd, is_new;
+    int fd, is_new, p[2];
     stock_view(g->t, sv, sizeof(sv));
     is_new = !is_file(sv);
     work_out(id, g->t, out, sizeof(out));
@@ -3416,9 +3419,17 @@ static int wk_start(lp_worker *w, lp_tgt *g, int ti, const char *id, int mode, i
     unlink(w->log);
     if (mkdir_p(w->dir, 0700) != 0) return -1;
     w->pi = pi;
+    if (pipe(p) != 0) return -1;
+    fcntl(p[0], F_SETFD, FD_CLOEXEC);
+    fcntl(p[1], F_SETFD, FD_CLOEXEC); /* its porter and tools do not hold it open */
     fflush(stdout);
     fflush(stderr);
-    if ((pid = fork()) < 0) return -1;
+    pid = fork();
+    if (pid != 0) close(p[1]);
+    if (pid < 0) {
+        close(p[0]);
+        return -1;
+    }
     if (pid == 0) {
         int rc;
         setpgid(0, 0); /* its porter and dexopt go with it when another target fails */
@@ -3442,6 +3453,7 @@ static int wk_start(lp_worker *w, lp_tgt *g, int ti, const char *id, int mode, i
     }
     setpgid(pid, pid);
     w->pid = pid;
+    w->end = p[0];
     w->g = g;
     w->seen = 0;
     g->t0 = mono_sec();
@@ -3449,16 +3461,24 @@ static int wk_start(lp_worker *w, lp_tgt *g, int ti, const char *id, int mode, i
     return 0;
 }
 
-/* Waits for a worker to end, the bar moving meanwhile: its slot; *ok when its target ported (2: the user has to be
- * asked). room >= 0: -1 once a target of that size has room beside the running ones. -2 when an uninstall came in
- * behind this one. */
+/* Waits for a worker to end, which is told at once: its slot; *ok when its target ported (2: the user has to be asked).
+ * room >= 0: -1 once a target of that size has room beside the running ones. -2 when an uninstall came in behind this
+ * one. What nobody tells is looked at by the clock: the bar moves with the time, what the workers say is in files, as
+ * their porter and tools write there too, memory and storage get free silently, and an uninstall joins seldom. */
 static int wk_wait(int mode, int *ok, long long room) {
-    for (;;) {
+    int rest = 0;
+    for (;; rest = WK_LOOK_MS) {
+        struct pollfd p[LP_WORKERS];
         int i, st;
+        for (i = 0; i < LP_WORKERS; i++) {
+            p[i].fd = wk[i].pid > 0 ? wk[i].end : -1;
+            p[i].events = p[i].revents = 0;
+        }
+        poll(p, LP_WORKERS, rest);
         for (i = 0; i < LP_WORKERS; i++) {
             pid_t r;
             if (wk[i].pid <= 0) continue;
-            while ((r = waitpid(wk[i].pid, &st, WNOHANG)) < 0 && errno == EINTR) {}
+            while ((r = waitpid(wk[i].pid, &st, p[i].revents ? 0 : WNOHANG)) < 0 && errno == EINTR) {}
             if (r == 0) continue;
             *ok = r <= 0 || !WIFEXITED(st) ? 0 : WEXITSTATUS(st) == WK_UNSURE ? 2 : WEXITSTATUS(st) == 0;
             if (r > 0 && WIFSIGNALED(st)) { /* it could not say why, nor stop its porter */
@@ -3474,7 +3494,6 @@ static int wk_wait(int mode, int *ok, long long room) {
         if (mode == MODE_UNINSTALL && uninstall_joined()) return -2;
         wk_parts();
         wk_show(mode);
-        usleep(200000);
     }
 }
 
@@ -3521,6 +3540,7 @@ static void wk_end(lp_worker *w, const char *logf, char *detail, size_t dcap) {
     snprintf(path, sizeof(path), "%s/detail", w->dir);
     if (detail && read_file(path, detail, dcap) < 0) detail[0] = 0;
     rm_rf(w->dir);
+    close(w->end);
     w->pid = 0;
 }
 
