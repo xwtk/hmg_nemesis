@@ -4270,12 +4270,21 @@ int lp_commit(const char *id) {
     return 0;
 }
 
+/* pkg/<id> goes, its entries first: cut off with its "removing" gone and them still there, it would be back in every
+ * chain. */
+static void pkg_drop(const char *id) {
+    char p[MAX_PATH];
+    snprintf(p, sizeof(p), "%s/%s/entries", LP_PKG, id);
+    unlink(p);
+    snprintf(p, sizeof(p), "%s/%s", LP_PKG, id);
+    rm_rf(p);
+}
+
 /* Uninstall, after the package is unregistered: its props and pkg/<id> go, the swap is queued. */
 void lp_finish_remove(const char *id) {
     char p[MAX_PATH];
     lp_props_remove(id);
-    snprintf(p, sizeof(p), "%s/%s", LP_PKG, id);
-    rm_rf(p);
+    pkg_drop(id);
     snprintf(p, sizeof(p), "%s/%s", LP_WORK, id);
     rm_rf(p);
     try_drop(id);
@@ -4352,11 +4361,10 @@ int lp_discard(const char *id) {
     snprintf(p, sizeof(p), "%s/%s", LP_WORK, id);
     rm_rf(p);
     lp_tmp_wipe();
-    snprintf(p, sizeof(p), "%s/%s", LP_PKG, id);
     if (pkg_find(id, &pr) != 0) { /* an uninstall cut off after it unregistered the package left its props too: they
                                    * go first, while pkg/<id> still names what to restart */
         lp_props_remove(id);
-        rm_rf(p);
+        pkg_drop(id);
         try_drop(id);
     } else {
         off = lp_is_off(id);
