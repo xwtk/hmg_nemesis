@@ -3,6 +3,7 @@ package com.nemesis.manager;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.os.StrictMode;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,8 +15,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -231,7 +234,8 @@ final class Portal {
                 .putBoolean(KEY_TELEMATICS, on).commit();
     }
 
-    /** The one gate for all of Manager's traffic: Wi-Fi or a hotspot, or Use built-in modem for network services. */
+    /** The one gate for all of Manager's traffic: anything but the built-in modem, and that one with Use built-in modem
+     *  for network services. */
     private static void checkNetwork(Context c) throws IOException {
         if (!connected(c)) throw new IOException(BLOCKED);
     }
@@ -247,14 +251,19 @@ final class Portal {
     static boolean connected(Context c) {
         if (useTelematics(c)) return true;
         int type = -1;
+        String modem = null;
         try {
-            NetworkInfo n = ((ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE))
-                    .getActiveNetworkInfo();
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo n = cm.getActiveNetworkInfo();
             if (n != null && n.isConnected()) type = n.getType();
+            // Hidden in Android 4.4.
+            Object lp = ConnectivityManager.class.getMethod("getLinkProperties", int.class)
+                    .invoke(cm, ConnectivityManager.TYPE_MOBILE);
+            if (lp != null) modem = (String) lp.getClass().getMethod("getInterfaceName").invoke(lp);
         } catch (Throwable ignored) {
         }
-        String iface = UpdateRule.defaultRouteIface(readRoutes());
-        boolean ok = UpdateRule.networkAllowed(false, type, iface);
+        String iface = way();
+        boolean ok = UpdateRule.networkAllowed(false, type, iface, modem);
         // Only changes, or a daily check on a blocked unit would fill the log.
         String seen = (ok ? "allowed" : "blocked") + " type=" + type + " iface=" + iface;
         if (!seen.equals(lastNetwork)) {
@@ -299,20 +308,25 @@ final class Portal {
 
     private static volatile String lastNetwork;
 
-    private static String readRoutes() {
+    /** A public address that nothing is sent to: a root name server's. */
+    private static final byte[] PUBLIC = { (byte) 198, 41, 0, 4 };
+
+    /** The interface that Manager's own traffic goes out on, null for none. The kernel is asked, as a package can bring a
+     *  connection that Android does not know and that is not in the main routing table. Connecting a UDP socket only picks
+     *  the way: nothing is sent and there is nothing to wait for, so it may run on the main thread. */
+    private static String way() {
+        StrictMode.ThreadPolicy was = StrictMode.getThreadPolicy();
+        StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX);
+        DatagramSocket s = null;
         try {
-            InputStream in = new java.io.FileInputStream("/proc/net/route");
-            try {
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                int n;
-                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                return bos.toString("UTF-8");
-            } finally {
-                in.close();
-            }
-        } catch (IOException e) {
+            s = new DatagramSocket();
+            s.connect(InetAddress.getByAddress(PUBLIC), 443);
+            return NetworkInterface.getByInetAddress(s.getLocalAddress()).getName();
+        } catch (Exception e) {
             return null;
+        } finally {
+            if (s != null) s.close();
+            StrictMode.setThreadPolicy(was);
         }
     }
 
