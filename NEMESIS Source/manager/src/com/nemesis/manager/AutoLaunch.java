@@ -18,7 +18,7 @@ final class AutoLaunch {
     private static final String KEY = "packages";
     /** The most that the next one waits for an app to be on screen: one that crashes or hangs never is. */
     private static final long SHOWN_MS = 5000;
-    /** How long a USB drive's question may take to come up, and then to be answered (as long as usb.c waits). */
+    /** How long a USB drive's question may take to come up, and then to be answered. */
     private static final long COMES_MS = 5000, ANSWER_MS = 60000;
     /** Whether the user said yes to what a USB drive asked since the unit or its screen came on; null while nothing has
      *  been asked. */

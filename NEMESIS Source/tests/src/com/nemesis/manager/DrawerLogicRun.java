@@ -11,7 +11,6 @@ public class DrawerLogicRun {
         sixAtMostNoTwiceValidIds();
         movesKeepTheRest();
         movesStopAtTheEnds();
-        installedIdsFromPkgList();
         goneOnlyTheUninstalled();
         goneAndroidAppsOnlyWhenJudged();
         screensAsLaunchOpensThem();
@@ -79,17 +78,6 @@ public class DrawerLogicRun {
         check(!c.move("c", 1), "the last cannot go down");
         check(!c.move("x", -1) && !c.move("b", 0), "an id not in, or no move, changes nothing");
         check("a,b,c".equals(ids(c)), "order unchanged: " + ids(c));
-    }
-
-    private static void installedIdsFromPkgList() {
-        java.util.Set<String> s = DrawerConfig.installed(
-                "usb-handler|USB Handler|1|service|||\r\neq.engine|EQ Engine|0|application|1.2|An equalizer|/x.png\n"
-                        + "nemesis: warning\n\nwifi|Wi%7CFi|0|application\n");
-        check(s != null && s.size() == 3 && s.contains("usb-handler") && s.contains("eq.engine") && s.contains("wifi"),
-                "every listed id, the core ones too: " + s);
-        check(DrawerConfig.installed(null) == null && DrawerConfig.installed("") == null
-                && DrawerConfig.installed("nemesis: not found\n") == null && DrawerConfig.installed("a|b\n") == null,
-                "no line at all is a failed read");
     }
 
     private static void goneOnlyTheUninstalled() throws java.io.IOException {

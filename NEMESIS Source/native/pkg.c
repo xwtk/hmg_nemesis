@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <signal.h>
 #include <strings.h>
+#include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/xattr.h>
 #include <time.h>
@@ -705,6 +706,7 @@ static int register_services(const ini_file *ini, const char *id, const char *ro
         if (!local || !*local) continue;
         qname_join(qn, sizeof(qn), id, local);
         svc_forget(qn);
+        svc_installing(qn);
         memset(&s, 0, sizeof(s));
         snprintf(s.qname, sizeof(s.qname), "%s", qn);
         snprintf(s.kind, sizeof(s.kind), "%s", kind ? kind : "sh");
@@ -1088,6 +1090,14 @@ static int uninstall_now(const char *id, int force) {
     return i ? 0 : rc;
 }
 
+/* All that is written so far on the storage that dir is on, to be there after a power cut: once the lists have the
+ * package, nothing would say that its files are empty. Not each file by itself: that takes longer. */
+static void files_saved(const char *dir) {
+    int fd = open(dir, O_RDONLY);
+    if (fd < 0 || syscall(__NR_syncfs, fd) != 0) sync();
+    if (fd >= 0) close(fd);
+}
+
 /* preinstall, then LivePatch (ported into livepatch/work/<id>), files, commit, postinstall. again: the
  * old version going back after a failed update, whose outputs are still there: no room to check for. */
 static int do_fresh_install(const char *stage, ini_file *ini, const char *id, const char *name,
@@ -1124,6 +1134,7 @@ static int do_fresh_install(const char *stage, ini_file *ini, const char *id, co
         rm_rf(dest);
         return 1;
     }
+    files_saved(dest);
     memset(&rec, 0, sizeof(rec));
     snprintf(rec.id, sizeof(rec.id), "%s", id);
     snprintf(rec.name, sizeof(rec.name), "%s", name);
@@ -1806,43 +1817,46 @@ int cmd_blacklist(int argc, char **argv) {
     return 0;
 }
 
-static int descriptor_compat(const char *os, const char *models, const char *depends,
+static int descriptor_compat(const char *os, const char *models, const char *depends, const char *ver,
                              const char *os_id, const char *model, char *reasons, size_t cap) {
     pkg_meta m;
     memset(&m, 0, sizeof(m));
     snprintf(m.os, sizeof(m.os), "%s", os);
     snprintf(m.models, sizeof(m.models), "%s", models);
     snprintf(m.depends, sizeof(m.depends), "%s", depends);
+    snprintf(m.meta_ver, sizeof(m.meta_ver), "%s", ver);
     return meta_compat(&m, os_id, model, installed_version, reasons, cap);
 }
 
-/* compat-check <os> <models> [depends]: the same verdict for a descriptor the
- * Store got from the portal, before any zip is on the unit. */
+/* compat-check <os> <models> [depends] [version]: the same verdict for a descriptor the
+ * Store got from the portal, before any zip is on the unit. version: the descriptor's own. */
 int cmd_compat_check(int argc, char **argv) {
     char reasons[1024], os_id[PROP_VALUE_MAX], model[128];
     int c;
     if (argc < 2) {
-        fprintf(stderr, "usage: nemesis compat-check <os> <models> [depends]\n");
+        fprintf(stderr, "usage: nemesis compat-check <os> <models> [depends] [version]\n");
         return 1;
     }
     device_ids(os_id, sizeof(os_id), model, sizeof(model));
-    c = descriptor_compat(argv[0], argv[1], argc > 2 ? argv[2] : "", os_id, model, reasons, sizeof(reasons));
+    c = descriptor_compat(argv[0], argv[1], argc > 2 ? argv[2] : "", argc > 3 ? argv[3] : "",
+                          os_id, model, reasons, sizeof(reasons));
     printf("compat=%s\nos=%s\nmodel=%s\n%s", compat_name(c), os_id, model, reasons);
     fflush(stdout);
     return 0;
 }
 
-static void batch_one(const char *os, const char *models, const char *depends, const char *os_id, const char *model) {
+static void batch_one(const char *os, const char *models, const char *depends, const char *ver,
+                      const char *os_id, const char *model) {
     char reasons[1024];
-    int c = descriptor_compat(os, models, depends, os_id, model, reasons, sizeof(reasons));
+    int c = descriptor_compat(os, models, depends, ver, os_id, model, reasons, sizeof(reasons));
     /* a reason cut at the buffer's end has no newline of its own */
     printf("compat=%s\n%s%s--\n", compat_name(c), reasons,
            reasons[0] && reasons[strlen(reasons) - 1] != '\n' ? "\n" : "");
 }
 
 /* compat-batch (<os> <models> <depends>)... | -f <file>: compat-check for a whole Store list in one
- * process. The file has one "os<TAB>models<TAB>depends" line per row: the Manager's calls go through
- * the root daemon, which takes 32 arguments. Each verdict and its reason lines end with a "--" line. */
+ * process. The file has one "os<TAB>models<TAB>depends[<TAB>version]" line per row: the Manager's calls go
+ * through the root daemon, which takes 32 arguments. Each verdict and its reason lines end with a "--" line. */
 int cmd_compat_batch(int argc, char **argv) {
     char os_id[PROP_VALUE_MAX], model[128];
     int i;
@@ -1855,7 +1869,7 @@ int cmd_compat_batch(int argc, char **argv) {
         }
         device_ids(os_id, sizeof(os_id), model, sizeof(model));
         while (fgets(line, sizeof(line), f)) {
-            char *models, *deps, *nl = strchr(line, '\n');
+            char *models, *deps, *ver, *nl = strchr(line, '\n');
             int ch, cut = !nl && !feof(f);
             if (cut) /* longer than any descriptor allows: still one block for the row */
                 while ((ch = fgetc(f)) != EOF && ch != '\n') {
@@ -1869,7 +1883,9 @@ int cmd_compat_batch(int argc, char **argv) {
             }
             *models++ = 0;
             *deps++ = 0;
-            batch_one(line, models, deps, os_id, model);
+            ver = strchr(deps, '\t');
+            if (ver) *ver++ = 0;
+            batch_one(line, models, deps, ver ? ver : "", os_id, model);
         }
         fclose(f);
         fflush(stdout);
@@ -1880,7 +1896,7 @@ int cmd_compat_batch(int argc, char **argv) {
         return 1;
     }
     device_ids(os_id, sizeof(os_id), model, sizeof(model));
-    for (i = 0; i < argc; i += 3) batch_one(argv[i], argv[i + 1], argv[i + 2], os_id, model);
+    for (i = 0; i < argc; i += 3) batch_one(argv[i], argv[i + 1], argv[i + 2], "", os_id, model);
     fflush(stdout);
     return 0;
 }

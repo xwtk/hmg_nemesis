@@ -7,9 +7,7 @@ import android.view.View;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** How full NEMESIS's storage and Android's are, and what takes the room on the one that is picked. */
 public class StorageActivity extends Page {
@@ -23,8 +21,6 @@ public class StorageActivity extends Page {
         /** null while it loads, or when nemesis said something else */
         Space space;
         String fault = "";
-        /** By id, as Installed.parse has them */
-        final Map<String, String[]> pkgs = new HashMap<String, String[]>();
 
         /** Free as an app sees it: without the part that is kept for root. */
         private static long[] room(String path) {
@@ -42,6 +38,8 @@ public class StorageActivity extends Page {
     /** A report is being made, and was asked for again meanwhile. */
     private static boolean busy, again;
     private int picked = Space.OWN;
+    /** What was installed when the last report was asked for. */
+    private PkgList have;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -78,14 +76,10 @@ public class StorageActivity extends Page {
     }
 
     @Override
-    void jobEnded() {
-        super.jobEnded();
-        reload();
-    }
-
-    @Override
     void poll() {
         super.poll();
+        // Something was installed or uninstalled, and is over
+        if (Installed.now() != have) reload();
         button();
     }
 
@@ -98,6 +92,7 @@ public class StorageActivity extends Page {
     /** One at a time, and once more after it when asked meanwhile. What stands stays until then, and the answer is
      *  kept also when the page is gone by the time it comes. */
     private void reload() {
+        have = Installed.now();
         again = busy;
         if (busy) return;
         busy = true;
@@ -106,11 +101,9 @@ public class StorageActivity extends Page {
                 State s = null;
                 try {
                     String said = Cli.run("storage");
-                    List<String[]> have = Installed.parse(Cli.run("pkg-list"));
                     s = new State();
                     s.space = Space.parse(said);
                     if (s.space == null) s.fault = (getString(R.string.result_fail) + " " + Queue.lastLine(said)).trim();
-                    for (String[] p : have) s.pkgs.put(p[0], p);
                 } finally {
                     done(s);
                 }
@@ -166,8 +159,8 @@ public class StorageActivity extends Page {
         List<String> ids = space.largest(at);
         if (!ids.isEmpty()) out.add(Row.head(getString(R.string.storage_packages)));
         for (final String id : ids) {
-            String[] p = now.pkgs.get(id);
-            out.add(part(id, p == null ? id : p[1], "", space.packages.get(id)[at], room[0]).icon(p == null ? "" : p[3])
+            PkgList.Pkg p = Installed.now().shown(id);
+            out.add(part(id, p == null ? id : p.name, "", space.packages.get(id)[at], room[0]).icon(p == null ? "" : p.favicon)
                     .more(new Runnable() {
                 public void run() {
                     Jobs.openPackage(StorageActivity.this, id);

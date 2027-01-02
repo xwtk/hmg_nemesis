@@ -25,6 +25,8 @@ final class Queue {
         String version;
         int rc;
         boolean unclean;
+        /** The package was not installed when this began, though it may be by now; false from a NEMESIS that does not say. */
+        boolean first;
 
         boolean active() {
             return "queued".equals(state) || "running".equals(state);
@@ -59,6 +61,7 @@ final class Queue {
             j.from = or(m.get("from"), "");
             j.version = m.get("ver");
             j.unclean = "1".equals(m.get("unclean"));
+            j.first = "1".equals(m.get("first"));
             out.add(j);
         }
         return out;
@@ -66,7 +69,11 @@ final class Queue {
 
     /** Something is being installed or uninstalled, or waits for it. */
     static boolean busy() {
-        for (Job j : list()) if (j.active()) return true;
+        return busy(list());
+    }
+
+    static boolean busy(List<Job> jobs) {
+        for (Job j : jobs) if (j.active()) return true;
         return false;
     }
 
@@ -82,15 +89,10 @@ final class Queue {
                 + " " + Watch.apps;
     }
 
-    /** The seq the runner is on now, or -1. ui.job is "<seq> <id>". */
-    static int runningSeq() {
-        String s = firstLine(new File(SESSION, "ui.job"));
-        if (s == null) return -1;
-        try {
-            return Integer.parseInt(s.split("\\s+")[0]);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+    /** The one the runner is on, or null. Uninstalls behind it that go along with it are marked running too. */
+    static Job running(List<Job> jobs) {
+        for (Job j : jobs) if ("running".equals(j.state)) return j;
+        return null;
     }
 
     /** An Android app can be away for now: something is busy, or an install or restore was cut off by a restart or

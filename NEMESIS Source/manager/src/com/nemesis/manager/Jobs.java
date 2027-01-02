@@ -17,13 +17,15 @@ final class Jobs {
     private static final Map<String, String> WHY = new HashMap<String, String>();
     /** nemesis install: LivePatch built it all and waits for a Try Anyway. */
     private static final int UNSURE = 28;
+    /** And: it needs a newer NEMESIS. Retry works once that is there. */
+    private static final int TOO_NEW = 24;
 
     private Jobs() {
     }
 
     /** The packages under way, or those that wait for the user (stopped). */
     static List<String> ids(Page p, boolean stopped) {
-        return ids(p, p.jobs, stopped);
+        return ids(p, Unit.jobs, stopped);
     }
 
     static List<String> ids(Context c, List<Queue.Job> jobs, boolean stopped) {
@@ -35,7 +37,7 @@ final class Jobs {
 
     /** Whether e, on a USB drive, is what one that waits for the user installs. */
     static boolean stuck(Page p, StoreList.Entry e) {
-        return stuck(p, p.jobs, e);
+        return stuck(p, Unit.jobs, e);
     }
 
     static boolean stuck(Context c, List<Queue.Job> jobs, StoreList.Entry e) {
@@ -53,9 +55,9 @@ final class Jobs {
 
     /** Adds each to progress, or to stopped when it waits for the user. have: the ids installed now. */
     static void rows(Page p, Set<String> have, List<Row> progress, List<Row> stopped) {
-        for (Downloads.Item it : downloads(p, p.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
-        int running = p.jobs.isEmpty() ? -1 : Queue.runningSeq();
-        for (Queue.Job j : p.jobs) (j.active() ? progress : stopped).add(job(p, j, j.seq == running, have));
+        for (Downloads.Item it : downloads(p, Unit.jobs)) (it.state == Downloads.DL ? progress : stopped).add(download(p, it, have));
+        Queue.Job running = Queue.running(Unit.jobs);
+        for (Queue.Job j : Unit.jobs) (j.active() ? progress : stopped).add(job(p, j, j == running, have));
     }
 
     /** Those not in the queue yet: one being handed over is in both lists for a moment. */
@@ -137,18 +139,18 @@ final class Jobs {
 
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
         boolean uninstall = "uninstall".equals(j.action);
-        final boolean repair = "repair".equals(j.action);
-        boolean interrupted = "interrupted".equals(j.state);
+        // rebuild: an uninstall had no room to build files that this package changes too
+        final boolean repair = "repair".equals(j.action), rebuild = "rebuild".equals(j.action);
+        boolean interrupted = "interrupted".equals(j.state), had = have.contains(j.id) && !j.first;
         String s, count = "";
         int pct = -2;
         boolean moving = false;
         if (repair && !j.active()) {
             s = p.getString(R.string.lp_damaged);
         } else if (interrupted) {
-            s = p.getString(j.unclean ? R.string.interrupted_unclean : R.string.interrupted);
+            s = p.getString(j.unclean ? R.string.interrupted_unclean : rebuild ? R.string.lp_incomplete : R.string.interrupted);
         } else if ("failed".equals(j.state)) {
             File f = Queue.out(j);
-            boolean had = have.contains(j.id);
             String key = f.getPath() + f.lastModified() + j.rc + had;
             s = WHY.get(key);
             if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536), had));
@@ -158,11 +160,11 @@ final class Jobs {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
                     : "restore".equals(j.action) ? R.string.restoring
-                    : have.contains(j.id) ? R.string.updating : R.string.installing);
+                    : had ? R.string.updating : R.string.installing);
             moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];
-            count = at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
+            count = count(at);
         }
         Row r = row(j.id, j.name, Icons.forId(j.id), s, !j.active());
         if (moving) r.summary = Dots.after(s, r.dots = Dots.now());
@@ -223,15 +225,22 @@ final class Jobs {
         }
     }
 
+    /** Those in words: "40%", or "3/12". */
+    static String count(int[] at) {
+        return at == null ? "" : at[2] == 0 ? at[0] + "%" : at[1] + "/" + at[2];
+    }
+
     /** What failed, then why in a few words (the popups say it in full). had: the package was installed before. */
     private static String failReason(Page p, Queue.Job j, String out, boolean had) {
         if (j.rc == UNSURE) return p.getString(R.string.row_unsure);
         String what = p.getString("uninstall".equals(j.action) ? R.string.failed_uninstall
-                : "restore".equals(j.action) ? R.string.failed_restore : had ? R.string.failed_update : R.string.failed_install);
+                : "restore".equals(j.action) ? R.string.failed_restore
+                : "rebuild".equals(j.action) ? R.string.lp_incomplete : had ? R.string.failed_update : R.string.failed_install);
         List<String> deps = InstallPlan.names(out, "dependent "), conflicts = InstallPlan.names(out, "conflict "),
                 unmet = DepPlan.unmet(out);
         String why;
         if (j.rc == 20) why = p.getString(R.string.row_risk);
+        else if (j.rc == TOO_NEW) why = p.getString(R.string.row_too_new);
         else if (j.rc == 4 && !deps.isEmpty()) why = p.getString(R.string.row_needed_by).replace("%s", quoted(deps));
         else if (!conflicts.isEmpty()) why = p.getString(R.string.row_conflict).replace("%s", quoted(conflicts));
         else if (!deps.isEmpty()) why = p.getString(R.string.row_blocked).replace("%s", quoted(deps));

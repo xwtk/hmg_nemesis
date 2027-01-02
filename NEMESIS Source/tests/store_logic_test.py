@@ -14,7 +14,7 @@ RUN = ROOT / "tests" / "src" / "com" / "nemesis" / "manager" / "StoreLogicRun.ja
 
 
 def main() -> None:
-    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "FeedbackRule.java", PKG / "DepPlan.java", PKG / "Space.java", PKG / "ShotRule.java",
+    srcs = [PKG / "UpdateRule.java", PKG / "StoreList.java", PKG / "PkgList.java", PKG / "FeedbackRule.java", PKG / "DepPlan.java", PKG / "Space.java", PKG / "ShotRule.java",
             PKG / "DownloadRule.java", RUN]
     for s in srcs:
         if not s.is_file():

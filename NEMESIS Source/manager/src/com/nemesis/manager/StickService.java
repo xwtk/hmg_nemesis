@@ -59,7 +59,7 @@ public class StickService extends IntentService {
         if (settled(c)) return false;
         List<Queue.Job> jobs = Queue.list();
         List<StoreList.Entry> rows = Stick.last().rows;
-        int updates = Page.usbUpdates(c, jobs).size();
+        int updates = Stick.updates(c, jobs).size();
         int n = updates > 0 ? updates : StoreList.fresh(rows, Downloads.busy(c, jobs));
         if (n == 0) return false;
         if (rows.size() == 1) askOne(c, rows.get(0));

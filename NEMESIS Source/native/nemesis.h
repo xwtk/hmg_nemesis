@@ -166,6 +166,8 @@ int pidfile_lock(const char *path);
 long proc_age_sec(pid_t pid);
 /* Whole seconds of the monotonic clock: setting the date does not move it. */
 long mono_now(void);
+long long mono_ms(void);
+void rest_ms(long ms);
 int usb0_mounted(void);
 /* Per-boot random token, 32 hex chars. */
 int boot_token(char *out, size_t cap);
@@ -249,7 +251,7 @@ size_t pkg_apks(const char *id, char *out, size_t cap);
 void pkg_android_apps(char *out, size_t cap);
 int app_listed(const char *apkid);
 int pkg_app_is(unsigned long uid, const char *id);
-void modem_tick(void);
+long modem_tick(void);
 int svc_list_load(svc_rec **out, int *n);
 int svc_save_all(svc_rec *list, int n);
 int svc_remove_prefix(const char *id);
@@ -332,8 +334,11 @@ void lp_finish_remove(const char *id);
 int lp_is_off(const char *id);
 int lp_discard(const char *id);
 int lp_job_wait(int sec);
-int lp_damaged_take(char *buf, size_t cap);
-void lp_damaged_clear(void);
+/* LivePatch's notes for the queue, a package id per line. damaged: an output of it is (boot-apply). missing: an
+ * uninstall had no room to build a file that it changes too. */
+#define LP_DAMAGED NEMESIS_ROOT "/livepatch/damaged"
+#define LP_MISSING NEMESIS_ROOT "/livepatch/missing"
+#define LP_NOTES_LOCK NEMESIS_ROOT "/livepatch/notes.lock" /* from reading a note to writing or removing it */
 void lp_hook_watch(const char *hook, int after);
 void lp_step_aside(const char *why);
 void lp_step_back(const char *why);
@@ -348,6 +353,7 @@ int cmd_svcmgr(void);
 int svc_start(const char *qname);
 int svc_start_ex(const char *qname, int manual);
 void svc_forget(const char *qname);
+void svc_installing(const char *qname);
 int svc_stop(const char *qname);
 int svc_status(const char *qname);
 void svc_restart_running(const char *id);
@@ -366,6 +372,15 @@ int cmd_log(int argc, char **argv);
 int cmd_usb_handler(void);
 int spawn_am(char *const argv[]);
 void add_es(char **argv, int *n, const char *key, const char *val);
+
+/* wake.c */
+void wake_mounts(void);
+void wake_dir(const char *dir);
+void wake_child(void);
+void wake_fd(int fd);
+void wake_unsure(const char *why);
+int wake_sure(void);
+int wake_wait(long ms);
 
 int cmd_queue(int argc, char **argv);
 int cmd_reboot(int argc, char **argv);
@@ -399,7 +414,7 @@ void host_state_android_up(void);
 
 int become_root(void);
 int su_listen(int fds[2]);
-int su_poll(int fds[2], int nfds, int timeout_ms);
+void su_serve(const int fds[2], int nfds);
 int su_client_main(int argc, char **argv);
 void caller_note(pid_t pid);
 int su_ping(void);

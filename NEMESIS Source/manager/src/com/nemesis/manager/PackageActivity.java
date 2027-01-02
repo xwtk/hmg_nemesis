@@ -15,7 +15,6 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -24,39 +23,25 @@ import java.util.Map;
 /** One package, installed or not: where it stands and what there is to do with it on the left, what it is on
  *  the right. What it runs is in Services. Read again each time it shows, and when an install or uninstall of it ends. */
 public class PackageActivity extends Page {
-    private String id;
     /** A package on the stick: the stick's folder and the zip in it. */
     private String root, path;
-    /** The Store's or the stick's row; null when neither is known to have this package. */
-    private StoreList.Entry entry;
+    /** What is known of the package: what is on the unit, and what there is to have in place of that. */
+    private PkgState.Known known;
     /** What the USB drive has for it, when the page was not opened from there: an update, or any copy of a damaged one. */
     private StoreList.Entry stick;
-    /** pkg-info of the installed one; null when it is not installed. */
-    private Map<String, String> have;
-    /** Why the installed one does not quite fit this unit. */
-    private String why = "";
-    /** Its log, the last written one when it has several. */
-    private String log;
-    /** Its Android app, when it has one that opens by itself. */
-    private String app;
-    /** When this version was installed, and what its folder holds; 0 until that is added up. */
-    private long since, space;
-    /** The Store or the stick has an older version than the installed one. */
-    private boolean older;
-    private boolean wasInstalled, loading, failed;
+    /** Which zip a page opened from the USB drive is about (Stick.stamp); empty while it is not there. */
+    private String own = "";
     /** Why the zip on the USB drive could not be read. */
     private String unread = "";
+    /** nemesis gave no answer when the page last looked: it looks again once there is one (poll). */
+    private boolean unheard;
     /** Android made this page anew, for day or night say: what it said still counts. */
     private boolean remade;
-    /** entry has its details: they stay on screen while they are read again. */
-    private boolean known;
     /** How its job's row looked last; empty without one. */
     private String jobLooks = "";
     /** What its script printed, or why it did not launch, until that is closed; empty for nothing. */
     private String said = "";
     private boolean saidBad;
-    private boolean hadJob;
-    private String name = "";
     /** Its settings, when it has any. */
     private PkgSettings settings;
     /** Those opened, the last one from the one before it: that one shows in place of the rows. */
@@ -84,7 +69,8 @@ public class PackageActivity extends Page {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent i = getIntent();
-        id = or(i.getStringExtra("nemesis_id"), "");
+        String id = or(i.getStringExtra("nemesis_id"), "");
+        known = PkgState.Known.of(id, Installed.now().of(id));
         root = i.getStringExtra("store_root");
         path = i.getStringExtra("store_path");
         if (!open(i.getIntExtra("section", PACKAGES), true, or(i.getStringExtra("store_name"), StoreList.nameOf(id)), 0, R.layout.package_body)) return;
@@ -103,120 +89,145 @@ public class PackageActivity extends Page {
             for (String key : savedInstanceState.getStringArrayList("panes")) {
                 settings = PkgSettings.of(id);
                 PkgSetting s = settings.find(key);
-                if (s != null) open(s);
+                if (s != null) open(s, true);
             }
         }
-        entry = fresh();
-        if (entry != null) show();
+        if (root != null) own = own();
+        online = Unit.online; // as of the last look: what the Store has counts from the start
+        if (known.have != null) take(known);
+        else known.offer = offer();
+        if (known.have != null || known.offer != null) show();
     }
 
-    /** The row this page was opened with, or what the last look at the Store or the stick knows of it. */
-    private StoreList.Entry fresh() {
+    // ---- what is known of it ----
+
+    /** What is on the unit: pkg-info, its log and its app. Not on the main thread. */
+    private PkgState.Known onUnit(String id) {
+        PkgState.Known k = new PkgState.Known(id);
+        Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
+        // Without an answer from nemesis what is known stays: that is no word of the package being gone.
+        if (r != null && r.rc != 0 && !r.out.startsWith("missing zip or package")) return known;
+        Map<String, String> m = r == null || r.rc != 0 ? null : Cli.fields(r.out);
+        if (m == null || !"1".equals(m.get("installed"))) return k;
+        k.have = m;
+        k.reasons = StoreList.reasons(r.out);
+        for (String key : LogActivity.services())
+            if (key.startsWith(id + "/") && (k.log == null || written(key) > written(k.log))) k.log = key;
+        // An install writes every file anew, so the descriptor's time is when this version went in.
+        k.since = new File(dir(id), "NEMESIS.data").lastModified();
+        k.app = AppList.of(this, id);
+        return k;
+    }
+
+    private static File dir(String id) {
+        return new File("/data/nemesis/apps", id);
+    }
+
+    /** What the USB drive has for it now. */
+    private StoreList.Entry onStick() {
+        return known.have == null || root != null ? null : Stick.copy(known.id, known.damaged() ? null : known.version());
+    }
+
+    /** The row this page was opened with, or what the last look at the Store knows of it. */
+    private StoreList.Entry row() {
         Intent i = getIntent();
-        StoreList.Entry e;
-        if (i.hasExtra("store_name")) {
-            e = new StoreList.Entry();
-            e.id = id;
-            e.name = i.getStringExtra("store_name");
-            e.shortDesc = or(i.getStringExtra("store_short"), "");
-            e.version = or(i.getStringExtra("store_version"), "");
-            e.published = or(i.getStringExtra("store_published"), "");
-            e.changelog = or(i.getStringExtra("store_changelog"), "");
-            e.community = i.getBooleanExtra("store_community", false);
-            if (path != null) e.path = path;
-        } else {
-            e = PkgUpdates.of(id, have == null ? null : have.get("installed-version"));
-            if (e == null) e = Catalog.known(id);
+        if (!i.hasExtra("store_name")) {
+            StoreList.Entry up = PkgUpdates.of(known.id, known.have == null ? null : known.have.get("installed-version"));
+            return up != null ? up : Catalog.known(known.id);
         }
-        if (stick != null && !storeFirst(e)) e = stick;
-        return e == null ? null : e.copy();
+        StoreList.Entry e = new StoreList.Entry();
+        e.id = known.id;
+        e.name = i.getStringExtra("store_name");
+        e.shortDesc = or(i.getStringExtra("store_short"), "");
+        e.version = or(i.getStringExtra("store_version"), "");
+        e.published = or(i.getStringExtra("store_published"), "");
+        e.changelog = or(i.getStringExtra("store_changelog"), "");
+        e.community = i.getBooleanExtra("store_community", false);
+        if (path != null) e.path = path;
+        return e;
     }
 
-    /** Whether e, the Store's, goes before what the USB drive has. As new as that, the drive saves the download; but a
-     *  page opened from an update in the Store is about that one. */
-    private boolean storeFirst(StoreList.Entry e) {
-        if (e == null || !online || Catalog.noAnswer) return false;
-        return UpdateRule.compare(stick.version, e.version) < 0
-                || section == STORE && !damaged() && UpdateRule.compare(e.version, or(have.get("installed-version"), "")) > 0;
+    /** The Store's or the stick's, to be filled in with its details; null when neither is known to have this package. */
+    private StoreList.Entry offer() {
+        StoreList.Entry e = PkgState.pick(known, row(), stick, online && !Catalog.noAnswer, section == STORE);
+        return e == null ? null : e.copy();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
-        if (settings != null && have != null) show(); // what was just answered in a popup
+        if (settings != null && known.have != null) show(); // what was just answered in a popup
         reload();
     }
 
     private void reload() {
         final int g = ++gen;
-        loading = true;
-        failed = false;
+        final String id = known.id;
         background(new Runnable() {
             public void run() {
                 boolean early = Queue.busy(id);
-                final Cli.Result r = id.length() == 0 ? null : Cli.exec("pkg-info", id);
+                final PkgState.Known now = onUnit(id);
                 final boolean during = early || Queue.busy(id);
-                final Map<String, String> m = r == null ? null : Cli.fields(r.out);
-                final boolean in = m != null && r.rc == 0 && "1".equals(m.get("installed")), whole = in && Catalog.whole(m);
-                String last = null;
-                if (in) for (String key : LogActivity.services())
-                    if (key.startsWith(id + "/") && (last == null || written(key) > written(last))) last = key;
-                final String newest = last;
-                // An install writes every file anew, so the descriptor's time is when this version went in.
-                final File dir = new File("/data/nemesis/apps", id);
-                final long at = in ? new File(dir, "NEMESIS.data").lastModified() : 0;
-                final String android = in ? AppList.of(PackageActivity.this, id) : null;
-                final PkgSettings had = settings, its = whole && "1".equals(m.get("settings")) ? PkgSettings.of(id) : null;
+                final PkgSettings had = settings, its = now.whole() && "1".equals(now.have.get("settings")) ? PkgSettings.of(id) : null;
                 final Cli.Result list = its != null && had == null ? Cli.exec("setting", "list", id) : null;
                 post(g, new Runnable() {
                     public void run() {
-                        if (!in && wasInstalled && section != STORE && root == null) {
+                        if (now.have == null && known.have != null && section != STORE && root == null) {
                             // Uninstalled from here: back to the list it was opened from
                             Ui.close(PackageActivity.this);
                             return;
                         }
-                        wasInstalled |= in;
                         // A job can be over before poll() sees it: what was read during one is read again after it.
-                        hadJob |= during;
-                        have = in ? m : null;
-                        why = in ? StoreList.reasons(r.out) : "";
-                        log = newest;
-                        app = android;
-                        since = at;
+                        if (during && jobLooks.length() == 0) jobLooks = "over";
+                        unheard = false;
+                        if (now == known) unheard();
+                        take(now);
                         settings(its, list);
-                        StoreList.Entry usb = onStick();
-                        boolean moved = !zip(usb).equals(zip(stick));
-                        stick = usb;
-                        if (entry == null || moved) {
-                            entry = fresh();
-                            known = false;
-                        }
-                        if (entry != null) {
-                            entry.isInstalled = whole;
-                            entry.installed = whole ? or(m.get("installed-version"), "") : "";
-                        }
-                        // Without a connection an installed one shows only what is on the unit or the stick.
-                        if (in && !online && root == null && entry != null && entry.localZip.length() == 0)
-                            entry = stick == null ? null : stick.copy();
-                        known &= entry != null;
-                        loading = entry != null && !known;
                         show();
-                        if (entry != null) resolve(g);
-                        else if (!in) Ui.close(PackageActivity.this);
+                        if (known.offer != null) resolve(g);
+                        else if (known.have == null) Ui.close(PackageActivity.this);
                     }
                 });
-                if (!whole) return;
+                if (!now.whole()) return;
                 // A big package takes a while to add up.
-                final long size = sizeOf(dir, canonical(dir), g);
+                final long size = sizeOf(dir(id), canonical(dir(id)), g);
                 post(g, new Runnable() {
                     public void run() {
-                        space = size;
-                        facts(entry, true);
+                        known.space = size;
+                        facts(new PkgState(known));
                     }
                 });
             }
         });
+    }
+
+    /** now: what is on the unit. What there is to have in place of it stays, unless the USB drive has something else. */
+    private void take(PkgState.Known now) {
+        now.space = known.space;
+        now.offer = known.offer;
+        now.details = known.details;
+        known = now;
+        StoreList.Entry usb = onStick();
+        boolean another = !zip(usb).equals(zip(stick));
+        stick = usb;
+        if (now.offer == null || another) {
+            now.offer = offer();
+            now.details = PkgState.Details.NONE;
+        }
+        // Its drive is out: what is on the unit is known without it.
+        if (now.whole() && root != null && own.length() == 0) now.offer = null;
+        // Without a connection an installed one shows only what is on the unit or the stick.
+        if (now.have != null && !online && root == null && now.offer != null && now.offer.localZip.length() == 0)
+            now.offer = stick == null ? null : stick.copy();
+        if (now.offer == null) {
+            now.details = PkgState.Details.NONE;
+            return;
+        }
+        now.offer.isInstalled = now.whole();
+        now.offer.installed = now.whole() ? now.version() : "";
+        // Once known they stay on screen while they are read again.
+        if (now.details != PkgState.Details.KNOWN) now.details = PkgState.Details.LOADING;
     }
 
     /** first: they were just read, for the page's first look. */
@@ -247,14 +258,18 @@ public class PackageActivity extends Page {
         super.onDestroy();
     }
 
-    private StoreList.Entry onStick() {
-        return have == null || root != null ? null : Stick.copy(id, damaged() ? null : or(have.get("installed-version"), ""));
-    }
-
-    /** A USB drive came or went, perhaps with a copy of it. */
+    /** A USB drive came or went: perhaps with a copy of it, or the one this page is about. */
     @Override
     void stick() {
-        if (rows != null && !zip(onStick()).equals(zip(stick))) reload();
+        String was = own;
+        if (root != null) own = own();
+        if (rows != null && (root != null ? !own.equals(was) : !zip(onStick()).equals(zip(stick)))) reload();
+    }
+
+    private String own() {
+        Stick s = Stick.last();
+        if (s != null) for (StoreList.Entry e : s.rows) if (e.path.equals(path)) return e.stamp;
+        return "";
     }
 
     /** Tells one zip from another, also under the same name. */
@@ -289,14 +304,16 @@ public class PackageActivity extends Page {
 
     /** What the portal or the zip says of it. */
     private void resolve(final int g) {
-        final StoreList.Entry row = fresh(), e = row == null ? entry.copy() : row;
+        final StoreList.Entry row = offer(), e = row == null ? known.offer.copy() : row;
+        // pkg-info has just been asked for this look.
+        final Map<String, String> have = known.have == null ? Collections.<String, String>emptyMap() : known.have;
         background(new Runnable() {
             public void run() {
                 boolean bad = false;
                 String text = "";
                 try {
                     if (root != null) Catalog.resolveUsb(e, root, null);
-                    else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e);
+                    else if (e.localZip.length() == 0) Catalog.resolveOnline(PackageActivity.this, e, have);
                 } catch (Throwable t) {
                     bad = true;
                     CrashLog.note("update.log", "descriptor " + e.name + ": " + t);
@@ -307,17 +324,16 @@ public class PackageActivity extends Page {
                 final String cause = text;
                 post(g, new Runnable() {
                     public void run() {
-                        boolean named = id.length() == 0 && e.id.length() > 0;
+                        boolean named = known.id.length() == 0 && e.id.length() > 0;
                         // The Store does not answer: what the USB drive has can be had all the same.
                         boolean drive = fail && root == null && stick != null;
-                        entry = drive ? stick.copy() : e;
-                        loading = false;
-                        failed = fail && !drive;
+                        known.offer = drive ? stick.copy() : e;
+                        known.details = fail && !drive ? PkgState.Details.FAILED : PkgState.Details.KNOWN;
                         unread = cause;
-                        known = !failed;
+                        if (silent(cause)) unheard();
                         // A stick's zip names its package only now.
                         if (named) {
-                            id = e.id;
+                            known.id = e.id;
                             reload();
                         } else {
                             show();
@@ -333,9 +349,21 @@ public class PackageActivity extends Page {
     /** said: pkg-info's reason. */
     private String unread(String said) {
         if (Stick.mounts().length() == 0) return getString(R.string.stick_out);
+        if (silent(said)) return said;
         if (said.startsWith("missing zip")) return getString(R.string.stick_no_file).replace("%s", path);
         String wrong = StoreList.invalid(said);
         return wrong == null ? getString(R.string.invalid) : getString(R.string.stick_invalid).replace("%s", wrong);
+    }
+
+    /** What is installed is asked for until there is an answer: the last one is from before. */
+    private void unheard() {
+        unheard = true;
+        Installed.KEPT.stale();
+    }
+
+    /** nemesis's own word that it did not get to look at all. */
+    private static boolean silent(String said) {
+        return said.startsWith("nemesis: ");
     }
 
     @Override
@@ -351,11 +379,14 @@ public class PackageActivity extends Page {
         if (rows == null) return;
         if (settings != null) settings.poll();
         // The Store's list came in after this page did, and has what repairs a damaged one.
-        if (entry == null && damaged() && online && root == null && (entry = fresh()) != null) reload();
+        if (known.offer == null && known.damaged() && online && root == null && (known.offer = offer()) != null) reload();
+        if (unheard && Installed.KEPT.settled()) {
+            unheard = false;
+            reload();
+        }
         Row job = job();
         String looks = job == null ? "" : job.looks();
-        boolean ended = job == null && (hadJob || moved);
-        hadJob = job != null;
+        boolean ended = job == null && (jobLooks.length() > 0 || moved);
         if (!ended && looks.equals(jobLooks)) return;
         jobLooks = looks;
         if (ended) reload();
@@ -371,109 +402,105 @@ public class PackageActivity extends Page {
 
     /** The installed one's own icon, else the Store's or the stick's. */
     private void icon() {
-        String own = have == null ? "" : or(have.get("favicon"), "");
+        String own = known.have == null ? "" : or(known.have.get("favicon"), "");
         Icons.set((ImageView) findViewById(R.id.pkg_icon), own.length() > 0 ? own
-                : entry != null && entry.favicon.length() > 0 ? entry.favicon : Icons.forId(id));
+                : known.offer != null && known.offer.favicon.length() > 0 ? known.offer.favicon : Icons.forId(known.id));
     }
 
     private Row job() {
         List<Row> any = new ArrayList<Row>();
-        Jobs.rows(this, have == null ? Collections.<String>emptySet() : Collections.singleton(id), any, any);
-        for (Row r : any) if (r.key.equals(id) && id.length() > 0) return r;
+        Jobs.rows(this, known.have == null ? Collections.<String>emptySet() : Collections.singleton(known.id), any, any);
+        for (Row r : any) if (r.key.equals(known.id) && known.id.length() > 0) return r;
         return null;
     }
 
-    /** Installed, but its files are missing or cannot be read: there is only its name. */
-    private boolean damaged() {
-        return have != null && !Catalog.whole(have);
-    }
-
-    /** The version from before a stopped update is still on the unit. */
-    private boolean kept() {
-        return damaged() && "1".equals(have.get("kept"));
-    }
-
-    /** What happened to it, and what each button does about it. */
-    private String damagedText(StoreList.Entry e) {
-        String s = getString(kept() ? R.string.damaged_cut : R.string.damaged_lost);
-        if (kept()) s += " " + getString(R.string.damaged_restore);
-        if (e != null && !failed && e.version.length() > 0 && (e.compat == StoreList.FULL || e.compat == StoreList.PARTIAL))
-            s += " " + getString(e.localZip.length() > 0 ? R.string.damaged_usb : R.string.damaged_store).replace("%s", e.version);
-        else if (!kept()) s += " " + getString(R.string.damaged_none);
-        return s;
-    }
+    // ---- drawing it ----
 
     private void show() {
         // The facts under the rows show also when there is no row.
         list.setEmptyView(null);
         findViewById(R.id.empty).setVisibility(View.GONE);
-        StoreList.Entry e = entry;
-        // A damaged one shows as what the Store or the stick has to repair it with.
-        boolean in = have != null && !damaged();
-        name = have != null ? or(have.get("name"), id) : e == null ? id : e.name;
         Row job = job();
-        boolean damaged = damaged() && job == null;
-        String ver = in ? or(have.get("installed-version"), or(have.get("package-version"), "")) : e == null ? "" : e.version;
-        if (panes.isEmpty()) title(name);
-        icon();
-        int newer = e == null || !in || loading || failed ? 0 : StoreList.against(e, ver);
-        Ui.say((TextView) findViewById(R.id.pkg_version), damaged ? "" : newer > 0 ? ArrowSpan.join(this, ver, e.version) : ver);
-        pill(R.id.pkg_damaged, damaged ? getString(R.string.damaged) : "", R.color.warn);
-        fit(e, in);
-        older = newer < 0;
-        facts(e, in);
-
-        List<Row> out = new ArrayList<Row>();
-        if (job != null) out.add(jobRow(job));
-        if (damaged) out.add(trouble(warning(R.string.damaged_title, damagedText(e)), "restore"));
-        if (said.length() > 0 || saidBad) out.add(saidRow());
-        boolean other = job == null && newer != 0;
-        if (other && (newer < 0 || e.localZip.length() > 0 || e.changelog.length() > 0)) out.add(otherVersion(e, newer > 0));
-        if (in && !other) warnings(StoreList.compatOf(have.get("compat")), StoreList.isLegacy(have.get("version")), why, out);
-        else if (e != null && !loading) warnings(e.compat, e.legacy, e.reasons, out);
-        if (failed) {
-            out.add(Row.tall(getString(R.string.details_failed),
-                    root != null ? unread : getString(R.string.details_failed_sum))
-                    .act(getString(R.string.retry), Btn.PLAIN, new Runnable() {
-                public void run() {
-                    reload();
-                }
-            }));
-        }
         if (settings != null) settings.restart(this);
-        Row launch = autoLaunch();
-        boolean usable = !Queue.busy(id);
         List<Row> its = new ArrayList<Row>();
-        if (in && settings != null) settings.rows(this, "", usable, its);
-        if (!its.isEmpty()) {
-            // Faint, not gone, while there is nothing to reset: with a button the head is higher.
-            out.add(Row.head(getString(R.string.settings)).act(getString(R.string.reset), Btn.PLAIN,
-                    !usable || !settings.changed() ? null : new Runnable() {
-                public void run() {
-                    settings.askReset(PackageActivity.this, or(have.get("name"), id));
-                }
-            }));
-            out.addAll(its);
-            if (launch != null) out.add(launch);
-            launch = null;
-            out.add(Row.head(getString(R.string.details)));
-        }
-        if (e != null && e.shots.length > 0 && store()) out.add(shots(e));
-        String about = in ? or(have.get("detailed-desc"), or(have.get("short-desc"), ""))
-                : e == null ? "" : e.detailedDesc.length() > 0 ? e.detailedDesc : e.shortDesc;
-        if (in) about = StoreList.unescape(about);
-        if (about.length() > 0) out.add(Row.tall(getString(R.string.about), about));
-        String news = in ? StoreList.unescape(or(have.get("changelog"), "")) : e == null ? "" : e.changelog;
-        // An update tells its own.
-        if (news.length() > 0 && !(other && newer > 0)) out.add(Row.tall(getString(R.string.whats_new), news));
-        depends(in ? have.get("depends") : e == null ? null : e.depends, out);
-        feedback(Catalog.known(id), out);
-        if (launch != null) out.add(launch);
-        if (loading && e != null) out.add(Row.load());
+        if (known.whole() && settings != null) settings.rows(this, "", !Queue.busy(known.id), its);
+        StoreList.Entry votes = Catalog.known(known.id);
+        known.job = job == null ? PkgState.Job.NONE : job.tall ? PkgState.Job.STOPPED
+                : cancel(job) == null ? PkgState.Job.RUNS : PkgState.Job.WAITS;
+        known.said = said.length() > 0 || saidBad;
+        known.settings = !its.isEmpty();
+        known.feedback = votes != null && votes.up + votes.down > 0;
+        known.shots = store();
+        PkgState s = new PkgState(known);
+
+        if (panes.isEmpty()) title(s.name);
+        icon();
+        Ui.say((TextView) findViewById(R.id.pkg_version), s.newer.length() > 0 ? ArrowSpan.join(this, s.version, s.newer) : s.version);
+        pill(R.id.pkg_damaged, s.damaged ? getString(R.string.damaged) : "", R.color.warn);
+        fit(s.fit);
+        facts(s);
+        List<Row> out = new ArrayList<Row>();
+        for (PkgState.Part part : s.parts) add(part, s, job, its, votes, out);
         rows.show(out);
-        buttons(e, in, job, newer);
+        button(R.id.btn_new, s.first, s, job);
+        button(R.id.btn_a, s.second, s, job);
+        button(R.id.btn_b, s.third, s, job);
+        button(R.id.btn_log, s.log, s, job);
         while (!panes.isEmpty() && (settings == null || !last().there())) pop();
         if (!panes.isEmpty()) last().show();
+    }
+
+    /** its: its settings' rows. votes: the Store's row, with what people said of it. */
+    private void add(PkgState.Part part, PkgState s, Row job, List<Row> its, StoreList.Entry votes, List<Row> out) {
+        switch (part) {
+            case JOB: out.add(jobRow(job)); break;
+            case DAMAGED: out.add(trouble(warning(R.string.damaged_title, damagedText(s)), "restore")); break;
+            case SAID: out.add(saidRow()); break;
+            case OTHER: out.add(otherVersion(s)); break;
+            case WARNING: out.add(misfit(s)); break;
+            case FAILED: out.add(failedRow()); break;
+            case SETTINGS: out.add(settingsHead()); out.addAll(its); break;
+            case AUTO_LAUNCH: out.add(autoLaunch()); break;
+            case DETAILS: out.add(Row.head(getString(R.string.details))); break;
+            case SHOTS: out.add(shots(s.offer)); break;
+            case ABOUT: out.add(Row.tall(getString(R.string.about), s.about)); break;
+            case NEWS: out.add(Row.tall(getString(R.string.whats_new), s.news)); break;
+            case NEEDS:
+                if (!s.needs.isEmpty()) out.add(Row.tall(getString(R.string.needs), packages(s.needs)));
+                if (!s.conflicts.isEmpty()) out.add(Row.tall(getString(R.string.conflicts), packages(s.conflicts)));
+                break;
+            case FEEDBACK: out.add(feedback(votes)); break;
+            case LOADING: out.add(Row.load()); break;
+        }
+    }
+
+    /** What happened to it, and what each button does about it. */
+    private String damagedText(PkgState s) {
+        String t = getString(s.kept ? R.string.damaged_cut : R.string.damaged_lost);
+        if (s.kept) t += " " + getString(R.string.damaged_restore);
+        if (s.cure == PkgState.Cure.DRIVE || s.cure == PkgState.Cure.STORE)
+            t += " " + getString(s.cure == PkgState.Cure.DRIVE ? R.string.damaged_usb : R.string.damaged_store).replace("%s", s.offer.version);
+        else if (!s.kept && s.cure == PkgState.Cure.NONE) t += " " + getString(R.string.damaged_none);
+        return t;
+    }
+
+    private Row failedRow() {
+        return Row.tall(getString(R.string.details_failed), root != null ? unread : getString(R.string.details_failed_sum))
+                .act(getString(R.string.retry), Btn.PLAIN, new Runnable() {
+            public void run() {
+                reload();
+            }
+        });
+    }
+
+    private Row settingsHead() {
+        // Faint, not gone, while there is nothing to reset: with a button the head is higher.
+        return Row.head(getString(R.string.settings)).act(getString(R.string.reset), Btn.PLAIN,
+                Queue.busy(known.id) || !settings.changed() ? null : new Runnable() {
+            public void run() {
+                settings.askReset(PackageActivity.this, known.name());
+            }
+        });
     }
 
     // ---- a setting in place of the rows ----
@@ -488,9 +515,14 @@ public class PackageActivity extends Page {
     }
 
     void open(PkgSetting s) {
+        open(s, false);
+    }
+
+    /** again: Android made the page anew. */
+    private void open(PkgSetting s, boolean again) {
         ViewGroup body = (ViewGroup) under(0).getParent();
         under(panes.size()).setVisibility(View.GONE);
-        panes.add(new SettingPane(this, settings, s, body, remade && have == null));
+        panes.add(new SettingPane(this, settings, s, body, again));
         body.addView(last().view);
         openedAt = SystemClock.uptimeMillis();
         last().show();
@@ -503,7 +535,7 @@ public class PackageActivity extends Page {
         ((ViewGroup) s.view.getParent()).removeView(s.view);
         panes.remove(s);
         under(panes.size()).setVisibility(View.VISIBLE);
-        if (panes.isEmpty()) title(name);
+        if (panes.isEmpty()) title(known.name());
     }
 
     /** The rows again: they tell what becomes of what was just pressed. */
@@ -531,9 +563,9 @@ public class PackageActivity extends Page {
         show();
     }
 
-    /** Whether its app opens by itself, or null when it has none. */
+    /** Whether its app opens by itself. */
     private Row autoLaunch() {
-        if (app == null) return null;
+        final String app = known.app;
         return Row.tall(getString(R.string.auto_launch), getString(R.string.auto_launch_sum))
                 .box(AutoLaunch.load(this).contains(app)).tap(new Runnable() {
             public void run() {
@@ -547,10 +579,8 @@ public class PackageActivity extends Page {
         Look.pill((TextView) findViewById(res), text, color);
     }
 
-    /** How the package fits this unit: the installed one's own word, else the Store's or the stick's. */
-    private void fit(StoreList.Entry e, boolean in) {
-        int c = in ? StoreList.compatOf(have.get("compat")) : e == null || loading ? StoreList.UNKNOWN : e.compat;
-        if (c == StoreList.FULL && (in ? StoreList.isLegacy(have.get("version")) : e.legacy)) c = StoreList.PARTIAL;
+    /** c: one of StoreList's four. */
+    private void fit(int c) {
         pill(R.id.pkg_fit, c == StoreList.UNKNOWN ? "" : c == StoreList.FULL ? Glyph.text(this, Glyph.CHECK, 18, getString(R.string.fits))
                 : getString(c == StoreList.NONE ? R.string.not_for_unit_short : Ui.narrow(this) ? R.string.fit_unsure : R.string.legacy_short),
                 c == StoreList.FULL ? R.color.good : c == StoreList.NONE ? R.color.risk : R.color.warn);
@@ -567,17 +597,15 @@ public class PackageActivity extends Page {
     }
 
     /** The last row: its dates, size and id, and the source under them. */
-    private void facts(StoreList.Entry e, boolean in) {
-        long size = in ? space : e == null ? 0 : e.size;
-        // An older version's date is not the installed one's.
-        fact(R.id.fact_published, R.string.published, e == null || older || e.published.length() == 0 ? ""
-                : StoreActivity.date(this, e.published));
-        fact(R.id.fact_size, R.string.size, size > 0 ? Jobs.mb(size) : loading ? "…" : "");
+    private void facts(PkgState s) {
+        fact(R.id.fact_published, R.string.published, s.published.length() == 0 ? "" : StoreActivity.date(this, s.published));
+        fact(R.id.fact_size, R.string.size, s.size > 0 ? Jobs.mb(s.size) : s.loading ? "…" : "");
         // Before 2016 the clock was not set.
-        fact(R.id.fact_installed, R.string.installed_tag, in && UpdateRule.clockSane(since)
-                ? DateFormat.getMediumDateFormat(this).format(new Date(since)) : "");
+        fact(R.id.fact_installed, R.string.installed_tag, s.in && UpdateRule.clockSane(known.since)
+                ? DateFormat.getMediumDateFormat(this).format(new Date(known.since)) : "");
         // A long id may go on after a dot.
-        fact(R.id.fact_id, R.string.package_id, id.replace(".", ".\u200b"));
+        fact(R.id.fact_id, R.string.package_id, known.id.replace(".", ".\u200b"));
+        StoreList.Entry e = s.offer;
         String from = e == null ? "" : Uri.decode(e.repository).replaceFirst("^https?://(www\\.)?", "").replaceFirst("/+$", "");
         if (e != null && e.community) from = from.length() > 0 ? from + ", community package" : getString(R.string.community);
         Ui.say((TextView) findViewById(R.id.pkg_source), from);
@@ -603,20 +631,18 @@ public class PackageActivity extends Page {
     }
 
     /** The Store or the stick has another version than the one installed: what it brings. Its button is on the left. */
-    private Row otherVersion(StoreList.Entry e, boolean newer) {
-        boolean stick = e.localZip.length() > 0;
+    private Row otherVersion(PkgState s) {
+        boolean stick = s.offer.localZip.length() > 0, newer = s.newer.length() > 0;
         return Row.tall(getString(stick ? newer ? R.string.on_stick : R.string.on_stick_older
                 : newer ? R.string.whats_new_in : R.string.in_store_older)
-                .replace("%s", e.version), e.changelog);
+                .replace("%s", s.offer.version), s.offer.changelog);
     }
 
-    /** It is the text the car itself compared. */
-    private void warnings(int compat, boolean legacy, String why, List<Row> out) {
-        if (compat == StoreList.FULL) why = "";
-        if (legacy) why = getString(R.string.legacy_warning) + (why.length() > 0 ? "\n" + why : "");
-        if (compat != StoreList.NONE && why.length() == 0) return;
-        out.add(warning(compat == StoreList.NONE ? R.string.not_for_unit : R.string.legacy_short,
-                why.length() > 0 ? why : getString(R.string.risk_note)));
+    /** It does not fit this unit, or not for sure. The reasons are the text the car itself compared. */
+    private Row misfit(PkgState s) {
+        if (s.tooNew) return warning(R.string.row_too_new, getString(R.string.too_new_note));
+        String why = !s.unsaid ? s.reasons : getString(R.string.legacy_warning) + (s.reasons.length() > 0 ? "\n" + s.reasons : "");
+        return warning(s.unfit ? R.string.not_for_unit : R.string.legacy_short, why.length() > 0 ? why : getString(R.string.risk_note));
     }
 
     private Row warning(int title, String text) {
@@ -646,31 +672,22 @@ public class PackageActivity extends Page {
         return r;
     }
 
-    /** depends=: what it needs, then what it cannot be installed with. */
-    private void depends(String depends, List<Row> out) {
-        StringBuilder needs = new StringBuilder(), bad = new StringBuilder();
-        for (String item : or(depends, "").split(",")) {
-            item = item.trim();
-            boolean not = item.startsWith("!");
-            if (not) item = item.substring(1).trim();
-            if (item.length() == 0) continue;
-            int at = item.indexOf('@');
-            String spec = at < 0 ? "" : spec(item.substring(at + 1).trim());
-            StringBuilder to = not ? bad : needs;
-            to.append(to.length() > 0 ? "\n" : "").append(StoreList.nameOf((at < 0 ? item : item.substring(0, at)).trim()))
-                    .append(spec.length() > 0 ? " (" + spec + ")" : "");
+    /** One line each, with the versions that will do. */
+    private String packages(List<String[]> those) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] one : those) {
+            String spec = spec(one[1]);
+            sb.append(sb.length() > 0 ? "\n" : "").append(one[0]).append(spec.length() > 0 ? " (" + spec + ")" : "");
         }
-        if (needs.length() > 0) out.add(Row.tall(getString(R.string.needs), needs));
-        if (bad.length() > 0) out.add(Row.tall(getString(R.string.conflicts), bad));
+        return sb.toString();
     }
 
-    /** What people said about it in the Store: thumbs up and down, then what went wrong. e: the Store's, null for none. */
-    private void feedback(StoreList.Entry e, List<Row> out) {
-        if (e == null || e.up + e.down == 0) return;
+    /** What people said about it in the Store: thumbs up and down, then what went wrong. */
+    private Row feedback(StoreList.Entry e) {
         SpannableStringBuilder s = new SpannableStringBuilder(StoreActivity.votes(this, e, 22));
         for (int i = 0; i < e.why.length; i++) if (e.why[i] > 0) s.append("\n")
-                .append(getString(DialogActivity.reasonLabel(FeedbackRule.REASONS[i]))).append(": ").append(StoreList.count(e.why[i]));
-        out.add(Row.tall(getString(R.string.feedback_store), s));
+                .append(getString(FeedbackPopup.words(FeedbackRule.REASONS[i]))).append(": ").append(StoreList.count(e.why[i]));
+        return Row.tall(getString(R.string.feedback_store), s);
     }
 
     /** A depends spec in words (the Packages wiki page): ">=1.2" is "1.2 or newer". */
@@ -682,93 +699,59 @@ public class PackageActivity extends Page {
         return dash > 0 ? getString(R.string.spec_range, s.substring(0, dash), s.substring(dash + 1)) : s;
     }
 
-    /** newer: e is an update of the installed one (1), an older version (-1), or no other at all (0). */
-    private void buttons(final StoreList.Entry e, boolean in, Row job, int newer) {
-        CharSequence tn = null, ta = null, tb = null;
-        int ln = Btn.PLAIN, la = Btn.MAIN;
-        Runnable a = null, b = null, get = new Runnable() {
-            public void run() {
-                install(e);
-            }
-        }, n = get;
-        if (job != null) {
-            if (!job.tall) {
-                tb = getString(R.string.cancel);
-                for (Row.Act x : job.acts) if (x.glyph != null) b = x.run;
-                // Running: it cannot be called back.
-                if (b == null) tb = getString(R.string.sec_progress);
-            }
-        } else if (in) {
-            if (newer != 0) tn = newer > 0 ? getString(R.string.update) : getString(R.string.downgrade_to).replace("%s", e.version);
-            if (Arrays.asList(or(have.get("type"), "").split("[,\\s]+")).contains("application")) {
-                ta = getString(R.string.launch);
-                la = Btn.PLAIN;
-                a = new Runnable() {
-                    public void run() {
-                        launch(id, or(have.get("name"), id));
-                    }
-                };
-            }
-        } else if (e != null && !loading && !failed && e.compat != StoreList.UNKNOWN) {
-            boolean risk = e.compat == StoreList.NONE;
-            ta = risk ? getString(R.string.install_anyway) : Glyph.text(this, Glyph.GET, 22, installText());
-            la = risk ? Btn.RISK : Btn.MAIN;
-            a = get;
-        } else if (e != null && loading) {
-            // Faint until it is known whether it fits this unit
-            ta = Glyph.text(this, Glyph.GET, 22, installText());
-        }
-        if (job == null && kept()) {
-            // Reinstall, when there is something to do it with, goes above it.
-            tn = ta;
-            ln = la;
-            n = a;
-            ta = (getString(R.string.restore) + " " + or(have.get("kept-version"), "")).trim();
-            la = tn == null ? Btn.MAIN : Btn.PLAIN;
-            a = new Runnable() {
-                public void run() {
-                    cli("restore", R.string.restore_fail, new Runnable() {
-                        public void run() {
-                            reload(); // it may be back already
-                        }
-                    }, "queue", "restore", id);
-                }
-            };
-        }
-        if (job == null && have != null && !"1".equals(have.get("locked"))) {
-            tb = getString(R.string.uninstall);
-            b = new Runnable() {
-                public void run() {
-                    uninstall();
-                }
-            };
-        }
-        button(R.id.btn_new, tn, ln, n);
-        button(R.id.btn_a, ta, la, a);
-        button(R.id.btn_b, tb, Btn.PLAIN, b);
-        button(R.id.btn_log, log == null ? null : getString(Ui.narrow(this) ? R.string.log : R.string.view_log), Btn.PLAIN,
-                new Runnable() {
-            public void run() {
-                go(LOGS, log);
-            }
-        });
-    }
+    // ---- the buttons ----
 
-    private String installText() {
-        return getString(damaged() ? R.string.reinstall : R.string.install);
-    }
-
-    private void button(int res, CharSequence text, int look, final Runnable r) {
+    private void button(int res, final PkgState.Button b, final PkgState s, final Row job) {
         Btn v = (Btn) findViewById(res);
-        v.setVisibility(text == null ? View.GONE : View.VISIBLE);
-        if (text == null) return;
-        v.setText(text);
-        v.look(look).usable(r != null);
+        v.setVisibility(b == null ? View.GONE : View.VISIBLE);
+        if (b == null) return;
+        v.setText(label(b.act, s));
+        v.look(b.act == PkgState.Act.ANYWAY ? Btn.RISK : b.main ? Btn.MAIN : Btn.PLAIN).usable(b.on);
         v.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View b) {
-                if (r != null) r.run();
+            public void onClick(View v) {
+                if (b.on) press(b.act, s, job);
             }
         });
+    }
+
+    private CharSequence label(PkgState.Act act, PkgState s) {
+        switch (act) {
+            case INSTALL: return Glyph.text(this, Glyph.GET, 22, getString(R.string.install));
+            case REINSTALL: return Glyph.text(this, Glyph.GET, 22, getString(R.string.reinstall));
+            case ANYWAY: return getString(R.string.install_anyway);
+            case UPDATE: return getString(R.string.update);
+            case DOWNGRADE: return getString(R.string.downgrade_to).replace("%s", s.offer.version);
+            case RESTORE: return (getString(R.string.restore) + " " + or(known.have.get("kept-version"), "")).trim();
+            case LAUNCH: return getString(R.string.launch);
+            case UNINSTALL: return getString(R.string.uninstall);
+            case CANCEL: return getString(R.string.cancel);
+            case BUSY: return getString(R.string.sec_progress);
+            default: return getString(Ui.narrow(this) ? R.string.log : R.string.view_log);
+        }
+    }
+
+    private void press(PkgState.Act act, PkgState s, Row job) {
+        switch (act) {
+            case RESTORE:
+                cli("restore", R.string.restore_fail, new Runnable() {
+                    public void run() {
+                        reload(); // it may be back already
+                    }
+                }, "queue", "restore", known.id);
+                break;
+            case LAUNCH: launch(known.id, known.name()); break;
+            case UNINSTALL: uninstall(); break;
+            case CANCEL: cancel(job).run(); break;
+            case LOG: go(LOGS, known.log); break;
+            default: install(s.offer);
+        }
+    }
+
+    /** Takes back a job that waits; null when it cannot be: it runs. */
+    private static Runnable cancel(Row job) {
+        Runnable r = null;
+        for (Row.Act a : job.acts) if (a.glyph != null) r = a.run;
+        return r;
     }
 
     private void install(StoreList.Entry e) {
@@ -776,14 +759,26 @@ public class PackageActivity extends Page {
         startActivity(installIntent(this, e));
     }
 
-    /** The question before an install or update. An incompatible package gets the risk one. */
+    /** The question before an install or update. An incompatible package gets the risk one, and one that
+     *  nemesis would only refuse a note that says so. */
     static Intent installIntent(Context c, StoreList.Entry e) {
-        Intent i = DialogActivity.storeIntent(c, e);
+        Intent i = InstallPopup.intent(c, e);
+        if (e.tooNew) return i.putExtra("nemesis_mode", "too_new");
         boolean risk = e.compat == StoreList.NONE;
         if (risk) i.putExtra("nemesis_risk", true);
         i.putExtra("nemesis_note", note(c, e));
-        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : older(e) ? "confirm_store_downgrade"
+        return i.putExtra("nemesis_mode", risk ? "confirm_risk" : again(e) ? "confirm_store_reinstall" : older(e) ? "confirm_store_downgrade"
                 : e.isInstalled ? "confirm_store_update" : "confirm_store_install");
+    }
+
+    /** The version that is installed already, or any one over a damaged package, whose button says Reinstall. */
+    private static boolean again(StoreList.Entry e) {
+        PkgList.Pkg p = Installed.now().of(e.id);
+        return p != null && p.damaged || same(e);
+    }
+
+    private static boolean same(StoreList.Entry e) {
+        return e.isInstalled && e.version.length() > 0 && e.installed.length() > 0 && UpdateRule.compare(e.version, e.installed) == 0;
     }
 
     /** The Store or the stick has an older version than the one installed. A zip without a version is not older. */
@@ -797,7 +792,7 @@ public class PackageActivity extends Page {
         if (e.isInstalled) {
             // A zip without a version says nothing of one.
             String s = e.version.length() == 0 || e.installed.length() == 0 ? ""
-                    : c.getString(older(e) ? R.string.reinstalled_older : R.string.reinstalled)
+                    : c.getString(same(e) ? R.string.reinstalled_same : older(e) ? R.string.reinstalled_older : R.string.reinstalled)
                     .replace("%i", e.installed).replace("%s", e.version);
             String log = e.changelog.length() > 0 ? c.getString(R.string.changelog_line).replace("%s", e.changelog) : "";
             return s.length() > 0 && log.length() > 0 ? s + "\n" + log : s + log;
@@ -811,9 +806,9 @@ public class PackageActivity extends Page {
         home();
         Intent i = new Intent(this, DialogActivity.class);
         i.putExtra("nemesis_mode", "confirm_uninstall");
-        i.putExtra("nemesis_id", id);
-        i.putExtra("nemesis_message", getString(damaged() ? R.string.confirm_uninstall_damaged : R.string.confirm_uninstall)
-                .replace("%s", or(have.get("name"), id)));
+        i.putExtra("nemesis_id", known.id);
+        i.putExtra("nemesis_message", getString(known.damaged() ? R.string.confirm_uninstall_damaged : R.string.confirm_uninstall)
+                .replace("%s", known.name()));
         startActivity(i);
     }
 

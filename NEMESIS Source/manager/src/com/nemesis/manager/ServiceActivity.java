@@ -2,34 +2,39 @@ package com.nemesis.manager;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.SystemClock;
 
-import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** The services installed packages run, each under its package's name. */
 public class ServiceActivity extends Page {
-    /** One can stop by itself: the list is read again when what it goes by has changed (basis), 5 s after nemesis
-     *  said something else, or when it has not come in 30 s. */
-    private static final int AGAIN_MS = 5000, LATE_MS = 30000;
-    private long again;
-    /** That, as of the last look. Before the first list is asked for: what changes from here on is not missed. */
-    private String of = basis();
-    /** {package/service, mode, state, pid} each, and their packages by id (Installed.parse): as they were read last, so
-     *  the page opens with them. */
-    private static List<String[]> services = new ArrayList<String[]>();
-    private static Map<String, String[]> pkgs = new HashMap<String, String[]>();
-    /** The services' packages pkg-list named when pkgs was read, and the time and size of packages.db: it is read again
-     *  when one of them changes, not every time. */
-    private static Set<String> pkgsFor = new HashSet<String>();
-    private static String pkgsAt = "";
-    /** Those that were told to start, until the list has been read again. */
-    private final Set<String> starting = new HashSet<String>();
+    /** {package/service, mode, state, pid} each, as they were read last: the page opens with them. One can stop by itself,
+     *  so they are read again when what they go by has changed, and 5 s after nemesis said something else. */
+    private static final Kept<List<String[]>> LIST = new Kept<List<String[]>>(5000) {
+        @Override
+        String basis() {
+            return Watch.services();
+        }
+
+        @Override
+        List<String[]> ask() {
+            Cli.Result r = Cli.exec("service", "list");
+            List<String[]> all = parse(r.out);
+            // Nothing that reads as a service
+            fault = all.isEmpty() ? r.out.trim() : "";
+            // One that was just installed is to come with its name
+            for (String[] s : all) if (Installed.now().of(pkgOf(s)) == null) {
+                Installed.get();
+                break;
+            }
+            return !all.isEmpty() || r.rc == 0 && fault.length() == 0 ? all : null;
+        }
+    };
+    private static volatile String fault = "";
+    /** Those that were told to start, until the list has been read after that; and those of them where nemesis is done. */
+    private final Set<String> starting = new HashSet<String>(), done = new HashSet<String>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,7 +44,7 @@ public class ServiceActivity extends Page {
 
     @Override
     boolean ready() {
-        return !services.isEmpty();
+        return LIST.now() != null && !LIST.now().isEmpty();
     }
 
     /** Also after the stop popup closes. */
@@ -47,77 +52,42 @@ public class ServiceActivity extends Page {
     protected void onResume() {
         super.onResume();
         if (rows == null) return;
+        // The first time there is nothing to show yet: not only at the look, which comes after the page is drawn
+        if (LIST.now() == null) due();
         show();
-        reload(true);
     }
 
-    /** The services as they run, the list of them, and the packages with their names: one that runs once and ends leaves
-     *  nothing but its place on the list. */
-    private static String basis() {
-        File db = new File("/data/nemesis/services.db");
-        return Watch.services() + Queue.moved() + ' ' + db.length() + ' ' + db.lastModified();
+    @Override
+    void due() {
+        Unit.due(LIST);
     }
 
     @Override
     void poll() {
-        String was = of;
-        of = basis();
-        if (!of.equals(was)) again = 0;
         super.poll();
-        if (rows != null && SystemClock.elapsedRealtime() > again) reload(false);
-    }
-
-    /** names: read the packages' names again even if nothing says that they changed. */
-    private void reload(boolean names) {
-        final int g = ++gen;
-        final Map<String, String[]> had = names ? null : pkgs;
-        final Set<String> hadFor = pkgsFor;
-        final String hadAt = pkgsAt;
-        again = SystemClock.elapsedRealtime() + LATE_MS;
-        background(new Runnable() {
-            public void run() {
-                final String out = Cli.run("service", "list");
-                final List<String[]> all = parse(out);
-                final Set<String> ids = new HashSet<String>();
-                for (String[] s : all) ids.add(pkgOf(s[0]));
-                Map<String, String[]> by = had;
-                Set<String> got = ids;
-                File db = new File("/data/nemesis/packages.db");
-                final String at = db.lastModified() + " " + db.length();
-                if (by == null || !ids.equals(hadFor) || !at.equals(hadAt)) {
-                    String list = Cli.run("pkg-list");
-                    by = new HashMap<String, String[]>();
-                    for (String[] p : Installed.parse(list)) by.put(p[0], p);
-                    // A package pkg-list did not list (it failed, or the record comes after the services) is read next time
-                    got = new HashSet<String>(ids);
-                    got.retainAll(listed(list));
-                }
-                final Map<String, String[]> named = by;
-                final Set<String> namedFor = got;
-                post(g, new Runnable() {
-                    public void run() {
-                        again = all.isEmpty() && out.trim().length() > 0 ? SystemClock.elapsedRealtime() + AGAIN_MS : Long.MAX_VALUE;
-                        services = all;
-                        pkgs = named;
-                        pkgsFor = namedFor;
-                        pkgsAt = at;
-                        // Nothing that reads as a service: what the CLI said instead, if anything
-                        empty(all.isEmpty() && out.trim().length() > 0 ? out.trim() : getString(R.string.empty_services));
-                        show();
-                    }
-                });
-            }
-        });
+        if (rows == null) return;
+        if (!LIST.owed()) {
+            starting.removeAll(done);
+            done.clear();
+        }
+        show();
     }
 
     private void show() {
+        // Without an answer from nemesis what was there last stays.
+        List<String[]> all = LIST.now();
+        // What the CLI said instead of a list, if anything
+        empty(LIST.failed() && fault.length() > 0 ? fault : all == null ? null : getString(R.string.empty_services));
+        if (all == null) return;
         List<Row> next = new ArrayList<Row>();
-        for (final String[] s : services) {
-            final String id = pkgOf(s[0]);
-            String[] p = pkgs.get(id);
-            final String name = p == null ? s[0] : p[1];
+        for (final String[] s : all) {
+            final String id = pkgOf(s);
+            // Uninstalled since: it is gone from the next list
+            if (Installed.now().of(id) == null && !LIST.settled()) continue;
+            PkgList.Pkg p = Installed.now().shown(id);
+            final String name = p == null ? s[0] : p.name;
             if (on(s)) wrong.remove(s[0]);
-            Row r = trouble(new Row(Row.ROW, s[0], name, state(s, p != null)).icon(p == null ? "" : p[3]), s[0]);
+            Row r = trouble(new Row(Row.ROW, s[0], name, state(s, p != null)).icon(p == null ? "" : p.favicon), s[0]);
             if (p != null) {
                 r.tap(new Runnable() {
                     public void run() {
@@ -141,8 +111,8 @@ public class ServiceActivity extends Page {
     private void start(final String service) {
         boolean told = cli(service, R.string.start_fail, new Runnable() {
             public void run() {
-                starting.remove(service);
-                reload(false);
+                LIST.stale();
+                done.add(service);
             }
         }, "service", "start", service);
         if (!told) return;
@@ -167,18 +137,8 @@ public class ServiceActivity extends Page {
         return list;
     }
 
-    /** Every package pkg-list names, core ones too (Installed.parse leaves those out). */
-    private static Set<String> listed(String pkgList) {
-        Set<String> ids = new HashSet<String>();
-        for (String line : pkgList.split("\n")) {
-            String[] p = line.trim().split("\\|", -1);
-            if (p.length >= 3 && p[0].length() > 0 && !line.startsWith("nemesis:")) ids.add(p[0]);
-        }
-        return ids;
-    }
-
-    private static String pkgOf(String service) {
-        return service.substring(0, Math.max(0, service.indexOf('/')));
+    private static String pkgOf(String[] s) {
+        return s[0].substring(0, Math.max(0, s[0].indexOf('/')));
     }
 
     private static boolean on(String[] s) {

@@ -103,18 +103,19 @@ static const char *key(const char *app) {
 /* One port of App in a worker: its state in the plan. */
 static const char *port(int mode) {
     static lp_tgt tg;
-    char wo[MAX_PATH];
     int ok, s;
     memset(&tg, 0, sizeof(tg));
+    snprintf(tg.t, sizeof(tg.t), APP);
+    snprintf(tg.md5, sizeof(tg.md5), "0123456789abcdef0123456789abcdef");
+    tg.size = 4096;
     pn = 1;
     memset(&plan[0], 0, sizeof(plan[0]));
     snprintf(plan[0].target, sizeof(plan[0].target), APP);
     snprintf(plan[0].nkey, sizeof(plan[0].nkey), "%s", key("App"));
     snprintf(plan[0].nver, sizeof(plan[0].nver), "1");
-    work_out("a.b", APP, wo, sizeof(wo));
-    if (wk_start(0, 0, "a.b", APP, T "/App.odex", 0, &step, 1, "0123456789abcdef0123456789abcdef", mode, wo, 4096, 0) != 0)
-        return "not started";
-    wk[0].g = &tg;
+    wk[0].ch[0] = step;
+    wk[0].n = 1;
+    if (wk_start(&wk[0], &tg, 0, "a.b", mode, 0) != 0) return "not started";
     s = wk_wait(mode, &ok, -1);
     if (wk_done(s, ok, mode, "a.b", T "/job.log") != 0) wk_kill(T "/job.log");
     return plan[0].state;
@@ -134,7 +135,10 @@ int main(void) {
     mkdir_p(NEMESIS_LOGS, 0755);
     put(LP_ENGINE "/porter.jar", "stand-in");
     put(T "/pack/ref/App.zip", "patch");
-    put_dex(T "/App.odex", 1);
+    snprintf(lower_dir, sizeof(lower_dir), T "/stock"); /* the job's view of /system */
+    lower_refs = 1;
+    mkdir_p(T "/stock/app", 0755);
+    put_dex(T "/stock/app/App.odex", 1);
     step.kind = 2;
     snprintf(step.id, sizeof(step.id), "a.b");
     snprintf(step.app, sizeof(step.app), "App");

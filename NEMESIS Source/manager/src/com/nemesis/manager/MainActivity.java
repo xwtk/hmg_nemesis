@@ -9,11 +9,9 @@ import android.view.View;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** My Packages, the Manager's first page, in two halves. Installed: what is stuck, installs in progress, updates, what
@@ -26,30 +24,15 @@ public class MainActivity extends Page {
     private static final String SHOW_USB = "usb_updates";
 
     private int tab;
-    /** How many packages are installed, as last seen: this page made again says it at once. */
-    private static int count;
-    /** What the buttons say: that, and the updates on a USB drive. -1 before they were first drawn. */
+    /** What the buttons say: how many are installed, and what waits on a USB drive. -1 before they were first drawn. */
     private int saidCount = -1, saidUsb = -1;
-    /** The installed packages that can be rated now. */
+    /** The installed packages that can be rated now, and the list Feedback was told of. */
     private List<Feedback.Pending> toRate = new ArrayList<Feedback.Pending>();
-    private boolean started;
+    private static PkgList rated;
     /** The USB side is open and not stopped. Something else may still be in front: see usbShown(). */
     private static volatile boolean usbOpen;
-    private List<String[]> installed = new ArrayList<String[]>();
-    /** id to installed version, from pkg-list. */
-    private Map<String, String> versions = new HashMap<String, String>();
-    /** Why there is nothing installed to show; null while that is loading. */
-    private CharSequence none;
-    private String jobSig;
     private String focusId;
 
-    /** The CLI gave no list: it is asked again after a while. */
-    private static final int AGAIN_MS = 5000;
-    private final Runnable again = new Runnable() {
-        public void run() {
-            jobSig = null;
-        }
-    };
     private final Runnable refront = new Runnable() {
         public void run() {
             // A pause that ended in onResume was our own onNewIntent.
@@ -66,10 +49,6 @@ public class MainActivity extends Page {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // What was installed last time, until pkg-list has answered
-        String last = Installed.last(this);
-        installed = Installed.parse(last);
-        versions = StoreList.parseInstalled(last);
         // A new page: it was not this one that was closed
         if (savedInstanceState == null) away(false);
         super.onCreate(savedInstanceState);
@@ -109,14 +88,13 @@ public class MainActivity extends Page {
     @Override
     protected void onStart() {
         super.onStart();
-        started = true;
         usbOpen = tab == USB;
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        started = usbOpen = false;
+        usbOpen = false;
     }
 
     /** The half to show, from its start. */
@@ -171,7 +149,7 @@ public class MainActivity extends Page {
 
     @Override
     boolean ready() {
-        return !installed.isEmpty();
+        return !Installed.now().shown.isEmpty();
     }
 
     /** True when it asked something: the first-start questions would take its place, and wait for another time. */
@@ -219,84 +197,28 @@ public class MainActivity extends Page {
         if (rows == null) return;
         // Brought back by Android, without being asked for
         if (anew()) FirstRun.next(this);
-        jobSig = null;
-        healthAt = 0;
         // Once per visit, not per poll
-        findUpdates();
+        PkgUpdates.check(this);
     }
 
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(refront);
-        handler.removeCallbacks(again);
         super.onDestroy();
-    }
-
-    @Override
-    void stick() {
-        rebuild();
-    }
-
-    /** pkg-list again whenever a job came or went, or something was installed or uninstalled. */
-    private void loadInstalled() {
-        final int g = ++gen;
-        final List<String> over = new ArrayList<String>(OVER);
-        background(new Runnable() {
-            public void run() {
-                int n = PkgUpdates.ask();
-                final String out = Cli.run("pkg-list");
-                final List<String[]> next = Installed.parse(out);
-                final Map<String, String> vers = StoreList.parseInstalled(out);
-                if (!vers.isEmpty()) Installed.keep(MainActivity.this, out);
-                post(g, new Runnable() {
-                    public void run() {
-                        installed = next;
-                        versions = vers;
-                        // Not while a job may have one of them out for a moment
-                        if (!vers.isEmpty() && jobs.isEmpty()) Feedback.installed(MainActivity.this, vers.keySet());
-                        count = next.size();
-                        // No rows at all is an error from the CLI, not an empty unit: show it.
-                        boolean failed = vers.isEmpty() && out.trim().length() > 0;
-                        none = failed ? out.trim() : getString(R.string.empty_packages);
-                        rebuild();
-                        if (failed) handler.postDelayed(again, AGAIN_MS);
-                    }
-                });
-                if (g != gen) return;
-                // After the list, which must not wait: this does, while a USB drive is read
-                PkgUpdates.recount(n, out);
-                counted(over);
-            }
-        });
-    }
-
-    /** loadInstalled counts them. */
-    @Override
-    void jobEnded() {
-    }
-
-    @Override
-    void recounted() {
-        super.recounted();
-        rebuild();
     }
 
     @Override
     void poll() {
         super.poll();
-        if (moved) jobSig = null;
-        StringBuilder sig = new StringBuilder();
-        for (Queue.Job j : jobs) sig.append(j.seq).append(j.id).append(j.state).append(',');
-        if (!sig.toString().equals(jobSig)) {
-            jobSig = sig.toString();
-            loadInstalled();
-        }
+        PkgList now = Installed.now();
+        // Not while a job may have one of them out for a moment
+        if (now != rated && Installed.known() && Unit.jobs.isEmpty()) Feedback.installed(this, (rated = now).ids());
         rebuild();
     }
 
     /** Services that were given up on, and a tap opens the fix; null when there are none. Safe mode is Page's. */
     private Row stoppedRow() {
-        final Health.State s = health;
+        final Health.State s = Unit.health();
         if (s == null || s.kind != Health.SERVICE) return null;
         final int n = s.services.size();
         return Row.banner(Bar.Kind.WARN, n == 1 ? getString(R.string.health_service) : getString(R.string.health_services, n),
@@ -327,32 +249,34 @@ public class MainActivity extends Page {
     }
 
     private void rebuild() {
+        // Without an answer from nemesis what was there last stays: that is no empty unit.
+        PkgList have = Installed.now();
         List<Row> progress = new ArrayList<Row>(), stopped = new ArrayList<Row>(), next = new ArrayList<Row>();
-        Jobs.rows(this, versions.keySet(), progress, stopped);
+        Jobs.rows(this, have.ids(), progress, stopped);
         Set<String> busy = new HashSet<String>();
         for (List<Row> some : Arrays.asList(progress, stopped))
             for (Row r : some) {
                 busy.add(r.key);
-                if (versions.containsKey(r.key) || Catalog.known(r.key) != null) r.tap(page(r.key));
+                if (have.of(r.key) != null || Catalog.known(r.key) != null) r.tap(page(r.key));
             }
         wrong.keySet().removeAll(busy);
-        busy.addAll(OVER);
-        toRate = Feedback.pending(this, installed, versions);
+        busy.addAll(Unit.OVER);
+        toRate = Feedback.pending(this, have);
         for (Iterator<Feedback.Pending> it = toRate.iterator(); it.hasNext(); ) if (busy.contains(it.next().id)) it.remove();
         bars();
-        sayTabs();
+        sayTabs(have.shown.size());
         if (tab == USB) {
             usb(progress, stopped);
             return;
         }
-        empty(none);
+        String fault = Installed.fault();
+        empty(fault != null && fault.length() > 0 ? fault : Installed.known() ? getString(R.string.empty_packages) : null);
         List<Row> ups = new ArrayList<Row>();
         List<StoreList.Entry> newer = new ArrayList<StoreList.Entry>();
-        for (String[] p : installed) {
-            boolean damaged = p[4].length() > 0;
+        for (PkgList.Pkg p : have.shown) {
             // Without a connection no update is offered.
-            StoreList.Entry up = !online || Catalog.noAnswer || damaged || busy.contains(p[0]) ? null
-                    : PkgUpdates.of(p[0], versions.get(p[0]));
+            StoreList.Entry up = !online || Catalog.noAnswer || p.damaged || busy.contains(p.id) ? null
+                    : PkgUpdates.of(p.id, p.version);
             if (up == null) continue;
             // The same version on a USB drive goes in from there, without a download.
             StoreList.Entry here = Stick.copyOf(up);
@@ -362,7 +286,7 @@ public class MainActivity extends Page {
                 up = here;
             }
             newer.add(up);
-            ups.add(StoreActivity.updateRow(this, up, p[1], versions.get(p[0])).icon(p[3]).tap(page(p[0])));
+            ups.add(StoreActivity.updateRow(this, up, p.name, p.version).icon(p.favicon).tap(page(p.id)));
         }
         Row attention = stoppedRow();
         if (attention != null) next.add(attention);
@@ -374,13 +298,11 @@ public class MainActivity extends Page {
         if (!toRate.isEmpty()) next.add(Row.head(getString(R.string.sec_feedback) + " (" + toRate.size() + ")"));
         for (Feedback.Pending p : toRate) next.add(rateRow(p));
         // With only the installed ones there is nothing to tell them from.
-        if (!next.isEmpty() && !installed.isEmpty())
-            next.add(Row.head(installedText(installed.size())));
-        for (String[] p : installed) {
-            String have = versions.get(p[0]);
-            Row r = new Row(Row.ROW, p[0], p[1], p[2]).icon(p[3]).tap(page(p[0])).value(have == null ? "" : have, 0);
+        if (!next.isEmpty() && !have.shown.isEmpty()) next.add(Row.head(installedText(have.shown.size())));
+        for (PkgList.Pkg p : have.shown) {
+            Row r = new Row(Row.ROW, p.id, p.name, p.shortDesc).icon(p.favicon).tap(page(p.id)).value(p.version, 0);
             // With a job, that one's row says where it stands.
-            if (p[4].length() > 0 && !busy.contains(p[0])) {
+            if (p.damaged && !busy.contains(p.id)) {
                 r.summary = getString(R.string.damaged_row);
                 r.summaryColor = R.color.warn;
             }
@@ -427,8 +349,8 @@ public class MainActivity extends Page {
     }
 
     /** On the buttons: how many packages are installed, and how many updates and new ones wait on the USB drive. */
-    private void sayTabs() {
-        int n = usbWaiting(), have = installed.isEmpty() ? count : installed.size();
+    private void sayTabs(int have) {
+        int n = Stick.waiting(this, Unit.jobs);
         if (have != saidCount) ((Btn) findViewById(R.id.tab_installed)).setText(installedText(have));
         if (n != saidUsb) ((Btn) findViewById(R.id.tab_usb)).setText(Glyph.badge(this, getString(R.string.tab_usb), n));
         saidCount = have;
@@ -445,14 +367,14 @@ public class MainActivity extends Page {
         List<Row> out = new ArrayList<Row>();
         attention(out, stopped);
         // What is on its way in or out, or waits for a yes: until that is over nothing else is done with it.
-        Set<String> busy = Downloads.busy(this, jobs);
+        Set<String> busy = Downloads.busy(this, Unit.jobs);
         for (Row r : progress) busy.add(r.key);
-        busy.addAll(OVER);
+        busy.addAll(Unit.OVER);
         List<StoreList.Entry> ups = new ArrayList<StoreList.Entry>(), rest = new ArrayList<StoreList.Entry>();
         // One that is stuck has its row above.
         if (s != null) for (StoreList.Entry e : s.updates) if (!Jobs.stuck(this, e)) ups.add(e);
         if (s != null) for (StoreList.Entry e : s.rows) if (!ups.contains(e) && !Jobs.stuck(this, e)) rest.add(e);
-        if (!ups.isEmpty()) out.add(StoreActivity.updateHead(this, R.string.sec_usb_updates, ups.size(), usbUpdates(), true, true));
+        if (!ups.isEmpty()) out.add(StoreActivity.updateHead(this, R.string.sec_usb_updates, ups.size(), Stick.updates(this, Unit.jobs), true, true));
         for (StoreList.Entry e : ups) out.add(row(s, e, true, progress, busy));
         if (!rest.isEmpty()) out.add(Row.head(getString(ups.isEmpty() ? R.string.on_stick_head : R.string.on_stick_rest)));
         for (StoreList.Entry e : rest) out.add(row(s, e, false, progress, busy));
@@ -480,7 +402,7 @@ public class MainActivity extends Page {
             return StoreActivity.underWay(this, r, job);
         }
         // Its job has just ended: no button until it is known what is installed now.
-        if (OVER.contains(e.id)) return r;
+        if (Unit.OVER.contains(e.id)) return r;
         // Not read, or not for this unit: its page says more.
         if (e.compat == StoreList.UNKNOWN) return r;
         if (e.compat == StoreList.NONE) {

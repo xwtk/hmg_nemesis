@@ -49,6 +49,8 @@ final class Downloads {
         volatile int state = DL;
         volatile boolean started;
         volatile boolean done;
+        /** In the queue. It stays on the list until Unit.jobs has it: a page must find it in one of the two. */
+        volatile boolean handed;
         volatile String error = "";
         /** A new one for each attempt: the one before may still be stopping. */
         volatile Portal.Fetch fetch = new Portal.Fetch();
@@ -183,7 +185,8 @@ final class Downloads {
         java.util.Set<String> ids = new java.util.HashSet<String>();
         for (Item it : items(c)) if (it.state == DL || it.state == ASK) ids.add(it.id);
         for (Queue.Job j : jobs)
-            if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)) ids.add(j.id);
+            if (j.active() && !"uninstall".equals(j.action) && !"repair".equals(j.action)
+                    && !"rebuild".equals(j.action)) ids.add(j.id);
         return ids;
     }
 
@@ -354,6 +357,7 @@ final class Downloads {
             boolean waits = false; // the held group waits for a yes or a connection
             java.util.Set<String> waiting = new java.util.HashSet<String>();
             for (Item it : ITEMS) {
+                if (it.handed) continue;
                 if (it.group == held) {
                     if (waits) waiting.add(it.id);
                     continue;
@@ -402,10 +406,21 @@ final class Downloads {
                     continue;
                 }
                 if (it.file != null) it.file.delete();
-                ITEMS.remove(it);
+                it.handed = true;
+                over(it);
                 save(c);
             }
         }
+    }
+
+    /** Off the list, in one step with the queue that has it now. */
+    private static void over(final Item it) {
+        MAIN.post(new Runnable() {
+            public void run() {
+                Unit.queue();
+                ITEMS.remove(it);
+            }
+        });
     }
 
     /** This item and everything after it in the group stop; the user sees why on the first. What they have stays for
@@ -472,6 +487,7 @@ final class Downloads {
     private static void write(Context c) {
         StringBuilder sb = new StringBuilder();
         for (Item it : ITEMS) {
+            if (it.handed) continue; // after a restart the queue has it
             sb.append(it.group).append('\t').append(it.idx).append('\t').append(it.last ? 1 : 0)
                     .append('\t').append(it.risk ? 1 : 0).append('\t').append(clean(it.id))
                     .append('\t').append(clean(it.name)).append('\t').append(clean(it.url))

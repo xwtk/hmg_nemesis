@@ -42,6 +42,8 @@ final class StoreList {
         /** What this version changed: one line, "" when the package has none. */
         String changelog = "";
         int compat = UNKNOWN;
+        /** It is for a newer NEMESIS than this one, which refuses it whatever the user accepts. compat is NONE then. */
+        boolean tooNew;
         String url = "";
         String sha256 = "";
         String depends = "";
@@ -57,6 +59,8 @@ final class StoreList {
         long size = -1;
         String os = "any";
         String models = "any";
+        /** The version of its NEMESIS.data, from the portal; "" when that does not say. */
+        String descriptor = "";
         /** The catalog's icon, downloaded when the row is shown; "" for none. */
         String iconUrl = "";
         /** A catalog without "depends": the verdict waits for the row's descriptor. */
@@ -234,7 +238,30 @@ final class StoreList {
 
     /** The colour a row gets. Stays listed by default, unlike a real PARTIAL. */
     static int shade(Entry e) {
-        return e.legacy && e.compat == FULL ? PARTIAL : e.compat;
+        return shade(e.compat, e.legacy);
+    }
+
+    static int shade(int compat, boolean legacy) {
+        return legacy && compat == FULL ? PARTIAL : compat;
+    }
+
+    /** What nemesis says of it on this unit, onto e: pkg-info's answer for the zip, compat-check's or a block of compat-batch's. */
+    static void judge(Entry e, String said) {
+        e.compat = UNKNOWN;
+        e.tooNew = false;
+        for (String ln : said.split("\n")) {
+            if (ln.startsWith("compat=")) e.compat = compatOf(ln.substring(7).trim());
+            else if (tooNew(ln)) e.tooNew = true;
+        }
+        e.reasons = reasons(said);
+    }
+
+    /** The reason for a package that is for a newer NEMESIS. */
+    static final String TOO_NEW = "Requires a newer version of NEMESIS.";
+
+    /** nemesis's line (meta.c) on a package that is for a newer one. */
+    private static boolean tooNew(String line) {
+        return line.startsWith("Package \"") && line.endsWith(" requires newer version of NEMESIS.");
     }
 
     /** Why the unit did not match, readable, from pkg-info or compat-check output. */
@@ -244,7 +271,8 @@ final class StoreList {
         for (int i = 0; i < lines.length; i++) {
             String ln = lines[i].trim();
             String text = ln.startsWith("os ") ? reason(ln.substring(3), "Made for software ", ". This unit runs ", "Software ")
-                    : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ") : null;
+                    : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ")
+                    : tooNew(ln) ? TOO_NEW : null;
             if (text == null) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(text);
@@ -296,54 +324,14 @@ final class StoreList {
         return sb.toString();
     }
 
-    /** In a line of pkg-list: installed, but its files are missing or cannot be read. */
-    static boolean damaged(String[] f) {
-        return f.length > 7 && "1".equals(f[7].trim());
-    }
-
-    /** id to package-version from pkg-list: id|name|locked|types|package-version|short-desc|favicon|damaged. */
-    static Map<String, String> parseInstalled(String text) {
-        Map<String, String> out = new HashMap<String, String>();
-        String[] lines = text == null ? new String[0] : text.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) out.put(f[0].trim(), f[4].trim());
-        }
-        return out;
-    }
-
-    /** What is installed, onto rows that did not come from pkg-info: pkg-list's lines (see parseInstalled). */
-    static void applyInstalled(List<Entry> rows, String pkgList) {
-        Map<String, String[]> have = new HashMap<String, String[]>();
-        String[] lines = pkgList == null ? new String[0] : pkgList.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String[] f = lines[i].split("\\|", -1);
-            if (f.length >= 5 && f[0].trim().length() > 0) {
-                have.put(f[0].trim(), f);
-                rememberName(f[0].trim(), unescape(f[1].trim()));
-            }
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            Entry e = rows.get(i);
-            String[] f = have.get(e.id);
-            // To be installed again, which repairs it
-            if (f != null && damaged(f)) f = null;
-            e.isInstalled = f != null;
-            e.installed = f == null ? "" : f[4].trim();
-            e.locked = f != null && "1".equals(f[2]);
-            e.opens = f != null && hasWord(f[3], "application");
-            e.favicon = f != null && f.length >= 7 ? f[6].trim() : "";
-        }
-    }
-
-    /** The file for `nemesis compat-batch -f`: one os, models, depends line per row. Not arguments:
+    /** The file for `nemesis compat-batch -f`: one os, models, depends, version line per row. Not arguments:
      *  the Manager's calls go through the root daemon, which takes 32 of them. */
     static String batchText(List<Entry> rows) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) {
             Entry e = rows.get(i);
             sb.append(oneLine(e.os)).append('\t').append(oneLine(e.models)).append('\t')
-                    .append(oneLine(e.depends)).append('\n');
+                    .append(oneLine(e.depends)).append('\t').append(oneLine(e.descriptor)).append('\n');
         }
         return sb.toString();
     }
@@ -362,12 +350,8 @@ final class StoreList {
                 block.append(lines[i]).append('\n');
                 continue;
             }
-            String text = block.toString();
+            judge(rows.get(n++), block.toString());
             block.setLength(0);
-            Entry e = rows.get(n++);
-            int end = text.indexOf('\n');
-            e.compat = text.startsWith("compat=") ? compatOf(text.substring(7, end).trim()) : UNKNOWN;
-            e.reasons = reasons(text);
         }
     }
 
@@ -392,6 +376,18 @@ final class StoreList {
             if (had == null || UpdateRule.compare(e.version, had.version) > 0) best.put(e.id, e);
         }
         return new ArrayList<Entry>(best.values());
+    }
+
+    /** Whether rows have an update of what is installed that is not among those seen: an older version has gone in since. */
+    static boolean unseen(List<Entry> rows, PkgList have, List<Entry> seen) {
+        for (Entry e : rows) {
+            PkgList.Pkg p = have.shown(e.id);
+            if (p == null || p.damaged || e.compat == NONE || against(e, p.version) <= 0) continue;
+            boolean there = false;
+            for (Entry s : seen) there |= s.id.equals(e.id) && UpdateRule.compare(s.version, p.version) > 0;
+            if (!there) return true;
+        }
+        return false;
     }
 
     /** Whether a and b are one file. The car has a USB drive at the first of these places, and at the other as well a

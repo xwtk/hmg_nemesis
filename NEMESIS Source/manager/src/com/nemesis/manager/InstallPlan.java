@@ -49,6 +49,8 @@ final class InstallPlan {
             main.depends = m.get("depends");
             main.version = m.get("package-version") != null ? m.get("package-version") : "";
             main.isInstalled = "1".equals(m.get("installed"));
+            StoreList.judge(main, info.out);
+            if (main.tooNew) return refused(c.getString(R.string.too_new).replace("%s", main.name));
             String clash = blocked(c, info.out, main.name);
             if (clash != null) return refused(clash);
         }

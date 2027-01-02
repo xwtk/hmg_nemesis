@@ -193,34 +193,38 @@ public class StoreActivity extends Page {
         if (rows != null && fetches == 0) load(false);
     }
 
-    /** An install that came or went changes its row; one that ended, what is installed. */
+    /** Its own list has it, and tells (loaded). */
+    @Override
+    void older() {
+    }
+
+    /** An install that came or went changes its row. */
     @Override
     void poll() {
         super.poll();
         if (rows == null) return;
         if (!offline()) Catalog.findMissing(getApplicationContext());
         spin();
-        // Someone else has got a list meanwhile, like the count of the updates: also when this page was told there is none
-        if (!busy && Catalog.takenAt() != shownAt) load(false);
+        // Something was installed or uninstalled, or someone else has got a list, like the count of the updates: also when
+        // this page was told there is none
+        if (!busy && (Catalog.takenAt() != shownAt || Catalog.behind())) load(false);
         Set<String> have = new HashSet<String>();
         for (StoreList.Entry e : onlineRows) if (e.isInstalled) have.add(e.id);
         List<Row> under = new ArrayList<Row>();
         Jobs.rows(this, have, under, new ArrayList<Row>());
         Map<String, Row> next = new HashMap<String, Row>();
         StringBuilder sig = new StringBuilder();
-        for (String id : Downloads.busy(this, jobs)) next.put(id, null);
+        for (String id : Downloads.busy(this, Unit.jobs)) next.put(id, null);
         for (Row r : under) {
             next.put(r.key, r);
             sig.append(r.looks());
         }
         wrong.keySet().removeAll(next.keySet());
         sig.append(next.keySet()).append(asking).append(wrong);
-        if (!moved && made == Catalog.sections && sig.toString().equals(workSig)) return;
-        boolean ended = moved || !next.keySet().containsAll(work.keySet());
+        if (made == Catalog.sections && sig.toString().equals(workSig)) return;
         work = next;
         workSig = sig.toString();
-        if (ended) load(false);
-        else show();
+        show();
     }
 
     /** Shows what is already known at once. The portal is asked only when there is no
@@ -244,20 +248,14 @@ public class StoreActivity extends Page {
         background(new Runnable() {
             public void run() {
                 try {
-                    List<StoreList.Entry> rows = had == null ? null : StoreList.copy(had);
-                    if (rows != null) {
-                        Catalog.applyUnit(StoreActivity.this, rows);
-                        Catalog.keep(rows, hadAt);
-                        showOnline(g, rows, hadAt);
-                    }
+                    List<StoreList.Entry> rows = had == null ? null : Catalog.filled(StoreActivity.this);
+                    if (rows != null) showOnline(g, rows, hadAt);
                     if (ask) {
                         try {
-                            List<StoreList.Entry> got = Catalog.fetch(getApplicationContext(), force);
+                            Catalog.fetch(getApplicationContext(), force);
                             long at = Catalog.takenAt();
-                            Catalog.applyUnit(StoreActivity.this, got);
-                            Catalog.keep(got, at);
-                            showOnline(g, got, at);
-                            rows = got;
+                            rows = Catalog.filled(StoreActivity.this);
+                            showOnline(g, rows, at);
                         } catch (Throwable t) {
                             CrashLog.note("update.log", "catalog: " + t);
                             if (rows == null) showOnline(g, null, hadAt);
@@ -390,10 +388,10 @@ public class StoreActivity extends Page {
         findViewById(R.id.search_clear).setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE);
         List<StoreList.Entry> ups = updates();
         // Sections that come in late go in over the packages: one who scrolled down to those keeps their place
-        int first = list.getFirstVisiblePosition(), was = listAt;
+        int first = list.getFirstVisiblePosition(), was = listAt, by = Rows.anchor(list);
         boolean keep = made == null && Catalog.sections != null && !rows.held() && q.length() == 0 && first > 0 && first >= was - 1
                 && list.getChildCount() > 0;
-        int y = keep ? list.getChildAt(0).getTop() - list.getListPaddingTop() : 0;
+        int y = keep ? list.getChildAt(by).getTop() - list.getListPaddingTop() : 0;
         if (!rows.held()) made = Catalog.sections;
         empty(!onlineLoaded ? null : getText(q.length() > 0 ? R.string.store_no_match : R.string.empty_store));
         List<Row> out = new ArrayList<Row>();
@@ -401,7 +399,7 @@ public class StoreActivity extends Page {
         if (offline() && (onlineLoaded || !online)) out.add(offlineRow());
         else online(out, ups, q);
         rows.show(out);
-        if (keep) list.setSelectionFromTop(first + listAt - was, y);
+        if (keep) list.setSelectionFromTop(first + by + listAt - was, y);
         spin();
     }
 
@@ -577,7 +575,7 @@ public class StoreActivity extends Page {
         Row head = Row.head(p.getString(title) + " (" + n + ")");
         return left.size() < 2 || !all ? head : head.act(p.getString(R.string.update_all), Btn.PLAIN, new Runnable() {
             public void run() {
-                p.startActivity(DialogActivity.updateAllIntent(p, left, usb));
+                p.startActivity(InstallPopup.intentAll(p, left, usb));
             }
         });
     }

@@ -47,24 +47,8 @@ abstract class Page extends Activity {
     static final String STAY = "nemesis_stay";
     /** The pages alive now, oldest first. */
     private static final List<Page> PAGES = new ArrayList<Page>();
-    /** nemesis gave no answer: it is asked again after this. */
-    private static final int HEALTH_MS = 30000, STICK_MS = 2000;
-    /** What `nemesis health` said last, for every page; null until it has, or when it did not answer. */
-    static volatile Health.State health;
-    private static volatile boolean healthBusy;
-    /** When it was asked last, 0 to ask again now; and what it went by then. */
-    static long healthAt;
-    private static String healthOf;
-    /** What it goes by now (Watch.services). */
-    private static String services = "";
-    /** When the USB drive was last asked for what is on it. */
-    private static long stickAt;
-    /** PkgUpdates.find is running, and was asked for again meanwhile. */
-    private static boolean finding, findAgain;
     /** Commands of cli() that have not ended. */
     private static final Set<String> RUNNING = new HashSet<String>();
-    /** Packages whose job is over while what is installed has not been read again: no update of theirs waits. */
-    static final Set<String> OVER = new HashSet<String>();
 
     final Handler handler = new Handler();
     /** The page's list, when it has one. */
@@ -88,14 +72,16 @@ abstract class Page extends Activity {
             if (now != null) for (Runnable r : now) background(r);
         }
     };
-    /** There is a connection, as of the last look. */
+    /** On screen, or under a popup. */
+    boolean started;
+    /** There is a connection, as this page saw it last. */
     boolean online;
-    /** The install queue, as of the last look. */
-    List<Queue.Job> jobs = new ArrayList<Queue.Job>();
-    /** Something went in or out since the look before, also in a job too short for either to see. */
+    /** Something went in or out since this page's look before, also in a job too short for either to see. */
     boolean moved;
-    /** What told so, as of a look without a job; null before the first. */
+    /** What told so: Unit.moved; null before the first look. */
     private String movedBy;
+    /** Stick.last() at that look. */
+    private Stick stick;
     /** What went wrong with the button of a row, by the row's key, until that is pressed again (trouble). */
     final HashMap<String, String> wrong = new HashMap<String, String>();
     /** Goes up with each load of the page: what an older one still brings is dropped (post). */
@@ -128,7 +114,7 @@ abstract class Page extends Activity {
     };
     private final Watch.Eye eye = new Watch.Eye() {
         public void look() {
-            if (resumed) poll();
+            if (resumed) Page.this.look();
         }
     };
 
@@ -139,13 +125,14 @@ abstract class Page extends Activity {
         this.sub = sub;
         Ui.ensureWatchdog();
         CrashLog.install(this);
+        Installed.open(this);
         try {
             setContentView(R.layout.page);
             ViewGroup beside = (ViewGroup) findViewById(R.id.title_bar_tools);
             if (tools != 0) getLayoutInflater().inflate(tools, beside);
             getLayoutInflater().inflate(body, (ViewGroup) findViewById(R.id.page_body));
             PAGES.add(this);
-            jobs = Queue.list();
+            Unit.queue();
             bindBar(title, tools != 0);
             bindRail();
             bars();
@@ -235,11 +222,12 @@ abstract class Page extends Activity {
 
     /** What the page says over its content, the first on top. The note comes under these. Every look asks again. */
     void bars(List<Bar> out) {
+        final Health.State health = Unit.health();
         if (health == null || health.kind != Health.SAFE) return;
         out.add(new Bar(Bar.Kind.WARN, getString(R.string.health_safe_bar)).word(getString(R.string.health_safe))
                 .tap(new Runnable() {
             public void run() {
-                if (health != null) askHealth(health);
+                askHealth(health);
             }
         }));
     }
@@ -315,23 +303,6 @@ abstract class Page extends Activity {
         return why.length() == 0 ? what : what.substring(0, what.length() - 1) + ": " + why;
     }
 
-    /** The last answer stands meanwhile. */
-    private static void loadHealth() {
-        if (healthBusy) return;
-        healthBusy = true;
-        healthAt = SystemClock.elapsedRealtime();
-        healthOf = services;
-        background(new Runnable() {
-            public void run() {
-                try {
-                    health = Health.parse(Cli.run("health"));
-                } finally {
-                    healthBusy = false;
-                }
-            }
-        });
-    }
-
     /** The popup for what is wrong: leave safe mode, or start the stopped service again. */
     void askHealth(Health.State s) {
         Intent ask = new Intent(this, DialogActivity.class);
@@ -359,50 +330,45 @@ abstract class Page extends Activity {
         ((Badge) rail.getChildAt(section).findViewById(R.id.rail_badge)).show(n, color);
     }
 
-    /** Looks at all that can change by itself while the page shows, each time Watch says so: whatever else calls for
-     *  another look has to tell it. */
+    /** Looks at all that can change by itself: each time Watch says so, and after something the page did. */
+    private void look() {
+        Unit.look(this);
+        due();
+        poll();
+    }
+
+    /** At each look: asks for what only this page shows, when that has changed (Unit.due). */
+    void due() {
+    }
+
+    /** nemesis has said something new, which need not wait for the next look: for the page on screen, or the one under a
+     *  popup. */
+    static void told() {
+        for (Page p : new ArrayList<Page>(PAGES))
+            if ((top == null ? p.started : p == top) && !p.isFinishing()) p.poll();
+    }
+
+    /** Shows what has changed since this page's look before, as Unit, Installed, Stick and PkgUpdates have it now. A page
+     *  that hears of a change late, or not at all, sees it here at the next look. */
     void poll() {
         boolean was = online;
-        online = Portal.connected(this);
+        online = Unit.online;
         if (online != was) connection();
-        if (online) Feedback.sync(this);
-        long now = SystemClock.elapsedRealtime();
-        services = Watch.services();
-        if (healthAt == 0 || !services.equals(healthOf) || health == null && now - healthAt >= HEALTH_MS) loadHealth();
+        String had = movedBy;
+        movedBy = Unit.moved;
+        moved = had != null && !had.equals(movedBy);
         bars();
-        List<Queue.Job> had = jobs;
-        jobs = Queue.list();
-        moved = moved();
-        if (over(had) | moved) jobEnded();
-        // Did a USB drive come or go? One that gives no answer is asked again after a while.
-        if (!Stick.same() && !Stick.reading) {
-            if (now - stickAt >= STICK_MS) look();
-            else Watch.again(STICK_MS - (now - stickAt));
-        }
+        Stick before = stick;
+        stick = Stick.last();
+        if (stick != before) stick();
         badges();
-        if (online && !finding && Catalog.silent()) askAgain();
+        if (online && !PkgUpdates.finding && Catalog.silent()) askAgain();
+        if (online && !Catalog.noAnswer) older();
     }
 
-    /** Whether anything was installed or uninstalled since. What a job under way does is told of when it is over. */
-    private boolean moved() {
-        for (Queue.Job j : jobs) if (j.active()) return false;
-        String was = movedBy;
-        movedBy = Queue.moved();
-        return was != null && !was.equals(movedBy);
-    }
-
-    /** Whether one of these jobs is gone from the queue. */
-    private boolean over(List<Queue.Job> had) {
-        // The numbers start over when the queue is empty.
-        Set<String> now = new HashSet<String>();
-        for (Queue.Job j : jobs) now.add(j.seq + j.id);
-        boolean any = false;
-        for (Queue.Job j : had) {
-            if (now.contains(j.seq + j.id)) continue;
-            OVER.add(j.id);
-            any = true;
-        }
-        return any;
+    /** Has something gone in that has an update? */
+    void older() {
+        PkgUpdates.follow(this);
     }
 
     final void badges() {
@@ -410,89 +376,19 @@ abstract class Page extends Activity {
         int stuck = Jobs.ids(this, true).size(), now = Jobs.ids(this, false).size();
         if (stuck > 0) badge(PACKAGES, stuck, Badge.STUCK);
         else if (now > 0) badge(PACKAGES, now, Badge.JOB);
-        else badge(PACKAGES, usbWaiting(), Badge.UPDATE);
+        else badge(PACKAGES, Stick.waiting(this, Unit.jobs), Badge.UPDATE);
         // Red is for what the user has yet to start: not for one that is under way, or stuck.
         List<String> busy = Jobs.ids(this, false);
         busy.addAll(Jobs.ids(this, true));
-        busy.addAll(OVER);
+        busy.addAll(Unit.OVER);
         int n = 0;
         // Nothing to be had while the Store is out of reach
-        if (online && !Catalog.noAnswer) for (StoreList.Entry e : PkgUpdates.left) if (!busy.contains(e.id)) n++;
+        if (online && !Catalog.noAnswer) for (StoreList.Entry e : PkgUpdates.left()) if (!busy.contains(e.id)) n++;
         badge(STORE, n, Badge.UPDATE);
     }
 
-    /** The updates on a USB drive that wait for the user. With another version of one stuck, the drive's can still be
-     *  installed; with the drive's own stuck, that has Retry. */
-    final List<StoreList.Entry> usbUpdates() {
-        return usbUpdates(this, jobs);
-    }
-
-    static List<StoreList.Entry> usbUpdates(Context c, List<Queue.Job> jobs) {
-        Stick s = Stick.last();
-        return s == null ? new ArrayList<StoreList.Entry>() : waiting(c, jobs, s.updates);
-    }
-
-    /** How many packages on a USB drive wait for the user: its updates, and those that are not installed yet. */
-    final int usbWaiting() {
-        Stick s = Stick.last();
-        return s == null ? 0 : usbUpdates().size() + StoreList.fresh(waiting(this, jobs, s.rows), new HashSet<String>());
-    }
-
-    /** Those of from, a USB drive's rows, that are not under way or stuck. */
-    private static List<StoreList.Entry> waiting(Context c, List<Queue.Job> jobs, List<StoreList.Entry> from) {
-        List<StoreList.Entry> out = new ArrayList<StoreList.Entry>();
-        if (from.isEmpty()) return out;
-        Set<String> busy = Downloads.busy(c, jobs);
-        busy.addAll(Jobs.ids(c, jobs, false));
-        busy.addAll(OVER);
-        for (StoreList.Entry e : from) if (!busy.contains(e.id) && !Jobs.stuck(c, jobs, e)) out.add(e);
-        return out;
-    }
-
-    /** Reads the USB drive when it is not the one from before. */
-    private void look() {
-        stickAt = SystemClock.elapsedRealtime();
-        background(new Runnable() {
-            public void run() {
-                Stick.read();
-                ui(new Runnable() {
-                    public void run() {
-                        badges(); // before a popup covers them
-                        stick();
-                    }
-                });
-            }
-        });
-    }
-
-    /** What is on the USB drive is known (Stick.last): when the page came to the front, and when one came or went. */
+    /** What is on the USB drive is another (Stick.last), or something in it went in or out. */
     void stick() {
-    }
-
-    /** An install or uninstall is done: the updates are counted again, for the badges. */
-    void jobEnded() {
-        final List<String> over = new ArrayList<String>(OVER);
-        background(new Runnable() {
-            public void run() {
-                int n = PkgUpdates.ask();
-                PkgUpdates.recount(n, Cli.run("pkg-list"));
-                counted(over);
-            }
-        });
-    }
-
-    /** The updates were counted again since the jobs of these ended. From any thread. */
-    final void counted(final List<String> over) {
-        handler.post(new Runnable() {
-            public void run() {
-                OVER.removeAll(over);
-                if (resumed) recounted();
-            }
-        });
-    }
-
-    void recounted() {
-        badges();
     }
 
     /** Icons from the Store came in. */
@@ -502,35 +398,12 @@ abstract class Page extends Activity {
 
     /** There is a connection, but the portal has not answered for a while. */
     void askAgain() {
-        findUpdates();
+        PkgUpdates.check(this);
     }
 
     /** The connection came or went. */
     void connection() {
-        if (online) findUpdates();
-    }
-
-    /** Asks the portal, for the badge and the rows in My Packages. One at a time, and once more after it when
-     *  asked meanwhile. */
-    void findUpdates() {
-        findAgain = finding;
-        if (finding) return;
-        finding = true;
-        final Context app = getApplicationContext();
-        background(new Runnable() {
-            public void run() {
-                try {
-                    PkgUpdates.find(app);
-                } finally {
-                    handler.post(new Runnable() {
-                        public void run() {
-                            finding = false;
-                            if (findAgain) findUpdates();
-                        }
-                    });
-                }
-            }
-        });
+        if (online) PkgUpdates.check(this);
     }
 
     void title(CharSequence t) {
@@ -718,7 +591,7 @@ abstract class Page extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         if (r.rc != 0) wrong.put(key, because(getString(fail), Queue.lastLine(r.out)));
                         if (after != null) after.run();
-                        if (resumed) poll();
+                        if (resumed) look();
                     }
                 });
             }
@@ -751,8 +624,9 @@ abstract class Page extends Activity {
         out.putCharSequence("note", notedPassing ? null : noted);
         out.putBoolean("note_bad", notedBad);
         if (list == null || list.getChildCount() == 0) return;
-        out.putInt("list_at", list.getFirstVisiblePosition());
-        out.putInt("list_top", list.getChildAt(0).getTop() - list.getListPaddingTop());
+        int by = Rows.anchor(list);
+        out.putInt("list_at", list.getFirstVisiblePosition() + by);
+        out.putInt("list_top", list.getChildAt(by).getTop() - list.getListPaddingTop());
     }
 
     @Override
@@ -777,7 +651,14 @@ abstract class Page extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         if (ready()) hold();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        started = false;
     }
 
     @Override
@@ -785,13 +666,13 @@ abstract class Page extends Activity {
         super.onResume();
         resumed = true;
         top = this;
-        online = Portal.connected(this);
+        online = Unit.online = Portal.connected(this);
         StoreIcons.changed = iconIn;
         if (findViewById(R.id.rail) == null) return;
         lit(section);
         if (rows != null) rows.anew();
         Watch.open(this, eye);
-        look();
+        Unit.opened();
     }
 
     @Override

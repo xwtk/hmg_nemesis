@@ -179,15 +179,14 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         io.post(new Runnable() {
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
-                Set<String> ids = null;
+                PkgList list = null;
                 try {
-                    String out = Cli.run("pkg-list");
-                    ids = DrawerConfig.installed(out);
-                    for (String[] p : Installed.withApp(out)) next.put(p[0], p);
+                    list = Installed.again();
+                    if (list != null) for (String[] p : list.withApp()) next.put(p[0], p);
                 } catch (Throwable t) {
                     CrashLog.note("drawer.log", "pkg-list: " + t);
                 }
-                final boolean read = ids != null;
+                final boolean read = list != null;
                 main.post(new Runnable() {
                     public void run() {
                         listing = false;
@@ -199,7 +198,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                     }
                 });
                 if (!read) return;
-                final Set<String> gone = uninstalled(DrawerService.this, ticked, ids);
+                final Set<String> gone = uninstalled(DrawerService.this, ticked, list.ids());
                 if (gone.isEmpty()) return;
                 main.post(new Runnable() {
                     public void run() {
@@ -220,9 +219,9 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         Set<String> gone = DrawerConfig.gone(ticked, installed, apps(c, ticked), DrawerConfig.APPS);
         if (gone.isEmpty()) return gone;
         android.os.SystemClock.sleep(1000);
-        Set<String> again = DrawerConfig.installed(Cli.run("pkg-list"));
+        PkgList again = Installed.again();
         if (again == null) return new HashSet<String>();
-        gone.retainAll(DrawerConfig.gone(ticked, again, apps(c, ticked), DrawerConfig.APPS));
+        gone.retainAll(DrawerConfig.gone(ticked, again.ids(), apps(c, ticked), DrawerConfig.APPS));
         return gone;
     }
 
@@ -412,7 +411,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         if (shadeShown) shade.release(vy);
     }
 
-    /** An Android app's tile, as Installed.withApp gives a package's; null once it is uninstalled. Its key is also its icon (Icons.APP). */
+    /** An Android app's tile, as PkgList.withApp gives a package's; null once it is uninstalled. Its key is also its icon (Icons.APP). */
     static String[] app(Context c, String key) {
         try {
             android.content.pm.PackageManager pm = c.getPackageManager();

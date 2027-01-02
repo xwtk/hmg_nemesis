@@ -1,6 +1,7 @@
 #include "nemesis.h"
 
 #include <poll.h>
+#include <signal.h>
 #include <stddef.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -301,6 +302,7 @@ static void fork_worker(int fd) {
         return;
     }
     if (pid == 0) {
+        signal(SIGCHLD, SIG_DFL); /* the end of its command is not for the watchdog */
         serve_client(fd);
         close(fd);
         _exit(0);
@@ -308,30 +310,12 @@ static void fork_worker(int fd) {
     close(fd);
 }
 
-int su_poll(int fds[2], int nfds, int timeout_ms) {
-    struct pollfd p[2];
-    int i, n = 0, pr;
-    if (nfds <= 0) {
-        sleep(timeout_ms > 0 ? (timeout_ms + 999) / 1000 : 2);
-        return 0;
-    }
-    for (i = 0; i < nfds && i < 2; i++) {
-        if (fds[i] < 0) continue;
-        p[n].fd = fds[i];
-        p[n].events = POLLIN;
-        p[n].revents = 0;
-        n++;
-    }
-    if (!n) {
-        sleep(2);
-        return 0;
-    }
-    pr = poll(p, (nfds_t)n, timeout_ms);
-    if (pr <= 0) return pr;
-    for (i = 0; i < n; i++) {
-        if (!(p[i].revents & POLLIN)) continue;
+/* Whoever asks by now gets a worker. */
+void su_serve(const int fds[2], int nfds) {
+    int i;
+    for (i = 0; i < nfds; i++) {
         for (;;) {
-            int fd = accept(p[i].fd, NULL, NULL);
+            int fd = accept(fds[i], NULL, NULL);
             if (fd < 0) {
                 if (errno == EINTR) continue;
                 break;
@@ -340,7 +324,6 @@ int su_poll(int fds[2], int nfds, int timeout_ms) {
             fork_worker(fd);
         }
     }
-    return pr;
 }
 
 static int connect_path(const char *path) {

@@ -79,31 +79,24 @@ final class Feedback {
         }
     }
 
-    /** These installed rows that may be reviewed now; installed is Installed.parse rows. */
-    static List<Pending> pending(Context c, List<String[]> installed, Map<String, String> versions) {
+    /** The installed packages that may be reviewed now. */
+    static List<Pending> pending(Context c, PkgList installed) {
         List<Pending> out = new ArrayList<Pending>();
-        if (installed == null) return out;
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             FeedbackRule.State s = load(c);
             if (!s.enabled) return out;
-            for (int i = 0; i < installed.size(); i++) {
-                String[] p = installed.get(i);
-                if (p == null || p.length < 5) continue;
-                String id = p[0] == null ? "" : p[0];
-                String version = versions == null ? null : versions.get(id);
-                if (version == null) version = "";
-                boolean damaged = p[4] != null && p[4].length() > 0;
-                long at = installedAt(id);
-                if (!s.eligible(id, version, damaged, at, now) || !inStore(id, version)) continue;
+            for (PkgList.Pkg p : installed.shown) {
+                long at = installedAt(p.id);
+                if (!s.eligible(p.id, p.version, p.damaged, at, now) || !inStore(p.id, p.version)) continue;
                 Pending f = new Pending();
-                f.id = id;
-                f.name = p[1] != null ? p[1] : id;
-                f.shortDesc = p[2] != null ? p[2] : "";
-                f.icon = p[3] != null ? p[3] : "";
-                f.version = version;
+                f.id = p.id;
+                f.name = p.name;
+                f.shortDesc = p.shortDesc;
+                f.icon = p.favicon;
+                f.version = p.version;
                 f.installedAt = at;
-                f.updated = s.given.containsKey(id);
+                f.updated = s.given.containsKey(p.id);
                 out.add(f);
             }
         }
