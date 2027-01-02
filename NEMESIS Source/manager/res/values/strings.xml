@@ -335,12 +335,12 @@
     <string name="damaged">Damaged</string>
     <string name="damaged_row">Damaged. Reinstall or uninstall this package.</string>
     <string name="damaged_title">This package is damaged</string>
-    <string name="damaged_lost">Some files are missing or unreadable. This package may not work.</string>
-    <string name="damaged_cut">An update did not finish. This package may not work.</string>
+    <string name="damaged_lost">Some files are missing or unreadable.</string>
+    <string name="damaged_cut">An update did not finish.</string>
     <string name="damaged_restore">Restore puts back the version from before, which is still on this head unit.</string>
     <string name="damaged_usb">Reinstall installs version %s from the USB drive.</string>
     <string name="damaged_store">Reinstall downloads version %s from the Store.</string>
-    <string name="damaged_none">To repair this package, reinstall it from the Store or a USB drive.</string>
+    <string name="damaged_none">To repair it, reinstall from the Store or a USB drive.</string>
     <string name="reinstall">Reinstall</string>
     <string name="restore">Restore</string>
     <string name="restore_fail">Restore failed.</string>
