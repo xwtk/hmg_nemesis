@@ -103,6 +103,7 @@ public class StoreLogicRun {
         check(UpdateRule.networkAllowed(false, 5, "odd0", "rmnet0"), "any name beside the modem");
         check(!UpdateRule.networkAllowed(false, 0, "rmnet0", "rmnet0"), "the package's network went, the modem is left");
         check(!UpdateRule.networkAllowed(false, 0, "odd0", "odd0"), "a modem with an unknown name is off");
+        check(!UpdateRule.networkAllowed(false, 0, "clat4", "rmnet0"), "IPv4 over a modem that only has IPv6 is off");
         check(!UpdateRule.networkAllowed(false, -1, "odd0", "odd0"), "also before Android says it is connected");
         check(!UpdateRule.networkAllowed(false, 1, "odd0", "odd0"), "also with Wi-Fi active");
         check(UpdateRule.networkAllowed(false, 0, "usb0", "usb0"), "USB hotspot that Android takes for the modem");

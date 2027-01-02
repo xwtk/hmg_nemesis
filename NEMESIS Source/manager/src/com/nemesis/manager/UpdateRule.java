@@ -51,8 +51,9 @@ final class UpdateRule {
         return !iface.equals(modem) && (other || activeType == -1 || modem != null);
     }
 
+    /** clat is what Android puts on top of a modem that only has IPv6. */
     private static final String[] SIM_IFACES = {
-        "rmnet", "ccmni", "pdp", "ppp", "wwan", "qmi", "cdma", "uwbr"
+        "rmnet", "ccmni", "pdp", "ppp", "wwan", "qmi", "cdma", "uwbr", "clat"
     };
     private static final String[] HOTSPOT_IFACES = { "wlan", "bnep", "usb", "rndis", "ncm", "eth", "en" };
 
