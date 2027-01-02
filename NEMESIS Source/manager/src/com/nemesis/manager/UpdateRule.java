@@ -35,17 +35,20 @@ final class UpdateRule {
     }
 
     /**
-     * May Manager use this connection? activeType is ConnectivityManager's, -1 for none.
-     * Traffic follows the default route on KitKat, so its name decides and activeType
-     * only settles a name not known here; the unit can report a hotspot as mobile.
-     * shortcut: interface names are not confirmed on a real unit, and a telematics modem
-     * named usb* or eth* would pass; adjust once network.log from a unit shows them.
+     * May Manager use this connection? Only the built-in modem is kept off: any other is welcome, whichever package brings
+     * it and whatever its name. iface is what the traffic goes out on, activeType ConnectivityManager's, -1 for none, and
+     * modem the interface that Android has for mobile data, or null.
+     * The unit can report a hotspot as mobile, so a name known for one goes before what Android says.
+     * shortcut: a telematics modem named usb* or eth* would pass. Units so far have rmnet0.
      */
-    static boolean networkAllowed(boolean telematics, int activeType, String routeIface) {
+    static boolean networkAllowed(boolean telematics, int activeType, String iface, String modem) {
         if (telematics) return true;
-        if (nameIn(routeIface, SIM_IFACES)) return false;
-        if (nameIn(routeIface, HOTSPOT_IFACES)) return true;
-        return activeType == 1 || activeType == 7 || activeType == 9; // Wi-Fi, Bluetooth, Ethernet
+        if (nameIn(iface, SIM_IFACES)) return false;
+        if (nameIn(iface, HOTSPOT_IFACES)) return true;
+        boolean other = activeType == 1 || activeType == 7 || activeType == 9; // Wi-Fi, Bluetooth, Ethernet
+        if (iface == null) return other;
+        // On mobile data and no word of its interface: this may be it.
+        return !iface.equals(modem) && (other || activeType == -1 || modem != null);
     }
 
     private static final String[] SIM_IFACES = {
@@ -59,24 +62,6 @@ final class UpdateRule {
             if (iface.startsWith(prefixes[i])) return true;
         }
         return false;
-    }
-
-    /** The lowest metric default route's interface in /proc/net/route text, or null. */
-    static String defaultRouteIface(String procNetRoute) {
-        if (procNetRoute == null) return null;
-        String[] lines = procNetRoute.split("\n");
-        String best = null;
-        int bestMetric = 0;
-        for (int i = 0; i < lines.length; i++) {
-            String[] f = lines[i].trim().split("\\s+");
-            if (f.length < 2 || !"00000000".equals(f[1])) continue;
-            int metric = f.length > 6 ? number(f[6]) : 0;
-            if (best == null || metric < bestMetric) {
-                best = f[0];
-                bestMetric = metric;
-            }
-        }
-        return best;
     }
 
     /** Java form of native dep_spec_match: any, >=v, <=v, a-b or an exact version. */
