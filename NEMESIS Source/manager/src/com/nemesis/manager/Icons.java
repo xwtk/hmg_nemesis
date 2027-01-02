@@ -47,7 +47,7 @@ final class Icons {
         }
     };
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
-    /** Android apps' icons as they were last, as many as the drawer holds: an update takes an app off for a while. */
+    /** Android apps' icons as they were last, as many as the drawer holds. */
     private static final LruCache<String, Drawable.ConstantState> OF_APP =
             new LruCache<String, Drawable.ConstantState>(DrawerConfig.MAX);
 
@@ -87,7 +87,7 @@ final class Icons {
         }
         if (path != null && path.startsWith(APP)) {
             try {
-                d = ofApp(c, path.substring(APP.length()));
+                d = ofApp(c.getPackageManager(), path.substring(APP.length()));
                 if (d instanceof BitmapDrawable) b = ((BitmapDrawable) d).getBitmap();
             } catch (Throwable ignored) {
             }
@@ -123,28 +123,27 @@ final class Icons {
             if (d != null) d.mutate().setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
     }
 
-    /** The app's icon, or its first screen's; null when it brought none, where Android would answer with its own. */
-    private static Drawable ofApp(Context c, String pkg) {
-        PackageManager pm = c.getPackageManager();
-        Drawable d = null;
+    /** An Android app's icon; while an update has the app away, as it was last. */
+    private static Drawable ofApp(PackageManager pm, String pkg) {
         try {
-            ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
-            int icon = a.icon;
-            if (icon == 0) {
-                Intent first = pm.getLaunchIntentForPackage(pkg);
-                if (first != null) icon = pm.getActivityInfo(first.getComponent(), 0).icon;
-            }
-            if (icon == 0) {
-                OF_APP.remove(pkg);
-                return null;
-            }
-            d = pm.getDrawable(pkg, icon, a);
+            Drawable d = iconOf(pm, pkg);
+            if (d != null && d.getConstantState() != null) OF_APP.put(pkg, d.getConstantState());
+            return d;
         } catch (PackageManager.NameNotFoundException away) {
+            Drawable.ConstantState s = OF_APP.get(pkg);
+            return s == null ? null : s.newDrawable();
         }
-        Drawable.ConstantState s = d == null ? OF_APP.get(pkg) : d.getConstantState();
-        if (d == null) return s == null ? null : s.newDrawable(c.getResources());
-        if (s != null) OF_APP.put(pkg, s);
-        return d;
+    }
+
+    /** The app's icon, or its first screen's; null when it brought none, where Android would answer with its own. */
+    private static Drawable iconOf(PackageManager pm, String pkg) throws PackageManager.NameNotFoundException {
+        ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
+        int icon = a.icon;
+        if (icon == 0) {
+            Intent first = pm.getLaunchIntentForPackage(pkg);
+            if (first != null) icon = pm.getActivityInfo(first.getComponent(), 0).icon;
+        }
+        return icon == 0 ? null : pm.getDrawable(pkg, icon, a);
     }
 
     /** Opaque near the middle of each side: the picture has a background of its own. */
