@@ -218,13 +218,17 @@ final class Watch {
         t.start();
     }
 
+    /** Kept for as long as it is waited on: Android closes a stream that nothing refers to, and its number goes to the next
+     *  file that is opened. */
+    private static FileInputStream mounts;
+
     /** Waits for the kernel to say that something was mounted or unmounted. Android's own word comes later, and not for a
      *  drive that NEMESIS mounted. Os.poll is hidden in Android 4.4. */
     private static void drives() throws Exception {
-        FileInputStream in = new FileInputStream("/proc/mounts");
+        mounts = new FileInputStream("/proc/mounts");
         Class<?> one = Class.forName("libcore.io.StructPollfd"), k = Class.forName("libcore.io.OsConstants");
         Object os = Class.forName("libcore.io.Libcore").getField("os").get(null), fd = one.newInstance();
-        one.getField("fd").set(fd, in.getFD());
+        one.getField("fd").set(fd, mounts.getFD());
         one.getField("events").setShort(fd, (short) (k.getField("POLLERR").getInt(null) | k.getField("POLLPRI").getInt(null)));
         Object fds = Array.newInstance(one, 1);
         Array.set(fds, 0, fd);
