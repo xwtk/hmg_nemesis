@@ -53,6 +53,7 @@
     <color name="log_bg">#ffffffff</color>
     <color name="log_ink">#ff2a3438</color>
     <color name="log_handle">#cc7f8c91</color>
+    <color name="tile_busy">#99cdd6da</color>
     <color name="shot_ground">#ff000000</color>
     <color name="shot_note">#99000000</color>
     <color name="shot_ink">#ffffffff</color>

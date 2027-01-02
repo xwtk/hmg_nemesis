@@ -81,9 +81,14 @@ final class Watch {
 
     /** e looks at once, and from then on. */
     static void open(Context c, Eye e) {
+        files(e);
+        if (!started) start(c.getApplicationContext());
+    }
+
+    /** The same for one that only shows what NEMESIS's files say: nothing is started for drives and the connection. */
+    static void files(Eye e) {
         if (EYES.isEmpty()) times = null;
         if (!EYES.contains(e)) EYES.add(e);
-        if (!started) start(c.getApplicationContext());
         synchronized (Watch.class) {
             told = true;
         }

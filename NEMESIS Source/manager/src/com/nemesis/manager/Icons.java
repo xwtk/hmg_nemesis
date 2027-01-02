@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.LruCache;
@@ -111,6 +112,12 @@ final class Icons {
         v.setBackgroundDrawable(plate ? Look.plate(c) : null);
         v.setPadding(pad, pad, pad, pad);
         v.setImageDrawable(d);
+    }
+
+    /** A see-through colour over the icon, in its own shape. Until the next set(). */
+    static void cover(ImageView v, int color) {
+        for (Drawable d : new Drawable[] {v.getBackground(), v.getDrawable()})
+            if (d != null) d.mutate().setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
     }
 
     /** The app's icon, or its first screen's; null when it brought none, where Android would answer with its own. */
