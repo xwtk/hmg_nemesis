@@ -43,6 +43,10 @@ public class PkgStateRun {
         newer(k);
         page(k, "1.4 (not) WARNING ABOUT NEWS NEEDS |", "one that needs a newer NEMESIS has no Install Anyway");
         check(new PkgState(k).unfit && NEWER.equals(new PkgState(k).reasons), "and says why");
+        check(new PkgState(k).tooNew, "in the title, as that is all that is wrong");
+        k.offer.reasons = "Made for a. This car is b.\n" + NEWER;
+        check(new PkgState(k).unfit && !new PkgState(k).tooNew, "but not when it is for another car too");
+        newer(k);
         k.details = PkgState.Details.LOADING;
         page(k, "1.4 () ABOUT NEWS NEEDS LOADING |", "nor a faint one, when its row told of that before");
         k = store("1.4");

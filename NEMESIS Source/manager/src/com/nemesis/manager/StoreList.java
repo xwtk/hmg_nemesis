@@ -256,6 +256,9 @@ final class StoreList {
         e.reasons = reasons(said);
     }
 
+    /** The reason for a package that is for a newer NEMESIS. */
+    static final String TOO_NEW = "Requires a newer version of NEMESIS.";
+
     /** nemesis's line (meta.c) on a package that is for a newer one. */
     private static boolean tooNew(String line) {
         return line.startsWith("Package \"") && line.endsWith(" requires newer version of NEMESIS.");
@@ -269,7 +272,7 @@ final class StoreList {
             String ln = lines[i].trim();
             String text = ln.startsWith("os ") ? reason(ln.substring(3), "Made for software ", ". This unit runs ", "Software ")
                     : ln.startsWith("model ") ? reason(ln.substring(6), "Made for ", ". This car is ", "Car model ")
-                    : tooNew(ln) ? "Requires a newer version of NEMESIS." : null;
+                    : tooNew(ln) ? TOO_NEW : null;
             if (text == null) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append(text);

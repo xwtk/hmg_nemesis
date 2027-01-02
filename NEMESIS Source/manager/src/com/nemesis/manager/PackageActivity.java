@@ -640,6 +640,7 @@ public class PackageActivity extends Page {
 
     /** It does not fit this unit, or not for sure. The reasons are the text the car itself compared. */
     private Row misfit(PkgState s) {
+        if (s.tooNew) return warning(R.string.row_too_new, getString(R.string.too_new_note));
         String why = !s.unsaid ? s.reasons : getString(R.string.legacy_warning) + (s.reasons.length() > 0 ? "\n" + s.reasons : "");
         return warning(s.unfit ? R.string.not_for_unit : R.string.legacy_short, why.length() > 0 ? why : getString(R.string.risk_note));
     }

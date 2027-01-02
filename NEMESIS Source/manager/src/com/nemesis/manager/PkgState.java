@@ -123,6 +123,8 @@ final class PkgState {
     final int fit;
     /** The warning: it is not made for this unit (else that is not sure), it does not say what it is made for, and why. */
     final boolean unfit, unsaid;
+    /** Of an unfit one: the only reason is that NEMESIS is too old for it. */
+    final boolean tooNew;
     final String reasons;
     final String about, news;
     /** {name, version spec} of each package it needs, and of each it cannot be installed with. */
@@ -163,6 +165,7 @@ final class PkgState {
         unfit = warned == StoreList.NONE;
         unsaid = mine ? ownUnsaid : theirs && e.legacy;
         reasons = warned == StoreList.FULL ? "" : mine ? k.reasons : e.reasons;
+        tooNew = unfit && reasons.equals(StoreList.TOO_NEW);
 
         about = in ? StoreList.unescape(k.get("detailed-desc", k.get("short-desc", "")))
                 : e == null ? "" : or(e.detailedDesc, e.shortDesc);

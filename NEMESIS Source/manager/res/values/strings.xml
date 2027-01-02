@@ -308,7 +308,7 @@
     <string name="checked_at">checked %s</string>
     <string name="matching">Matching \"%s\"</string>
     <string name="store_no_match">No results found.</string>
-    <string name="not_for_unit_short">Not for this unit</string>
+    <string name="not_for_unit_short">Incompatible</string>
     <string name="on_stick_head">On the USB drive</string>
     <string name="on_stick_rest">Also on the USB drive</string>
     <string name="stick_version" formatted="false">Installed %i, on the drive %s</string>
@@ -328,7 +328,8 @@
     <string name="on_stick">On the USB drive: %s</string>
     <string name="in_store_older">In the Store: %s (older)</string>
     <string name="on_stick_older">On the USB drive: %s (older)</string>
-    <string name="not_for_unit">Not for this head unit</string>
+    <string name="not_for_unit">Incompatible with this head unit</string>
+    <string name="too_new_note">Update NEMESIS to use this package.</string>
     <string name="risk_note">Its developer does not mark it as compatible with this head unit. Installing it may stop the head unit from working.</string>
     <string name="syswrite_note">It may modify system components, which could break LivePatch. NEMESIS cannot guarantee a proper cleanup if the package does not handle its own uninstall properly.</string>
     <string name="damaged">Damaged</string>
