@@ -4,9 +4,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** The native install queue, read straight from its 0644 job files. */
 final class Queue {
@@ -74,6 +76,13 @@ final class Queue {
     static boolean busy(String id) {
         for (Job j : list()) if (j.active() && j.id.equals(id)) return true;
         return false;
+    }
+
+    /** The packages that a job is putting in or taking off now: what they open can be away. A repair leaves it in place. */
+    static Set<String> replaced() {
+        Set<String> ids = new HashSet<String>();
+        for (Job j : list()) if ("running".equals(j.state) && !"repair".equals(j.action)) ids.add(j.id);
+        return ids;
     }
 
     /** Another one each time something was installed, updated or uninstalled: that changes the folder of the packages. */

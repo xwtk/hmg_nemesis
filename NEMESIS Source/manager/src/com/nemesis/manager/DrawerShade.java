@@ -20,6 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.List;
+import java.util.Set;
 
 /** The drawer's window: the dimmed screen and a card of home tiles that slides out of the edge.
  *  "pull" is how far the card is out, 0 to height(). */
@@ -172,8 +173,9 @@ final class DrawerShade extends FrameLayout {
         return bottom;
     }
 
-    /** pkgs as Installed.withApp gives them; with none, the card says so, or that they are loading. */
-    void fill(List<String[]> pkgs, boolean loading, String area, boolean isBottom) {
+    /** pkgs as Installed.withApp gives them; with none, the card says so, or that they are loading. Those in busy cannot
+     *  be opened for now. */
+    void fill(List<String[]> pkgs, Set<String> busy, boolean loading, String area, boolean isBottom) {
         Context c = getContext();
         if (isBottom != bottom) {
             bottom = isBottom;
@@ -181,7 +183,7 @@ final class DrawerShade extends FrameLayout {
         }
         row.removeAllViews();
         // As high as the longest name needs
-        for (String[] p : pkgs) row.addView(tile(p), new LinearLayout.LayoutParams(tileW, LinearLayout.LayoutParams.MATCH_PARENT));
+        for (String[] p : pkgs) row.addView(tile(p, busy.contains(p[0])), new LinearLayout.LayoutParams(tileW, LinearLayout.LayoutParams.MATCH_PARENT));
         empty.say(loading ? null : c.getString(R.string.drawer_empty));
         empty.setVisibility(pkgs.isEmpty() ? VISIBLE : GONE);
         row.setVisibility(pkgs.isEmpty() ? GONE : VISIBLE);
@@ -195,20 +197,28 @@ final class DrawerShade extends FrameLayout {
         setPull(pull);
     }
 
-    private View tile(final String[] p) {
+    /** busy: grey, with the ring that turns where the Manager waits, and it takes no tap. */
+    private View tile(final String[] p, boolean busy) {
         Context c = getContext();
         LinearLayout t = new LinearLayout(c);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setBackgroundDrawable(new Look.Glow(c, 0));
         t.setPadding(Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 12));
-        t.setClickable(true);
         t.setContentDescription(p[1]);
+        int size = px(R.dimen.tile_icon);
+        FrameLayout pic = new FrameLayout(c);
         ImageView icon = new ImageView(c);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setLayoutParams(new LinearLayout.LayoutParams(px(R.dimen.tile_icon), px(R.dimen.tile_icon)));
+        pic.addView(icon, new LayoutParams(size, size));
         Icons.set(icon, p[2]);
-        t.addView(icon);
+        if (busy) {
+            Icons.cover(icon, c.getResources().getColor(R.color.tile_busy));
+            Wait ring = new Wait(c, null);
+            ring.bare(false);
+            pic.addView(ring, new LayoutParams(size, size));
+        }
+        t.addView(pic, new LinearLayout.LayoutParams(size, size));
         TextView label = new TextView(c);
         label.setText(p[1]);
         label.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.tile_text));
@@ -221,6 +231,7 @@ final class DrawerShade extends FrameLayout {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(c, 10);
         t.addView(label, lp);
+        if (busy) return t;
         t.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 host.open(p[0]);

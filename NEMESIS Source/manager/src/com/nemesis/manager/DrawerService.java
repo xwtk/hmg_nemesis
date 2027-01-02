@@ -20,6 +20,7 @@ import android.view.WindowManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +48,10 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     private DrawerConfig config;
     /** id to {id, name, favicon}; null until pkg-list has answered. */
     private Map<String, String[]> pkgs;
+    /** The ticked ones that cannot be opened for now. */
+    private Set<String> busy = new HashSet<String>();
+    /** Each tile as it was shown last, by its id. */
+    private final Map<String, String[]> seen = new HashMap<String, String[]>();
     private String applied;
     private boolean running, listing;
     /** For 5 s after HOME, Android holds back a screen opened by an app that is not in front; am, run as root, is
@@ -172,6 +177,31 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         return null;
     }
 
+    /** While the card is out: a job begins with a shortcut's package, or is done with it. */
+    private final Watch.Eye eye = new Watch.Eye() {
+        public void look() {
+            Set<String> now = busy(DrawerService.this, config.shortcuts);
+            if (now.equals(busy)) return;
+            if (now.containsAll(busy)) {
+                busy = now;
+                apply();
+            } else {
+                // One is done: it opens again once the list has been read anew, as it may be gone.
+                listPackages();
+            }
+        }
+    };
+
+    /** The ticked ones that cannot be opened for now: packages that a job is putting in or taking off, and Android apps
+     *  that are away while one does. */
+    private static Set<String> busy(Context c, List<String> ticked) {
+        Set<String> ids = Queue.replaced();
+        if (ids.isEmpty()) return ids;
+        ids.retainAll(ticked);
+        for (String id : ticked) if (id.startsWith(DrawerConfig.APP) && app(c, id) == null) ids.add(id);
+        return ids;
+    }
+
     private void listPackages() {
         if (listing) return;
         listing = true;
@@ -180,6 +210,8 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
             public void run() {
                 final Map<String, String[]> next = new LinkedHashMap<String, String[]>();
                 Set<String> ids = null;
+                // Before the list is read: one that is done by then stays busy until the next look.
+                final Set<String> then = busy(DrawerService.this, ticked);
                 try {
                     String out = Cli.run("pkg-list");
                     ids = DrawerConfig.installed(out);
@@ -193,8 +225,12 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
                         listing = false;
                         // A failed read (NEMESIS still starting) keeps what is shown; the next pull asks again.
                         // An answer with nothing to open is applied: the last package went.
-                        if (!running || !read || pkgs != null && same(pkgs, next)) return;
+                        if (!running || !read) return;
+                        // A job can have begun or ended since.
+                        if (shadeShown) Watch.tell();
+                        if (pkgs != null && busy.equals(then) && same(pkgs, next)) return;
                         pkgs = next;
+                        busy = then;
                         apply();
                     }
                 });
@@ -265,12 +301,16 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         }
         List<String[]> shown = new ArrayList<String[]>();
         for (String id : config.shortcuts) {
-            String[] p = id.startsWith(DrawerConfig.APP) ? app(this, id) : pkgs == null ? null : pkgs.get(id);
-            if (p != null) shown.add(p);
+            // A busy one stays as it was: its name and icon can be away too.
+            String[] p = busy.contains(id) ? seen.get(id) : null;
+            if (p == null) p = id.startsWith(DrawerConfig.APP) ? app(this, id) : pkgs == null ? null : pkgs.get(id);
+            if (p == null) continue;
+            seen.put(id, p);
+            shown.add(p);
         }
         if (config.bottom() != shade.bottom() && shadeShown) shade.snapClosed();
         boolean listed = pkgs != null;
-        shade.fill(shown, !listed && !config.shortcuts.isEmpty(), config.area, config.bottom());
+        shade.fill(shown, busy, !listed && !config.shortcuts.isEmpty(), config.area, config.bottom());
         addShade();
         placeStrip();
     }
@@ -307,6 +347,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
 
     private void hideShade() {
         primed = false;
+        Watch.close(eye);
         if (!shadeAdded || !shadeShown) return;
         shadeShown = false;
         shade.setVisibility(View.GONE);
@@ -316,6 +357,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
     }
 
     private void removeShade() {
+        Watch.close(eye);
         if (!shadeAdded) return;
         shadeShown = false;
         shade.setVisibility(View.GONE);
@@ -401,6 +443,7 @@ public class DrawerService extends Service implements DrawerShade.Host, DrawerSt
         primed = false;
         main.removeCallbacks(idle);
         showShade(true);
+        if (shadeShown) Watch.files(eye);
         listPackages();
     }
 

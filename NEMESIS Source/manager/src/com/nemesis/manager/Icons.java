@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.LruCache;
@@ -46,6 +47,9 @@ final class Icons {
         }
     };
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
+    /** Android apps' icons as they were last, as many as the drawer holds. */
+    private static final LruCache<String, Drawable.ConstantState> OF_APP =
+            new LruCache<String, Drawable.ConstantState>(DrawerConfig.MAX);
 
     /** The views whose picture is on its way, and what it is. For the main thread. */
     private static final Map<ImageView, String> WAITING = new WeakHashMap<ImageView, String>();
@@ -113,8 +117,26 @@ final class Icons {
         v.setImageDrawable(d);
     }
 
+    /** A see-through colour over the icon, in its own shape. Until the next set(). */
+    static void cover(ImageView v, int color) {
+        for (Drawable d : new Drawable[] {v.getBackground(), v.getDrawable()})
+            if (d != null) d.mutate().setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
+    }
+
+    /** An Android app's icon; while an update has the app away, as it was last. */
+    private static Drawable ofApp(PackageManager pm, String pkg) {
+        try {
+            Drawable d = iconOf(pm, pkg);
+            if (d != null && d.getConstantState() != null) OF_APP.put(pkg, d.getConstantState());
+            return d;
+        } catch (PackageManager.NameNotFoundException away) {
+            Drawable.ConstantState s = OF_APP.get(pkg);
+            return s == null ? null : s.newDrawable();
+        }
+    }
+
     /** The app's icon, or its first screen's; null when it brought none, where Android would answer with its own. */
-    private static Drawable ofApp(PackageManager pm, String pkg) throws PackageManager.NameNotFoundException {
+    private static Drawable iconOf(PackageManager pm, String pkg) throws PackageManager.NameNotFoundException {
         ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
         int icon = a.icon;
         if (icon == 0) {
