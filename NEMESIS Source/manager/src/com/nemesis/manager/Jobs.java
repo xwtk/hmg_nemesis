@@ -148,7 +148,7 @@ final class Jobs {
         if (repair && !j.active()) {
             s = p.getString(R.string.lp_damaged);
         } else if (interrupted) {
-            s = p.getString(j.unclean ? R.string.interrupted_unclean : rebuild ? R.string.changes_missing : R.string.interrupted);
+            s = p.getString(j.unclean ? R.string.interrupted_unclean : rebuild ? R.string.lp_incomplete : R.string.interrupted);
         } else if ("failed".equals(j.state)) {
             File f = Queue.out(j);
             String key = f.getPath() + f.lastModified() + j.rc + had;
@@ -235,7 +235,7 @@ final class Jobs {
         if (j.rc == UNSURE) return p.getString(R.string.row_unsure);
         String what = p.getString("uninstall".equals(j.action) ? R.string.failed_uninstall
                 : "restore".equals(j.action) ? R.string.failed_restore
-                : "rebuild".equals(j.action) ? R.string.changes_missing : had ? R.string.failed_update : R.string.failed_install);
+                : "rebuild".equals(j.action) ? R.string.lp_incomplete : had ? R.string.failed_update : R.string.failed_install);
         List<String> deps = InstallPlan.names(out, "dependent "), conflicts = InstallPlan.names(out, "conflict "),
                 unmet = DepPlan.unmet(out);
         String why;
