@@ -11,7 +11,6 @@
 #include <sys/inotify.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
-#include <time.h>
 
 #ifndef SETTING_SH
 #define SETTING_SH "/system/bin/sh"
@@ -811,12 +810,6 @@ static int inside(void) {
     return p && atoi(p) > 1 && pid_alive((pid_t)atoi(p));
 }
 
-static long now_ms(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
-}
-
 /* What a process left running by a script still prints goes nowhere, slowly: not into a file, and not to its caller. */
 static void drain(int fd) {
     char b[4096];
@@ -834,7 +827,7 @@ static void drain(int fd) {
  * it prints is in out. -1: it took too long. */
 static int run_for(const char *id, const char *rel, const char *a, const char *b, int sec, char *out, size_t cap) {
     char root[MAX_PATH], path[MAX_PATH], me[16], buf[4096];
-    long end = now_ms() + sec * 1000L;
+    long long end = mono_ms() + sec * 1000LL;
     size_t len = 0;
     ssize_t n = 0;
     pid_t pid;
@@ -875,7 +868,7 @@ static int run_for(const char *id, const char *rel, const char *a, const char *b
             len += (size_t)n;
         }
         if (got == 0) usleep(10000);
-    } while (got == 0 && now_ms() < end);
+    } while (got == 0 && mono_ms() < end);
     out[len] = 0;
     if (got == 0) {
         kill(-pid, SIGKILL);

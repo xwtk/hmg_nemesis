@@ -1,6 +1,6 @@
 # Tests
 
-Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-usb-install test-try test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
+Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test-verify test-update test-space test-setting test-ota test-svc test-usb-install test-usb-handler test-wake test-try test-queue test-modem test-hooks`. They need `cc`, zlib's headers (`test-zip`), `python3` and, for the hook check, `unshare` and `bash` (`mksh` if installed).
 
 | Test | What it checks |
 |------|----------------|
@@ -9,13 +9,16 @@ Host tests run on a Linux PC with `make test-meta test-zip test-db test-log test
 | `db_host_test.c` | `packages.db` and `services.db` writes: a reader sees a whole file, unchanged text is not written, the lock keeps every change and gives up rather than hang (`make test-db`) |
 | `log_host_test.c` | Log rotation: the 2 MB cap, the `.log.1` copy, and emptying the log when the copy cannot be saved; a failed job's last line (`make test-log`) |
 | `try_host_test.c` | Try Anyway: a port the porter is not sure of is asked about, not cached before the answer, accepted for its app alone and forgotten by an uninstall (`make test-try`) |
+| `queue_host_test.c` | LivePatch's notes for the queue: each package gets one job, also one noted while the queue reads the note (`make test-queue`) |
 | `verify_host_test.c` | Reading from an odex which classes Android's verifier turned down and which libraries it was made with, on made-up and damaged files (`make test-verify`) |
 | `update_host_test.c` | A NEMESIS update cut off at every step, and the start after it cut off at every step as well: the unit ends up with all of the new version or all of the old one (`make test-update`) |
 | `space_host_test.c` | `nemesis storage`: what counts for which package, that no file counts twice, clearing the cache, and storage that is not mounted (`make test-space`) |
 | `setting_host_test.c` | A package's settings: what its `NEMESIS.data` may declare, which values fit, the values file over an update, and what is told when one changes: its script, services, app and `nemesis setting watch` (`make test-setting`) |
 | `ota_host_test.c` | Disable OTA system updates: a unit without the factory update app, one whose app lacks a part, and a `pm` that fails (`make test-ota`) |
-| `svc_host_test.c` | Services in safe mode: those of a package that uses LivePatch stop and wait, and only those (`make test-svc`) |
+| `svc_host_test.c` | Services. In safe mode those of a package that uses LivePatch stop and wait, and only those; `svcmgr` restarts what ends, gives up on what keeps crashing, honours a stop, cuts a log written fast, brings the watchdog back, and rests while nothing happens. The watchdog brings `svcmgr` back, never twice, tells once that Android is up, and answers the root channel at once (`make test-svc`) |
 | `usb_install_host_test.c` | The USB installer: it says the stick is there as soon as it is mounted, before the stock files are moved, and tells a stick without the package from no stick (`make test-usb-install`) |
+| `usb_handler_host_test.c` | The USB handler on a made-up clock: when it asks about a drive that goes in, comes out, is swapped, half copied, in at start-up or an emergency one, and how seldom it looks when nothing happens (`make test-usb-handler`) |
+| `wake_host_test.c` | What the USB handler, `svcmgr` and the watchdog sleep on: files, mounts, the end of a child or the parent, each told once, the sockets of the root channel, and no spinning when a source is gone (`make test-wake`) |
 | `modem_host_test.c`, `modem_host_test.sh`, `fake_iptables.py` | Use built-in modem: the iptables rules that keep package apps and the Manager off the modem, against a fake `iptables` (`make test-modem`) |
 | `setup_press_test.py`, `store_logic_test.py` | Manager button-press and Store logic (needs a JDK) |
 | `feedback_logic_test.py` | Feedback Manager rules: Store packages only, 5 h wait, version lock, dismissals and state encoding (needs a JDK) |

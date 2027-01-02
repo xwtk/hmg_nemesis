@@ -228,6 +228,7 @@
     <string name="reboot_countdown">Restarting in %d s.\n\nThe packages that were installed require a restart to take effect.</string>
     <string name="reboot_now">Restart Now</string>
     <string name="later">Later</string>
+    <string name="lp_incomplete">LivePatch incomplete</string>
     <string name="lp_damaged">LivePatch output damaged. Retry rebuilds it; Remove uninstalls the package.</string>
     <string name="reboot_busy">Restart the head unit now?\n\nPackages are still being installed. Restarting now interrupts them.</string>
     <string name="no_usb">No USB drive is connected.</string>

@@ -4,7 +4,6 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
-#include <time.h>
 
 static void ignore_hup_pipe(void) {
     signal(SIGHUP, SIG_IGN);
@@ -87,20 +86,22 @@ static void svc_set_fails(const char *qname, int n) {
 }
 
 /* Marker files beside the pidfile: ".stopped" is a stop svcmgr must honor, ".deferred" an
- * instance start that waits for Android. */
+ * instance start that waits for Android. What is in one is on: 1, or for ".stopped" the pid of an install. */
 static void svc_mark(const char *qname, const char *ext, int on) {
-    char p[MAX_PATH];
+    char p[MAX_PATH], b[32];
     pid_path_for(p, sizeof(p), qname);
     strcat(p, ext);
-    if (on) write_file(p, "1\n", 0644);
+    snprintf(b, sizeof(b), "%d\n", on);
+    if (on) write_file(p, b, 0644);
     else unlink(p);
 }
 
 static int svc_marked(const char *qname, const char *ext) {
-    char p[MAX_PATH];
+    char p[MAX_PATH], b[32];
     pid_path_for(p, sizeof(p), qname);
     strcat(p, ext);
-    return is_file(p);
+    if (read_file(p, b, sizeof(b)) < 0) return 0;
+    return atoi(b) > 1 ? atoi(b) : 1;
 }
 
 /* Install and uninstall start a service with a clean crash count. */
@@ -116,6 +117,11 @@ void svc_forget(const char *qname) {
 static int svc_locked(const char *qname) {
     return qname && (!strncmp(qname, LOCKED_ID "/", (int)strlen(LOCKED_ID) + 1) ||
                      !strncmp(qname, MONITOR_ID "/", (int)strlen(MONITOR_ID) + 1));
+}
+
+/* This process installs it and starts it after postinstall: until then svcmgr must not take it for crashed. */
+void svc_installing(const char *qname) {
+    if (!svc_locked(qname)) svc_mark(qname, ".stopped", getpid());
 }
 
 /* Safe mode: a package's services stay off with the changes it makes through LivePatch. One that runs once is a step of
@@ -158,7 +164,7 @@ int svc_stop(const char *qname) {
     pid = svc_pid(qname);
     if (pid > 0 && pid_alive(pid)) {
         kill(pid, SIGTERM);
-        usleep(200000);
+        rest_ms(200);
         if (pid_alive(pid)) kill(pid, SIGKILL);
     }
     unlink(p);
@@ -224,6 +230,8 @@ int svc_start_ex(const char *qname, int manual) {
         return 0;
     }
     svc_mark(qname, ".deferred", 0);
+    /* Before the fork: an adb shell that ends now hangs up on what has no session of its own yet. */
+    signal(SIGHUP, SIG_IGN);
     pid = fork();
     if (pid < 0) return 1;
     if (pid == 0) {
@@ -380,6 +388,84 @@ static int bound_svc_logs(const svc_rec *list, int n) {
     return cut;
 }
 
+/* svcmgr sleeps until something is told (wake.c): a service that ended, a changed services.db, mark or pid file, safe mode,
+ * the watchdog's end, a log being written. It looks at everything every SVC_LOOK_MS while a service goes by the clock or
+ * can end untold, and every SVC_REST_MS otherwise, in case something was not told. */
+#ifndef SVC_LOOK_MS
+#define SVC_LOOK_MS 2000
+#define SVC_REST_MS 10000
+#endif
+#define SAFE_MODE_DIR NEMESIS_ROOT "/livepatch" /* what lp_waits() reads */
+
+/* The watchdog runs. 1: its end will be told, as it is svcmgr's parent. */
+static int watchdog_look(void) {
+    if (!pidfile_is(WD_PIDFILE, "watchdog")) {
+        char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
+        /* Watchdog writes its own pidfile after detaching. */
+        spawn_argv(NULL, args);
+        return 0;
+    }
+    return getppid() == read_pidfile(WD_PIDFILE);
+}
+
+/* One service. 1: what comes next goes by the clock or will not be told, so look again in SVC_LOOK_MS. */
+static int svc_look(const svc_rec *s) {
+    int f, by;
+    if (!strcmp(s->mode, "once") || svc_hold(s)) return 0;
+    f = svc_fails(s->qname);
+    if (svc_proc_ok(s)) {
+        pid_t pid = svc_pid(s->qname);
+        /* A crash loop can look alive between two polls. Only a
+         * process that stayed up clears the count. */
+        if (f && proc_age_sec(pid) >= SVC_STABLE_SEC) {
+            if (f > RESTART_LIMIT) log_msg("service %s recovered", s->qname);
+            svc_set_fails(s->qname, 0);
+            f = 0;
+        }
+        /* To be restarted when it ends, but started by another nemesis process: not svcmgr's child, so nothing tells. */
+        return f || (!strcmp(s->mode, "restart") && waitpid(pid, NULL, WNOHANG) != 0);
+    }
+    if (!strcmp(s->kind, "instance") && !framework_up()) return 1;
+    /* An install that died starts nothing any more, and nothing tells of its end. */
+    by = svc_marked(s->qname, ".stopped");
+    if (by == 1 || pid_alive(by)) return by > 1;
+    if (svc_marked(s->qname, ".deferred")) {
+        svc_start(s->qname);
+        return 1;
+    }
+    /* An instance's pid is that of `am`, which ends as soon as the app has started. */
+    if (strcmp(s->mode, "restart") || !strcmp(s->kind, "instance")) return 0;
+    if (svc_locked(s->qname)) {
+        svc_set_fails(s->qname, 0);
+        log_msg("restart %s (locked)", s->qname);
+        svc_start(s->qname);
+        return 1;
+    }
+    if (++f > RESTART_LIMIT + 1) return 0;
+    svc_set_fails(s->qname, f);
+    if (f <= RESTART_LIMIT) {
+        log_msg("restart %s attempt %d", s->qname, f);
+        svc_start(s->qname);
+    } else {
+        log_msg("giving up on %s", s->qname);
+    }
+    return 1;
+}
+
+/* Until the next look. What is told gets its look half a SVC_LOOK_MS later, not at once: a service that another nemesis
+ * process stops and starts again, or has listed and not started yet, would look crashed and be started twice. */
+static void svc_rest(int clock) {
+    long long from = mono_ms();
+    long gone;
+    if (clock || !wake_sure()) {
+        rest_ms(SVC_LOOK_MS);
+        return;
+    }
+    if (!wake_wait(SVC_REST_MS)) return;
+    gone = (long)(mono_ms() - from);
+    rest_ms(gone < SVC_LOOK_MS / 2 ? SVC_LOOK_MS - gone : SVC_LOOK_MS / 2);
+}
+
 int cmd_svcmgr(void) {
     int hot = 0;
     ignore_hup_pipe();
@@ -387,6 +473,7 @@ int cmd_svcmgr(void) {
     seed_core_packages();
     write_pidfile(SM_PIDFILE, getpid());
     log_msg("svcmgr start pid=%d", (int)getpid());
+    wake_child();
     /* launch all registered services */
     /* shortcut: svcmgr's start clears every ".stopped" mark, so a user stop lasts until svcmgr or the unit restarts; persist it if that matters. */
     {
@@ -401,64 +488,34 @@ int cmd_svcmgr(void) {
     }
     for (;;) {
         svc_rec *list = NULL;
-        int n = 0, i, t, cut;
+        int n = 0, i, t, cut, clock;
+        /* Before the look, so that what happens during it is told. */
+        wake_dir(NEMESIS_ROOT);
+        wake_dir(PIDS_DIR);
+        wake_dir(SAFE_MODE_DIR);
+        wake_dir(NEMESIS_LOGS);
         reap_children();
-        if (!pidfile_is(WD_PIDFILE, "watchdog")) {
-            char *args[] = { (char *)BIN_PATH, (char *)"watchdog", NULL };
-            /* Watchdog writes its own pidfile after detaching. */
-            spawn_argv(NULL, args);
-        }
+        clock = !watchdog_look();
         svc_list_load(&list, &n);
-        cut = bound_svc_logs(list, n);
         for (i = 0; i < n; i++) {
-            if (!strcmp(list[i].mode, "once")) continue;
-            if (svc_hold(&list[i])) continue;
-            if (svc_proc_ok(&list[i])) {
-                /* A crash loop can look alive between two polls. Only a
-                 * process that stayed up clears the count. */
-                int f = svc_fails(list[i].qname);
-                if (f && proc_age_sec(svc_pid(list[i].qname)) >= SVC_STABLE_SEC) {
-                    if (f > RESTART_LIMIT) log_msg("service %s recovered", list[i].qname);
-                    svc_set_fails(list[i].qname, 0);
-                }
-                continue;
-            }
-            if (!strcmp(list[i].kind, "instance") && !framework_up()) continue;
-            if (svc_marked(list[i].qname, ".stopped")) continue;
-            if (svc_marked(list[i].qname, ".deferred")) {
-                svc_start(list[i].qname);
-                continue;
-            }
-            if (!strcmp(list[i].mode, "background")) continue;
-            if (!strcmp(list[i].mode, "restart")) {
-                if (svc_locked(list[i].qname)) {
-                    svc_set_fails(list[i].qname, 0);
-                    log_msg("restart %s (locked)", list[i].qname);
-                    svc_start(list[i].qname);
-                    continue;
-                }
-                int f = svc_fails(list[i].qname) + 1;
-                if (f > RESTART_LIMIT + 1) continue;
-                svc_set_fails(list[i].qname, f);
-                if (f <= RESTART_LIMIT) {
-                    log_msg("restart %s attempt %d", list[i].qname, f);
-                    svc_start(list[i].qname);
-                } else {
-                    log_msg("giving up on %s", list[i].qname);
-                }
-            }
+            char id[MAX_ID], logs[MAX_PATH];
+            qname_split(list[i].qname, id, sizeof(id), NULL, 0);
+            snprintf(logs, sizeof(logs), "%s/%s", NEMESIS_LOGS, id);
+            wake_dir(logs);
         }
+        cut = bound_svc_logs(list, n);
+        for (i = 0; i < n; i++) clock |= svc_look(&list[i]);
         bound_loose_logs();
         /* While service logs are being cut, they are looked at every 250 ms between two passes: one written fast would
          * grow by all of 2 s of output. Restarts keep the 2 s pace. */
         if (cut || hot) {
             for (t = 0; t < 7; t++) {
-                usleep(250000);
+                rest_ms(250);
                 cut |= bound_svc_logs(list, n);
             }
-            usleep(250000);
+            rest_ms(250);
         } else {
-            sleep(2);
+            svc_rest(clock);
         }
         hot = cut;
         free(list);
@@ -488,25 +545,23 @@ static void finish_update(void) {
 }
 
 /*
- * One "Android up" event per boot. HMG's package manager clears
+ * One "Android up" event per boot; 1 once it is over. HMG's package manager clears
  * sys.boot_completed for a moment during an install, so the value has to hold
  * and the mark outlives both that dip and a watchdog restart.
  */
-static void android_up_tick(void) {
-    static time_t since;
+static int android_up_tick(void) {
+    static long since;
     static int done;
-    struct timespec ts;
     char id[64], seen[64];
     FILE *f;
     pid_t pid;
-    if (done) return;
+    if (done) return 1;
     if (!framework_up()) {
         since = 0;
-        return;
+        return 0;
     }
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    if (!since) since = ts.tv_sec;
-    if (ts.tv_sec - since < ANDROID_UP_SEC) return;
+    if (!since) since = mono_now();
+    if (mono_now() - since < ANDROID_UP_SEC) return 0;
     done = 1;
     lp_boot_ok();
     if (update_cut()) finish_update(); /* core packages may hold apps, so not before Android is up */
@@ -520,7 +575,7 @@ static void android_up_tick(void) {
         fclose(f);
         seen[strcspn(seen, "\n")] = 0;
     }
-    if (id[0] && !strcmp(id, seen)) return;
+    if (id[0] && !strcmp(id, seen)) return 1;
     host_state_android_up();
     f = fopen(ANDROID_UP_MARK, "w");
     if (f) {
@@ -537,8 +592,40 @@ static void android_up_tick(void) {
               "-n", MANAGER_EVENTS, (char *)NULL);
         _exit(127);
     }
+    return 1;
 }
 
+/* svcmgr runs, or is started: not within SVC_LOOK_MS of its last start, or one that cannot run would be started without end,
+ * and not the moment its end is told: who stops both daemons (stop_daemons) may come to it first, and to the watchdog next.
+ * Returns the ms until the next look at it. */
+static long svcmgr_look(void) {
+    static long long started, due = 1; /* 0: it ran in the last look */
+    static long back;
+    long long now = mono_ms();
+    pid_t pid;
+    if (pidfile_is(SM_PIDFILE, "svcmgr")) {
+        /* Nothing tells of its end if it is not this process's child: the watchdog was started anew. */
+        int child = waitpid(read_pidfile(SM_PIDFILE), NULL, WNOHANG) == 0;
+        due = 0;
+        back = child && wake_sure() ? SVC_LOOK_MS / 4 : 0;
+        return child ? SVC_REST_MS : SVC_LOOK_MS;
+    }
+    if (!due) due = now + back > started + SVC_LOOK_MS ? now + back : started + SVC_LOOK_MS;
+    if (now < due) return (long)(due - now);
+    started = now;
+    due = 0;
+    pid = fork();
+    if (pid == 0) {
+        char *args[] = { (char *)BIN_PATH, (char *)"svcmgr", NULL };
+        execv(BIN_PATH, args);
+        _exit(127);
+    }
+    if (pid > 0) write_pidfile(SM_PIDFILE, pid);
+    return pid > 0 ? SVC_REST_MS : SVC_LOOK_MS;
+}
+
+/* The watchdog sleeps until a request on the root channel, the end of svcmgr or the modem rules' next look. By the clock,
+ * every SVC_LOOK_MS, while it waits for Android and when nothing would tell; every SVC_REST_MS otherwise. */
 int cmd_watchdog(void) {
     int lk;
     ignore_hup_pipe();
@@ -568,25 +655,21 @@ int cmd_watchdog(void) {
     queue_scan_boot();
     {
         int su_fds[2];
-        int su_n = su_listen(su_fds);
+        int su_n = su_listen(su_fds), i;
         log_msg("watchdog start pid=%d su_socks=%d", (int)getpid(), su_n);
         daemon_ready();
         remount_system(1);
         if (!update_cut()) lp_wrapper_first_start(); /* else after the update is finished, it may refuse this unit */
+        for (i = 0; i < su_n; i++) wake_fd(su_fds[i]);
+        wake_child();
         for (;;) {
+            long ms, modem;
             reap_children();
-            if (!pidfile_is(SM_PIDFILE, "svcmgr")) {
-                pid_t pid = fork();
-                if (pid == 0) {
-                    char *args[] = { (char *)BIN_PATH, (char *)"svcmgr", NULL };
-                    execv(BIN_PATH, args);
-                    _exit(127);
-                }
-                if (pid > 0) write_pidfile(SM_PIDFILE, pid);
-            }
-            android_up_tick();
-            modem_tick();
-            su_poll(su_fds, su_n, 2000);
+            ms = svcmgr_look();
+            if ((!android_up_tick() || !wake_sure()) && ms > SVC_LOOK_MS) ms = SVC_LOOK_MS;
+            modem = modem_tick();
+            wake_wait(modem < ms ? modem : ms);
+            su_serve(su_fds, su_n);
         }
     }
 }

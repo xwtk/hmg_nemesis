@@ -137,18 +137,18 @@ final class Jobs {
 
     private static Row job(final Page p, final Queue.Job j, boolean running, Set<String> have) {
         boolean uninstall = "uninstall".equals(j.action);
-        final boolean repair = "repair".equals(j.action);
-        boolean interrupted = "interrupted".equals(j.state);
+        // rebuild: an uninstall had no room to build files that this package changes too
+        final boolean repair = "repair".equals(j.action), rebuild = "rebuild".equals(j.action);
+        boolean interrupted = "interrupted".equals(j.state), had = have.contains(j.id) && !j.first;
         String s, count = "";
         int pct = -2;
         boolean moving = false;
         if (repair && !j.active()) {
             s = p.getString(R.string.lp_damaged);
         } else if (interrupted) {
-            s = p.getString(j.unclean ? R.string.interrupted_unclean : R.string.interrupted);
+            s = p.getString(j.unclean ? R.string.interrupted_unclean : rebuild ? R.string.lp_incomplete : R.string.interrupted);
         } else if ("failed".equals(j.state)) {
             File f = Queue.out(j);
-            boolean had = have.contains(j.id);
             String key = f.getPath() + f.lastModified() + j.rc + had;
             s = WHY.get(key);
             if (s == null) WHY.put(key, s = failReason(p, j, Queue.read(f, 65536), had));
@@ -158,7 +158,7 @@ final class Jobs {
             String status = Queue.firstLine(new File(Queue.SESSION, "ui.status"));
             s = status != null && status.length() > 0 ? status : p.getString(uninstall ? R.string.uninstalling
                     : "restore".equals(j.action) ? R.string.restoring
-                    : have.contains(j.id) ? R.string.updating : R.string.installing);
+                    : had ? R.string.updating : R.string.installing);
             moving = true;
             int[] at = progress(Queue.firstLine(new File(Queue.SESSION, "ui.progress")));
             pct = at == null ? -1 : at[0];
@@ -227,7 +227,8 @@ final class Jobs {
     private static String failReason(Page p, Queue.Job j, String out, boolean had) {
         if (j.rc == UNSURE) return p.getString(R.string.row_unsure);
         String what = p.getString("uninstall".equals(j.action) ? R.string.failed_uninstall
-                : "restore".equals(j.action) ? R.string.failed_restore : had ? R.string.failed_update : R.string.failed_install);
+                : "restore".equals(j.action) ? R.string.failed_restore
+                : "rebuild".equals(j.action) ? R.string.lp_incomplete : had ? R.string.failed_update : R.string.failed_install);
         List<String> deps = InstallPlan.names(out, "dependent "), conflicts = InstallPlan.names(out, "conflict "),
                 unmet = DepPlan.unmet(out);
         String why;

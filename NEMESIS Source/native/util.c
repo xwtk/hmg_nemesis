@@ -759,7 +759,9 @@ static unsigned long proc_starttime(pid_t pid) {
 /* PIDs and start ticks repeat from boot to boot on this unit, so a pidfile
  * left in /data can name an unrelated live process. A random token kept in
  * tmpfs /dev changes on every boot and marks which boot wrote the file. */
+#ifndef BOOT_TOKEN
 #define BOOT_TOKEN "/dev/.nemesis-boot"
+#endif
 
 int boot_token(char *out, size_t cap) {
     char tmp[64], raw[16], b[40];
@@ -796,6 +798,7 @@ int boot_token(char *out, size_t cap) {
 
 int write_pidfile(const char *path, pid_t pid) {
     char b[96], tok[40];
+    int fd, n, ok;
     unsigned long st = proc_starttime(pid);
     if (st && boot_token(tok, sizeof(tok)) == 0)
         snprintf(b, sizeof(b), "%d %lu %s\n", (int)pid, st, tok);
@@ -803,7 +806,14 @@ int write_pidfile(const char *path, pid_t pid) {
         snprintf(b, sizeof(b), "%d %lu\n", (int)pid, st);
     else
         snprintf(b, sizeof(b), "%d\n", (int)pid);
-    return write_file(path, b, 0644);
+    /* Written over, not emptied first: who reads it just then would take the process for gone and start another. */
+    fd = open(path, O_WRONLY | O_CREAT, 0644);
+    if (fd < 0) return -1;
+    n = (int)strlen(b);
+    ok = write(fd, b, n) == n && ftruncate(fd, n) == 0;
+    fchmod(fd, 0644);
+    close(fd);
+    return ok ? 0 : -1;
 }
 
 pid_t read_pidfile(const char *path) {
@@ -858,10 +868,22 @@ long proc_age_sec(pid_t pid) {
     return (long)(up - (double)st / (double)hz);
 }
 
-long mono_now(void) {
+long long mono_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec;
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+long mono_now(void) {
+    return (long)(mono_ms() / 1000);
+}
+
+/* All of ms, whatever signals come in between. */
+void rest_ms(long ms) {
+    struct timespec t;
+    t.tv_sec = ms / 1000;
+    t.tv_nsec = ms % 1000 * 1000000;
+    while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
 }
 
 int pidfile_lock(const char *path) {

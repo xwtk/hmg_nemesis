@@ -185,15 +185,71 @@ int cmd_log(int argc, char **argv) {
     return 1;
 }
 
+/* ---- Whether Android is there ----
+ * sys.boot_completed alone does not say: NEMESIS clears it for every APK install (pm_install_apk) while Android is up, and
+ * it stays 1 when Android goes down after it was up. */
+
+/* 0: none. When /proc cannot be read, 1, as if it ran. */
+static pid_t system_server_pid(void) {
+    DIR *d = opendir("/proc");
+    struct dirent *de;
+    pid_t pid, found = 0;
+    if (!d) return 1;
+    while (!found && (de = readdir(d)))
+        if ((pid = (pid_t)atoi(de->d_name)) > 0 && proc_cmdline_has(pid, "system_server")) found = pid;
+    closedir(d);
+    return found;
+}
+
+int system_server_running(void) {
+    return system_server_pid() != 0;
+}
+
+static struct {
+    pid_t server;    /* of the Android that is up, 0 = none is */
+    int went;        /* one was up, and went down */
+    long down_since; /* mono_now(), 0 = it is up */
+} android;
+
+/* An Android that starts again is up once its boot animation has ended, or after this long at the latest. */
+#define RESTART_SEC 90
+
+static int restarting(pid_t server) {
+    char anim[PROP_VALUE_MAX] = "";
+    return __system_property_get("service.bootanim.exit", anim) > 0 && anim[0] == '0' && proc_age_sec(server) < RESTART_SEC;
+}
+
+static int android_up(void) {
+    if (android.server && proc_cmdline_has(android.server, "system_server")) return 1;
+    if (android.server) {
+        log_msg("usb: Android went down");
+        android.went = 1;
+    }
+    android.server = framework_up() ? system_server_pid() : 0;
+    if (android.went && android.server && restarting(android.server)) android.server = 0;
+    if (android.server) android.down_since = 0;
+    else if (!android.down_since) android.down_since = mono_now();
+    return android.server != 0;
+}
+
+/* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
+ * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
+#define GONE_SEC 20
+
+/* What to make of an android_up() that says no: it is not on its way up either. */
+static int android_gone(void) {
+    return mono_now() - android.down_since >= GONE_SEC && !system_server_running();
+}
+
+/* This drive is handled without Android, as its NEMESIS.emergency asks for: nobody is asked or told. */
+static int recovery;
+
+/* No shell reads what `am` gets (its script passes "$@" on), so a name may have any other character. */
 static void sanitize_extra(char *s) {
     char *p;
     if (!s) return;
-    for (p = s; *p; p++) {
-        unsigned char c = (unsigned char)*p;
-        if (c < 32 || c == '\'' || c == '"' || c == ';' || c == '&' ||
-            c == '|' || c == '`' || c == '$' || c == '\\' || c == '(' || c == ')')
-            *p = '_';
-    }
+    for (p = s; *p; p++)
+        if ((unsigned char)*p < 32) *p = '_';
 }
 
 /* Bound wait: never stall USB Handler on a wedged Activity Manager. */
@@ -230,6 +286,8 @@ static int spawn_manager(void) {
     return spawn_am(argv);
 }
 
+#define REPLY SESSION_DIR "/reply" /* the popup's answer */
+
 /* ver and have: the drive's version and the installed one, for an installed package's question; else NULL. */
 static int am_dialog(const char *mode, const char *path, const char *id, const char *name,
                      const char *ver, const char *have) {
@@ -250,6 +308,7 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
     sanitize_extra(h);
     log_msg("usb prompt %s", m);
     chmod(SESSION_DIR, 0777);
+    unlink(REPLY);
     argv[n++] = (char *)"am";
     argv[n++] = (char *)"start";
     argv[n++] = (char *)"-n";
@@ -265,6 +324,17 @@ static int am_dialog(const char *mode, const char *path, const char *id, const c
     return spawn_am(argv);
 }
 
+/* The handler sleeps until something is told (wake.c). Under that lies a look at the drive every USB_LOOK_MS while it waits
+ * for what nothing tells of, or for an answer in the first minute, and every USB_REST_MS otherwise, in case something was not
+ * told. */
+#define USB_LOOK_MS 1000
+#define USB_REST_MS 10000
+/* The least time between two looks: a drive that is written to all the time gets USB_QUICK_MAX quick ones, then one every
+ * USB_LOOK_MS. */
+#define USB_QUICK_MS 200
+#define USB_QUICK_MAX 10
+#define REPLY_REST_MS 100 /* usb-session also holds a running job's progress */
+
 static int rel_ok(const char *rel) {
     const char *p;
     if (!rel || !*rel) return 0;
@@ -279,29 +349,6 @@ static int rel_ok(const char *rel) {
     return 1;
 }
 
-static int wait_reply(char *out, size_t cap, int seconds) {
-    char path[MAX_PATH];
-    int i;
-    snprintf(path, sizeof(path), "%s/reply", SESSION_DIR);
-    unlink(path);
-    for (i = 0; i < seconds; i++) {
-        if (!usb0_mounted()) {
-            snprintf(out, cap, "unmount");
-            return -1;
-        }
-        /* Empty: the writer has created the file but not filled it yet. */
-        if (is_file(path) && read_file(path, out, cap) > 0) return 0;
-        sleep(1);
-    }
-    snprintf(out, cap, "timeout");
-    return -1;
-}
-
-static int reply_yes(const char *reply) {
-    return reply && (!strncmp(reply, "yes", 3) || !strncmp(reply, "ok", 2) ||
-                     !strncmp(reply, "recovery", 8));
-}
-
 static void log_handled(const char *type, const char *rel, const char *reply) {
     char line[MAX_LINE];
     log_msg("usb-handler handled insertion result=%s", reply ? reply : "");
@@ -311,18 +358,102 @@ static void log_handled(const char *type, const char *rel, const char *reply) {
     log_append(NEMESIS_LOGS "/usb-session.log", line);
 }
 
-/* Manager Yes/No when Android is up. If the framework is down, execute/install
- * still run so a USB stick can recover the HU without Activity Manager. */
+/* ---- Which drive it is ---- */
+
+typedef struct {
+    int first; /* seen at USB0_MNT */
+    unsigned long long dev;
+    unsigned long long ino;
+    unsigned long long size;
+    unsigned long mtime;
+} usb_ident;
+
+/* The descriptor. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
+ * device with other inodes: looked at where it was first, it stays the same one. FAT has no inode numbers: the kernel
+ * makes one up at each mount, which tells the same stick put in again, and another if it had to forget the file for
+ * lack of memory. It does not forget one that is watched. */
+static int usb_ident_of(usb_ident *id) {
+    const char *at = USB0_MNT "/NEMESIS.data";
+    struct stat st;
+    id->first = is_file(at);
+    if (!id->first) at = USB0 "/NEMESIS.data";
+    wake_dir(at);
+    if (stat(at, &st) != 0) return -1;
+    id->dev = (unsigned long long)st.st_dev;
+    id->ino = (unsigned long long)st.st_ino;
+    id->size = (unsigned long long)st.st_size;
+    id->mtime = (unsigned long)st.st_mtime;
+    return 0;
+}
+
+/* Whether cur is the stick of last. With only one of them seen at USB0_MNT it is: on its way in or out. */
+static int usb_same(const usb_ident *cur, usb_ident *last) {
+    if (cur->first != last->first) {
+        if (cur->first) *last = *cur;
+        return 1;
+    }
+    return cur->dev == last->dev && cur->ino == last->ino && cur->size == last->size && cur->mtime == last->mtime;
+}
+
+/* This insertion, all zero once the drive or its descriptor is gone. */
+static struct {
+    int handled;
+    int again;      /* it has to be asked about once more */
+    int have_ident; /* last is the descriptor that was asked about */
+    usb_ident last;
+    int waiting; /* for Android, and the log says so */
+    long long first_raw; /* when it was first seen only at USB0_MNT */
+    long long first_no_type;
+} seen;
+
+/* Another descriptor is on the drive than the one that was looked at, or none. */
+static int drive_changed(void) {
+    usb_ident cur;
+    return seen.have_ident && (usb_ident_of(&cur) != 0 || !usb_same(&cur, &seen.last));
+}
+
+/* The answer to the popup, or -1 and in out why there is none. A question stays on the screen until it is answered, so it is
+ * waited for that long; a note is left after USB_PROMPT_SEC. */
+static int wait_reply(char *out, size_t cap, int question) {
+    long long end = mono_ms() + USB_PROMPT_SEC * 1000;
+    const char *why = NULL;
+    while (!why) {
+        long left = (long)(end - mono_ms());
+        long ms = left > 0 && left < USB_LOOK_MS ? left : left > 0 || !wake_sure() ? USB_LOOK_MS : USB_REST_MS;
+        wake_dir(SESSION_DIR);
+        if (!usb0_mounted()) why = "unmount";
+        /* Empty: the writer has created the file but not filled it yet. */
+        else if (is_file(REPLY) && read_file(REPLY, out, cap) > 0) {
+            if (!question || strncmp(out, "ok", 2)) return 0;
+            unlink(REPLY); /* a note's OK: the one before this question */
+        } else if (drive_changed()) why = "changed";
+        else if (!android_up()) why = "android down";
+        else if (left <= 0 && !question) why = "timeout";
+        else if (wake_wait(ms)) rest_ms(REPLY_REST_MS);
+    }
+    snprintf(out, cap, "%s", why);
+    log_msg("usb prompt: no answer (%s)", why);
+    /* The question is gone from the screen, or it is not about what is on the drive now. */
+    seen.again = question || !strcmp(why, "changed");
+    return -1;
+}
+
+/* The Manager's Yes/No; in recovery it is a yes. */
 static int usb_ask(const char *mode, const char *path, const char *id, const char *name,
                    const char *ver, const char *have, char *reply, size_t cap) {
-    if (!framework_up()) {
+    int early;
+    if (recovery) {
         snprintf(reply, cap, "recovery");
         log_msg("android down; auto-confirm %s", mode);
         return 1;
     }
-    am_dialog(mode, path, id, name, ver, have);
-    if (wait_reply(reply, cap, USB_PROMPT_SEC) != 0) return 0;
-    return reply_yes(reply);
+    /* Nobody has read it before `am` has ended: a yes or no by then is for the popup before it, and may have closed this
+     * one. So it is asked again. The Manager's word that it shows the drive itself counts at once. */
+    do {
+        am_dialog(mode, path, id, name, ver, have);
+        early = read_file(REPLY, reply, cap) > 0 && (!strncmp(reply, "yes", 3) || !strncmp(reply, "no", 2));
+    } while (early);
+    return wait_reply(reply, cap, 1) == 0 && !strncmp(reply, "yes", 3);
 }
 
 static int usb_confirm(const char *mode, const char *path, const char *id,
@@ -332,13 +463,13 @@ static int usb_confirm(const char *mode, const char *path, const char *id,
 
 static void usb_notify(const char *mode, const char *path, const char *id,
                        const char *name, char *reply, size_t cap) {
-    if (!framework_up()) {
+    if (recovery) {
         snprintf(reply, cap, "skip-ui");
         log_msg("android down; skip UI %s", mode);
         return;
     }
     am_dialog(mode, path, id, name, NULL, NULL);
-    wait_reply(reply, cap, USB_PROMPT_SEC);
+    wait_reply(reply, cap, 0);
 }
 
 /* The HU has one USB port. */
@@ -372,20 +503,12 @@ static int usb_emergency(const char *root) {
 }
 
 static void do_execute(const char *full, const char *root) {
-    int rc;
-    char nreply[128];
-    if (!is_file(full)) {
-        rc = 1;
-        log_msg("execute missing %s", full);
-    } else {
-        rc = run_script(full, root, "root");
-        log_msg("execute %s rc=%d", full, rc);
-    }
-    {
-        char extra[64];
-        snprintf(extra, sizeof(extra), "%d", rc);
-        usb_notify(rc == 0 ? "result_ok" : "result_fail", full, extra, extra, nreply, sizeof(nreply));
-    }
+    int rc = run_script(full, root, "root");
+    char nreply[128], extra[64];
+    seen.have_ident = usb_ident_of(&seen.last) == 0; /* it may write to its own drive */
+    log_msg("execute %s rc=%d", full, rc);
+    snprintf(extra, sizeof(extra), "%d", rc);
+    usb_notify(rc == 0 ? "result_ok" : "result_fail", full, extra, extra, nreply, sizeof(nreply));
 }
 
 static void do_install(const char *full, char *reply, size_t cap) {
@@ -394,24 +517,21 @@ static void do_install(const char *full, char *reply, size_t cap) {
     pkg_rec rec;
     int inst, locked = 0;
     ini_file zini;
+    char text[META_FILE_MAX + 2];
     memset(&zini, 0, sizeof(zini));
-    if (is_file(full)) {
-        char text[META_FILE_MAX + 2];
-        if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 &&
-            ini_load_mem(&zini, text) == 0) {
-            const char *v = ini_get(&zini, "nemesis", "id");
-            const char *n = ini_get(&zini, "nemesis", "name");
-            snprintf(info_id, sizeof(info_id), "%s", v ? v : "");
-            snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
-            v = ini_get(&zini, "nemesis", "package-version");
-            snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
-            v = ini_get(&zini, "nemesis", "version");
-            snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
-            ini_free(&zini);
-        }
+    if (zip_extract_file(full, "NEMESIS.data", text, sizeof(text)) == 0 && ini_load_mem(&zini, text) == 0) {
+        const char *v = ini_get(&zini, "nemesis", "id");
+        const char *n = ini_get(&zini, "nemesis", "name");
+        snprintf(info_id, sizeof(info_id), "%s", v ? v : "");
+        snprintf(info_name, sizeof(info_name), "%s", n ? n : info_id);
+        v = ini_get(&zini, "nemesis", "package-version");
+        snprintf(info_ver, sizeof(info_ver), "%s", v ? v : "");
+        v = ini_get(&zini, "nemesis", "version");
+        snprintf(meta_ver, sizeof(meta_ver), "%s", v ? v : "");
+        ini_free(&zini);
     }
     /* The Manager's install_blocked popup says why; install refuses it anyway (exit 27). */
-    if (info_id[0] && framework_up() && meta_blacklisted(info_id, info_ver)) {
+    if (info_id[0] && !recovery && meta_blacklisted(info_id, info_ver)) {
         log_msg("usb install %s %s: blacklisted", info_id, info_ver);
         usb_notify("install_blocked", full, info_id, info_name, reply, cap);
         return;
@@ -423,7 +543,7 @@ static void do_install(const char *full, char *reply, size_t cap) {
         return;
     }
     /* Android is down: no dialog, keep the recovery update. */
-    if (inst && !framework_up()) {
+    if (inst && recovery) {
         char cmd[MAX_PATH + 64];
         int rc;
         snprintf(cmd, sizeof(cmd), "%s install --update --force '%s'", BIN_PATH, full);
@@ -485,7 +605,7 @@ static void do_update(const char *full, char *reply, size_t cap) {
     pkg_meta m;
     char cmd[MAX_PATH + 64], nreply[128];
     int rc, newer;
-    if (!is_file(full) || load_zip_meta(full, &zi, &m) != 0) {
+    if (load_zip_meta(full, &zi, &m) != 0) {
         usb_notify("invalid", full, "", "", reply, cap);
         return;
     }
@@ -505,18 +625,17 @@ static void do_update(const char *full, char *reply, size_t cap) {
     if (newer < 0 || (newer == 0 && !update_unfinished())) {
         log_msg("usb update: %s is not newer than %s", m.pkg_ver, NEMESIS_VERSION);
         usb_notify("up_to_date", full, CORE_ID, NEMESIS_VERSION, reply, cap);
-        if (!framework_up()) snprintf(reply, cap, "up-to-date");
+        if (recovery) snprintf(reply, cap, "up-to-date");
         return;
     }
     if (!usb_confirm("confirm_update", full, CORE_ID, m.pkg_ver, reply, cap)) return;
     log_msg("usb update: installing %s", m.pkg_ver);
     snprintf(cmd, sizeof(cmd), "%s update '%s'", BIN_PATH, full);
     rc = run_cmd(cmd);
-    if (rc == 20 && framework_up()) {
+    if (rc == 20 && !recovery) {
         char rreply[128];
-        am_dialog("confirm_risk", full, CORE_ID, m.pkg_ver, NULL, NULL);
-        if (wait_reply(rreply, sizeof(rreply), USB_PROMPT_SEC) != 0 || !reply_yes(rreply)) {
-            log_msg("usb update: compatibility risk declined");
+        if (!usb_confirm("confirm_risk", full, CORE_ID, m.pkg_ver, rreply, sizeof(rreply))) {
+            log_msg("usb update: compatibility risk not accepted (%s)", rreply);
             return;
         }
         snprintf(cmd, sizeof(cmd), "%s update --accept-risk '%s'", BIN_PATH, full);
@@ -533,37 +652,6 @@ static void do_list(const char *meta, char *reply, size_t cap) {
     spawn_am(argv);
     snprintf(reply, cap, "manager");
     log_msg("usb list: the Manager looks at %s", meta);
-}
-
-typedef struct {
-    int first; /* seen at USB0_MNT */
-    unsigned long long dev;
-    unsigned long long ino;
-    unsigned long long size;
-    unsigned long mtime;
-} usb_ident;
-
-/* The descriptor at path. The car mounts a stick at USB0_MNT and shows the same files at USB0 a moment later, as another
- * device with other inodes: looked at where it was first, it stays the same one. */
-static int usb_ident_of(const char *path, usb_ident *id) {
-    struct stat st;
-    if (!path || !id) return -1;
-    id->first = stat(USB0_MNT "/NEMESIS.data", &st) == 0;
-    if (!id->first && stat(path, &st) != 0) return -1;
-    id->dev = (unsigned long long)st.st_dev;
-    id->ino = (unsigned long long)st.st_ino;
-    id->size = (unsigned long long)st.st_size;
-    id->mtime = (unsigned long)st.st_mtime;
-    return 0;
-}
-
-/* Whether cur is the stick of last. With only one of them seen at USB0_MNT it is: on its way in or out. */
-static int usb_same(const usb_ident *cur, usb_ident *last) {
-    if (cur->first != last->first) {
-        if (cur->first) *last = *cur;
-        return 1;
-    }
-    return cur->dev == last->dev && cur->ino == last->ino && cur->size == last->size && cur->mtime == last->mtime;
 }
 
 /* usb-info: what the Manager needs to know about the stick, key=value.
@@ -605,14 +693,10 @@ int cmd_usb_info(int list) {
 
 /* ---- Android down: NEMESIS mounts the stick itself ----
  * vold mounts usb0 only when system_server asks, so with the zygote dead an emergency stick was never
- * mounted. Once Android has been down SELF_MOUNT_SEC and system_server is gone, the handler puts the
- * port back in host mode and mounts the stick at USB0 as vold would; a stick without
- * NEMESIS.emergency is unmounted at once.
+ * mounted. Once Android is gone, the handler puts the port back in host mode and mounts the stick at USB0
+ * as vold would; a stick without NEMESIS.emergency is unmounted at once.
  * shortcut: if Android comes up while NEMESIS holds the stick, vold may fsck and mount over it;
  * emergency sticks end in a reboot, revisit if one is meant to run while Android boots. */
-/* HU 260507 healthy boot: handler at 2.8 s, system_server at 6.2 s; the odexed bootclasspath means
- * zygote never compiles first, so system_server is up within seconds or not at all. ~6x margin. */
-#define SELF_MOUNT_SEC 20
 
 /* How long a stick that is only at USB0_MNT is given to show up at USB0, where the Manager can read it too. */
 #define PUBLIC_MOUNT_SEC 3
@@ -690,210 +774,187 @@ static void usb_self_release(void) {
     self_dev[0] = 0;
 }
 
-/* MountService lives in system_server. sys.boot_completed alone is no proof: NEMESIS clears it for
- * every APK install (pm_install_apk) while Android is up. */
-int system_server_running(void) {
-    DIR *d = opendir("/proc");
-    struct dirent *de;
-    int found = 0;
-    if (!d) return 1;
-    while (!found && (de = readdir(d)))
-        if (de->d_name[0] >= '1' && de->d_name[0] <= '9')
-            found = proc_cmdline_has((pid_t)atoi(de->d_name), "system_server");
-    closedir(d);
-    return found;
+/* ---- What is on the drive, and what comes of it ---- */
+
+/* How long a descriptor without type= counts as a copy that is not finished. */
+#define TYPE_WAIT_MS 2000
+
+enum { DRIVE_OUT, DRIVE_PLAIN, DRIVE_DONE, DRIVE_WAITS, DRIVE_NEW };
+enum { K_BAD, K_UPDATE, K_LIST, K_EXECUTE, K_INSTALL, K_OPEN };
+
+typedef struct {
+    char meta[MAX_PATH];
+    ini_file ini;
+    const char *root, *type, *rel; /* type and rel: in ini, "" when it could not be read */
+} drive;
+
+/* Mounted by vold, or by NEMESIS itself once Android is gone. */
+static int drive_mounted(void) {
+    int up = android_up(); /* at every look: it says since when Android is down */
+    usb_self_release();
+    if (usb0_mounted()) return 1;
+    if (up || !android_gone()) return 0;
+    usb_self_mount();
+    return usb0_mounted();
+}
+
+static int drive_gone(int what, const char *why) {
+    if (seen.handled) log_msg("usb-handler rearm (%s)", why);
+    memset(&seen, 0, sizeof(seen));
+    return what;
+}
+
+static int drive_waits(const char *why) {
+    if (!seen.waiting) log_msg("usb: %s", why);
+    seen.waiting = 1;
+    return DRIVE_WAITS;
+}
+
+/* What is on the drive now. DRIVE_NEW: d says what to do about it. The caller frees d->ini. */
+static int drive_look(drive *d) {
+    usb_ident cur;
+    const char *type;
+    int known;
+    memset(d, 0, sizeof(*d));
+    if (!drive_mounted()) return drive_gone(DRIVE_OUT, "unmounted");
+    if (usb_meta_path(d->meta, sizeof(d->meta)) != 0) return drive_gone(DRIVE_PLAIN, "descriptor gone");
+    known = usb_ident_of(&cur) == 0;
+    if (seen.handled) {
+        if (!known || (seen.have_ident && usb_same(&cur, &seen.last))) return DRIVE_DONE;
+        log_msg("usb-handler rearm (descriptor changed)");
+        seen.handled = 0;
+    }
+    if (known) seen.last = cur;
+    seen.have_ident = known;
+    d->root = usb_root_for(d->meta);
+    if (!strcmp(d->root, USB0_MNT)) {
+        if (!seen.first_raw) seen.first_raw = mono_ms();
+        if (mono_ms() - seen.first_raw < PUBLIC_MOUNT_SEC * 1000) return DRIVE_WAITS;
+    }
+    /*
+     * Android down: act only for a stick that carries NEMESIS.emergency.
+     * Anything else waits for Android and is then prompted as usual, so a
+     * stick left plugged in does not run again on the next boot.
+     */
+    recovery = !android_up();
+    if (recovery && !usb_emergency(d->root))
+        return drive_waits("android down, no NEMESIS.emergency; waiting for Android");
+    /* It was up, so it may be back in a moment, and the drive's question is then asked. */
+    if (recovery && android.went && !android_gone()) return drive_waits("Android went down; waiting for it");
+    d->type = d->rel = "";
+    /* Read at USB0_MNT if it is there: written there, it would keep its old size at USB0 for up to 10 s. */
+    if (ini_load(&d->ini, USB0_MNT "/NEMESIS.data") == 0 || ini_load(&d->ini, d->meta) == 0) {
+        type = ini_get(&d->ini, "nemesis", "type");
+        if (type && *type) {
+            d->type = type;
+            d->rel = ini_get(&d->ini, "nemesis", "path");
+        } else {
+            /* Incomplete copy: wait rather than locking this insertion as invalid. */
+            if (!seen.first_no_type) seen.first_no_type = mono_ms();
+            if (mono_ms() - seen.first_no_type < TYPE_WAIT_MS) return DRIVE_WAITS;
+        }
+        seen.first_no_type = 0;
+    }
+    /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
+    if (recovery && !type_has(d->type, "update") && type_has(d->type, "list"))
+        return drive_waits("type=list waits for Android");
+    if (seen.waiting) log_msg("usb: %s; handling stick", recovery ? "NEMESIS.emergency found" : "android up");
+    seen.waiting = 0;
+    return DRIVE_NEW;
+}
+
+/* K_BAD: nothing NEMESIS knows, a path it must not follow, or a file that is not there. full: that path. */
+static int drive_kind(const drive *d, const char *full) {
+    int k = type_has(d->type, "update") ? K_UPDATE
+          : type_has(d->type, "list") ? K_LIST
+          : !strcmp(d->type, "execute") ? K_EXECUTE
+          : !strcmp(d->type, "install") ? K_INSTALL
+          : !strcmp(d->type, "open") ? K_OPEN : K_BAD;
+    if (k == K_BAD || k == K_LIST || k == K_OPEN) return k;
+    if (rel_ok(d->rel) && is_file(full)) return k;
+    log_msg("usb: path=%s is not a file on the drive", d->rel ? d->rel : "");
+    return K_BAD;
+}
+
+static void do_open(char *reply, size_t cap) {
+    if (recovery) {
+        snprintf(reply, cap, "skip-ui");
+        log_msg("android down; cannot open Manager");
+        return;
+    }
+    spawn_manager();
+    snprintf(reply, cap, "opened");
+    log_msg("open manager spawned");
+}
+
+/* Asks about it and does what it says. Then it is not looked at again until its descriptor changes or it comes out. */
+static void drive_handle(const drive *d) {
+    char reply[128] = "", full[MAX_PATH];
+    int kind;
+    mkdir_p(SESSION_DIR, 0755);
+    chmod(SESSION_DIR, 0777);
+    if (*d->type) log_msg("usb descriptor %s type=%s", d->meta, d->type);
+    snprintf(full, sizeof(full), "%s/%s", d->root, d->rel ? d->rel : "");
+    kind = drive_kind(d, full);
+    if (kind == K_UPDATE) do_update(full, reply, sizeof(reply));
+    else if (kind == K_LIST) do_list(d->meta, reply, sizeof(reply));
+    else if (kind == K_INSTALL) do_install(full, reply, sizeof(reply));
+    else if (kind == K_OPEN) do_open(reply, sizeof(reply));
+    else if (kind == K_BAD) usb_notify("invalid", d->meta, "", "", reply, sizeof(reply));
+    else if (usb_confirm("confirm_execute", full, "", "", reply, sizeof(reply))) do_execute(full, d->root);
+    seen.handled = !seen.again;
+    seen.again = 0;
+    log_handled(type_has(d->type, "update") ? "update" : type_has(d->type, "list") ? "list" : d->type, d->rel, reply);
+}
+
+static struct {
+    int quick;  /* looks in a row that something told asked for, less than USB_LOOK_MS apart */
+    int rested; /* the clock alone led to the last look, after a whole USB_REST_MS */
+    int in;     /* what that look is compared with */
+} pace;
+
+/* Until the next look. what: what the last one found. */
+static void usb_rest(int what) {
+    int told, in = what != DRIVE_OUT, untold = pace.rested && in != pace.in;
+    long ms = USB_LOOK_MS;
+    long long from;
+    pace.rested = 0;
+    pace.in = in;
+    if (untold) {
+        if (wake_wait(0)) return;
+        wake_unsure("a drive came or went untold");
+    }
+    /* Its question may have been open for a while. */
+    if (what == DRIVE_NEW) {
+        pace.quick = 0;
+        rest_ms(USB_QUICK_MS);
+        return;
+    }
+    if (pace.quick > 1) rest_ms(pace.quick > USB_QUICK_MAX ? USB_LOOK_MS : USB_QUICK_MS);
+    if (what != DRIVE_WAITS && android_up() && !self_dev[0] && wake_sure()) ms = USB_REST_MS;
+    from = mono_ms();
+    told = wake_wait(ms);
+    pace.quick = told && mono_ms() - from < USB_LOOK_MS ? pace.quick + 1 : 0;
+    pace.rested = !told && ms == USB_REST_MS;
 }
 
 int cmd_usb_handler(void) {
-    int handled = 0;
-    int wait_type = 0;
-    int have_ident = 0;
-    int waiting = 0;
-    int raw_sec = 0;
-    long down_since = -1; /* when sys.boot_completed last stopped being 1 */
-    usb_ident last_id;
+    drive d;
+    int what;
     signal(SIGHUP, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     ensure_dirs();
-    memset(&last_id, 0, sizeof(last_id));
     log_msg("usb-handler start (android %s)", framework_up() ? "up" : "down");
     usb_installed_start();
+    wake_mounts();
     for (;;) {
-        char meta[MAX_PATH];
-        usb_ident cur;
-        int mounted;
-        usb_self_release();
-        mounted = usb0_mounted();
-        if (framework_up()) down_since = -1;
-        else if (down_since < 0) down_since = mono_now();
-        if (!mounted && down_since >= 0 && mono_now() - down_since >= SELF_MOUNT_SEC && !system_server_running()) {
-            usb_self_mount();
-            mounted = usb0_mounted();
-        }
+        /* Before the look, so that what happens during it is told. */
+        wake_dir(USB0);
+        wake_dir(USB0_MNT);
         set_mode(SESSION_DIR, 0777);
-        if (!mounted) {
-            if (handled) log_msg("usb-handler rearm (unmounted)");
-            handled = 0;
-            have_ident = 0;
-            wait_type = 0;
-            waiting = 0;
-            raw_sec = 0;
-            sleep(1);
-            continue;
-        }
-        if (usb_meta_path(meta, sizeof(meta)) != 0) {
-            if (handled) log_msg("usb-handler rearm (descriptor gone)");
-            handled = 0;
-            have_ident = 0;
-            wait_type = 0;
-            waiting = 0;
-            raw_sec = 0;
-            sleep(1);
-            continue;
-        }
-        if (usb_ident_of(meta, &cur) == 0) {
-            if (handled && have_ident && usb_same(&cur, &last_id)) {
-                sleep(1);
-                continue;
-            }
-            if (handled && have_ident)
-                log_msg("usb-handler rearm (descriptor changed)");
-            handled = 0;
-        } else if (handled) {
-            sleep(1);
-            continue;
-        }
-        if (!strcmp(usb_root_for(meta), USB0_MNT) && raw_sec < PUBLIC_MOUNT_SEC) {
-            raw_sec++;
-            sleep(1);
-            continue;
-        }
-        /*
-         * Android down: act only for a stick that carries NEMESIS.emergency.
-         * Anything else waits for Android and is then prompted as usual, so a
-         * stick left plugged in does not run again on the next boot.
-         */
-        if (!framework_up() && !usb_emergency(usb_root_for(meta))) {
-            if (!waiting) log_msg("usb: android down, no NEMESIS.emergency; waiting for Android");
-            waiting = 1;
-            sleep(1);
-            continue;
-        }
-        if (waiting) log_msg("usb: %s; handling stick", framework_up() ? "android up" : "NEMESIS.emergency found");
-        waiting = 0;
-        {
-            char reply[128];
-            ini_file ini;
-            const char *type, *rel, *root;
-            int is_exec, is_inst, is_open, is_upd, is_list;
-            reply[0] = 0;
-            mkdir_p(SESSION_DIR, 0755);
-            chmod(SESSION_DIR, 0777);
-            if (ini_load(&ini, meta) != 0) {
-                usb_notify("invalid", meta, "", "", reply, sizeof(reply));
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled("", "", reply);
-                continue;
-            }
-            type = ini_get(&ini, "nemesis", "type");
-            rel = ini_get(&ini, "nemesis", "path");
-            root = usb_root_for(meta);
-            /* Incomplete copy: wait rather than locking this insertion as invalid. */
-            if (!type || !*type) {
-                ini_free(&ini);
-                wait_type++;
-                if (wait_type < 3) {
-                    sleep(1);
-                    continue;
-                }
-                wait_type = 0;
-                usb_notify("invalid", meta, "", "", reply, sizeof(reply));
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled("", "", reply);
-                continue;
-            }
-            wait_type = 0;
-            is_upd = type_has(type, "update");
-            is_list = !is_upd && type_has(type, "list");
-            /* The Manager shows what is on it, so this needs Android, even on an emergency stick. */
-            if (is_list && !framework_up()) {
-                ini_free(&ini);
-                if (!waiting) log_msg("usb: type=list waits for Android");
-                waiting = 1;
-                sleep(1);
-                continue;
-            }
-            log_msg("usb descriptor %s type=%s", meta, type);
-            is_exec = !is_upd && !strcmp(type, "execute");
-            is_inst = !is_upd && !strcmp(type, "install");
-            is_open = !is_upd && !strcmp(type, "open");
-            if (is_upd || is_list) {
-                if (is_upd && !rel_ok(rel)) {
-                    usb_notify("invalid", meta, "", "", reply, sizeof(reply));
-                } else if (is_upd) {
-                    char full[MAX_PATH];
-                    snprintf(full, sizeof(full), "%s/%s", root, rel);
-                    do_update(full, reply, sizeof(reply));
-                } else {
-                    do_list(meta, reply, sizeof(reply));
-                }
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled(is_upd ? "update" : "list", rel, reply);
-                ini_free(&ini);
-                sleep(1);
-                continue;
-            }
-            if (!is_exec && !is_inst && !is_open) {
-                usb_notify("invalid", meta, "", "", reply, sizeof(reply));
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled(type, rel, reply);
-                ini_free(&ini);
-                continue;
-            }
-            if ((is_exec || is_inst) && !rel_ok(rel)) {
-                usb_notify("invalid", meta, "", "", reply, sizeof(reply));
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled(type, rel, reply);
-                ini_free(&ini);
-                continue;
-            }
-            if (is_open) {
-                if (!framework_up()) {
-                    snprintf(reply, sizeof(reply), "skip-ui");
-                    log_msg("android down; cannot open Manager");
-                } else {
-                    spawn_manager();
-                    snprintf(reply, sizeof(reply), "opened");
-                    log_msg("open manager spawned");
-                }
-                handled = 1;
-                have_ident = usb_ident_of(meta, &last_id) == 0;
-                log_handled(type, rel, reply);
-                ini_free(&ini);
-                sleep(1);
-                continue;
-            }
-            {
-                char full[MAX_PATH];
-                snprintf(full, sizeof(full), "%s/%s", root, rel);
-                if (is_exec) {
-                    if (usb_confirm("confirm_execute", full, "", "", reply, sizeof(reply)))
-                        do_execute(full, root);
-                } else {
-                    do_install(full, reply, sizeof(reply));
-                }
-            }
-            handled = 1;
-            have_ident = usb_ident_of(meta, &last_id) == 0;
-            /* type and rel point into ini: free it after they are logged. */
-            log_handled(type, rel, reply);
-            ini_free(&ini);
-        }
-        sleep(1);
+        what = drive_look(&d);
+        if (what == DRIVE_NEW) drive_handle(&d);
+        ini_free(&d.ini);
+        usb_rest(what);
     }
 }
