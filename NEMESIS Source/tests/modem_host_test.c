@@ -115,6 +115,8 @@ int main(void) {
     check(strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o rmnet+ -j NEM_MODEM_APPS") != NULL
               && strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o ppp+ -j NEM_MODEM_APPS") != NULL,
           "the modem's interfaces lead to the app rules");
+    check(strstr(dump(0, "NEM_MODEM"), "-A NEM_MODEM -o clat+ -j NEM_MODEM_APPS") != NULL,
+          "so does IPv4 over a modem that only has IPv6");
     check(!strcmp(dump(0, "NEM_MODEM_APPS"), "-N NEM_MODEM_APPS\n"
                                               "-A NEM_MODEM_APPS -m owner --uid-owner 10050 -j REJECT\n"
                                               "-A NEM_MODEM_APPS -m owner --uid-owner 10209 -j REJECT\n"),

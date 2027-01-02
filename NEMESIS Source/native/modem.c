@@ -22,8 +22,9 @@
 #define MODEM_MAX_UIDS 64
 #define FIRST_APP_UID 10000
 
-/* the Manager's UpdateRule.SIM_IFACES */
-static const char *const sim_ifaces[] = { "rmnet", "ccmni", "pdp", "ppp", "wwan", "qmi", "cdma", "uwbr" };
+/* the Manager's UpdateRule.SIM_IFACES. clat is what Android puts on top of a modem that only has IPv6: the apps'
+ * IPv4 goes out there, and it is Android's own process that then uses the modem */
+static const char *const sim_ifaces[] = { "rmnet", "ccmni", "pdp", "ppp", "wwan", "qmi", "cdma", "uwbr", "clat" };
 #define N_IFACES ((int)(sizeof(sim_ifaces) / sizeof(sim_ifaces[0])))
 
 static const char *const ipt_bin[2] = { IPT4, IPT6 };
